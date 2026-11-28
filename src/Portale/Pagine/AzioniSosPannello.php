@@ -171,7 +171,18 @@ final class AzioniSosPannello
             $x = $this->persone->togliStudente($id);
             $this->dillo($x);
             if ($x->riuscito) {
-                $this->registra($uid, 'studente tolto', ['studente' => $id, 'email' => (string) ($s['email'] ?? '')]);
+                $this->registra($uid, 'studente tolto', ['studente' => $id, 'email' => (string) ($s['email'] ?? ''), 'matricola' => (string) ($s['matricola'] ?? '')]);
+            }
+
+            return $esito;
+        }
+        if ($azione === 'studente_da_utente') {
+            // dal modulo arriva solo quale account: i dati li rilegge PersoneSos dal database
+            $utenteId = (int) $r->post('utente_id');
+            $x = $this->persone->aggiungiDaUtente($utenteId, $uid);
+            $this->dillo($x);
+            if ($x->riuscito) {
+                $this->registra($uid, 'studente aggiunto', ['utente' => $utenteId, 'attivo' => 1]);
             }
 
             return $esito;
@@ -179,7 +190,7 @@ final class AzioniSosPannello
 
         $nuovo = $azione === 'studente_aggiungi';
         $dati = ['attivo' => $r->post('attivo') !== null ? 1 : 0];
-        foreach (['nome', 'cognome', 'email', 'dal', 'al', 'note'] as $k) {
+        foreach (['nome', 'cognome', 'email', 'matricola', 'dal', 'al', 'note'] as $k) {
             $dati[$k] = trim((string) $r->post($k));
         }
         $prima = $nuovo ? null : $this->persone->studentePerId($id);
@@ -195,7 +206,7 @@ final class AzioniSosPannello
             return $esito;
         }
         $this->dillo($x);
-        $this->registra($uid, $nuovo ? 'studente aggiunto' : 'studente modificato', ['email' => mb_strtolower($dati['email']), 'attivo' => $dati['attivo']]);
+        $this->registra($uid, $nuovo ? 'studente aggiunto' : 'studente modificato', ['email' => mb_strtolower($dati['email']), 'matricola' => PersoneSos::matricolaPulita($dati['matricola']), 'attivo' => $dati['attivo']]);
 
         return $esito;
     }

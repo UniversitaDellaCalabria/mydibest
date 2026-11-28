@@ -484,15 +484,15 @@ final class VistaTest extends TestCase
         $aule = $comuni + ['aule' => [$aula, ['id' => 4, 'edificio' => '', 'note' => '', 'attiva' => false, 'cancellabile' => false, 'prima' => false, 'ultima' => true] + $aula], 'attive' => 1, 'urlTutti' => 'sos_cartello.php?p_id=1&tutte=1'];
 
         $persona = ['persona_id' => $cattivo, 'nominativo' => $cattivo, 'email' => $cattivo, 'avvisi' => [$cattivo]];
-        $modulo = ['azione' => 'studente_salva', 'id' => 9, 'nome' => $cattivo, 'cognome' => $cattivo, 'email' => $cattivo, 'dal' => '2026-10-01', 'al' => '2027-09-30', 'note' => $cattivo, 'attivo' => 1,
+        $modulo = ['azione' => 'studente_salva', 'id' => 9, 'nome' => $cattivo, 'cognome' => $cattivo, 'email' => $cattivo, 'matricola' => $cattivo, 'erroreRecapiti' => $cattivo, 'dal' => '2026-10-01', 'al' => '2027-09-30', 'note' => $cattivo, 'attivo' => 1,
             'errore' => $cattivo, 'conferma' => true, 'aperto' => true];
-        $nuovo = ['azione' => 'studente_aggiungi', 'id' => 0, 'nome' => '', 'cognome' => '', 'email' => '', 'dal' => '', 'al' => '', 'note' => '', 'attivo' => 1, 'errore' => '', 'conferma' => false, 'aperto' => false];
+        $nuovo = ['azione' => 'studente_aggiungi', 'id' => 0, 'nome' => '', 'cognome' => '', 'email' => '', 'matricola' => '', 'erroreRecapiti' => '', 'dal' => '', 'al' => '', 'note' => '', 'attivo' => 1, 'errore' => '', 'conferma' => false, 'aperto' => false];
         $persone = $comuni + ['scoperte' => [$cattivo], 'conAnagrafe' => true,
             'aule' => [['id' => 3, 'nome' => $cattivo, 'edificio' => $cattivo, 'attiva' => false, 'persone' => [$persona, ['email' => '', 'avvisi' => []] + $persona], 'quanti' => 2, 'ricerca' => '<div class="ricerca"></div>'],
                 ['id' => 4, 'nome' => '5C3', 'edificio' => '', 'attiva' => true, 'persone' => [], 'quanti' => 0, 'ricerca' => '']],
             'riserva' => [$persona], 'quantiRiserva' => 1, 'ricercaRiserva' => '<div class="ricerca"></div>',
-            'studenti' => [['id' => 9, 'nominativo' => $cattivo, 'email' => $cattivo, 'note' => $cattivo, 'periodo' => 'dal 01/10/2026', 'attivo' => false, 'avvisi' => [$cattivo], 'modulo' => $modulo]],
-            'nuovo' => $nuovo];
+            'studenti' => [['id' => 9, 'nominativo' => $cattivo, 'email' => $cattivo, 'matricola' => $cattivo, 'note' => $cattivo, 'periodo' => 'dal 01/10/2026', 'attivo' => false, 'avvisi' => [$cattivo], 'modulo' => $modulo]],
+            'nuovo' => $nuovo, 'cerca' => $cattivo, 'cercaCorta' => false, 'trovati' => [['id' => 7, 'nome' => $cattivo, 'cognome' => $cattivo, 'matricola' => $cattivo, 'email' => $cattivo]]];
 
         $icone = [['valore' => 'fa-video', 'nome' => $cattivo, 'scelta' => true], ['valore' => 'fa-key', 'nome' => 'Chiave', 'scelta' => false]];
         $voce = ['id' => 2, 'nome' => $cattivo, 'aiuto' => $cattivo, 'icona' => 'fa-video', 'icone' => $icone, 'chiedeTesto' => true, 'attivo' => false, 'prima' => true, 'ultima' => true];
@@ -523,7 +523,8 @@ final class VistaTest extends TestCase
             ['_sos_aule', $aule],
             ['_sos_aule', $comuni + ['aule' => [], 'attive' => 0, 'urlTutti' => '']],
             ['_sos_persone', $persone],
-            ['_sos_persone', ['scoperte' => [], 'conAnagrafe' => false, 'aule' => [], 'riserva' => [], 'quantiRiserva' => 0, 'ricercaRiserva' => '', 'studenti' => []] + $persone],
+            ['_sos_persone', ['scoperte' => [], 'conAnagrafe' => false, 'aule' => [], 'riserva' => [], 'quantiRiserva' => 0, 'ricercaRiserva' => '', 'studenti' => [], 'cerca' => '', 'trovati' => []] + $persone],
+            ['_sos_persone', ['cerca' => 'a', 'cercaCorta' => true, 'trovati' => []] + $persone],
             ['_sos_modulo', $modulo],
             ['_sos_impostazioni', $impostazioni],
             ['_sos_impostazioni', ['attivoDavvero' => true, 'motivo' => '', 'errori' => []] + $impostazioni],

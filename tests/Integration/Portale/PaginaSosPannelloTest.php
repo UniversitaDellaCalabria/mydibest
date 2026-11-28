@@ -55,6 +55,22 @@ final class PaginaSosPannelloTest extends PaginaSosBase
         self::assertSame([200, 403], [$admin->codice(), $docente->codice()]);
     }
 
+    public function testUnoStudenteGiaEntratoSiCercaESiAggiunge(): void
+    {
+        $this->db->esegui("INSERT INTO utenti (id, nome, cognome, email, matricola_studente) VALUES (7, 'Sara', 'Verdi', 'sara.verdi@studenti.unical.it', '123456')");
+        $cerca = fn (): string => ($this->c->get(PaginaSosPannello::class))(
+            Richiesta::finta('GET', '/admin/sos_aule.php', ['scheda' => 'persone', 'cerca_studente' => 'verd'])
+        )->corpo();
+        self::assertStringContainsString('name="utente_id" value="7"', $cerca());
+
+        $risposta = $this->invia(['azione' => 'studente_da_utente', 'utente_id' => '7', 'nome' => 'Un altro']);
+
+        self::assertSame(303, $risposta->codice());
+        $s = (array) $this->db->riga('SELECT nome, cognome, matricola, email, attivo, dal, al FROM sos_studenti');
+        self::assertSame(['Sara', 'Verdi', '123456', 'sara.verdi@studenti.unical.it', 1, null, null], [$s['nome'], $s['cognome'], $s['matricola'], $s['email'], (int) $s['attivo'], $s['dal'], $s['al']]);
+        self::assertStringNotContainsString('name="utente_id"', $cerca(), 'è già tra gli studenti: non si ripropone');
+    }
+
     public function testUnAulaAggiuntaHaIlSuoCodice(): void
     {
         $risposta = $this->invia(['azione' => 'aula_aggiungi', 'nome' => '5C2', 'edificio' => 'Cubo 5C']);

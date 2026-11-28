@@ -1,4 +1,4 @@
-<?php if (!($d ?? null) instanceof \App\Http\DatiVista) { exit; } // Dati: campoCsrf (HTML), scoperte (nomi), conAnagrafe, aule (record + persone, ricerca HTML), riserva, quantiRiserva, ricercaRiserva (HTML), studenti (record + modulo), nuovo (modulo) ?>
+<?php if (!($d ?? null) instanceof \App\Http\DatiVista) { exit; } // Dati: campoCsrf (HTML), scoperte (nomi), conAnagrafe, aule (record + persone, ricerca HTML), riserva, quantiRiserva, ricercaRiserva (HTML), studenti (record + modulo), nuovo (modulo), filtro, cerca, cercaCorta, trovati ?>
 <?php $csrf = $d->grezzo('campoCsrf'); $scoperte = $d->elenco('scoperte'); $studenti = $d->elenco('studenti'); ?>
 <?php if ($scoperte): ?>
     <div class="alert alert-danger" role="alert"><i class="fa fa-triangle-exclamation me-1" aria-hidden="true"></i><strong>Per queste aule nessuno riceverebbe le segnalazioni:</strong> <?php echo implode(', ', $scoperte); ?>. Aggiungi un referente con email, o un responsabile di riserva.</div>
@@ -56,14 +56,14 @@
 
 <section class="card border-0 shadow-sm mb-3" id="studenti"><div class="card-body">
     <h2 class="h5 fw-bold">Studenti part-time</h2>
-    <p class="pn-aiuto mb-2">Il referente può mandarli in aula. Entrano nel portale con la loro email istituzionale; contano solo nel periodo indicato.</p>
+    <p class="pn-aiuto mb-2">Il referente può mandarli in aula. Entrano nel portale con le credenziali di Ateneo; contano solo nel periodo indicato.</p>
     <ul class="ui-sos-lista">
     <?php foreach ($studenti as $s): $sm = $s->modulo; ?>
         <li>
             <div class="ui-sos-testo">
                 <strong><?php echo $s->nominativo; ?></strong>
                 <?php echo $s->attivo ? '' : \App\Portale\Vista\Pannello::stato('Spento', 'spento'); ?>
-                <div class="small text-secondary"><?php echo $s->email; ?> · <?php echo $s->periodo; ?></div>
+                <div class="small text-secondary">Matricola: <?php echo $s->matricola !== '' ? $s->matricola : '—'; ?> · <?php if ($s->email !== ''): ?><?php echo $s->email; ?> · <?php endif; ?><?php echo $s->periodo; ?></div>
                 <?php if ($s->note !== ''): ?><div class="small"><?php echo $s->note; ?></div><?php endif; ?>
                 <?php foreach ($s->elenco('avvisi') as $avviso): ?>
                     <div class="ui-sos-avviso"><i class="fa fa-triangle-exclamation me-1" aria-hidden="true"></i><?php echo $avviso; ?></div>
@@ -81,6 +81,33 @@
     <?php endforeach; ?>
     </ul>
     <?php if (!$studenti): ?><p class="small text-secondary mb-1">Nessuno studente.</p><?php endif; ?>
+    <form method="GET" action="sos_aule.php#studenti" class="my-2">
+        <input type="hidden" name="p_id" value="<?php echo (int) $d->filtro; ?>"><input type="hidden" name="scheda" value="persone">
+        <label class="form-label small fw-bold w-100 mb-1" for="cerca_studente">Cerca tra chi è già entrato nel portale</label>
+        <div class="input-group">
+            <input type="search" class="form-control" id="cerca_studente" name="cerca_studente" minlength="2" maxlength="100" placeholder="Cognome, nome, matricola o email" value="<?php echo $d->cerca; ?>">
+            <button type="submit" class="btn btn-outline-secondary">Cerca</button>
+        </div>
+    </form>
+    <?php if ($d->cercaCorta): ?>
+        <p class="small text-secondary mb-2">Scrivi almeno 2 caratteri.</p>
+    <?php elseif ($d->cerca !== ''): $trovati = $d->elenco('trovati'); ?>
+        <ul class="ui-sos-lista mb-2">
+        <?php foreach ($trovati as $t): ?>
+            <li>
+                <div class="ui-sos-testo">
+                    <strong><?php echo $t->cognome; ?> <?php echo $t->nome; ?></strong>
+                    <div class="small text-secondary">Matricola: <?php echo $t->matricola; ?> · <?php echo $t->email !== '' ? $t->email : 'nessuna email verificata'; ?></div>
+                </div>
+                <form method="POST" class="m-0">
+                    <?php echo $csrf; ?><input type="hidden" name="azione" value="studente_da_utente"><input type="hidden" name="utente_id" value="<?php echo (int) $t->id; ?>">
+                    <button type="submit" class="btn btn-sm btn-outline-primary">Aggiungi</button>
+                </form>
+            </li>
+        <?php endforeach; ?>
+        </ul>
+        <?php if (!$trovati): ?><p class="small text-secondary mb-2">Nessuno trovato tra chi è già entrato e non è ancora in questo elenco.</p><?php endif; ?>
+    <?php endif; ?>
     <?php $nuovo = $d->nuovo; ?>
     <details class="ui-sos-dettagli"<?php echo $nuovo->aperto ? ' open' : ''; ?>>
         <summary>Aggiungi uno studente</summary>

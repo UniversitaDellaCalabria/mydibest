@@ -107,6 +107,36 @@ final class ServizioSosTest extends DatabaseDiProva
         return (array) $this->c->get(SegnalazioniRepository::class)->perId($id);
     }
 
+    public function testLoStudenteSiRiconosceDallaMatricolaODallEmailVerificata(): void
+    {
+        $persone = $this->c->get(PersoneSos::class);
+        self::assertTrue($persone->aggiungiStudente(['nome' => 'Luca', 'cognome' => 'Neri', 'matricola' => ' 123456 ', 'email' => 'luca.neri@studenti.unical.it'], 1)->riuscito);
+        $luca = (int) $this->db->valore("SELECT id FROM sos_studenti WHERE matricola = '123456'");
+
+        // per matricola: la matricola dell'account nella forma lunga, l'email diversa e mai confermata
+        $conMatricola = ['id' => 30, 'email' => 'altra@gmail.com', 'email_personalizzata' => 1, 'matricola_studente' => 'urn:schac:matricola:123456'];
+        self::assertSame($luca, (int) ($persone->studenteDi($conMatricola)['id'] ?? 0));
+        // per email verificata, senza matricola
+        self::assertSame($this->studente, (int) ($persone->studenteDi(self::SARA)['id'] ?? 0));
+        // né l'una né l'altra
+        self::assertNull($persone->studenteDi(['matricola_studente' => '999999'] + $conMatricola));
+    }
+
+    public function testServeUnaTraEmailEMatricolaELaMatricolaNonSiRipete(): void
+    {
+        $persone = $this->c->get(PersoneSos::class);
+        $nuovo = ['nome' => 'Luca', 'cognome' => 'Neri'];
+
+        self::assertSame(PersoneSos::SERVE_UN_RECAPITO, $persone->aggiungiStudente($nuovo, 1)->messaggio);
+        // due senza email vanno bene: nella colonna resta NULL, non testo vuoto
+        self::assertTrue($persone->aggiungiStudente($nuovo + ['matricola' => '111111'], 1)->riuscito);
+        self::assertTrue($persone->aggiungiStudente($nuovo + ['matricola' => '222222'], 1)->riuscito);
+        self::assertSame(2, (int) $this->db->valore('SELECT COUNT(*) FROM sos_studenti WHERE email IS NULL'));
+        $doppia = $persone->aggiungiStudente($nuovo + ['matricola' => 'urn:schac:matricola:111111'], 1);
+        self::assertFalse($doppia->riuscito);
+        self::assertSame('C\'è già uno studente con questa matricola.', $doppia->messaggio);
+    }
+
     public function testUnInvioValido(): void
     {
         $id = $this->inviata();

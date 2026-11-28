@@ -22,7 +22,8 @@ final class EmailNonVerificataTest extends DatabaseDiProva
     {
         return [
             'utenti' => "CREATE TABLE utenti (id INT AUTO_INCREMENT PRIMARY KEY, nome VARCHAR(80) DEFAULT '', cognome VARCHAR(80) DEFAULT '', email VARCHAR(150) NULL, ruolo_id INT DEFAULT 5,
-                ruoli_secondari VARCHAR(100) DEFAULT '', email_personalizzata TINYINT DEFAULT 0, email_verificata_il DATETIME NULL, persona_id VARCHAR(80) NULL, ultimo_accesso DATETIME NULL)",
+                ruoli_secondari VARCHAR(100) DEFAULT '', email_personalizzata TINYINT DEFAULT 0, email_verificata_il DATETIME NULL, persona_id VARCHAR(80) NULL, ultimo_accesso DATETIME NULL,
+                matricola_studente VARCHAR(50) NULL)",
             'turni' => 'CREATE TABLE turni (id INT AUTO_INCREMENT PRIMARY KEY, evento_id INT DEFAULT 1, data_turno DATE NULL)',
             'prenotazioni' => "CREATE TABLE prenotazioni (id INT AUTO_INCREMENT PRIMARY KEY, turno_id INT, utente_id INT NULL, email VARCHAR(150) NULL, stato VARCHAR(30) DEFAULT 'confermata')",
         ];
@@ -104,6 +105,18 @@ final class EmailNonVerificataTest extends DatabaseDiProva
         self::assertSame('nuova@unical.it', $u2['email'], 'non personalizzata: prende l\'email dell\'identità, come prima');
         self::assertNull($u2['email_verificata_il'], 'e non ha bisogno di verifica');
         self::assertSame('nuova@unical.it', UtenteRepository::emailVerificata($u2));
+    }
+
+    public function testLaMatricolaDaStudenteSegueLIdentitaMaNonSiCancella(): void
+    {
+        $this->utente(1, 'sara@studenti.unical.it', 0, null);
+        $utenti = new UtenteRepository($this->db);
+
+        $utenti->aggiornaAccessoSso(1, 'sara@studenti.unical.it', 'Mario', 'Rossi', '123456');
+        self::assertSame('123456', $this->riga(1)['matricola_studente']);
+
+        $utenti->aggiornaAccessoSso(1, 'sara@studenti.unical.it', 'Mario', 'Rossi', '');
+        self::assertSame('123456', $this->riga(1)['matricola_studente'], 'l\'identità non la dà: resta quella di prima');
     }
 
     // ───────────── V1c: che cosa non vede chi ha un'email non verificata ─────────────

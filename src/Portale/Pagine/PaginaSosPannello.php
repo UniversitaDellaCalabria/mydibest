@@ -93,7 +93,7 @@ final class PaginaSosPannello implements Pagina
         $comuni = ['campoCsrf' => $this->csrf->campo(), 'filtro' => $area];
         $corpo = match ($scheda) {
             'aule' => Vista::rendi('pannello/_sos_aule', $comuni + $this->datiAule($area)),
-            'persone' => Vista::rendi('pannello/_sos_persone', $comuni + $this->datiPersone($rimasto['studente'] ?? null)),
+            'persone' => Vista::rendi('pannello/_sos_persone', $comuni + $this->datiPersone($rimasto['studente'] ?? null, trim((string) $r->query('cerca_studente', '')))),
             'modulo' => Vista::rendi('pannello/_sos_modulo', $comuni + $this->datiModulo($rimasto['aggiunti'] ?? null)),
             'impostazioni' => Vista::rendi('pannello/_sos_impostazioni', $comuni + $this->datiImpostazioni($rimasto['impostazioni'] ?? null)),
             'registro' => Vista::rendi('pannello/_sos_registro', $comuni + $this->registro->dati($r, $area)),
@@ -129,8 +129,11 @@ final class PaginaSosPannello implements Pagina
         return ['aule' => $aule, 'attive' => count(array_filter($aule, static fn (array $a): bool => $a['attiva'])), 'urlTutti' => 'sos_cartello.php?p_id=' . $area . '&tutte=1'];
     }
 
-    /** @param array{id: int, valori: array<string, mixed>, errore: string, conferma: bool}|null $rimasto il modulo di uno studente da ridisegnare */
-    private function datiPersone(?array $rimasto): array
+    /**
+     * @param array{id: int, valori: array<string, mixed>, errore: string, conferma: bool}|null $rimasto il modulo di uno studente da ridisegnare
+     * @param string $cerca che cosa si cerca tra chi è già entrato nel portale ('' = niente)
+     */
+    private function datiPersone(?array $rimasto, string $cerca): array
     {
         $conAnagrafe = $this->anagrafe->conta(true) > 0;
         $ruoli = $conAnagrafe ? $this->anagrafe->opzioni('ruolo') : [];
@@ -145,21 +148,27 @@ final class PaginaSosPannello implements Pagina
                 'persone' => $referenti, 'quanti' => count($referenti), 'ricerca' => $ricerca('sosa' . (int) $a['id']),
             ];
         }
-        $vuoto = ['id' => 0, 'nome' => '', 'cognome' => '', 'email' => '', 'dal' => '', 'al' => '', 'note' => '', 'attivo' => 1];
+        $vuoto = ['id' => 0, 'nome' => '', 'cognome' => '', 'email' => '', 'matricola' => '', 'dal' => '', 'al' => '', 'note' => '', 'attivo' => 1];
         $modulo = static function (array $valori, string $azione) use ($rimasto): array {
             $mio = $rimasto !== null && $rimasto['id'] === (int) $valori['id'];
 
-            return ($mio ? $rimasto['valori'] + $valori : $valori)
-                + ['azione' => $azione, 'errore' => $mio ? $rimasto['errore'] : '', 'conferma' => $mio && $rimasto['conferma'], 'aperto' => $mio];
+            // l'errore «serve l'email o la matricola» va accanto ai due campi, gli altri in cima al modulo
+            $errore = $mio ? $rimasto['errore'] : '';
+            $suiRecapiti = $errore === PersoneSos::SERVE_UN_RECAPITO;
+
+            return ($mio ? $rimasto['valori'] + $valori : $valori) + [
+                'azione' => $azione, 'errore' => $suiRecapiti ? '' : $errore, 'erroreRecapiti' => $suiRecapiti ? $errore : '',
+                'conferma' => $mio && $rimasto['conferma'], 'aperto' => $mio,
+            ];
         };
         $studenti = [];
         foreach ($this->persone->studenti() as $s) {
             $periodo = trim(($s['dal'] ? 'dal ' . date('d/m/Y', strtotime((string) $s['dal'])) : '') . ($s['al'] ? ' al ' . date('d/m/Y', strtotime((string) $s['al'])) : ''));
             $studenti[] = [
-                'id' => (int) $s['id'], 'nominativo' => trim($s['cognome'] . ' ' . $s['nome']), 'email' => $s['email'], 'note' => $s['note'],
+                'id' => (int) $s['id'], 'nominativo' => trim($s['cognome'] . ' ' . $s['nome']), 'email' => (string) $s['email'], 'matricola' => (string) $s['matricola'], 'note' => $s['note'],
                 'periodo' => $periodo === '' ? 'senza scadenza' : $periodo, 'attivo' => (int) $s['attivo'] === 1, 'avvisi' => $s['avvisi'],
                 'modulo' => $modulo([
-                    'id' => (int) $s['id'], 'nome' => $s['nome'], 'cognome' => $s['cognome'], 'email' => $s['email'], 'dal' => (string) $s['dal'],
+                    'id' => (int) $s['id'], 'nome' => $s['nome'], 'cognome' => $s['cognome'], 'email' => (string) $s['email'], 'matricola' => (string) $s['matricola'], 'dal' => (string) $s['dal'],
                     'al' => (string) $s['al'], 'note' => $s['note'], 'attivo' => (int) $s['attivo'],
                 ], 'studente_salva'),
             ];
@@ -175,6 +184,9 @@ final class PaginaSosPannello implements Pagina
             'ricercaRiserva' => $ricerca('sosr'),
             'studenti' => $studenti,
             'nuovo' => $modulo($vuoto, 'studente_aggiungi'),
+            'cerca' => $cerca,
+            'cercaCorta' => $cerca !== '' && mb_strlen($cerca) < 2,
+            'trovati' => $this->persone->cercaTraGliEntrati($cerca),
         ];
     }
 

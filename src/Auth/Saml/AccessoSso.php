@@ -180,7 +180,10 @@ final class AccessoSso
 
         $uInfo = $this->utenti->perCodiceFiscaleConRuolo($cfPulito);
         if ($uInfo !== null) {
-            $this->utenti->aggiornaAccessoSso((int) $uInfo['id'], $emailPulita, $nomePulito, $cognomePulito);
+            // La matricola da studente si aggiorna solo se l'Ateneo la manda con l'attributo suo, o con schacPersonalUniqueCode a chi non è dipendente:
+            // quel codice potrebbe arrivare anche al personale, che diventerebbe «studente» in tutto il portale
+            $matrStudAgg = trim((string) ($attributes['matricola_studente'][0] ?? ($matrDipPulita === '' ? $matrStudPulita : '')));
+            $this->utenti->aggiornaAccessoSso((int) $uInfo['id'], $emailPulita, $nomePulito, $cognomePulito, $matrStudAgg);
             // $uInfo è stato letto prima dell'UPDATE: allinea l'email così la sessione non resta con quella vecchia/vuota
             if ($emailPulita !== '' && (int) ($uInfo['email_personalizzata'] ?? 0) === 0) {
                 $uInfo['email'] = $emailPulita;

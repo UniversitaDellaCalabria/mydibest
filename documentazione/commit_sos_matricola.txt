@@ -1,0 +1,32 @@
+# I due comandi, dalla cartella del portale (le righe che iniziano con # non entrano nel messaggio).
+# Il primo e' tutto su UNA riga: si copia senza il «#» iniziale.
+#
+#   git add documentazione/commit_sos_matricola.txt documentazione/sos_aule_stato.md src/Auth/Saml/AccessoSso.php src/Auth/UtenteRepository.php src/Core/Schema/Definizioni.php src/Core/Schema/Migrazioni.php src/Portale/Pagine/AzioniSosPannello.php src/Portale/Pagine/PaginaSosPannello.php src/Portale/GuidePerRuolo.php src/SosAule/NotificheSos.php src/SosAule/PersoneSos.php strumenti/crea_ambiente_prova.sh tests/Integration/Auth/EmailNonVerificataTest.php tests/Integration/Portale/PaginaSosPannelloTest.php tests/Integration/SosAule/NotificheSosTest.php tests/Integration/SosAule/ServizioSosTest.php tests/Unit/Http/VistaTest.php viste/pannello/_sos_persone.php viste/pannello/_sos_studente.php
+#
+#   git commit --cleanup=strip -F documentazione/commit_sos_matricola.txt
+#
+# Non incluso: .gitignore (era già modificato per altro).
+
+SOS aule: studenti part-time riconosciuti anche dalla matricola
+
+Chi aggiunge uno studente a mano può scrivere la matricola, l'email o entrambe:
+ne basta una. Lo studente viene riconosciuto se la matricola è quella del suo
+account (arriva dall'Ateneo all'accesso) oppure, come prima, se l'email è quella
+verificata dell'account. Valgono sempre attivo e periodo dal/al.
+
+Schema 148: sos_studenti ha la colonna matricola (unica) e l'email diventa
+facoltativa.
+
+All'accesso con le credenziali di Ateneo la matricola da studente dell'account si
+aggiorna se l'Ateneo ne dà una diversa; se non la dà, resta quella salvata.
+Il codice generico schacPersonalUniqueCode vale solo per chi non è dipendente, e
+un valore oltre i 50 caratteri o un errore non fermano mai l'accesso.
+
+Gli avvisi a uno studente senza email in elenco vanno all'email verificata del suo
+account; senza nessuna delle due resta la notifica sul telefono.
+
+Nel pannello, scheda Persone: campo Matricola, matricola in elenco e una ricerca
+tra chi è già entrato nel portale per aggiungerlo con un pulsante. La guida
+dell'amministratore lo dice.
+
+La copia di prova anonimizzata rende finte anche queste matricole.

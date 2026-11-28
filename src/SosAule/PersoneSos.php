@@ -16,8 +16,9 @@ use Throwable;
  *
  * - Referente: il permesso vale per l'ACCOUNT con utenti.persona_id uguale a quello della lista, mai per l'email. L'email per gli avvisi si legge ogni
  *   volta da personale_ateneo. I responsabili di riserva possono fare tutto quello che fa un referente, su tutte le aule.
- * - Studente: il permesso vale per l'account con l'email VERIFICATA (UtenteRepository::emailVerificata) uguale a quella scritta dall'amministratore,
- *   se lo studente è attivo e oggi è dentro dal/al.
+ * - Studente: il permesso vale per l'account con la matricola da studente uguale (utenti.matricola_studente: arriva dall'Ateneo all'accesso, non chiede
+ *   verifiche) oppure con l'email VERIFICATA (UtenteRepository::emailVerificata) uguale a quella scritta dall'amministratore, se lo studente è attivo e oggi è
+ *   dentro dal/al. Le matricole si confrontano sempre passate da matricolaPulita(). Nella riga dello studente basta una delle due: quella che manca è NULL.
  */
 final class PersoneSos
 {
@@ -26,6 +27,9 @@ final class PersoneSos
 
     /** Le email degli studenti di Ateneo: un indirizzo diverso si accetta solo dopo conferma (lo chiede la pagina). */
     public const DOMINIO_STUDENTI = '@studenti.unical.it';
+
+    /** L'errore di uno studente senza email e senza matricola (la pagina lo mette accanto ai due campi). */
+    public const SERVE_UN_RECAPITO = 'Scrivi l\'email o la matricola.';
 
     public function __construct(private Database $db, private Orologio $orologio)
     {
@@ -47,8 +51,18 @@ final class PersoneSos
         return $pid !== '' && in_array($pid, $idsPersona, true);
     }
 
+    /** La matricola come si confronta e si salva: senza spazi, minuscola e, se arriva come «urn:…:matricola:123456», solo quello dopo l'ultimo «:». Vuota = ''. */
+    public static function matricolaPulita(string $matricola): string
+    {
+        $m = mb_strtolower(trim($matricola));
+        $dopo = strrchr($m, ':');
+
+        return $dopo === false ? $m : trim(substr($dopo, 1));
+    }
+
     /**
-     * Lo studente che corrisponde a questo account, oggi. Un'email scritta nel profilo e mai confermata non dà niente.
+     * Lo studente che corrisponde a questo account, oggi: per la matricola da studente o per l'email verificata. Un'email scritta nel profilo e mai
+     * confermata non dà niente. Se due righe diverse corrispondono allo stesso account, vale quella della matricola.
      *
      * @param array<string, mixed>|null $utente la riga di utenti
      * @param list<array<string, mixed>> $studenti righe di sos_studenti
@@ -57,13 +71,24 @@ final class PersoneSos
      */
     public static function studenteValido(?array $utente, array $studenti, string $oggi): ?array
     {
-        $email = UtenteRepository::emailVerificata($utente);
-        if ($email === null || empty($utente['id'])) {
+        if ($utente === null || empty($utente['id'])) {
             return null;
         }
-        foreach ($studenti as $s) {
-            if (mb_strtolower(trim((string) ($s['email'] ?? ''))) === $email && self::attivoIl($s, $oggi)) {
-                return $s;
+        $attivi = array_filter($studenti, static fn (array $s): bool => self::attivoIl($s, $oggi));
+        $matricola = self::matricolaPulita((string) ($utente['matricola_studente'] ?? ''));
+        if ($matricola !== '') {
+            foreach ($attivi as $s) {
+                if (self::matricolaPulita((string) ($s['matricola'] ?? '')) === $matricola) {
+                    return $s;
+                }
+            }
+        }
+        $email = UtenteRepository::emailVerificata($utente);
+        if ($email !== null) {
+            foreach ($attivi as $s) {
+                if (mb_strtolower(trim((string) ($s['email'] ?? ''))) === $email) {
+                    return $s;
+                }
             }
         }
 
@@ -215,24 +240,14 @@ final class PersoneSos
 
     // ─────────────────────────── Studenti ───────────────────────────
 
-    /** @return list<array<string, mixed>> le righe di sos_studenti con «entrato» (c'è un account con quell'email verificata) e «avvisi» */
+    /** @return list<array<string, mixed>> le righe di sos_studenti con «entrato» (c'è un account per email verificata o per matricola) e «avvisi» */
     public function studenti(): array
     {
         $righe = $this->db->righe('SELECT * FROM sos_studenti ORDER BY cognome, nome, id');
-        $entrati = [];
-        if ($righe !== []) {
-            $email = array_map(static fn (array $r): string => (string) $r['email'], $righe);
-            foreach ($this->db->righe('SELECT * FROM utenti WHERE email IN (' . implode(', ', array_fill(0, count($email), '?')) . ')', $email) as $u) {
-                $e = UtenteRepository::emailVerificata($u);
-                if ($e !== null) {
-                    $entrati[$e] = true;
-                }
-            }
-        }
         $oggi = $this->oggi();
         foreach ($righe as &$r) {
-            $r['entrato'] = isset($entrati[mb_strtolower((string) $r['email'])]);
-            $r['avvisi'] = $r['entrato'] ? [] : ['Non è ancora entrato nel portale con questa email.'];
+            $r['entrato'] = $this->accountDelloStudente($r) !== [];
+            $r['avvisi'] = $r['entrato'] ? [] : ['Non è ancora entrato nel portale.'];
             // uno studente spento si vede già come spento: l'avviso del periodo serve a quello acceso che oggi non può intervenire
             if ((int) $r['attivo'] === 1 && !self::attivoIl($r, $oggi)) {
                 $r['avvisi'][] = 'Fuori periodo: oggi non gli si può affidare niente.';
@@ -263,16 +278,15 @@ final class PersoneSos
     /** Lo studente di questo account, se oggi può intervenire. @param array<string, mixed>|null $utente @return array<string, mixed>|null */
     public function studenteDi(?array $utente): ?array
     {
-        $email = UtenteRepository::emailVerificata($utente);
-        if ($email === null) {
+        if ($utente === null || empty($utente['id'])) {
             return null;
         }
 
-        return self::studenteValido($utente, $this->db->righe('SELECT * FROM sos_studenti WHERE email = ?', [$email]), $this->oggi());
+        return self::studenteValido($utente, $this->db->righe('SELECT * FROM sos_studenti WHERE attivo = 1 ORDER BY id'), $this->oggi());
     }
 
     /**
-     * Gli account con questa email VERIFICATA: gli stessi che studenteDi riconosce. Servono a chi deve avvisare uno studente (o chi non è nell'anagrafe).
+     * Gli account con questa email VERIFICATA. Servono a chi deve avvisare qualcuno che non è nell'anagrafe (per uno studente: accountDelloStudente).
      *
      * @return list<int>
      */
@@ -292,7 +306,90 @@ final class PersoneSos
         return $account;
     }
 
-    /** @param array<string, mixed> $dati nome, cognome, email, dal, al (Y-m-d o vuoti), note, attivo (se manca: sì) */
+    /**
+     * Gli account di uno studente, gli stessi che studenteDi riconosce: quelli con la sua email verificata più quelli con la sua matricola, senza doppioni.
+     *
+     * @param array<string, mixed> $riga riga di sos_studenti
+     * @return list<int>
+     */
+    public function accountDelloStudente(array $riga): array
+    {
+        $account = $this->accountDellEmail((string) ($riga['email'] ?? ''));
+        $matricola = self::matricolaPulita((string) ($riga['matricola'] ?? ''));
+        if ($matricola !== '') {
+            // il LIKE prende le forme «urn:…:123456»; a dire se è la stessa è matricolaPulita
+            $trovati = $this->db->righe(
+                'SELECT id, matricola_studente FROM utenti WHERE LOWER(TRIM(matricola_studente)) = ? OR LOWER(TRIM(matricola_studente)) LIKE ? ORDER BY id',
+                [$matricola, '%:' . addcslashes($matricola, '%_\\')]
+            );
+            foreach ($trovati as $u) {
+                if (self::matricolaPulita((string) $u['matricola_studente']) === $matricola) {
+                    $account[] = (int) $u['id'];
+                }
+            }
+        }
+
+        return array_values(array_unique($account));
+    }
+
+    /**
+     * Chi è già entrato nel portale con una matricola da studente e non è ancora tra gli studenti di SOS aule (né per matricola né per email verificata).
+     * Il testo si cerca in cognome, nome, matricola ed email dell'account.
+     *
+     * @return list<array{id: int, nome: string, cognome: string, matricola: string, email: string}> «email» è quella verificata ('' se non c'è)
+     */
+    public function cercaTraGliEntrati(string $testo, int $quanti = 20): array
+    {
+        $testo = trim($testo);
+        if (mb_strlen($testo) < 2) {
+            return [];
+        }
+        $matricole = [];
+        $indirizzi = [];
+        foreach ($this->db->righe('SELECT email, matricola FROM sos_studenti') as $s) {
+            $matricole[self::matricolaPulita((string) $s['matricola'])] = true;
+            $indirizzi[mb_strtolower(trim((string) $s['email']))] = true;
+        }
+        unset($matricole[''], $indirizzi['']);
+
+        $like = '%' . addcslashes($testo, '%_\\') . '%';
+        $trovati = [];
+        // il limite si applica qui e non nella query: prima vanno tolti quelli già in elenco
+        foreach ($this->db->righe(
+            "SELECT * FROM utenti WHERE TRIM(IFNULL(matricola_studente, '')) <> '' AND (cognome LIKE ? OR nome LIKE ? OR matricola_studente LIKE ? OR email LIKE ?)
+             ORDER BY cognome, nome, id",
+            [$like, $like, $like, $like]
+        ) as $u) {
+            $matricola = self::matricolaPulita((string) $u['matricola_studente']);
+            $email = (string) UtenteRepository::emailVerificata($u);
+            if ($matricola === '' || isset($matricole[$matricola]) || ($email !== '' && isset($indirizzi[$email]))) {
+                continue;
+            }
+            $trovati[] = ['id' => (int) $u['id'], 'nome' => (string) $u['nome'], 'cognome' => (string) $u['cognome'], 'matricola' => $matricola, 'email' => $email];
+            if (count($trovati) >= $quanti) {
+                break;
+            }
+        }
+
+        return $trovati;
+    }
+
+    /** Aggiunge tra gli studenti una persona già entrata nel portale: tutto si rilegge dal suo account, il periodo resta vuoto. */
+    public function aggiungiDaUtente(int $utenteId, int $da): Esito
+    {
+        $u = $this->db->riga('SELECT * FROM utenti WHERE id = ?', [$utenteId]);
+        $matricola = self::matricolaPulita((string) ($u['matricola_studente'] ?? ''));
+        if ($u === null || $matricola === '') {
+            return Esito::errore('Questa persona non risulta tra gli studenti entrati nel portale.');
+        }
+        $x = $this->aggiungiStudente([
+            'nome' => (string) $u['nome'], 'cognome' => (string) $u['cognome'], 'email' => (string) UtenteRepository::emailVerificata($u), 'matricola' => $matricola,
+        ], $da);
+
+        return $x->riuscito ? Esito::ok('Aggiunto: se serve, imposta il periodo (dal/al) con Modifica.') : $x;
+    }
+
+    /** @param array<string, mixed> $dati nome, cognome, email e/o matricola (ne basta una), dal, al (Y-m-d o vuoti), note, attivo (se manca: sì) */
     public function aggiungiStudente(array $dati, int $da): Esito
     {
         $s = $this->leggiStudente($dati, 0);
@@ -300,8 +397,8 @@ final class PersoneSos
             return Esito::errore($s);
         }
         $id = $this->db->inserisci(
-            'INSERT INTO sos_studenti (nome, cognome, email, dal, al, note, attivo, aggiunto_il, aggiunto_da) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-            [$s['nome'], $s['cognome'], $s['email'], $s['dal'], $s['al'], $s['note'], $s['attivo'], $this->adesso(), $da > 0 ? $da : null]
+            'INSERT INTO sos_studenti (nome, cognome, email, matricola, dal, al, note, attivo, aggiunto_il, aggiunto_da) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [$s['nome'], $s['cognome'], $s['email'], $s['matricola'], $s['dal'], $s['al'], $s['note'], $s['attivo'], $this->adesso(), $da > 0 ? $da : null]
         );
 
         return $id > 0 ? Esito::ok($s['nome'] . ' ' . $s['cognome'] . ' è stato aggiunto.') : Esito::errore('Non è stato possibile salvare lo studente: riprova tra qualche minuto.');
@@ -318,8 +415,8 @@ final class PersoneSos
             return Esito::errore($s);
         }
         $n = $this->db->esegui(
-            'UPDATE sos_studenti SET nome = ?, cognome = ?, email = ?, dal = ?, al = ?, note = ?, attivo = ? WHERE id = ?',
-            [$s['nome'], $s['cognome'], $s['email'], $s['dal'], $s['al'], $s['note'], $s['attivo'], $id]
+            'UPDATE sos_studenti SET nome = ?, cognome = ?, email = ?, matricola = ?, dal = ?, al = ?, note = ?, attivo = ? WHERE id = ?',
+            [$s['nome'], $s['cognome'], $s['email'], $s['matricola'], $s['dal'], $s['al'], $s['note'], $s['attivo'], $id]
         );
 
         return $n >= 0 ? Esito::ok($s['nome'] . ' ' . $s['cognome'] . ' è stato salvato.') : Esito::errore('Non è stato possibile salvare lo studente: riprova tra qualche minuto.');
@@ -330,7 +427,7 @@ final class PersoneSos
      *
      * @param array<string, mixed> $dati
      * @param int $id lo studente che si sta modificando (0 = nuovo), per non vederlo come doppione di se stesso
-     * @return array{nome: string, cognome: string, email: string, dal: ?string, al: ?string, note: string, attivo: int}|string la riga pronta, o il motivo per cui non va
+     * @return array{nome: string, cognome: string, email: ?string, matricola: ?string, dal: ?string, al: ?string, note: string, attivo: int}|string la riga pronta, o il motivo per cui non va
      */
     private function leggiStudente(array $dati, int $id): array|string
     {
@@ -338,11 +435,18 @@ final class PersoneSos
         $nome = $testo('nome');
         $cognome = $testo('cognome');
         $email = mb_strtolower($testo('email'));
+        $matricola = self::matricolaPulita($testo('matricola'));
         if ($nome === '' || $cognome === '' || mb_strlen($nome) > 100 || mb_strlen($cognome) > 100) {
             return 'Scrivi nome e cognome (al massimo 100 caratteri l\'uno).';
         }
-        if (mb_strlen($email) > 150 || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+        if ($email === '' && $matricola === '') {
+            return self::SERVE_UN_RECAPITO;
+        }
+        if ($email !== '' && (mb_strlen($email) > 150 || filter_var($email, FILTER_VALIDATE_EMAIL) === false)) {
             return 'Scrivi un indirizzo email valido.';
+        }
+        if (mb_strlen($matricola) > 50) {
+            return 'La matricola è troppo lunga (al massimo 50 caratteri).';
         }
         foreach (['dal', 'al'] as $k) {
             if ($testo($k) !== '' && !(preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $testo($k), $m) && checkdate((int) $m[2], (int) $m[3], (int) $m[1]))) {
@@ -352,12 +456,15 @@ final class PersoneSos
         if ($testo('dal') !== '' && $testo('al') !== '' && $testo('al') < $testo('dal')) {
             return 'La fine del periodo viene prima dell\'inizio.';
         }
-        if ($this->db->riga('SELECT id FROM sos_studenti WHERE email = ? AND id <> ?', [$email, $id]) !== null) {
+        if ($email !== '' && $this->db->riga('SELECT id FROM sos_studenti WHERE email = ? AND id <> ?', [$email, $id]) !== null) {
             return 'C\'è già uno studente con questa email.';
+        }
+        if ($matricola !== '' && $this->db->riga('SELECT id FROM sos_studenti WHERE matricola = ? AND id <> ?', [$matricola, $id]) !== null) {
+            return 'C\'è già uno studente con questa matricola.';
         }
 
         return [
-            'nome' => $nome, 'cognome' => $cognome, 'email' => $email, 'dal' => $testo('dal') ?: null, 'al' => $testo('al') ?: null,
+            'nome' => $nome, 'cognome' => $cognome, 'email' => $email === '' ? null : $email, 'matricola' => $matricola === '' ? null : $matricola, 'dal' => $testo('dal') ?: null, 'al' => $testo('al') ?: null,
             'note' => mb_substr($testo('note'), 0, 500), 'attivo' => !array_key_exists('attivo', $dati) || !empty($dati['attivo']) ? 1 : 0,
         ];
     }

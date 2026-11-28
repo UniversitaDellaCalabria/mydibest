@@ -301,12 +301,25 @@ final class NotificheSos
         return $out;
     }
 
-    /** @param array<string, mixed> $studente riga di sos_studenti @return array{email: string, utenti: list<int>} */
+    /**
+     * L'email è quella della riga; se la riga non ne ha, quella verificata del primo account trovato. Senza nessuna delle due restano le notifiche agli
+     * account; senza nemmeno un account non parte niente e resta scritto nel log del server.
+     *
+     * @param array<string, mixed> $studente riga di sos_studenti
+     * @return array{email: string, utenti: list<int>}
+     */
     private function recapitoStudente(array $studente): array
     {
+        $utenti = $this->persone->accountDelloStudente($studente);
         $email = mb_strtolower(trim((string) $studente['email']));
+        if ($email === '' && $utenti !== []) {
+            $email = (string) UtenteRepository::emailVerificata($this->utenti->perId($utenti[0]));
+        }
+        if ($email === '' && $utenti === []) {
+            error_log('[SOS aule] studente ' . (int) $studente['id'] . ' senza email e mai entrato nel portale: non si può avvisare');
+        }
 
-        return ['email' => $email, 'utenti' => $this->persone->accountDellEmail($email)];
+        return ['email' => $email, 'utenti' => $utenti];
     }
 
     /**

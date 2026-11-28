@@ -748,12 +748,13 @@ final class Definizioni
             nominativo VARCHAR(200) NOT NULL DEFAULT '', aggiunto_il DATETIME DEFAULT CURRENT_TIMESTAMP, aggiunto_da INT DEFAULT NULL,
             UNIQUE KEY uq_ambito_aula_persona (ambito, aula_id, persona_id), INDEX idx_persona (persona_id), INDEX idx_aula (aula_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
-        // v147: gli studenti part-time, inseriti a mano: il permesso vale per l'account con l'email VERIFICATA uguale, attivo e dentro dal/al (NULL = senza limite)
+        // v147: gli studenti part-time, inseriti a mano: il permesso vale per l'account con l'email VERIFICATA uguale, attivo e dentro dal/al (NULL = senza limite).
+        // v148: oppure per l'account con la stessa matricola da studente (salvata pulita: PersoneSos::matricolaPulita). Basta una tra email e matricola; quella che manca è NULL, mai ''
         'sos_studenti' => "CREATE TABLE IF NOT EXISTS sos_studenti (
-            id INT AUTO_INCREMENT PRIMARY KEY, nome VARCHAR(100) NOT NULL DEFAULT '', cognome VARCHAR(100) NOT NULL DEFAULT '', email VARCHAR(150) NOT NULL,
-            dal DATE DEFAULT NULL, al DATE DEFAULT NULL, attivo TINYINT(1) NOT NULL DEFAULT 1, note VARCHAR(500) NOT NULL DEFAULT '',
+            id INT AUTO_INCREMENT PRIMARY KEY, nome VARCHAR(100) NOT NULL DEFAULT '', cognome VARCHAR(100) NOT NULL DEFAULT '', email VARCHAR(150) DEFAULT NULL,
+            matricola VARCHAR(50) DEFAULT NULL, dal DATE DEFAULT NULL, al DATE DEFAULT NULL, attivo TINYINT(1) NOT NULL DEFAULT 1, note VARCHAR(500) NOT NULL DEFAULT '',
             aggiunto_il DATETIME DEFAULT CURRENT_TIMESTAMP, aggiunto_da INT DEFAULT NULL,
-            UNIQUE KEY uq_email (email)
+            UNIQUE KEY uq_email (email), UNIQUE KEY uq_matricola (matricola)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         // v147: i tipi di problema e gli esiti «non risolto», modificabili dal pannello (righe di partenza: App\SosAule\VociDiPartenza). chiede_testo = con questa voce
         // («Altro») la descrizione, o la nota, è obbligatoria: così la regola resta anche se la voce viene rinominata. Una voce usata non si cancella, si spegne.
@@ -796,6 +797,10 @@ final class Definizioni
     public static function colonne(): array
     {
     return [
+        // v148: studenti di SOS aule riconosciuti anche dalla matricola; l'email diventa facoltativa. Un ALTER solo: se non riesce si riprova tutto alla richiesta dopo
+        'sos_studenti' => [
+            'matricola' => 'ADD COLUMN matricola VARCHAR(50) DEFAULT NULL, ADD UNIQUE KEY uq_matricola (matricola), MODIFY email VARCHAR(150) DEFAULT NULL',
+        ],
         // v126: MyForms, compiti automatici del cron (App\Forms\CronForms). chiusura_avvisata_il = quando il form si è chiuso da solo (una volta sola per form);
         // conserva_avvisata_il = quando il proprietario è stato avvisato della cancellazione delle risposte vecchie; conserva_fino_al = le risposte inviate prima
         // di questo momento erano incluse nell'avviso: solo quelle si possono cancellare, e non prima di 7 giorni dall'avviso

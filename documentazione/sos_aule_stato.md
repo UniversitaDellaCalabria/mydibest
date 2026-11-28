@@ -521,3 +521,62 @@ Nelle istruzioni ci sono cose che il comando non diceva o diceva diversamente:
 
 1. Controllare il diff, poi i due comandi in cima a `commit_sos_aule.txt`.
 2. `bash strumenti/crea_pacchetto.sh`, poi le istruzioni: `mydibest_pp`, produzione, configurazione dal pannello.
+
+## Passo S9 — studenti riconosciuti anche dalla matricola (28/11/2026)
+
+Schema **148** (`sos_studenti`: colonna `matricola` unica, `email` facoltativa). Nessun commit, nessun pacchetto.
+
+### File
+
+| File | Cosa fa |
+|---|---|
+| `Definizioni.php`, `Migrazioni.php` | v148: tabella nuova e, su un database con la 147, un solo `ALTER` |
+| `src/SosAule/PersoneSos.php` | `matricolaPulita`, riconoscimento per matricola o email verificata, `accountDelloStudente`, ricerca tra chi è entrato, `aggiungiDaUtente`, controlli del modulo |
+| `src/SosAule/NotificheSos.php` | recapito dello studente senza email in elenco |
+| `src/Auth/UtenteRepository.php`, `Saml/AccessoSso.php` | l'accesso aggiorna `matricola_studente` (non la cancella mai) |
+| `AzioniSosPannello.php`, `PaginaSosPannello.php`, `_sos_persone.php`, `_sos_studente.php` | campo, matricola in elenco, ricerca e «Aggiungi» |
+| `strumenti/crea_ambiente_prova.sh` | `matr matricola` per `sos_studenti` |
+| `ServizioSosTest`, `NotificheSosTest`, `EmailNonVerificataTest`, `PaginaSosPannelloTest`, `VistaTest` | casi del passo e dati di prova delle viste |
+| `documentazione/commit_sos_matricola.txt` | i due comandi e il messaggio |
+
+`strumenti/prove/oop/pagine_sos.php` non controlla i testi cambiati: non l'ho toccato.
+
+### Scelte mie (da controllare)
+
+- L'elenco degli studenti non è una tabella: «Matricola: …» (o «—») è la prima voce della riga sotto il nome, non una colonna a sé.
+- Se due righe diverse corrispondono allo stesso account (una per matricola, una per email), vale quella della matricola.
+- Nei risultati della ricerca si vede l'email **verificata**, cioè quella che verrà copiata; altrimenti «nessuna email verificata». Anche l'esclusione di chi è già in elenco usa matricola ed email verificata.
+- Con meno di 2 caratteri la ricerca dice «Scrivi almeno 2 caratteri.».
+- Matricola oltre i 50 caratteri: errore.
+- Solo «Scrivi l'email o la matricola.» compare accanto ai due campi; gli altri errori restano in cima al modulo.
+- La frase sopra l'elenco diceva «Entrano nel portale con la loro email istituzionale»: ora «con le credenziali di Ateneo».
+- Nel registro delle attività c'è anche la matricola (aggiunta a mano, modifica, tolta); per l'aggiunta dalla ricerca c'è l'id dell'account.
+
+### Prove lanciate (un file alla volta)
+
+| File | Esito |
+|---|---|
+| `tests/Integration/SosAule/ServizioSosTest.php` | OK, 5 prove, 49 controlli |
+| `tests/Integration/SosAule/NotificheSosTest.php` | OK, 4 prove, 26 controlli |
+| `tests/Integration/Auth/EmailNonVerificataTest.php` | OK, 13 prove, 53 controlli |
+| `tests/Integration/Portale/PaginaSosPannelloTest.php` | OK, 5 prove, 14 controlli |
+| `tests/Unit/Http/VistaTest.php` | OK, 23 prove, 494 controlli |
+| `tests/Unit/SosAule/RegoleSosTest.php` | OK, 11 prove, 15 controlli |
+
+`php -l` pulito e nessun BOM sui file PHP toccati; `bash -n` sullo script. MariaDB era già accesa: l'ho lasciata così.
+
+Controlli usa e getta: la `sos_studenti` della 147 con una riga, aggiornata due volte su un database temporaneo (poi cancellato), senza errori; la scheda «Persone» con dati finti a 375 px senza scorrimento orizzontale (fuori dalla cornice del pannello).
+
+### Cosa NON ho lanciato né provato
+
+- La suite intera, `esegui.php`, `apache_nucleo.sh`.
+- `PaginaSosTest`, `PaginaSosInterventiTest`, `PaginaSosCartelloTest`, `CronSosTest` (passano da `PersoneSos` o dalle stesse tabelle, ma non erano nell'elenco).
+- `Migrazioni::aggiorna` per intero su un database con la 147; l'accesso SSO vero (il parametro passato da `AccessoSso` è controllato solo leggendo); l'anonimizzazione; email e notifiche vere; un telefono vero.
+
+### Dubbi
+
+- **Forma della matricola dall'Ateneo.** `utenti.matricola_studente` è di 50 caratteri e salva il valore com'è: un `urn:…` più lungo verrebbe troncato o rifiutato. Conviene guardare sul server com'è una matricola già salvata.
+- **`schacPersonalUniqueCode`.** `AccessoSso` lo usa come matricola studente se manca l'attributo dedicato (lo faceva già per gli account nuovi). Ora aggiorna anche quelli esistenti: se l'Ateneo lo manda anche a chi non è studente, quell'account risulterebbe «studente» in tutto il portale.
+- La guida per l'amministratore (`GuidePerRuolo`), le voci di Didacticus e le istruzioni di caricamento parlano solo dell'email: non toccate.
+- Le istruzioni di caricamento dicono «schema fino alla 147»: se la 147 e la 148 vanno insieme sul server, vanno aggiornate.
+- Nella copia di prova, una matricola salvata in forma `urn:…` in `utenti` e pulita in `sos_studenti` diventerebbe due numeri finti diversi.

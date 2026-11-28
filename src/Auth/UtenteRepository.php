@@ -56,10 +56,19 @@ final class UtenteRepository
 
     /**
      * Accesso SSO di un utente già registrato: data dell'accesso, email dell'IdP (se non personalizzata dall'utente)
-     * e nome/cognome se erano rimasti vuoti.
+     * e nome/cognome se erano rimasti vuoti. La matricola da studente, se l'Ateneo la dà, segue quella dell'IdP (account nati prima della colonna,
+     * passaggio alla magistrale); se non la dà, quella salvata resta.
      */
-    public function aggiornaAccessoSso(int $id, string $email, string $nome, string $cognome): void
+    public function aggiornaAccessoSso(int $id, string $email, string $nome, string $cognome, string $matricolaStudente = ''): void
     {
+        // Oltre i 50 caratteri della colonna non si scrive; e un errore qui non deve mai fermare l'accesso
+        if ($matricolaStudente !== '' && mb_strlen($matricolaStudente) <= 50) {
+            try {
+                $this->db->esegui('UPDATE utenti SET matricola_studente = ? WHERE id = ? AND NOT (matricola_studente <=> ?)', [$matricolaStudente, $id, $matricolaStudente]);
+            } catch (\Throwable $e) {
+                error_log('Accesso SSO, matricola da studente non aggiornata (utente ' . $id . '): ' . $e->getMessage());
+            }
+        }
         // Se l'identità (Ateneo, SPID, CIE) dà la STESSA email che l'utente aveva scelto a mano e mai confermato, la conferma l'identità: è la prova che è sua.
         // Un'email diversa non si tocca, e un'identità senza email non verifica mai niente. (Va prima di «email = …»: gli assegnamenti si leggono da sinistra.)
         $identita = strtolower(trim($email));

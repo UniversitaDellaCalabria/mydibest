@@ -130,6 +130,36 @@ final class NotificheSosTest extends DatabaseDiProva
         self::assertStringContainsString('non è più affidata a te: non serve più che tu vada', html_entity_decode($mailer->inviate[0]['corpo'], ENT_QUOTES));
     }
 
+    public function testStudenteSenzaEmailMaConLaMatricolaRiceveAllEmailDelSuoAccount(): void
+    {
+        $mailer = new MailerFinto();
+        $c = new Container();
+        $c->istanza(Container::class, $c);
+        $c->istanza(Database::class, $this->db);
+        $c->istanza(Orologio::class, new OrologioFisso('2026-11-28 10:14:00'));
+        $c->istanza(IndirizzoClient::class, new ClientFinto());
+        $c->istanza(Sito::class, new Sito(dirname(__DIR__, 3), 'https://portale.test/mydibest'));
+        $c->istanza(Mailer::class, $mailer);
+        \App\Assistenza\Registrazione::registra($c);
+
+        $aula = $c->get(AuleRepository::class)->aggiungi(['nome' => '5C2'], 1);
+        $this->db->esegui("INSERT INTO personale_ateneo (id, nome, cognome, email, attivo) VALUES ('P-1', 'Anna', 'Rossi', 'referente@unical.it', 1)");
+        self::assertTrue($c->get(PersoneSos::class)->aggiungiReferente('aula', $aula, 'P-1', 1)->riuscito);
+        $this->db->esegui("INSERT INTO utenti (id, nome, cognome, email, persona_id) VALUES (4, 'Anna', 'Rossi', 'referente@unical.it', 'P-1')");
+        $this->db->esegui("INSERT INTO utenti (id, nome, cognome, email, matricola_studente) VALUES (20, 'Sara', 'Verdi', 'sara.verdi@studenti.unical.it', '123456')");
+        self::assertTrue($c->get(PersoneSos::class)->aggiungiStudente(['nome' => 'Sara', 'cognome' => 'Verdi', 'matricola' => '123456'], 1)->riuscito);
+        $tipo = (int) $this->db->valore("SELECT id FROM sos_tipi WHERE nome = 'Proiettore o schermo'");
+        $docente = (array) $this->db->riga('SELECT * FROM utenti WHERE id = 3');
+        $referente = (array) $this->db->riga('SELECT * FROM utenti WHERE id = 4');
+        $servizio = $c->get(ServizioSos::class);
+        $id = $servizio->invia($docente, ['aula_id' => $aula, 'tipo_id' => $tipo, 'urgenza' => 'ferma', 'descrizione' => 'Non si accende'], [])->id;
+        self::assertTrue($servizio->affida($id, $referente, (int) $this->db->valore('SELECT id FROM sos_studenti'))->riuscito);
+
+        $c->get(NotificheSos::class)->affidata($id, $referente);
+
+        self::assertSame(['sara.verdi@studenti.unical.it'], array_map(static fn (array $m): string => strtolower($m['a']), $mailer->inviate));
+    }
+
     public function testSenzaReferentiVaAllaRiservaUnaEmailPerPersona(): void
     {
         $mailer = new MailerFinto();

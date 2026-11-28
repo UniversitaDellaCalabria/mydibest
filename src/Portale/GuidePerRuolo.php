@@ -419,7 +419,7 @@ final class GuidePerRuolo
                     ['titolo' => 'Le aule',
                      'passi' => ['Scheda <b>«Aule»</b>: per ogni aula scrivi nome (per esempio 5C2) ed edificio. Ognuna ha il suo QR.', 'Un’aula con segnalazioni non si cancella: si spegne.', '«Rigenera il QR» solo se serve davvero: il cartello già stampato smette di valere.']],
                     ['titolo' => 'Le persone',
-                     'passi' => ['Scheda <b>«Persone»</b>: per ogni aula aggiungi i referenti cercandoli in anagrafe, poi i responsabili di riserva.', 'Aggiungi gli studenti part-time con l’email di Ateneo e il periodo dal/al.', 'Leggi gli avvisi in rosso: dicono chi non riceve niente o non è ancora entrato nel portale.']],
+                     'passi' => ['Scheda <b>«Persone»</b>: per ogni aula aggiungi i referenti cercandoli in anagrafe, poi i responsabili di riserva.', 'Aggiungi gli studenti part-time con la matricola o l’email di Ateneo e il periodo dal/al; chi è già entrato nel portale lo trovi con «Cerca tra chi è già entrato».', 'Leggi gli avvisi in rosso: dicono chi non riceve niente o non è ancora entrato nel portale.']],
                     ['titolo' => 'Modulo e impostazioni',
                      'passi' => ['Scheda <b>«Modulo»</b>: etichette dei campi, campi aggiunti, tipi di problema ed esiti «non risolto», con l’anteprima.', 'Scheda <b>«Impostazioni»</b>: chi può inviare, telefono di riserva, orari di presidio, minuti dei promemoria, testo introduttivo, giorni di conservazione delle foto.', 'Il promemoria parte al primo giro del cron dopo i minuti scelti: può arrivare fino a 15 minuti dopo.']],
                     ['titolo' => 'Cartelli e accensione',

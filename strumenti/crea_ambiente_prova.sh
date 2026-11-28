@@ -581,7 +581,7 @@ costruisci_aggiornamenti() {
     # --- SOS aule (le foto in uploads/sos non si copiano) ---
     tab sos_segnalazioni;          persona email nome cognome; tel telefono; svuota descrizione esito_nota inoltrata_a campi_extra_json; fine
     tab sos_cronologia;            nominativo chi; svuota nota; fine
-    tab sos_studenti;              persona email nome cognome; svuota note; fine
+    tab sos_studenti;              persona email nome cognome; matr matricola; svuota note; fine
     tab sos_referenti;             nominativo nominativo; fine
 
     # --- registri ---
