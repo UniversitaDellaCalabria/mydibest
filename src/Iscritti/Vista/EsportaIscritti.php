@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Iscritti\Vista;
 
 use App\Infrastructure\Documenti\TabellaEsportabile;
+use App\Iscrizioni\Allegati;
 
 /** Esportazione degli iscritti di un'area in Excel (tabella HTML) e CSV: stesso testo di sempre, scritto direttamente sull'output. */
 final class EsportaIscritti
@@ -141,7 +142,10 @@ final class EsportaIscritti
             }
         }
 
-        return $valore;
+        // Gli allegati escono come indirizzi della pagina che chiede l'accesso, non come percorsi del file
+        return is_string($valore) && str_contains($valore, Allegati::CARTELLA)
+            ? Allegati::inTesto($valore, \App\Core\App::get(\App\Core\Sito::class)->urlBase() . '/')
+            : $valore;
     }
 
     /**

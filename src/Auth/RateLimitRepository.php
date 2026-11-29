@@ -13,10 +13,10 @@ final class RateLimitRepository
     {
     }
 
-    /** Pulisce i record più vecchi di un'ora, per tenere la tabella piccola. */
+    /** Pulisce i record più vecchi di un giorno (la finestra più lunga in uso: le email di massa), per tenere la tabella piccola. */
     public function pulisci(): void
     {
-        $this->db->esegui('DELETE FROM rate_limit_attempts WHERE hit_at < DATE_SUB(NOW(), INTERVAL 1 HOUR)');
+        $this->db->esegui('DELETE FROM rate_limit_attempts WHERE hit_at < DATE_SUB(NOW(), INTERVAL 1 DAY)');
     }
 
     /** Tentativi nella finestra temporale corrente. */

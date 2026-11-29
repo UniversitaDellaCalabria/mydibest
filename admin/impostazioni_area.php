@@ -128,7 +128,7 @@ if (isset($_POST['save_pagina_config'])) {
     $logo_att_query = [];
     if (isset($_FILES['logo_attestato_file'])) {
         $upload_dir = dirname(__DIR__) . '/uploads/';
-        $fn = secure_upload($_FILES['logo_attestato_file'], $upload_dir, ['jpg','jpeg','png','gif','webp','svg'], ['image/jpeg','image/png','image/gif','image/webp','image/svg+xml']);
+        $fn = secure_upload($_FILES['logo_attestato_file'], $upload_dir, ['jpg','jpeg','png','gif','webp'], ['image/jpeg','image/png','image/gif','image/webp']);
         if ($fn) $logo_att_query = ['logo_attestato_path' => 'uploads/' . $fn];
     }
 
@@ -356,7 +356,8 @@ if (isset($_POST['save_pagina_config'])) {
             <div class="row g-3">
                 <div class="col-md-12">
                     <label for="c-logo-attestato-file" class="form-label small fw-bold">Upload Logo per Attestato</label>
-                    <input id="c-logo-attestato-file" type="file" name="logo_attestato_file" class="form-control" accept="image/*">
+                    <input id="c-logo-attestato-file" type="file" name="logo_attestato_file" class="form-control" accept="image/png,image/jpeg,image/gif,image/webp">
+                    <div class="form-text">Immagine PNG, JPG, GIF o WEBP.</div>
                     <?php if(!empty($page_cfg['logo_attestato_path'])): ?>
                         <div class="mt-2 p-2 border rounded bg-white d-flex align-items-center gap-3">
                             <img src="../<?php echo htmlspecialchars($page_cfg['logo_attestato_path']); ?>" alt="Logo Attestato Corrente" style="height: 40px; object-fit: contain;">

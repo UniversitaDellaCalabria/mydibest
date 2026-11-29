@@ -155,7 +155,10 @@ final class ServizioPrenotazioni
         $custom = [];
         foreach ($post as $k => $v) {
             if (strpos((string) $k, 'custom_') === 0) {
-                $custom[str_replace('custom_', '', (string) $k)] = is_array($v) ? implode(', ', $v) : trim((string) $v);
+                $valore = is_array($v) ? implode(', ', $v) : trim((string) $v);
+                if (!Allegati::scrittoAMano($valore)) {
+                    $custom[str_replace('custom_', '', (string) $k)] = $valore;
+                }
             }
         }
         // Campo «Scuola»: nome ufficiale e codice meccanografico se scelta dall'anagrafe
@@ -283,7 +286,7 @@ final class ServizioPrenotazioni
      */
     private function salvaAllegati(array $files, array &$custom): void
     {
-        $cartella = $this->sito->radice() . '/uploads/allegati_prenotazioni/';
+        $cartella = $this->sito->radice() . '/' . Allegati::CARTELLA;
         foreach ($files as $k => $f) {
             if (strpos((string) $k, 'custom_') !== 0) {
                 continue;
@@ -297,9 +300,11 @@ final class ServizioPrenotazioni
                     'name' => is_array($f['name']) ? $f['name'][$i] : $f['name'],
                     'error' => is_array($f['error']) ? $f['error'][$i] : $f['error'],
                 ];
+                // la cartella nasce chiusa al web prima che ci arrivi il file (uploads/ non è nel pacchetto)
+                $this->upload->cartellaRimandata($cartella, Allegati::HTACCESS);
                 $nome = $this->upload->salva($file, $cartella, self::ESTENSIONI_ALLEGATI, self::MIME_ALLEGATI);
                 if ($nome !== null) {
-                    $percorsi[] = 'uploads/allegati_prenotazioni/' . $nome;
+                    $percorsi[] = Allegati::CARTELLA . $nome;
                 }
             }
             if (!empty($percorsi)) {

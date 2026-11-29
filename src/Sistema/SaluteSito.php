@@ -6,11 +6,13 @@ namespace App\Sistema;
 
 use App\Core\Ambiente;
 use App\Core\Sito;
+use App\Infrastructure\Sicurezza\Antivirus;
 use App\Sistema\Backup\StatoBackup;
 
 /**
  * Controllo di salute del portale, una riga con semaforo per voce (pagina Sistema):
- * processi automatici (cron), spazio su disco, ultimo backup riuscito, certificato HTTPS, email.
+ * processi automatici (cron), spazio su disco, ultimo backup riuscito, certificato HTTPS, email,
+ * cartelle dei file privati (il loro .htaccess), antivirus, segnalazioni della Content-Security-Policy e revisione dei permessi.
  *
  * Semafori: verde = a posto, giallo = da guardare, rosso = qualcosa non va, grigio = non valutabile
  * (processo non programmato, copia di prova o ambiente locale, certificato non raggiungibile).
@@ -32,6 +34,12 @@ final class SaluteSito
     /** Giorni alla scadenza del certificato: da «verde» in su verde, da «rosso» a «verde» giallo (avviso sotto i 30), sotto «rosso» rosso. */
     public const SOGLIA_CERTIFICATO_GIORNI = [30, 7];
 
+    /** Segnalazioni CSP nelle ultime 24 ore: oltre questo numero è giallo. */
+    public const SOGLIA_SEGNALAZIONI_CSP = 20;
+
+    /** Le cartelle di uploads/ con file privati, oltre a quelle che si possono tenere sul NAS (ControlloSito::CARTELLE_SUL_NAS). */
+    private const ALTRE_CARTELLE_PRIVATE = ['comunicazioni', 'didacticus', 'sos', 'forms', 'pubblicazioni', 'protocollo_file', 'firme_conservate'];
+
     private const CERT_TENTA_DI_NUOVO_DOPO = 3600;
     private const CERT_VALIDO_PER = 86400;
 
@@ -45,7 +53,10 @@ final class SaluteSito
         private LogEmailRepository $logEmail,
         private Ambiente $ambiente,
         private bool $ambienteLocale,
+        private SegnalazioniCsp $csp,
+        private ImpostazioniSistemaRepository $impostazioni,
         private ?\Closure $certificato = null,
+        private ?Antivirus $antivirus = null,
     ) {
     }
 
@@ -152,7 +163,48 @@ final class SaluteSito
             ],
             'certificato' => ['scade' => $this->scadenzaCertificato()],
             'email' => $email,
+            'cartelle_private' => self::cartelleSenzaProtezione($radice . '/uploads'),
+            'antivirus' => $this->statoAntivirus(),
+            'csp' => $this->csp->riepilogo(),
+            'revisione_permessi' => ['ultima' => $this->impostazioni->revisionePermessiIl()],
         ];
+    }
+
+    /** «risponde»: un controllo vero su un file del portale arriva in fondo. @return array{configurato: bool, risponde: bool}|null */
+    private function statoAntivirus(): ?array
+    {
+        return $this->antivirus === null ? null : [
+            'configurato' => $this->antivirus->configurato(),
+            'risponde' => $this->antivirus->controlla(__FILE__) !== Antivirus::NON_DISPONIBILE,
+        ];
+    }
+
+    /**
+     * Le cartelle dei file privati che esistono ma non hanno il loro .htaccess: «Require all denied», oppure per gli allegati delle prenotazioni
+     * quello che rimanda alla pagina che chiede l'accesso (App\Iscrizioni\Allegati::HTACCESS). Una cartella che non c'è non ha file da proteggere.
+     *
+     * @return list<string> i nomi delle cartelle
+     */
+    public static function cartelleSenzaProtezione(string $uploads): array
+    {
+        $senza = [];
+        foreach ([...ControlloSito::CARTELLE_SUL_NAS, ...self::ALTRE_CARTELLE_PRIVATE] as $c) {
+            if (!is_dir("$uploads/$c")) {
+                continue;
+            }
+            $f = "$uploads/$c/.htaccess";
+            $testo = is_file($f) ? (string) file_get_contents($f) : '';
+            // le righe di commento non proteggono niente
+            $testo = (string) preg_replace('/^\s*#.*$/m', '', $testo);
+            $attesa = $c === 'allegati_prenotazioni'
+                ? '/^\s*RewriteEngine\s+On\b.*allegato_prenotazione\.php.*\[F\]/ims'
+                : '/^\s*(Require\s+all\s+denied|Deny\s+from\s+all)\b/im';
+            if (preg_match($attesa, $testo) !== 1) {
+                $senza[] = $c;
+            }
+        }
+
+        return $senza;
     }
 
     /** Scadenza del certificato HTTPS del sito (timestamp), null se non leggibile. Il risultato vale un giorno (un'ora se la lettura è fallita). */
@@ -235,7 +287,81 @@ final class SaluteSito
 
         $riga('email', 'Email', self::esitoEmail((array) ($d['email'] ?? []), $adesso));
 
+        $riga('cartelle_private', 'Cartelle dei file privati', self::esitoCartelle($d['cartelle_private'] ?? null));
+        $riga('antivirus', 'Antivirus', self::esitoAntivirus($d['antivirus'] ?? null));
+        $riga('csp', 'Segnalazioni di sicurezza delle pagine (CSP)', self::esitoSegnalazioni($d['csp'] ?? null));
+        $riga('revisione_permessi', 'Revisione dei permessi', self::esitoRevisione($d['revisione_permessi'] ?? null, $adesso));
+
         return $righe;
+    }
+
+    /**
+     * Mai rossa (non entra nell'avviso quotidiano: per questo c'è il promemoria del cron).
+     *
+     * @param array{ultima: ?int}|null $r
+     * @return array{0: string, 1: string}
+     */
+    public static function esitoRevisione(?array $r, int $adesso): array
+    {
+        if ($r === null) {
+            return [self::GRIGIO, 'non controllata'];
+        }
+        $ultima = $r['ultima'];
+        $quando = $ultima === null ? 'mai fatta' : 'ultima il ' . date('d/m/Y', $ultima);
+
+        return ImpostazioniSistemaRepository::revisioneDaFare($ultima, $adesso)
+            ? [self::GIALLO, 'Revisione dei permessi da fare (' . $quando . '): Sistema → Revisione dei permessi']
+            : [self::VERDE, $quando];
+    }
+
+    /**
+     * @param list<string>|null $senza le cartelle senza il loro .htaccess
+     * @return array{0: string, 1: string}
+     */
+    public static function esitoCartelle(?array $senza): array
+    {
+        if ($senza === null) {
+            return [self::GRIGIO, 'non controllate'];
+        }
+
+        return $senza === []
+            ? [self::VERDE, 'tutte chiuse al web']
+            : [self::ROSSO, 'senza la protezione .htaccess (i file si possono aprire dall\'indirizzo): ' . implode(', ', array_map(static fn (string $c): string => "uploads/$c", $senza))];
+    }
+
+    /**
+     * @param array{configurato: bool, risponde: bool}|null $a
+     * @return array{0: string, 1: string}
+     */
+    public static function esitoAntivirus(?array $a): array
+    {
+        if ($a === null) {
+            return [self::GRIGIO, 'non controllato'];
+        }
+        if (!$a['configurato']) {
+            return [self::GIALLO, 'non impostato: i file caricati non vengono controllati (riga ANTIVIRUS del file .env)'];
+        }
+
+        return $a['risponde']
+            ? [self::VERDE, 'attivo sui file caricati']
+            : [self::ROSSO, 'impostato ma non risponde: i file vengono accettati senza controllo'];
+    }
+
+    /**
+     * @param array{totale: int, regole: list<array{regola: string, quante: int, pagina: string}>}|null $r di SegnalazioniCsp::riepilogo()
+     * @return array{0: string, 1: string}
+     */
+    public static function esitoSegnalazioni(?array $r): array
+    {
+        if ($r === null) {
+            return [self::GRIGIO, 'non controllate'];
+        }
+        $t = $r['totale'] . ' nelle ultime 24 ore';
+        if ($r['regole']) {
+            $t .= '. Più violate: ' . implode('; ', array_map(static fn (array $v): string => $v['regola'] . ' (' . $v['quante'] . ', pagina ' . $v['pagina'] . ')', $r['regole']));
+        }
+
+        return [$r['totale'] > self::SOGLIA_SEGNALAZIONI_CSP ? self::GIALLO : self::VERDE, $t];
     }
 
     /** @return array{0: string, 1: string} */

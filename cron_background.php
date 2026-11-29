@@ -167,6 +167,15 @@ if (date('N') >= 1) {
 }
 
 // =========================================================================
+// REVISIONE DEI PERMESSI: se l'ultima ha più di 6 mesi (o non è mai stata fatta), un'email agli amministratori, al massimo una ogni 7 giorni
+// =========================================================================
+try {
+    echo \App\Core\App::get(\App\Portale\Revisione\PromemoriaRevisione::class)->cron();
+} catch (\Throwable $e) {
+    error_log('Cron, revisione dei permessi: ' . $e->getMessage());
+}
+
+// =========================================================================
 // TASK 1j: RIEPILOGO SETTIMANALE «DA FARE PER TE» alle persone che hanno cose in attesa (conferme, firme, registri, schede, verbali, pratiche…),
 // una volta a settimana, dal lunedì al venerdì dalle 7; il Direttore ci trova anche il cruscotto. RIEPILOGO_PERSONE=0 nel .env lo spegne.
 // =========================================================================

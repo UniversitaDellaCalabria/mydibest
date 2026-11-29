@@ -109,6 +109,11 @@ final class AreaPersonaleTest extends IscrizioniBase
         $this->assertSame($t, $r['turno_id']);
         $this->assertSame([], $this->mailer->inviate);
         $this->assertStringContainsString('Operazione non autorizzata', (string) $this->area()->modifica($p, 99, 'altro@prova.it', 0, 'a', 'b', 'c@d.it', '', [], self::BASE));
+
+        // il percorso di un allegato non si scrive a mano: chi mettesse quello di un altro ne risulterebbe titolare
+        $altrui = 'uploads/allegati_prenotazioni/di_un_altro.pdf';
+        $this->area()->modifica($p, 4, self::EMAIL, 0, 'Luca', 'Rossi', 'nuova@prova.it', 'M1', ['custom_allegato' => $altrui, 'custom_classe' => $altrui, 'custom_note' => "x, $altrui"], self::BASE);
+        $this->assertSame('{"allegato":"uploads\/allegati_prenotazioni\/a.pdf","classe":"2B"}', $this->db->valore('SELECT dati_custom_json FROM prenotazioni WHERE id = ?', [$p]), 'restano i valori di prima');
     }
 
     public function testCambioTurnoVersoUnTurnoLiberoPromuoveLaCodaDiQuelloLasciato(): void

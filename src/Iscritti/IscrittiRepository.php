@@ -57,16 +57,26 @@ final class IscrittiRepository
     }
 
     /**
-     * Email, nome e cognome delle prenotazioni confermate dell'area (o di un turno), come get_destinatari_email_massiva().
+     * Email, nome e cognome degli iscritti confermati dell'area (o di un turno), una riga per indirizzo (senza distinguere maiuscole e minuscole).
      *
+     * @param list<int>|null $attivita solo gli iscritti di queste attività (chi non gestisce tutta l'area); null = tutta l'area
      * @return list<array<string, string|null>>
      */
-    public function destinatariEmailMassiva(int $paginaId, int $turnoId = 0): array
+    public function destinatariEmailMassiva(int $paginaId, int $turnoId = 0, ?array $attivita = null): array
     {
+        if ($attivita === []) {
+            return [];
+        }
         $cond = $turnoId > 0 ? ' AND t.id = ?' : '';
         $par = $turnoId > 0 ? [$paginaId, $turnoId] : [$paginaId];
+        if ($attivita !== null) {
+            $cond .= ' AND e.id IN (' . implode(',', array_fill(0, count($attivita), '?')) . ')';
+            $par = array_merge($par, $attivita);
+        }
 
-        return Righe::testo($this->db->righe(
+        // Una email a persona: chi ha più prenotazioni conta una volta sola (resta la prima), così conteggio e invio coincidono
+        $persone = [];
+        foreach (Righe::testo($this->db->righe(
             "SELECT pr.email, pr.nome, pr.cognome
              FROM prenotazioni pr
              JOIN turni t ON pr.turno_id = t.id
@@ -74,9 +84,14 @@ final class IscrittiRepository
              WHERE e.pagina_id = ?
                AND IFNULL(pr.stato, 'confermata') = 'confermata'
                $cond
-               AND pr.email != ''",
+               AND pr.email != ''
+             ORDER BY pr.id",
             $par
-        ));
+        )) as $riga) {
+            $persone[mb_strtolower(trim((string) $riga['email']))] ??= $riga;
+        }
+
+        return array_values($persone);
     }
 
     /**

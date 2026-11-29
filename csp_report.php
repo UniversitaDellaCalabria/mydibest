@@ -1,7 +1,8 @@
 <?php
-// csp_report.php - Riceve le segnalazioni della Content-Security-Policy (config.php) e le scrive nel registro degli errori del server.
-// Senza sessione e senza database. Si scrive solo ciò che serve a correggere la pagina: direttiva violata, indirizzo bloccato,
-// pagina e file senza parametri (niente query, niente nomi, niente email), riga. Al massimo CSP_REPORT_MAX_ORA righe all'ora.
+// csp_report.php - Riceve le segnalazioni della Content-Security-Policy (config.php), le scrive nel registro degli errori del server e in
+// cache/csp_segnalazioni.log (App\Sistema\SegnalazioniCsp, che la pagina Sistema riassume). Si scrive solo ciò che serve a correggere la pagina:
+// direttiva violata, indirizzo bloccato, pagina e file senza parametri (niente query, niente nomi, niente email), riga.
+// Limiti: 60 all'ora per indirizzo (serve il database) e CSP_REPORT_MAX_ORA all'ora in tutto, controllato prima senza aprire niente.
 declare(strict_types=1);
 
 const CSP_REPORT_MAX_ORA = 300;
@@ -36,6 +37,12 @@ if (is_file($file)) {
 if ($conta >= CSP_REPORT_MAX_ORA) {
     exit;
 }
+require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/functions.php';
+http_response_code(204);
+if (!check_rate_limit($conn, 'csp_report', 60, 3600)) {
+    exit;
+}
 file_put_contents($file, $ora . ':' . ($conta + 1), LOCK_EX);
 
 // Solo percorso (senza query né frammento, senza nome del sito): è l'unica parte dell'indirizzo utile e priva di dati personali
@@ -54,8 +61,13 @@ $senza_parametri = static function (mixed $v): string {
 };
 $pulisci = static fn (mixed $v): string => substr(preg_replace('/[^\x20-\x7E]/', '?', (string) $v) ?? '', 0, 160);
 
-error_log('[CSP] ' . $pulisci($r['effective-directive'] ?? $r['violated-directive'] ?? '')
-    . ' | bloccato=' . $pulisci($senza_parametri($r['blocked-uri'] ?? ''))
-    . ' | pagina=' . $pulisci(parse_url((string) ($r['document-uri'] ?? ''), PHP_URL_PATH) ?: '')
-    . ' | file=' . $pulisci($senza_parametri($r['source-file'] ?? ''))
-    . ' | riga=' . (int) ($r['line-number'] ?? 0));
+$voce = [
+    'regola' => $pulisci($r['effective-directive'] ?? $r['violated-directive'] ?? ''),
+    'bloccato' => $pulisci($senza_parametri($r['blocked-uri'] ?? '')),
+    'pagina' => $pulisci(parse_url((string) ($r['document-uri'] ?? ''), PHP_URL_PATH) ?: ''),
+    'file' => $pulisci($senza_parametri($r['source-file'] ?? '')),
+    'riga' => (int) ($r['line-number'] ?? 0),
+];
+
+error_log('[CSP] ' . $voce['regola'] . ' | bloccato=' . $voce['bloccato'] . ' | pagina=' . $voce['pagina'] . ' | file=' . $voce['file'] . ' | riga=' . $voce['riga']);
+\App\Core\App::get(\App\Sistema\SegnalazioniCsp::class)->aggiungi($voce);

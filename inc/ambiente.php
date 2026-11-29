@@ -23,6 +23,12 @@ if (!defined('AMBIENTE_PROVA')) {
 // Cookie «uscito» (dopo «Esci» niente accesso automatico dal SSO): in prova ha un nome suo, come la sessione
 if (!defined('COOKIE_USCITO')) define('COOKIE_USCITO', \App\Core\Ambiente::corrente()->nomeCookieUscito());
 
+// Durata delle sessioni PHP: 8 ore. Deve restare PIÙ LUNGA della scadenza per inattività (App\Auth\ScadenzaSessione, 2 ore): se PHP cancellasse
+// la sessione prima (di solito dopo 1440 s), la guardia non scatterebbe mai e la sessione SimpleSAML resterebbe viva. Va fatto prima di session_start().
+if (session_status() === PHP_SESSION_NONE) {
+    ini_set('session.gc_maxlifetime', '28800');
+}
+
 // Sessione: in prova il cookie si chiama MYDIBEST_PP, così le due cartelle sullo stesso sito non si scollegano a vicenda.
 // Va fatto prima di ogni session_start() (un session_start già fatto lo lascia com'è).
 if (AMBIENTE_PROVA && session_status() === PHP_SESSION_NONE) {

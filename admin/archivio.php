@@ -61,7 +61,8 @@ if (isset($_POST['export_csv_archivio']) || isset($_POST['export_xlsx_archivio']
     foreach ($righe_export ?: [] as $row) {
         $json = json_decode($row['dati_custom_json'] ?? '', true) ?: [];
         $line = [$row['stato'], ($row['presente'] == 1 ? 'SI' : 'NO'), $row['nome'], $row['cognome'], $row['email'], $row['data_turno'], $row['num_posti']];
-        foreach ($custom_cols as $key => $label) $line[] = $json[$key] ?? '';
+        // Gli allegati escono come indirizzi della pagina che chiede l'accesso
+        foreach ($custom_cols as $key => $label) $line[] = \App\Iscrizioni\Allegati::inTesto((string)($json[$key] ?? ''), \App\Core\App::get(\App\Core\Sito::class)->urlBase() . '/');
         $dati_ar[] = $line;
     }
     ob_end_clean();

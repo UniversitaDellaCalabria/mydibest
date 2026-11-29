@@ -1,0 +1,77 @@
+Sicurezza: permessi per area, allegati chiusi, sessione di 2 ore, antivirus e «I miei dati»
+
+- niente SVG nei caricamenti; uploads/ non esegue script aperti all'indirizzo diretto
+- email di massa e ricerca utenti solo per chi gestisce quell'area, con token di sessione, registro e 5 invii al giorno
+- allegati delle prenotazioni apribili solo con l'accesso (i link vecchi continuano a funzionare)
+- il ruolo «gestore» vale solo per le sue aree (attestati, ricevute, autorizzazioni)
+- limiti ai tentativi sui codici, CSP senza CDN, chiave dei cron anche nell'intestazione, elenco di controllo in inc/
+- la sessione scade dopo 2 ore senza attività
+- antivirus facoltativo (ClamAV) sui file caricati
+- revisione dei permessi ogni 6 mesi e avviso quando nasce o sparisce un amministratore
+- «Salute del sito»: cartelle private, segnalazioni CSP, antivirus, revisione dei permessi
+- pagina «I miei dati» (diritto di accesso GDPR) con scaricamento JSON e PDF
+- schema 149: solo il nuovo riquadro «I miei dati» dell'area personale
+
+=================================================================================
+Dettaglio per passo (il messaggio del commit sono le righe qui sopra)
+=================================================================================
+
+P1 - Niente SVG nei caricamenti e intestazioni di sicurezza su uploads/
+- Logo dell'attestato, logo del sito, logo per il telefono e favicon non accettano più file SVG; aggiornati i testi accanto ai campi. I loghi SVG già caricati restano e continuano a vedersi.
+- Il salvataggio dei file caricati rifiuta sempre SVG, HTML, XML, JavaScript e PHP, qualunque elenco di formati chieda la pagina (si guardano sia il nome sia il contenuto vero).
+- uploads/.htaccess: nosniff su tutti i file; SVG, HTML e XML aperti all'indirizzo diretto si scaricano e non eseguono script. Ora è nel repository; sul server va copiato a mano.
+- Prova nuova in tests/Unit/Infrastructure/DocumentiTest.php.
+
+P2 - Email di massa e ricerca utenti nel pannello Iscritti
+- I permessi sono quelli del pannello, letti dal database, sull'area chiesta: chi gestisce un'area non può più scrivere agli iscritti di un'altra. Chi è abilitato solo ad alcune attività scrive agli iscritti di quelle.
+- Token di sessione al posto del cookie _ev_csrf (tolto anche dall'informativa).
+- Prima di partire la pagina chiede conferma con il numero delle persone; chi ha più prenotazioni conta e riceve una volta sola.
+- Al massimo 5 invii al giorno per persona; ogni invio va nel registro delle operazioni (senza il testo).
+- La ricerca degli utenti per la prenotazione manuale ha gli stessi controlli.
+- La tabella dei tentativi si pulisce dopo un giorno (prima dopo un'ora: i limiti più lunghi non valevano).
+
+P3 - Allegati delle prenotazioni chiusi al web
+- Pagina nuova allegato_prenotazione.php: apre il file solo al titolare, agli amministratori e a chi gestisce gli iscritti di quell'attività; agli altri «File non trovato».
+- Email, area personale, pannello ed esportazioni scrivono il collegamento alla pagina nuova; nel database resta il percorso di sempre.
+- Un .htaccess nella cartella rimanda i link vecchi alla pagina nuova; il portale lo crea al primo allegato.
+- I moduli rifiutano i testi che nominano la cartella degli allegati (non ci si può intestare il file di un altro).
+- La pulizia del cron riconosce anche i nomi vecchi.
+
+P4 - Il ruolo «gestore» vale solo per le sue aree
+- Regola unica in App\Iscrizioni\AccessoPrenotazione, usata da allegati, attestati, elenco degli studenti, autorizzazioni e ricevute: titolare, amministratore, oppure chi gestisce gli iscritti di quell'area o attività. Ruoli ed email si leggono dal database.
+- Ricevute: il limite dei tentativi con un codice sbagliato vale per tutti tranne gli amministratori.
+
+P5 - Piccole correzioni
+- Cron avviati dal pulsante e ricerca del personale: ruoli letti dal database.
+- convenzione_precompilata.php: si contano i tentativi con un codice sbagliato (prima solo quelli giusti).
+- CSP senza cdn.jsdelivr.net e cdnjs.cloudflare.com; tolto il ripiego su CDN delle librerie del QR e dello scanner (anche in sw.js).
+- Allegati di comunicazioni e Didacticus: si accetta solo un nome di file semplice.
+- L'elenco di controllo del pacchetto sta in inc/ (chiusa al web); adeguati crea_pacchetto.sh, crea_ambiente_prova.sh e il modello di istruzioni. Tolto SHA256SUMS_checkin.txt.
+- I cron accettano la chiave anche nell'intestazione X-Cron-Key (?key= continua a funzionare).
+
+P6 - La sessione scade dopo 2 ore senza attività
+- Guardia inc/scadenza_sessione.php, regola in App\Auth\ScadenzaSessione; i controlli automatici delle pagine (messaggi, notifiche, contatore dei check-in, SOS) non contano come attività.
+- Le sessioni PHP durano 8 ore, così PHP non le cancella prima che la scadenza scatti.
+- stampa_attestato.php: senza accesso si va al login prima di cercare il codice, poi i tentativi sbagliati sono limitati.
+
+P7 - Prove automatiche di sicurezza, cartelle private e segnalazioni CSP nella «Salute del sito»
+- Sessione scaduta (correzione di P6): la pagina rimanda a esci.php?scaduta=1, che chiude anche la sessione di Ateneo (SAML): «Accedi» non fa più rientrare la persona di prima senza password. Le richieste fatte dagli script ricevono 401 e l'uscita completa si fa alla prima pagina aperta dopo. L'avviso è in logout-success.php.
+- Prova nuova tests/Unit/Sicurezza/SorgentiSicureTest.php: si ferma se un caricamento ammette SVG o HTML, se un blocco AJAX del pannello prende l'area dalla richiesta senza controllare i permessi, se un CDN torna nella CSP.
+- Sistema, «Controllo di salute»: voce «Cartelle dei file privati» (rossa con l'elenco di quelle senza .htaccess, firme conservate comprese) e voce «Segnalazioni di sicurezza delle pagine» (ultime 24 ore, cinque regole più violate; gialla sopra le 20).
+- csp_report.php scrive le segnalazioni anche in cache/csp_segnalazioni.log (al massimo 1000 righe) e ne accetta al massimo 60 all'ora per indirizzo.
+
+P8 - Revisione dei permessi
+- Pagina nuova Sistema → «Revisione dei permessi» (solo amministratori): chi ha qualcosa in più di un utente normale, cosa può fare, ultimo accesso; «Confermo», «Togli» (con registro) e «Revisione finita»; esportabile.
+- Email a tutti gli amministratori e riga nel registro quando una persona diventa o smette di essere amministratore.
+- Promemoria del cron dopo 182 giorni dall'ultima revisione (al massimo uno ogni 7 giorni) e voce nella «Salute del sito». La data dell'ultima revisione si legge dal registro delle operazioni.
+
+P9 - Antivirus sui file caricati
+- Con ANTIVIRUS=<percorso di clamdscan> nel .env ogni file caricato viene controllato prima che la pagina lo legga, anche dove non si passa dal salvataggio comune; un file infetto ferma l'invio con un messaggio e resta una riga "[Antivirus]" nel registro degli errori (campo e indirizzo, mai il contenuto). Se l'antivirus non risponde il file si accetta.
+- Sistema, «Controllo di salute»: voce «Antivirus».
+- Revisione dei permessi: ci sono anche i referenti di eventi e progetti, i proprietari dei moduli MyForms (senza «Togli»), le password dei verbali e le sostituzioni a tempo.
+- Promemoria della revisione: se non è mai stata fatta, il primo giro del cron segna solo l'inizio del conteggio; l'email parte dopo 182 giorni.
+
+P10 - «I miei dati»
+- Pagina nuova i_miei_dati.php: i dati che il portale ha sulla persona, per sezioni, con i tempi di conservazione; scaricamento in JSON e PDF (al massimo 5 al giorno, con registro), senza dati di altre persone.
+- Riquadro nell'area personale (schema 149), collegamento dall'informativa privacy.
+- Informativa: con CONSERVAZIONE_ASSISTENZA_MESI=0 dice che le chat si conservano fino alla richiesta di cancellazione, come fa davvero il cron.

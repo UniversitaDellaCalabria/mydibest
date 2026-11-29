@@ -66,7 +66,7 @@ RETE_ATENEO="${RETE_ATENEO:-160.97.0.0/16}"
 MYSQL_CMD="${MYSQL_CMD:-mysql}"                        # sul server: root entra dal socket, senza password
 MYSQLDUMP_CMD="${MYSQLDUMP_CMD:-mysqldump}"
 PACCHETTO=""                                           # --pacchetto
-SHA_PACCHETTO="SHA256SUMS_pacchetto.txt"               # lista di controllo dentro il pacchetto (crea_pacchetto.sh)
+SHA_PACCHETTO="inc/SHA256SUMS_pacchetto.txt"           # lista di controllo dentro il pacchetto (crea_pacchetto.sh)
 FILE_NECESSARI="inc/ambiente.php src/Core/Ambiente.php src/Core/FasciaProva.php"   # senza questi la copia non sarebbe una copia di prova
 SEGNO="$PP/.env.ambiente_prova"                        # appunti dello script (il nome comincia per «.env»: il web non lo serve)
 
@@ -189,20 +189,17 @@ metti_in_pausa() {
 estrai_codice() {
     PASSO "Estraggo il codice dal pacchetto in $PP (niente .env, uploads, cache)"
     mkdir -p "$PP"
-    local tmp n
-    tmp="$(mktemp -d)"
-    # La lista di controllo non entra nel portale: si usa da qui e poi si toglie
-    tar xzf "$PACCHETTO" -C "$tmp" "$SHA_PACCHETTO" || die_codice "Non riesco a leggere $SHA_PACCHETTO dal pacchetto."
-    tar xzf "$PACCHETTO" -C "$PP" --no-same-owner --no-same-permissions --exclude="$SHA_PACCHETTO" || { rm -f "$tmp/$SHA_PACCHETTO"; rmdir "$tmp"; die_codice "L'estrazione del pacchetto è fallita."; }
-    n="$(grep -c . "$tmp/$SHA_PACCHETTO")"
-    if ! (cd "$PP" && sha256sum -c --quiet "$tmp/$SHA_PACCHETTO"); then
-        rm -f "$tmp/$SHA_PACCHETTO"; rmdir "$tmp"
+    local n
+    # La lista di controllo resta nel portale, in inc/ (cartella chiusa al web)
+    tar xzf "$PACCHETTO" -C "$PP" --no-same-owner --no-same-permissions || die_codice "L'estrazione del pacchetto è fallita."
+    n="$(grep -c . "$PP/$SHA_PACCHETTO")"
+    if ! (cd "$PP" && sha256sum -c --quiet "$SHA_PACCHETTO"); then
         die_codice "sha256sum -c dice che qualche file della copia manca o è diverso dal pacchetto (elenco sopra). Rifai il pacchetto o ricaricalo."
     fi
     MSG "sha256sum -c: $n file, tutti uguali al pacchetto."
     # I file del pacchetto devono poter essere letti dal web (come nelle istruzioni di aggiornamento: chmod 644)
-    sed -E 's/^[0-9a-fA-F]{64} [ *]//' "$tmp/$SHA_PACCHETTO" | (cd "$PP" && xargs -d "$NL" chmod 644)
-    rm -f "$tmp/$SHA_PACCHETTO"; rmdir "$tmp"
+    chmod 644 "$PP/$SHA_PACCHETTO"
+    sed -E 's/^[0-9a-fA-F]{64} [ *]//' "$PP/$SHA_PACCHETTO" | (cd "$PP" && xargs -d "$NL" chmod 644)
     local f
     for f in $FILE_NECESSARI; do [ -f "$PP/$f" ] || die_codice "Dopo l'estrazione manca $PP/$f."; done
     proprietario_codice

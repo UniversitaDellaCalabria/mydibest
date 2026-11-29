@@ -26,8 +26,10 @@ if (!$c && !empty($_GET['anteprima']) && !empty($_SESSION['utente_id'])) {
 }
 if (!$c) $non_trovato();
 $a = \App\Assistenza\Didacticus\VociRepository::allegati($c)[(int)($_GET['i'] ?? -1)] ?? null;
-$percorso = __DIR__ . '/uploads/comunicazioni/' . ($a['f'] ?? '');
-if (!$a || !is_file($percorso)) $non_trovato();
+// Il nome viene dal database: solo un nome di file semplice, mai un percorso
+if (!$a || basename($a['f']) !== $a['f'] || !preg_match('/^[A-Za-z0-9_.-]+$/', $a['f'])) $non_trovato();
+$percorso = __DIR__ . '/uploads/comunicazioni/' . $a['f'];
+if (!is_file($percorso)) $non_trovato();
 $ext = strtolower(pathinfo($a['f'], PATHINFO_EXTENSION));
 if (!isset(TIPI_COMUNICAZIONI[$ext])) $non_trovato();
 $nome = $a['n'] . (str_ends_with(strtolower($a['n']), '.' . $ext) ? '' : '.' . $ext);

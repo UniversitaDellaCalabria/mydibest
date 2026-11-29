@@ -16,5 +16,5 @@ foreach (['base', 'auth', 'sezioni', 'aspetto', 'pannello', 'liste_attesa', 'sis
 }
 unset($__inc);
 
-if (isset($conn) && $conn instanceof mysqli) { \App\Core\App::avvia($conn); assicura_schema($conn); }
+if (isset($conn) && $conn instanceof mysqli) { \App\Core\App::avvia($conn); assicura_schema($conn); controlla_antivirus_caricamenti(); }
 ?>

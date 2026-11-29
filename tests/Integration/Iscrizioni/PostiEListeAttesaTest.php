@@ -260,7 +260,7 @@ final class PostiEListeAttesaTest extends IscrizioniBase
         $this->assertSame('Evento 10', $r['oggetto_evento']);
         $this->assertStringContainsString('Gruppo A · 01/03/2999 · 10:00–12:00', $r['html']);
         $this->assertStringContainsString('Classe</td>', $r['html']);
-        $this->assertStringContainsString('<a href="http://prova.it/eventi/uploads/allegati_prenotazioni/x.pdf">Allegato 1</a>', $r['html']);
+        $this->assertStringContainsString('<a href="http://prova.it/eventi/allegato_prenotazione.php?f=x.pdf">Allegato 1</a>', $r['html']);
         $this->assertStringContainsString('http://prova.it/eventi/admin/iscritti.php?p_id=1&amp;f_turno=' . $t, $r['html']);
         $this->assertNull($n->riepilogo(99999));
     }

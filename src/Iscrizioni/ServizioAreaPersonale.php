@@ -218,7 +218,10 @@ final class ServizioAreaPersonale
         $customPrima = $custom;
         foreach ($post as $k => $v) {
             if (strpos((string) $k, 'custom_') === 0) {
-                $custom[str_replace('custom_', '', (string) $k)] = is_array($v) ? implode(', ', $v) : trim((string) $v);
+                $valore = is_array($v) ? implode(', ', $v) : trim((string) $v);
+                if (!Allegati::scrittoAMano($valore)) { // resta il valore di prima
+                    $custom[str_replace('custom_', '', (string) $k)] = $valore;
+                }
             }
         }
         // Campo «Scuola»: nome ufficiale se scelta dall'anagrafe; il codice cambia solo se la scuola è stata toccata

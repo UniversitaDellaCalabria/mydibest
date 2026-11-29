@@ -66,7 +66,7 @@ final class CatalogoPagineMenu
         $c['Studenti'][] = ['Notizie in RSS (per chi segue il sito con un lettore di feed)', 'comunicazioni_feed.php'];
         // Modulistica amministrativa e procedure online del personale (la richiesta di pubblicazione stava in «Area riservata»): le mette nel menu l'amministratore da Menu
         $c['Amministrazione'] = [['Modulistica amministrativa', 'modulistica_amministrativa.php'], ['Richiesta di pubblicazione di un’iniziativa', 'richiesta_pubblicazione.php']];
-        $c['Area riservata'] = [['Area personale', 'area_personale.php'], ['Il mio calendario', 'calendario.php'], ['I miei eventi, attestati e sondaggi', 'miei_eventi.php'], ['Il mio tutorato', 'il_mio_tutorato.php'], ['Le mie conversazioni di assistenza', 'assistenza_storico.php'], ['Ufficio pagamenti del tutorato', 'pagamenti_tutorato.php'], ['Il mio profilo', 'profilo.php'], ['La mia disponibilità per tesi e tirocini (docenti)', 'la_mia_disponibilita.php'], ['Le mie risorse (responsabili di aule e mezzi)', 'risorse_responsabile.php'],
+        $c['Area riservata'] = [['Area personale', 'area_personale.php'], ['Il mio calendario', 'calendario.php'], ['I miei eventi, attestati e sondaggi', 'miei_eventi.php'], ['Il mio tutorato', 'il_mio_tutorato.php'], ['Le mie conversazioni di assistenza', 'assistenza_storico.php'], ['Ufficio pagamenti del tutorato', 'pagamenti_tutorato.php'], ['Il mio profilo', 'profilo.php'], ['I miei dati', 'i_miei_dati.php'], ['La mia disponibilità per tesi e tirocini (docenti)', 'la_mia_disponibilita.php'], ['Le mie risorse (responsabili di aule e mezzi)', 'risorse_responsabile.php'],
             ['Cruscotto del Direttore', 'cruscotto_direttore.php'], ['Direttore assente (Direttore, vice e segreteria)', 'direttore_assente.php']];
         $c['Informazioni'] = [['Verifica un attestato', 'verifica_attestato.php'], ['Verbali dei consigli (con password)', 'verbali.php'], ['Informativa sulla privacy', 'privacy.php'], ['Crediti', 'crediti.php']];
 
@@ -110,6 +110,7 @@ final class CatalogoPagineMenu
         'assistenza_storico.php' => 'Le conversazioni passate con Didacticus e l’assistenza, da riaprire (serve l’accesso).',
         'pagamenti_tutorato.php' => 'L’ufficio pagamenti lavora le pratiche di tutorato validate (per gli uffici associati).',
         'profilo.php' => 'I dati della persona, le notifiche e il tema (serve l’accesso).',
+        'i_miei_dati.php' => 'Tutto ciò che il portale ha sulla persona, da vedere e scaricare (serve l’accesso).',
         'la_mia_disponibilita.php' => 'Il docente indica posti, corsi, temi e attività per tesi e tirocini (solo docenti).',
         'richiesta_pubblicazione.php' => 'Docenti e personale chiedono la pubblicazione di un evento sul sito e sui social, con una procedura a sette passi.',
         'risorse_responsabile.php' => 'Le risorse di cui si è responsabili: prenotazioni, diario di bordo, scadenze.',

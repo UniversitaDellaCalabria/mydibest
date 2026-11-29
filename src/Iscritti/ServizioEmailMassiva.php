@@ -24,11 +24,12 @@ final class ServizioEmailMassiva
     /**
      * Prepara la coda con i destinatari (iscritti confermati con email).
      *
+     * @param list<int>|null $attivita solo gli iscritti di queste attività; null = tutta l'area
      * @return array{destinatari: list<array<string, string|null>>, totale: int, inviate: int, oggetto: string, messaggio: string}
      */
-    public function prepara(int $paginaId, int $turnoId, string $oggetto, string $messaggio): array
+    public function prepara(int $paginaId, int $turnoId, string $oggetto, string $messaggio, ?array $attivita = null): array
     {
-        $destinatari = $this->iscritti->destinatariEmailMassiva($paginaId, $turnoId);
+        $destinatari = $this->iscritti->destinatariEmailMassiva($paginaId, $turnoId, $attivita);
 
         return ['destinatari' => $destinatari, 'totale' => count($destinatari), 'inviate' => 0, 'oggetto' => $oggetto, 'messaggio' => $messaggio];
     }

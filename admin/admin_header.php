@@ -194,12 +194,11 @@ else $modulo_corrente = $page_cfg ? modulo_di_area($page_cfg) : '';
 if (in_array($modulo_corrente, ['persone', 'sito', 'sistema'], true) && !in_array($modulo_corrente, $moduli_utente, true)) $modulo_corrente = '';
 
 if (!function_exists('schede_sistema')) {
-    // Schede comuni di "Sistema e registri" (una sola voce di menu per tre pagine)
+    // Schede comuni di "Sistema e registri" (una sola voce di menu; l'elenco è in MenuModuli::SCHEDE_SISTEMA)
     function schede_sistema(string $attiva): void {
         global $filtro_p;
-        $schede = ['sistema.php' => ['fa-envelope', 'Email e controlli'], 'audit_log.php' => ['fa-user-secret', 'Registro operazioni'], 'log_accessi.php' => ['fa-right-to-bracket', 'Accessi SSO']];
         echo '<ul class="nav nav-pills gap-1 mb-3 flex-wrap" style="--bs-nav-pills-link-active-bg:#1e293b;">';
-        foreach ($schede as $file => [$ico, $nome]) {
+        foreach (\App\Portale\Pannello\MenuModuli::SCHEDE_SISTEMA as $file => [$ico, $nome]) {
             $on = $file === $attiva;
             echo '<li class="nav-item"><a class="nav-link fw-bold' . ($on ? ' active' : ' bg-light text-dark') . ' ui-fs-85" href="' . $file . '?p_id=' . (int)$filtro_p . '"' . ($on ? ' aria-current="page"' : '') . '><i class="fa ' . $ico . ' me-1" aria-hidden="true"></i>' . $nome . '</a></li>';
         }

@@ -7,6 +7,7 @@ namespace App\Portale\Pagine;
 use App\Attestati\Vista\Librerie;
 use App\Attestati\Vista\Qr;
 use App\Auth\LimiteRichieste;
+use App\Auth\Permessi;
 use App\Auth\Sessione;
 use App\Auth\UtenteRepository;
 use App\Core\IndirizzoClient;
@@ -16,13 +17,15 @@ use App\Http\Pagina;
 use App\Http\Richiesta;
 use App\Http\Risposta;
 use App\Http\Vista;
+use App\Iscrizioni\AccessoPrenotazione;
 use App\Iscrizioni\PrenotazioneRepository;
 use App\Portale\Colori;
 use App\Portale\Instradamento\SincronizzaAccesso;
 
 /**
  * Ricevuta di prenotazione da stampare (stampa_ricevuta.php): documento autonomo, senza la testata del sito.
- * Accesso: amministratori e gestori, il proprietario della prenotazione, oppure chi ha il codice (con limite ai tentativi falliti).
+ * Accesso: il titolare, gli amministratori e chi gestisce gli iscritti di quell'attività (App\Iscrizioni\AccessoPrenotazione), oppure chi ha il codice.
+ * I tentativi falliti con un codice sono limitati per tutti tranne gli amministratori.
  * Il disegno è in viste/stampe/ricevuta.php (App\Http\Vista: l'escape è automatico); qui restano i controlli di accesso e la preparazione dei dati.
  *
  * I testi degli errori (200 con il solo testo, 429 per i troppi tentativi) sono quelli di prima, parola per parola: le prove di pagina li cercano.
@@ -37,6 +40,7 @@ final class PaginaStampaRicevuta implements Pagina
         private readonly Sito $sito,
         private readonly SincronizzaAccesso $sincronizza,
         private readonly UtenteRepository $utenti,
+        private readonly AccessoPrenotazione $accesso,
     ) {
     }
 
@@ -50,16 +54,15 @@ final class PaginaStampaRicevuta implements Pagina
             return Risposta::html('Parametri non validi.');
         }
 
-        $uId = $this->sessione->leggi('utente_id') ?? 0;
-        $uRuolo = $this->sessione->leggi('utente_ruolo_id') ?? 5;
-        $secondari = $this->sessione->leggi('utente_ruoli_secondari') !== null ? explode(',', (string) $this->sessione->leggi('utente_ruoli_secondari')) : [];
-        $eAmministratoreOGestore = ($uRuolo == 1 || $uRuolo == 2 || in_array('1', $secondari) || in_array('2', $secondari));
+        // Dalla sessione solo l'id: ruoli ed email si leggono dal database
+        $uId = (int) $this->sessione->leggi('utente_id');
+        $utente = $uId > 0 ? $this->utenti->perId($uId) : null;
 
-        // Chi non è amministratore o gestore e arriva con un codice: numero limitato di tentativi FALLITI (codice che non esiste) per indirizzo
-        // (il codice non si deve poter indovinare provando a raffica; aprire tante ricevute valide, es. una classe dietro lo stesso indirizzo, non conta).
-        // Il formato dei codici non cambia.
+        // Chi non è amministratore e arriva con un codice: numero limitato di tentativi FALLITI (codice che non esiste, o che non è quello della
+        // ricevuta chiesta con ?id=) per indirizzo. Il codice non si deve poter indovinare provando a raffica; aprire tante ricevute valide
+        // (es. una classe dietro lo stesso indirizzo) non conta. Il formato dei codici non cambia.
         $ip = $this->indirizzo->ip() ?? 'unknown';
-        $contaFalliti = !$eAmministratoreOGestore && $code !== '';
+        $contaFalliti = $code !== '' && !Permessi::eAmministratoreDa($utente);
         if ($contaFalliti && $this->limite->bloccato($ip, 'ricevuta_codice', 20, 600)) {
             return Risposta::html('Troppi tentativi ravvicinati. Riprova tra qualche minuto.', 429);
         }
@@ -73,11 +76,12 @@ final class PaginaStampaRicevuta implements Pagina
             return Risposta::html('Ricevuta non trovata nel sistema.');
         }
 
-        // proprietario: la prenotazione è del suo account, oppure ha la sua email VERIFICATA (non quella scelta a mano e mai confermata, né quella messa in sessione)
-        $emailVerificata = $uId > 0 ? UtenteRepository::emailVerificata($this->utenti->perId((int) $uId)) : null;
-        $eProprietario = ($uId > 0 && ($p['utente_id'] == $uId || ($emailVerificata !== null && strtolower((string) $p['email']) === $emailVerificata)));
-        $haCodiceValido = (!empty($code) && $p['codice_prenotazione'] === $code);
-        if (!$eAmministratoreOGestore && !$eProprietario && !$haCodiceValido) {
+        $haCodiceValido = $code !== '' && $p['codice_prenotazione'] === $code;
+        if (!$haCodiceValido && !$this->accesso->puoVedere($utente, $p)) {
+            if ($contaFalliti) {
+                $this->limite->registra($ip, 'ricevuta_codice');
+            }
+
             return Risposta::html('Accesso non autorizzato a questa ricevuta.');
         }
 

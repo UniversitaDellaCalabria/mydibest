@@ -6,16 +6,17 @@ require_once __DIR__ . '/../functions.php';
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 
+// Dalla sessione solo l'id: i ruoli si leggono dal database
 $uid = (int)($_SESSION['utente_id'] ?? 0);
-$sec = explode(',', (string)($_SESSION['utente_ruoli_secondari'] ?? ''));
-$ok = $uid > 0 && ((int)($_SESSION['utente_ruolo_id'] ?? 5) === 1 || in_array('1', $sec, true) || (int)($_SESSION['utente_ruolo_id'] ?? 5) === 2 || in_array('2', $sec, true));
-if ($uid > 0 && !$ok) {
+$utente = $uid > 0 ? \App\Core\App::get(\App\Auth\UtenteRepository::class)->perId($uid) : null;
+$sec = explode(',', (string)($utente['ruoli_secondari'] ?? ''));
+$ok = \App\Auth\Permessi::eAmministratoreDa($utente) || (int)($utente['ruolo_id'] ?? 0) === 2 || in_array('2', $sec, true);
+if ($utente && !$ok) {
     $ok = utente_ha_abilitazioni($conn, $uid); // abilitati a un perimetro (progetti, eventi, FSL) o gestori di un'area o di un evento
 }
-if ($uid > 0 && !$ok) {
+if ($utente && !$ok) {
     // Ufficio didattico e referenti dei consigli (referenti, componenti, docenti delle lettere di incarico)
-    $u_dd = \App\Core\App::get(\App\Auth\UtenteRepository::class)->perId($uid);
-    $ok = utente_gestisce_didattica($conn, $u_dd) || (bool)consigli_referente($conn, $u_dd);
+    $ok = utente_gestisce_didattica($conn, $utente) || (bool)consigli_referente($conn, $utente);
 }
 if (!$ok) { http_response_code(403); echo json_encode(['errore' => 'Accesso non consentito']); exit; }
 session_write_close();

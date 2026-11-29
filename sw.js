@@ -105,8 +105,6 @@ async function offlineFallback() {
 function isStaticCDN(href) {
     return href.includes('/assets/vendor/') ||
            href.includes('/assets/js/') ||
-           href.includes('cdn.jsdelivr.net') ||
-           href.includes('cdnjs.cloudflare.com') ||
            href.includes('fonts.googleapis.com') ||
            href.includes('fonts.gstatic.com');
 }

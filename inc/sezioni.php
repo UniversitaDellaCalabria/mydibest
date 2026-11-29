@@ -56,7 +56,7 @@ if (!defined('PAGINE_MODULO')) define('PAGINE_MODULO', [
     // Sito pubblico
     'testata.php' => 'sito', 'menu.php' => 'sito', 'comunicazioni.php' => 'sito', 'contatti.php' => 'sito', 'area_personale.php' => 'sito', 'nuova_area.php' => 'sito',
     // Sistema
-    'protocollo.php' => 'sistema', 'email.php' => 'sistema', 'sistema.php' => 'sistema', 'audit_log.php' => 'sistema', 'log_accessi.php' => 'sistema', 'simula.php' => 'sistema',
+    'protocollo.php' => 'sistema', 'email.php' => 'sistema', 'sistema.php' => 'sistema', 'audit_log.php' => 'sistema', 'log_accessi.php' => 'sistema', 'simula.php' => 'sistema', 'revisione_permessi.php' => 'sistema',
 ]);
 
 // disponibile = false: tipo previsto ma non ancora utilizzabile

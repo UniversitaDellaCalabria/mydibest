@@ -49,5 +49,9 @@ final class Registrazione
             defined('RADICE_SITO') ? (string) RADICE_SITO : dirname(__DIR__, 2),
         ));
         $c->set(ConfigurazioneHome::class, static fn (Container $c): ConfigurazioneHome => $c->get(WidgetHome::class));
+        // «I miei dati»: i tempi di conservazione scritti nel .env
+        $c->set(MieiDati\Conservazione::class, static fn (): MieiDati\Conservazione => MieiDati\Conservazione::da(
+            static fn (string $chiave): mixed => function_exists('env_valore') ? env_valore($chiave) : null,
+        ));
     }
 }

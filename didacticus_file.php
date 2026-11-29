@@ -49,7 +49,9 @@ if ((int)$voce['solo_login'] === 1 && empty($_SESSION['utente_id'])) {
 }
 $allegati = \App\Assistenza\Didacticus\VociRepository::allegati($voce);
 $a = $allegati[(int)($_GET['i'] ?? -1)] ?? null;
-if (!$a || !is_file($cartella . $a['f'])) $non_trovato();
+// Il nome viene dal database: solo un nome di file semplice, mai un percorso
+if (!$a || basename($a['f']) !== $a['f'] || !preg_match('/^[A-Za-z0-9_.-]+$/', $a['f'])) $non_trovato();
+if (!is_file($cartella . $a['f'])) $non_trovato();
 $ext = strtolower(pathinfo($a['f'], PATHINFO_EXTENSION));
 if (!isset(TIPI_DIDACTICUS[$ext])) $non_trovato();
 $invia($cartella . $a['f'], TIPI_DIDACTICUS[$ext], $a['n'] . (str_ends_with(strtolower($a['n']), '.' . $ext) ? '' : '.' . $ext), in_array($ext, ['png', 'jpg', 'jpeg', 'webp', 'pdf'], true), 0);

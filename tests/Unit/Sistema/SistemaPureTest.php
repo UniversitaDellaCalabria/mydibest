@@ -31,6 +31,10 @@ final class SistemaPureTest extends TestCase
         self::assertTrue(AccessoCron::chiaveValida(str_repeat('k', 16), str_repeat('k', 16)));
         self::assertFalse(AccessoCron::chiaveValida('corta', 'corta'), 'una chiave sotto i 16 caratteri non apre nulla');
         self::assertFalse(AccessoCron::chiaveValida(str_repeat('k', 16), 'altra'));
+        self::assertSame('da-intestazione', AccessoCron::chiaveRicevuta(['HTTP_X_CRON_KEY' => 'da-intestazione'], []));
+        self::assertSame('da-indirizzo', AccessoCron::chiaveRicevuta([], ['key' => 'da-indirizzo']), 'il crontab di oggi continua a funzionare');
+        self::assertSame('da-intestazione', AccessoCron::chiaveRicevuta(['HTTP_X_CRON_KEY' => 'da-intestazione'], ['key' => 'da-indirizzo']));
+        self::assertSame('', AccessoCron::chiaveRicevuta([], ['key' => ['a']]), 'un valore che non è un testo non è una chiave');
         self::assertTrue(AccessoCron::ruoloAmmesso([5, 1], [1]));
         self::assertFalse(AccessoCron::ruoloAmmesso([5, 2], [1]));
     }

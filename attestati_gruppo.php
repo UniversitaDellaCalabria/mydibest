@@ -1,7 +1,7 @@
 <?php
 // attestati_gruppo.php - Attestati degli studenti di un'iscrizione a un progetto per le scuole:
 // tutti in un'unica pagina (uno per foglio A4), con codice e QR di verifica. ?solo=CODICE per uno soltanto.
-// Accesso: il docente che ha iscritto la scuola (dopo l'invio degli attestati) oppure amministratori/gestori.
+// Accesso: il docente che ha iscritto la scuola (dopo l'invio degli attestati) oppure amministratori e chi gestisce gli iscritti di quell'attività.
 require_once 'config.php';
 require_once 'functions.php';
 sync_sso_user($conn);
@@ -14,7 +14,7 @@ $pr_id = \App\Core\App::per($conn)->get(\App\Attestati\ServizioAttestati::class)
 $p = $pr_id ? prenotazione_per_attestati($conn, $pr_id) : null;
 if (!$p || !puo_vedere_prenotazione($p)) { http_response_code(403); die("Accesso negato."); }
 
-$is_staff = \App\Attestati\Accesso::eStaff((int)($_SESSION['utente_ruolo_id'] ?? 5), isset($_SESSION['utente_ruoli_secondari']) ? (string)$_SESSION['utente_ruoli_secondari'] : null);
+$is_staff = \App\Core\App::per($conn)->get(\App\Attestati\Accesso::class)->eStaff($p, (int)$_SESSION['utente_id']);
 
 $msg = null;
 if (!attestati_di_classe($p)) $msg = "Questa attività non prevede attestati per gli studenti.";

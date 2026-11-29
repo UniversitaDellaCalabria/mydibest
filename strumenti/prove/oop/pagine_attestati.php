@@ -14,12 +14,14 @@ prova($r['codice'] === 200 && str_contains($r['corpo'], 'Codice non riconosciuto
 // Attestato personale: serve l'accesso, la presenza e il titolare
 $r = $http('/mydibest/stampa_attestato.php');
 prova(str_contains($r['corpo'], 'Codice di sicurezza non valido.'), "stampa_attestato.php: senza codice");
-$r = $http('/mydibest/stampa_attestato.php?code=NONESISTE');
+$r = $http('/mydibest/stampa_attestato.php?code=NONESISTE', null, $jar);
 prova(str_contains($r['corpo'], 'Nessun dato trovato per questo codice.'), "stampa_attestato.php: codice sconosciuto");
 $r = $http('/mydibest/stampa_attestato.php?code=OP-PROVA001', null, $jar);
 prova($r['codice'] === 200 && str_contains($r['corpo'], 'Attestato non disponibile') && $senza_errori($r), "stampa_attestato.php: senza presenza non si stampa");
 $r = $http('/mydibest/stampa_attestato.php?code=D1');
-prova(str_contains($r['corpo'], 'Accesso negato'), "stampa_attestato.php: anonimo non vede l'attestato di altri");
+prova($r['codice'] === 302 && str_ends_with($r['dove'], 'saml_login.php?redirect=stampa_attestato.php%3Fcode%3DD1'), "stampa_attestato.php: chi non ha fatto l'accesso va al login e poi torna all'attestato");
+$r2 = $http('/mydibest/stampa_attestato.php?code=NONESISTE');
+prova($r2['codice'] === 302 && !str_contains($r2['corpo'], 'Nessun dato trovato'), "stampa_attestato.php: senza accesso la risposta non dice se il codice esiste");
 $r = $http('/mydibest/stampa_attestato.php?code=D1', null, $jar);
 prova($r['codice'] === 200 && str_starts_with(ltrim($r['corpo']), '<!DOCTYPE html>') && str_contains($r['corpo'], 'cert-container') && str_contains($r['corpo'], 'verifica_attestato.php?c=D1') && $senza_errori($r), "stampa_attestato.php: l'amministratore stampa l'attestato (codice e QR di verifica)");
 $r = $http('/mydibest/verifica_attestato.php?c=OP-PROVA001');

@@ -126,8 +126,8 @@ if (!function_exists('invia_report_email_settimanale')) {
 }
 
 if (!function_exists('consenti_esecuzione_cron')) {
-    // Gli script cron partono SOLO: da riga di comando, con la chiave CRON_KEY del .env, oppure da un utente loggato
-    // con uno dei ruoli ammessi (pulsanti del pannello admin). Altrimenti 403 (regole in App\Sistema\AccessoCron).
+    // Gli script cron partono SOLO: da riga di comando, con la chiave CRON_KEY del .env (intestazione X-Cron-Key o ?key=),
+    // oppure da un utente loggato con uno dei ruoli ammessi (pulsanti del pannello admin). Altrimenti 403 (regole in App\Sistema\AccessoCron).
     function consenti_esecuzione_cron(array $ruoli_ammessi = [1]): void {
         // Copia di prova (AMBIENTE=prova): i processi automatici escono subito, a meno di CRON_PROVA=1 nel .env (anche dai pulsanti del pannello)
         if (($stop_prova = \App\Core\Ambiente::corrente()->cronVietato()) !== null) {
@@ -136,12 +136,14 @@ if (!function_exists('consenti_esecuzione_cron')) {
             exit($stop_prova . "\n");
         }
         if (PHP_SAPI === 'cli') return;
-        if (\App\Sistema\AccessoCron::chiaveValida((string)(env_valore('CRON_KEY') ?? ''), (string)($_GET['key'] ?? ''))) return;
+        if (\App\Sistema\AccessoCron::chiaveValida((string)(env_valore('CRON_KEY') ?? ''), \App\Sistema\AccessoCron::chiaveRicevuta($_SERVER, $_GET))) return;
         // La @ resta: session_start avvisa se le intestazioni sono già partite (cron lanciato dal browser), caso previsto e innocuo qui
         if (session_status() === PHP_SESSION_NONE) @session_start();
         if (!empty($_SESSION['utente_id'])) {
-            $ruoli = array_merge([(int)($_SESSION['utente_ruolo_id'] ?? 0)],
-                                 array_map('intval', explode(',', (string)($_SESSION['utente_ruoli_secondari'] ?? ''))));
+            // Dalla sessione solo l'id: i ruoli si leggono dal database, così chi li perde non li conserva fino al prossimo accesso
+            $utente = \App\Core\App::get(\App\Auth\UtenteRepository::class)->perId((int)$_SESSION['utente_id']);
+            $ruoli = array_merge([(int)($utente['ruolo_id'] ?? 0)],
+                                 array_map('intval', explode(',', (string)($utente['ruoli_secondari'] ?? ''))));
             if (\App\Sistema\AccessoCron::ruoloAmmesso($ruoli, $ruoli_ammessi)) return;
         }
         error_log('[cron] accesso negato a ' . basename($_SERVER['SCRIPT_NAME'] ?? '?') . ' da ' . ($_SERVER['REMOTE_ADDR'] ?? '?'));
@@ -150,10 +152,29 @@ if (!function_exists('consenti_esecuzione_cron')) {
     }
 }
 
+if (!function_exists('controlla_antivirus_caricamenti')) {
+    // Antivirus su tutti i file arrivati con la richiesta (App\Infrastructure\Sicurezza\Antivirus), prima che una pagina li legga: la chiama functions.php.
+    // Vale anche per le pagine che leggono il file da sole, senza passare da secure_upload. Con un file infetto la richiesta si ferma qui.
+    function controlla_antivirus_caricamenti(): void {
+        if (!$_FILES || \App\Core\App::get(\App\Infrastructure\Sicurezza\Antivirus::class)->campoInfetto($_FILES) === null) return;
+        $msg = \App\Infrastructure\Sicurezza\Antivirus::MESSAGGIO;
+        http_response_code(422);
+        // invii fatti dagli script (immagini dell'editor, import dei verbali): leggono «errore»
+        if (($_SERVER['HTTP_SEC_FETCH_DEST'] ?? '') === 'empty' || ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') !== '') {
+            header('Content-Type: application/json; charset=utf-8');
+            exit(json_encode(['ok' => false, 'errore' => $msg], JSON_UNESCAPED_UNICODE));
+        }
+        header('Content-Type: text/html; charset=utf-8');
+        exit('<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>File non accettato</title></head>'
+            . '<body><main><h1>File non accettato</h1><p>' . htmlspecialchars($msg, ENT_QUOTES, 'UTF-8') . '</p>'
+            . '<p>Non è stato salvato niente. Torna indietro con il pulsante del browser e scegli un altro file.</p></main></body></html>');
+    }
+}
+
 if (!function_exists('secure_upload')) {
     // Facciata di App\Infrastructure\Storage\Upload::salva (estensione e tipo MIME ammessi, nome casuale)
     function secure_upload(array $file, string $upload_dir, array $allowed_exts, array $allowed_mimes): ?string {
-        return (new \App\Infrastructure\Storage\Upload())->salva($file, $upload_dir, $allowed_exts, $allowed_mimes);
+        return \App\Core\App::get(\App\Infrastructure\Storage\Upload::class)->salva($file, $upload_dir, $allowed_exts, $allowed_mimes);
     }
 }
 

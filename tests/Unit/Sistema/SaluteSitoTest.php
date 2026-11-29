@@ -6,6 +6,7 @@ namespace Tests\Unit\Sistema;
 
 use App\Core\Sito;
 use App\Sistema\SaluteSito;
+use App\Sistema\SegnalazioniCsp;
 use App\Sistema\StatoCron;
 use PHPUnit\Framework\TestCase;
 
@@ -45,6 +46,10 @@ final class SaluteSitoTest extends TestCase
             'backup' => ['ultimo_ok' => $a - 8 * 3600, 'ultimo_giro_ok' => true],
             'certificato' => ['scade' => $a + 80 * 86400],
             'email' => ['ultima_ok' => $a - 300, 'errori24' => 0, 'tot24' => 20],
+            'cartelle_private' => [],
+            'antivirus' => ['configurato' => true, 'risponde' => true],
+            'csp' => ['totale' => 0, 'regole' => []],
+            'revisione_permessi' => ['ultima' => $a - 30 * 86400],
         ];
     }
 
@@ -58,7 +63,7 @@ final class SaluteSitoTest extends TestCase
     {
         $s = $this->semafori($this->dati());
         $this->assertSame(
-            ['cron_background', 'cron_attestati', 'cron_sos', 'cron_reminders', 'cron_backup', 'spazio_portale', 'spazio_uploads', 'backup', 'certificato', 'email'],
+            ['cron_background', 'cron_attestati', 'cron_sos', 'cron_reminders', 'cron_backup', 'spazio_portale', 'spazio_uploads', 'backup', 'certificato', 'email', 'cartelle_private', 'antivirus', 'csp', 'revisione_permessi'],
             array_keys($s)
         );
         foreach ($s as $chiave => $sem) {
@@ -185,6 +190,92 @@ final class SaluteSitoTest extends TestCase
         $this->assertSame(['commit' => 'd80ede2', 'data' => '21/11/2026 22:10', 'ramo' => 'main'], SaluteSito::versioneCaricata($this->cartella));
         file_put_contents($this->cartella . '/inc/versione_portale.txt', "rotto\n");
         $this->assertNull(SaluteSito::versioneCaricata($this->cartella));
+    }
+
+    public function testCartelleDeiFilePrivati(): void
+    {
+        $u = $this->cartella . '/uploads';
+        mkdir("$u/verbali", 0755, true);
+        mkdir("$u/sos", 0755, true);
+        mkdir("$u/forms", 0755, true);
+        mkdir("$u/allegati_prenotazioni", 0755, true);
+        file_put_contents("$u/verbali/.htaccess", "# Verbali\nRequire all denied\n");
+        file_put_contents("$u/forms/.htaccess", "# Require all denied\n"); // solo un commento: non protegge
+        file_put_contents("$u/allegati_prenotazioni/.htaccess", "Require all denied\n"); // chiusa, ma i link già spediti morirebbero
+        $this->assertSame(['allegati_prenotazioni', 'sos', 'forms'], SaluteSito::cartelleSenzaProtezione($u));
+        file_put_contents("$u/allegati_prenotazioni/.htaccess", \App\Iscrizioni\Allegati::HTACCESS);
+        file_put_contents("$u/sos/.htaccess", "Require all denied\n");
+        file_put_contents("$u/forms/.htaccess", "Require all denied\n");
+        $this->assertSame([], SaluteSito::cartelleSenzaProtezione($u), 'le cartelle che non ci sono non contano');
+        foreach (['verbali', 'sos', 'forms', 'allegati_prenotazioni'] as $c) {
+            unlink("$u/$c/.htaccess");
+            rmdir("$u/$c");
+        }
+        rmdir($u);
+
+        $d = $this->dati();
+        $d['cartelle_private'] = ['forms', 'sos'];
+        $this->assertSame('rosso', $this->semafori($d)['cartelle_private']);
+        $this->assertStringContainsString('uploads/forms, uploads/sos', SaluteSito::esitoCartelle($d['cartelle_private'])[1]);
+    }
+
+    public function testRevisioneDeiPermessiGiallaDopo182GiorniOSeMaiFatta(): void
+    {
+        $d = $this->dati();
+        foreach ([[null, 'giallo'], [self::ADESSO - 182 * 86400, 'giallo'], [self::ADESSO - 100 * 86400, 'verde']] as [$ultima, $atteso]) {
+            $d['revisione_permessi'] = ['ultima' => $ultima];
+            $this->assertSame($atteso, $this->semafori($d)['revisione_permessi']);
+        }
+        $this->assertStringContainsString('Revisione dei permessi da fare', SaluteSito::esitoRevisione(['ultima' => null], self::ADESSO)[1]);
+        $this->assertSame('grigio', SaluteSito::esitoRevisione(null, self::ADESSO)[0]);
+    }
+
+    public function testAntivirusVerdeGialloSeNonImpostatoRossoSeNonRisponde(): void
+    {
+        $d = $this->dati();
+        foreach ([[true, true, 'verde'], [false, false, 'giallo'], [true, false, 'rosso']] as [$configurato, $risponde, $atteso]) {
+            $d['antivirus'] = ['configurato' => $configurato, 'risponde' => $risponde];
+            $this->assertSame($atteso, $this->semafori($d)['antivirus']);
+        }
+        $this->assertSame('grigio', SaluteSito::esitoAntivirus(null)[0]);
+    }
+
+    public function testConteggioDelleSegnalazioniCspDaUnFileDiEsempio(): void
+    {
+        $a = self::ADESSO;
+        $sito = new Sito($this->cartella, 'https://esempio.test', true);
+        $csp = new SegnalazioniCsp($sito);
+        $this->assertSame(['totale' => 0, 'regole' => []], $csp->riepilogo($a), 'file che non c\'è ancora');
+
+        $voce = static fn (string $regola, string $pagina): array => ['regola' => $regola, 'bloccato' => 'inline', 'pagina' => $pagina, 'file' => '', 'riga' => 1];
+        $csp->aggiungi($voce('img-src', '/vecchia.php'), $a - 90000); // più vecchia di 24 ore: non conta
+        foreach (['/a.php', '/b.php', '/b.php'] as $p) {
+            $csp->aggiungi($voce('script-src-elem', $p), $a - 100);
+        }
+        foreach (['img-src', 'img-src', 'font-src', 'style-src', 'connect-src', 'frame-src'] as $regola) {
+            $csp->aggiungi($voce($regola, '/c.php'), $a - 50);
+        }
+        file_put_contents($this->cartella . '/' . SegnalazioniCsp::FILE, "riga rovinata\n", FILE_APPEND);
+
+        $r = $csp->riepilogo($a);
+        $this->assertSame(9, $r['totale']);
+        $this->assertCount(5, $r['regole'], 'solo le cinque più violate');
+        $this->assertSame(['regola' => 'script-src-elem', 'quante' => 3, 'pagina' => '/b.php'], $r['regole'][0]);
+        $this->assertSame(['img-src', 2], [$r['regole'][1]['regola'], $r['regole'][1]['quante']]);
+
+        [$sem, $testo] = SaluteSito::esitoSegnalazioni($r);
+        $this->assertSame('verde', $sem);
+        $this->assertStringContainsString('script-src-elem (3, pagina /b.php)', $testo);
+        $this->assertSame('verde', SaluteSito::esitoSegnalazioni(['totale' => 20, 'regole' => []])[0]);
+        $this->assertSame('giallo', SaluteSito::esitoSegnalazioni(['totale' => 21, 'regole' => []])[0]);
+
+        for ($i = 0; $i < SegnalazioniCsp::MAX_RIGHE; ++$i) {
+            file_put_contents($this->cartella . '/' . SegnalazioniCsp::FILE, "{\"t\":1}\n", FILE_APPEND);
+        }
+        $csp->aggiungi($voce('img-src', '/ultima.php'), $a);
+        $righe = file($this->cartella . '/' . SegnalazioniCsp::FILE, FILE_IGNORE_NEW_LINES);
+        $this->assertCount(SegnalazioniCsp::MAX_RIGHE, $righe, 'le più vecchie si tolgono');
+        $this->assertStringContainsString('/ultima.php', (string) end($righe));
     }
 
     public function testCertificatoDiUnSitoSenzaHttpsNonSiCerca(): void

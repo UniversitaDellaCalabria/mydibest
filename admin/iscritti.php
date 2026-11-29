@@ -3,6 +3,26 @@
 
 $is_archivio = (isset($_GET['archivio']) && $_GET['archivio'] == 1) || (isset($_POST['archivio']) && $_POST['archivio'] == 1) ? 1 : 0;
 
+// I permessi di chi chiama gli endpoint AJAX qui sotto, sull'area chiesta: gli stessi della testata del pannello, letti dal database.
+// ContestoPannello::area() ripiega sulla prima area della persona se ?p_id= non è sua: per questo l'area si confronta con quella chiesta.
+// null = non gestisce gli iscritti di quell'area.
+function permessi_iscritti_ajax(int $p_id): ?\App\Auth\Permessi
+{
+    $richiesta = \App\Http\Richiesta::daGlobali();
+    $contesto = \App\Core\App::get(\App\Portale\Pannello\ContestoPannello::class);
+    if ($p_id <= 0 || $contesto->area($richiesta) !== $p_id) return null;
+    $permessi = $contesto->permessi($richiesta);
+    return $permessi?->gestisceIscritti() ? $permessi : null;
+}
+
+function rispondi_json(array $dati, int $codice = 200): never
+{
+    http_response_code($codice);
+    header('Content-Type: application/json');
+    echo json_encode($dati);
+    exit;
+}
+
 // ==============================================================================
 // 1. MOTORE AJAX EMAIL MASSIVE (Deve stare in CIMA per non caricare la grafica HTML)
 // ==============================================================================
@@ -10,51 +30,58 @@ if (isset($_POST['ajax_action'])) {
     require_once '../config.php';
     require_once '../functions.php';
 
-    header('Content-Type: application/json');
     $action = $_POST['ajax_action'];
+    $nega = fn(string $msg, int $codice = 403) => rispondi_json(['status' => 'error', 'msg' => $msg], $codice);
 
-    // CSRF: double-submit cookie (indipendente dalla sessione SimpleSAML/PHPSESSID)
-    $csrf_cookie = $_COOKIE['_ev_csrf'] ?? '';
-    $csrf_post   = $_POST['csrf_token'] ?? '';
-    if (empty($csrf_cookie) || empty($csrf_post) || !hash_equals($csrf_cookie, $csrf_post)) {
-        echo json_encode(['status' => 'error', 'msg' => 'Token CSRF non valido.']); exit;
-    }
+    sync_sso_user($conn); // prima del token: è la sessione in cui il token è stato creato
+    if (!(new \App\Auth\Csrf(new \App\Auth\SessioneNativa()))->valido($_POST['csrf_token'] ?? '')) $nega('Token CSRF non valido.');
 
-    // Ruolo: inizializza la sessione corretta (SimpleSAML o nativa) tramite sync_sso_user
-    sync_sso_user($conn);
-    $role_ajax_id   = (int)($_SESSION['utente_ruolo_id'] ?? 5);
-    $sec_roles_ajax = isset($_SESSION['utente_ruoli_secondari']) ? explode(',', $_SESSION['utente_ruoli_secondari']) : [];
-    if ($role_ajax_id !== 1 && $role_ajax_id !== 2 && !in_array('1', $sec_roles_ajax) && !in_array('2', $sec_roles_ajax)) {
-        echo json_encode(['status' => 'error', 'msg' => 'Accesso negato.']); exit;
-    }
+    // L'area chiesta è quella dell'indirizzo (?p_id=), da cui si calcolano i permessi
+    $p_id_ajax = (int)($_GET['p_id'] ?? 0);
+    $permessi_ajax = permessi_iscritti_ajax($p_id_ajax);
+    if ($permessi_ajax === null) $nega('Accesso negato.');
 
+    // Chi non gestisce tutta l'area scrive solo agli iscritti delle sue attività
+    $solo_attivita = ($permessi_ajax->eAmministratore() || $permessi_ajax->gestoreArea()) ? null : array_map('intval', $permessi_ajax->attivitaPermesse());
+    $turno_id_ajax = (int)($_POST['turno_id'] ?? 0);
+    if ($turno_id_ajax < 0 || ($turno_id_ajax > 0 && $solo_attivita !== null
+        && !in_array(\App\Core\App::get(\App\Eventi\TurnoRepository::class)->eventoDelTurno($turno_id_ajax), $solo_attivita, true))) $nega('Accesso negato.');
+
+    $uid_ajax = (int)($_SESSION['utente_id'] ?? 0);
     $email_massiva = \App\Core\App::get(\App\Iscritti\ServizioEmailMassiva::class);
 
+    if ($action === 'conta') {
+        rispondi_json(['status' => 'ok', 'total' => $email_massiva->prepara($p_id_ajax, $turno_id_ajax, '', '', $solo_attivita)['totale']]);
+    }
+
     if ($action === 'start') {
-        $p_id_ajax = (int)$_POST['p_id'];
-        $turno_id_ajax = (int)($_POST['turno_id'] ?? 0);
+        // 5 invii al giorno per persona: la chiave non contiene l'indirizzo IP, così cambiare rete non ne regala altri
+        if (!\App\Core\App::get(\App\Auth\LimiteRichieste::class)->consenti('', 'email_massiva_' . $uid_ajax, 5, 86400)) {
+            $nega('Hai già fatto 5 invii di email nelle ultime 24 ore: potrai farne altri domani.', 429);
+        }
         $oggetto = trim($_POST['oggetto'] ?? '');
         $messaggio = trim($_POST['messaggio'] ?? '');
+        $coda = $email_massiva->prepara($p_id_ajax, $turno_id_ajax, $oggetto, $messaggio, $solo_attivita);
+        registra_log_audit($conn, "Email di massa agli iscritti", ["Area" => $p_id_ajax, "Turno" => $turno_id_ajax ?: 'tutti', "Oggetto" => $oggetto, "Destinatari" => $coda['totale']]);
+        $_SESSION['mass_mail_queue'] = $coda + ['pagina_id' => $p_id_ajax, 'utente_id' => $uid_ajax];
 
-        $_SESSION['mass_mail_queue'] = $email_massiva->prepara($p_id_ajax, $turno_id_ajax, $oggetto, $messaggio);
-
-        echo json_encode(['status' => 'ok', 'total' => $_SESSION['mass_mail_queue']['totale']]); exit;
+        rispondi_json(['status' => 'ok', 'total' => $coda['totale']]);
     }
 
     if ($action === 'process') {
-        if (!isset($_SESSION['mass_mail_queue'])) { echo json_encode(['status' => 'error', 'msg' => 'Sessione scaduta o inesistente.']); exit; }
+        $coda = $_SESSION['mass_mail_queue'] ?? null;
+        if (($coda['pagina_id'] ?? 0) !== $p_id_ajax || ($coda['utente_id'] ?? 0) !== $uid_ajax) $nega('Sessione scaduta o inesistente.', 409);
 
         // Un gruppo di 10 email per richiesta
-        $coda = $email_massiva->invia($_SESSION['mass_mail_queue']);
+        $coda = $email_massiva->invia($coda);
         $_SESSION['mass_mail_queue'] = $coda;
 
         $completato = ($coda['inviate'] >= $coda['totale']);
-        $inviate_tot = $coda['inviate'];
-        $totale = $coda['totale'];
-
         if ($completato) { unset($_SESSION['mass_mail_queue']); }
-        echo json_encode(['status' => 'ok', 'sent' => $inviate_tot, 'total' => $totale, 'done' => $completato]); exit;
+        rispondi_json(['status' => 'ok', 'sent' => $coda['inviate'], 'total' => $coda['totale'], 'done' => $completato]);
     }
+
+    $nega('Azione sconosciuta.', 400);
 }
 
 // ==============================================================================
@@ -63,27 +90,13 @@ if (isset($_POST['ajax_action'])) {
 if (isset($_GET['ajax_cerca_utenti'])) {
     require_once '../config.php';
     require_once '../functions.php';
-    header('Content-Type: application/json');
     sync_sso_user($conn);
-    $role_id   = (int)($_SESSION['utente_ruolo_id'] ?? 5);
-    $sec_roles = isset($_SESSION['utente_ruoli_secondari']) ? explode(',', $_SESSION['utente_ruoli_secondari']) : [];
-    if ($role_id !== 1 && $role_id !== 2 && !in_array('1', $sec_roles) && !in_array('2', $sec_roles)) {
-        echo json_encode([]); exit;
-    }
-    echo json_encode(\App\Core\App::get(\App\Iscritti\IscrittiRepository::class)->cercaUtenti((string)($_GET['q'] ?? ''))); exit;
+    if (permessi_iscritti_ajax((int)($_GET['p_id'] ?? 0)) === null) rispondi_json(['status' => 'error', 'msg' => 'Accesso negato.'], 403);
+    rispondi_json(\App\Core\App::get(\App\Iscritti\IscrittiRepository::class)->cercaUtenti((string)($_GET['q'] ?? '')));
 }
 
 // 2. CARICAMENTO NORMALE DELLA PAGINA ADMIN
 require_once 'admin_header.php';
-
-// Cookie CSRF per gli endpoint AJAX (double-submit pattern, indipendente dalla sessione)
-if (empty($_COOKIE['_ev_csrf'])) {
-    $_ev_csrf_val = bin2hex(random_bytes(16));
-    setcookie('_ev_csrf', $_ev_csrf_val, 0, '/', '', !empty($_SERVER['HTTPS']), false);
-    $_COOKIE['_ev_csrf'] = $_ev_csrf_val;
-} else {
-    $_ev_csrf_val = $_COOKIE['_ev_csrf'];
-}
 
 if (!$can_manage_iscritti) nega_accesso_pannello();
 
@@ -873,7 +886,7 @@ echo '</nav>';
                 <div class="modal-body text-start bg-light">
                     <p class="mb-3 text-secondary">
                         <i class="fa fa-info-circle me-1"></i> Stai per inviare questa comunicazione di servizio a 
-                        <strong><?php echo $filtro_turno == 0 ? "TUTTI gli iscritti confermati di questa Area" : "gli iscritti confermati del Turno selezionato"; ?></strong>.
+                        <strong><?php echo $filtro_turno != 0 ? "gli iscritti confermati del Turno selezionato" : ($sql_filtro_eventi_rbac === '' ? "TUTTI gli iscritti confermati di questa Area" : "gli iscritti confermati delle attività che gestisci in questa Area"); ?></strong>.
                     </p>
                     <div class="mb-3">
                         <label class="form-label fw-bold text-dark">Oggetto dell'email <span class="text-danger">*</span></label>
@@ -962,7 +975,8 @@ echo '</nav>';
 </div>
 
 <script nonce="<?php echo csp_nonce(); ?>">
-    var _csrfToken = '<?php echo htmlspecialchars($_ev_csrf_val, ENT_QUOTES); ?>';
+    var _csrfToken = <?php echo json_encode((string)csrf_token()); ?>;
+    var _urlEmail = 'iscritti.php?p_id=<?php echo (int)$filtro_p; ?>';
     // Prenotazione manuale: al cambio del turno carica i campi del Form Builder di quell'evento/progetto
     (function () {
         var sel = document.getElementById('manTurno'), box = document.getElementById('manCampi');
@@ -978,46 +992,49 @@ echo '</nav>';
         });
     })();
     document.addEventListener('DOMContentLoaded', function() {
+        function datiInvio(azione) {
+            return {ajax_action: azione, csrf_token: _csrfToken, turno_id: $('#formMailMassiva input[name="f_turno_nascosto"]').val() || 0};
+        }
+        function ripristinaPulsante() {
+            $('#btnInviaMassiva').prop('disabled', false).html('<i class="fa fa-paper-plane me-1"></i> INVIA ORA A TUTTI');
+            $('#progressContainer').addClass('d-none');
+        }
+        // Il server spiega il rifiuto in «msg» (accesso negato, limite giornaliero…)
+        function erroreInvio(xhr) {
+            alert((xhr.responseJSON && xhr.responseJSON.msg) || 'Errore di rete. Riprova.');
+            ripristinaPulsante();
+        }
+
         $('#formMailMassiva').on('submit', function(e) {
             e.preventDefault();
             tinymce.triggerSave();
+            $('#btnInviaMassiva').prop('disabled', true);
 
-            pnConferma('Sicuro di voler inviare la comunicazione a questa lista filtrata?', avviaInvioMassivo);
+            $.post(_urlEmail, datiInvio('conta'), function(res) {
+                ripristinaPulsante();
+                if (res.total === 0) {
+                    alert('Nessun iscritto confermato trovato per questa selezione.');
+                    return;
+                }
+                pnConferma('Stai per scrivere a ' + res.total + (res.total === 1 ? ' persona' : ' persone') + '. Confermi?', avviaInvioMassivo, {pulsante: 'Sì, invia'});
+            }, 'json').fail(erroreInvio);
         });
 
         function avviaInvioMassivo() {
-            let btn = $('#btnInviaMassiva');
-            btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin me-1"></i> Preparazione...');
+            $('#btnInviaMassiva').prop('disabled', true).html('<i class="fa fa-spinner fa-spin me-1"></i> Preparazione...');
             $('#progressContainer').removeClass('d-none');
-            
-            let formData = {
-                ajax_action: 'start',
-                csrf_token: _csrfToken,
-                p_id: $('input[name="p_id"]').val(),
-                turno_id: $('input[name="f_turno_nascosto"]').val() || 0,
+
+            let dati = Object.assign(datiInvio('start'), {
                 oggetto: $('input[name="oggetto_email_massiva"]').val(),
                 messaggio: $('textarea[name="corpo_email_massiva"]').val()
-            };
-            
-            $.post('iscritti.php', formData, function(res) {
-                if(res.status === 'ok') {
-                    if(res.total === 0) {
-                        alert('Nessun iscritto confermato trovato per questa selezione.');
-                        btn.prop('disabled', false).html('<i class="fa fa-paper-plane me-1"></i> INVIA ORA A TUTTI');
-                        $('#progressContainer').addClass('d-none');
-                        return;
-                    }
-                    processBatch();
-                } else {
-                    alert('Errore: ' + (res.msg || 'Inizializzazione fallita'));
-                }
-            }, 'json').fail(function(){ alert('Errore di rete. Riprova.'); btn.prop('disabled', false); });
+            });
+            $.post(_urlEmail, dati, processBatch, 'json').fail(erroreInvio);
         }
 
         function processBatch() {
-            $.post('iscritti.php', {ajax_action: 'process', csrf_token: _csrfToken}, function(res) {
+            $.post(_urlEmail, datiInvio('process'), function(res) {
                 if(res.status === 'ok') {
-                    let perc = Math.round((res.sent / res.total) * 100);
+                    let perc = res.total ? Math.round((res.sent / res.total) * 100) : 100;
                     $('#progressBar').css('width', perc + '%').text(perc + '%');
                     $('#progressText').text('Invio in corso: ' + res.sent + ' / ' + res.total);
                     
@@ -1031,8 +1048,10 @@ echo '</nav>';
                 } else {
                     alert('Errore durante l\'invio: ' + (res.msg || 'Sconosciuto'));
                 }
-            }, 'json').fail(function(){
-                setTimeout(processBatch, 2000);
+            }, 'json').fail(function(xhr){
+                // Si riprova solo se la rete o il server hanno ceduto: un rifiuto (4xx) non cambia insistendo
+                if (xhr.status >= 400 && xhr.status < 500) erroreInvio(xhr);
+                else setTimeout(processBatch, 2000);
             });
         }
     });
@@ -1064,7 +1083,7 @@ document.addEventListener('DOMContentLoaded', function() {
         var q = this.value.trim();
         if (q.length < 2) { dropdown.classList.add('d-none'); dropdown.innerHTML = ''; return; }
         cercaTimer = setTimeout(function() {
-            fetch('iscritti.php?ajax_cerca_utenti=1&q=' + encodeURIComponent(q))
+            fetch('iscritti.php?p_id=<?php echo (int)$filtro_p; ?>&ajax_cerca_utenti=1&q=' + encodeURIComponent(q))
                 .then(function(r) { return r.json(); })
                 .then(function(data) {
                     dropdown.innerHTML = '';

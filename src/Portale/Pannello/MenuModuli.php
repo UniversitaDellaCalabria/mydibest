@@ -129,11 +129,19 @@ final class MenuModuli
                 'descr' => 'Collegamento al protocollo di Ateneo: servizio e utenza, configurazione per ogni tipo di richiesta (documento, iter, UO, titolario, fascicolo) e registro degli invii'],
             ['id' => 'email', 'href' => 'email.php', 'icona' => 'fa-envelope-open-text', 'testo' => 'Testi delle email', 'permessi' => ['is_full_admin'], 'pagine' => ['email.php'],
                 'descr' => 'I testi delle email che il portale invia'],
-            ['id' => 'sistema', 'href' => 'sistema.php', 'icona' => 'fa-gear', 'testo' => 'Sistema e registri', 'permessi' => ['is_full_admin'], 'pagine' => ['sistema.php', 'audit_log.php', 'log_accessi.php'],
-                'descr' => 'Email, backup, controllo notturno, registro operazioni e accessi'],
+            ['id' => 'sistema', 'href' => 'sistema.php', 'icona' => 'fa-gear', 'testo' => 'Sistema e registri', 'permessi' => ['is_full_admin'], 'pagine' => ['sistema.php', 'audit_log.php', 'log_accessi.php', 'revisione_permessi.php'],
+                'descr' => 'Email, backup, controllo notturno, registro operazioni, accessi e revisione dei permessi'],
             ['id' => 'simula', 'href' => 'simula.php', 'icona' => 'fa-user-secret', 'testo' => 'Entra come…', 'permessi' => ['is_full_admin'], 'pagine' => ['simula.php'],
                 'descr' => 'Guarda il portale con gli occhi di un’altra persona, per capire cosa vede'],
         ],
+    ];
+
+    /** Le schede in cima alle pagine di «Sistema e registri»: file => [icona, nome]. */
+    public const SCHEDE_SISTEMA = [
+        'sistema.php' => ['fa-envelope', 'Email e controlli'],
+        'audit_log.php' => ['fa-user-secret', 'Registro operazioni'],
+        'log_accessi.php' => ['fa-right-to-bracket', 'Accessi SSO'],
+        'revisione_permessi.php' => ['fa-user-shield', 'Revisione dei permessi'],
     ];
 
     /** Moduli che hanno solo pagine proprie (niente aree): la loro visibilità dipende dalle voci, non dalle aree. */

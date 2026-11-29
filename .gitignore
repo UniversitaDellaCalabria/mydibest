@@ -16,6 +16,7 @@ cache/*
 
 # Uploads utenti (non versionare file caricati)
 uploads/*
+!uploads/.htaccess
 !uploads/.gitkeep
 uploads/allegati_prenotazioni/*
 !uploads/allegati_prenotazioni/.gitkeep
@@ -78,3 +79,7 @@ materiali/
 /strumenti/apache_ubuntu/
 /strumenti/controllo_mariadb*.sh
 /strumenti/inventario_apache*.sh
+
+# Python compilato (lo creano gli strumenti della mappa quando si controlla la sintassi)
+__pycache__/
+*.pyc

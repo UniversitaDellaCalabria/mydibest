@@ -263,7 +263,8 @@ final class ServizioCron
                     continue;
                 }
                 foreach (array_map('trim', explode(',', $val)) as $percorso) {
-                    if (preg_match('#^uploads/allegati_prenotazioni/[a-f0-9]{32}\.[a-z0-9]{2,5}$#', $percorso)) {
+                    // nome casuale di oggi, o quello dei file vecchi («allegato_<orario>_<4 cifre>»)
+                    if (preg_match('#^uploads/allegati_prenotazioni/(?:[a-f0-9]{32}|allegato_\d+_\d+)\.[a-z0-9]{2,5}$#', $percorso)) {
                         @unlink($this->sito->radice() . '/' . $percorso);
                     }
                 }

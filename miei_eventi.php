@@ -511,7 +511,11 @@ echo ui_tema_script();
                                                             <label class="form-label small fw-bold mb-1"><?php echo htmlspecialchars($cf['etichetta']); ?></label>
                                                             <?php if (strpos($val_c, 'uploads/allegati_prenotazioni/') !== false): ?>
                                                                 <div class="p-2 border rounded bg-light text-muted small">
-                                                                    <i class="fa fa-file-pdf text-danger me-1"></i> File allegato. Impossibile modificarlo da qui. Se occorre cambiarlo, contatta la segreteria.
+                                                                    <i class="fa fa-file-pdf text-danger me-1"></i>
+                                                                    <?php foreach (\App\Iscrizioni\Allegati::percorsi((string)$val_c) as $i_all => $p_all): ?>
+                                                                        <a href="<?php echo htmlspecialchars(\App\Iscrizioni\Allegati::indirizzo($p_all)); ?>" target="_blank" rel="noopener" class="fw-bold me-2">Allegato <?php echo $i_all + 1; ?></a>
+                                                                    <?php endforeach; ?>
+                                                                    Impossibile modificarlo da qui. Se occorre cambiarlo, contatta la segreteria.
                                                                 </div>
                                                             <?php elseif ($cf['tipo_campo'] === 'corso_studio'): ?>
                                                                 <?php echo html_campo_corso($conn, $cf['nome_campo'], (string)$val_c, '', 'form-select'); ?>

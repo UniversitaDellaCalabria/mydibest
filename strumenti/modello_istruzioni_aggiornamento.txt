@@ -9,7 +9,7 @@ LA REGOLA
  Si usa lo STESSO file .tgz tutte e due le volte. Se il tempo 1 va male, il sito vero non e' stato toccato.
 
 COSA C'E' NEL PACCHETTO
- Tutto il codice del portale, con l'elenco di controllo SHA256SUMS_pacchetto.txt. NON ci sono: .env, uploads, cache, backups, il .htaccess della radice.
+ Tutto il codice del portale, con l'elenco di controllo inc/SHA256SUMS_pacchetto.txt (inc/ e' chiusa al web). NON ci sono: .env, uploads, cache, backups, il .htaccess della radice.
  Quindi il .env, i file caricati e la cache (sia della copia sia del sito vero) non vengono mai toccati.
  I file che non esistono piu' nel codice nuovo restano sul server (il pacchetto aggiunge e sostituisce, non toglie).
  Se in questo aggiornamento e' cambiato il .htaccess della radice, NON e' nel pacchetto: va messo a mano, prima nella copia e poi nel sito vero.
@@ -27,7 +27,7 @@ TEMPO 1 - LA COPIA DI PROVA (entra sul server con ssh dodaroe@160.97.37.188)
  Non servono copie di sicurezza: la copia e' di prova e si rifa' quando vuoi.
  1) Aggiorna SOLO il codice della copia (non tocca .env, uploads, cache, database):
       sudo bash ~/crea_ambiente_prova.sh aggiorna-codice --pacchetto ~/aggiornamento_completo.tgz
-    Lo script: controlla che il pacchetto abbia l'ambiente di prova, estrae, confronta ogni file con SHA256SUMS_pacchetto.txt,
+    Lo script: controlla che il pacchetto abbia l'ambiente di prova, estrae, confronta ogni file con inc/SHA256SUMS_pacchetto.txt,
     controlla che il .env non si legga dal web e che la pagina abbia la fascia arancione.
     Deve finire con "CODICE DELLA COPIA AGGIORNATO". Se finisce con un ERRORE la copia e' IN PAUSA (il .env diventa .env.sospeso):
     NON passare al tempo 2. Rifai il pacchetto e rilancia lo stesso comando: la copia riparte da sola se tutto va bene.
@@ -55,18 +55,19 @@ TEMPO 2 - IL SITO VERO (solo se il tempo 1 e' andato bene in ogni sua parte)
     (il file deve essere grande, non 0 byte; senza --events e --routines)
  B) Copia di sicurezza dei FILE che stai per sostituire (i file nuovi non ci sono ancora: l'avviso di tar e' normale)
       cd /opt/lampp/htdocs/mydibest
-      tar tzf ~/aggiornamento_completo.tgz | grep -v '^SHA256SUMS_pacchetto.txt$' > ~/elenco_file_$DATA.txt
+      tar tzf ~/aggiornamento_completo.tgz > ~/elenco_file_$DATA.txt
       tar czf ~/backup_file_prima_$DATA.tgz --ignore-failed-read -T ~/elenco_file_$DATA.txt
- C) Estrai il pacchetto nel sito vero (l'elenco di controllo va nella tua cartella, non nel portale)
-      tar xzf ~/aggiornamento_completo.tgz -C /opt/lampp/htdocs/mydibest --exclude=SHA256SUMS_pacchetto.txt
-      tar xzf ~/aggiornamento_completo.tgz -C ~/ SHA256SUMS_pacchetto.txt
+ C) Estrai il pacchetto nel sito vero (l'elenco di controllo finisce in inc/, chiusa al web)
+      tar xzf ~/aggiornamento_completo.tgz -C /opt/lampp/htdocs/mydibest
+    Solo la prima volta: togli il vecchio elenco rimasto nella radice del portale, se c'e' (li' si leggeva dal web):
+      rm -f /opt/lampp/htdocs/mydibest/SHA256SUMS_pacchetto.txt
  D) Controlla che nessun file manchi o sia diverso (non deve stampare nessun errore e deve finire con TUTTO_OK)
-      cd /opt/lampp/htdocs/mydibest && sha256sum -c --quiet ~/SHA256SUMS_pacchetto.txt && echo TUTTO_OK
+      cd /opt/lampp/htdocs/mydibest && sha256sum -c --quiet inc/SHA256SUMS_pacchetto.txt && echo TUTTO_OK
  E) Controlla la sintassi con il PHP del server (non deve stampare nessuna riga di errore; alla fine stampa FINE_CONTROLLO)
-      cd /opt/lampp/htdocs/mydibest && for f in $(awk '{f=$2; sub(/^\*/,"",f); print f}' ~/SHA256SUMS_pacchetto.txt | grep '\.php$'); do /opt/php84/bin/php -l "$f"; done | grep -v '^No syntax errors'; echo FINE_CONTROLLO
+      cd /opt/lampp/htdocs/mydibest && for f in $(awk '{f=$2; sub(/^\*/,"",f); print f}' inc/SHA256SUMS_pacchetto.txt | grep '\.php$'); do /opt/php84/bin/php -l "$f"; done | grep -v '^No syntax errors'; echo FINE_CONTROLLO
     (nell'elenco i nomi iniziano con «*» perche' il pacchetto si fa su Windows: il pezzo sub(/^\*/,"",f) lo toglie)
  F) Permessi: i file devono essere leggibili dal web
-      cd /opt/lampp/htdocs/mydibest && awk '{f=$2; sub(/^\*/,"",f); print f}' ~/SHA256SUMS_pacchetto.txt | xargs chmod 644
+      cd /opt/lampp/htdocs/mydibest && chmod 644 inc/SHA256SUMS_pacchetto.txt && awk '{f=$2; sub(/^\*/,"",f); print f}' inc/SHA256SUMS_pacchetto.txt | xargs chmod 644
  G) Classi nuove (autoload): il portale le trova da solo con src/autoload.php, se sul server NON c'e' la cartella vendor.
     Controllo (deve rispondere "niente vendor"):
       test -f /opt/lampp/htdocs/mydibest/vendor/autoload.php && echo "C'E' vendor: dimmelo" || echo "niente vendor: va bene"

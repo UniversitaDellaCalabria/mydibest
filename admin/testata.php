@@ -160,20 +160,20 @@ if (isset($_POST['save_portal_header'])) {
     $immagini_testata = [];
     $upload_dir = dirname(__DIR__) . '/uploads/';
     if (isset($_FILES['logo_file'])) {
-        $fn = secure_upload($_FILES['logo_file'], $upload_dir, ['jpg','jpeg','png','gif','webp','svg'], ['image/jpeg','image/png','image/gif','image/webp','image/svg+xml']);
+        $fn = secure_upload($_FILES['logo_file'], $upload_dir, ['jpg','jpeg','png','gif','webp'], ['image/jpeg','image/png','image/gif','image/webp']);
         if ($fn) $immagini_testata['logo_path'] = "uploads/$fn";
     }
 
     if (!isset($immagini_testata['logo_path']) && isset($_POST['rimuovi_logo'])) $immagini_testata['logo_path'] = '';
     // Logo per il telefono (mostrato accanto al nome del portale sugli schermi piccoli)
     if (isset($_FILES['logo_mobile_file'])) {
-        $fn = secure_upload($_FILES['logo_mobile_file'], $upload_dir, ['jpg','jpeg','png','gif','webp','svg'], ['image/jpeg','image/png','image/gif','image/webp','image/svg+xml']);
+        $fn = secure_upload($_FILES['logo_mobile_file'], $upload_dir, ['jpg','jpeg','png','gif','webp'], ['image/jpeg','image/png','image/gif','image/webp']);
         if ($fn) $immagini_testata['logo_mobile_path'] = "uploads/$fn";
         elseif (isset($_POST['rimuovi_logo_mobile'])) $immagini_testata['logo_mobile_path'] = '';
     }
 
     if (isset($_FILES['favicon_file'])) {
-        $fn = secure_upload($_FILES['favicon_file'], $upload_dir, ['ico','png','svg'], ['image/x-icon','image/vnd.microsoft.icon','image/png','image/svg+xml']);
+        $fn = secure_upload($_FILES['favicon_file'], $upload_dir, ['ico','png'], ['image/x-icon','image/vnd.microsoft.icon','image/png']);
         if ($fn) $immagini_testata['favicon_path'] = "uploads/$fn";
     }
 
@@ -226,8 +226,8 @@ $_tmap[array_key_exists($_st, $_tmap) ? $_st : 'testata'] = 'active show';
             
             <div class="col-md-6">
                 <label for="c-logo-file" class="form-label small fw-bold">Logo principale (intestazione da computer)</label>
-                <input id="c-logo-file" type="file" name="logo_file" class="form-control" accept="image/png,image/svg+xml,image/webp,image/jpeg">
-                <div class="form-text">PNG o SVG <strong>bianco su sfondo trasparente</strong>, orizzontale (es. logo Unical + Dipartimento). Sotto compare il nome del portale.</div>
+                <input id="c-logo-file" type="file" name="logo_file" class="form-control" accept="image/png,image/webp,image/jpeg">
+                <div class="form-text">PNG o WEBP <strong>bianco su sfondo trasparente</strong>, orizzontale (es. logo Unical + Dipartimento). Sotto compare il nome del portale.</div>
                 <?php if(!empty($cfg_p['logo_path'])): ?>
                     <div class="mt-2 p-2 border rounded bg-light d-flex align-items-center gap-3 flex-wrap">
                         <span class="ui-bg-rosso ui-p-8-12 ui-r-6 ui-d-inline-flex"><img class="ui-h-40 ui-maxw-320 ui-of-contain" src="../<?php echo htmlspecialchars($cfg_p['logo_path']); ?>" alt="Logo principale attuale"></span>
@@ -238,7 +238,7 @@ $_tmap[array_key_exists($_st, $_tmap) ? $_st : 'testata'] = 'active show';
 
             <div class="col-md-6">
                 <label for="c-logo-mobile-file" class="form-label small fw-bold">Logo mobile (intestazione da telefono)</label>
-                <input id="c-logo-mobile-file" type="file" name="logo_mobile_file" class="form-control" accept="image/png,image/svg+xml,image/webp,image/jpeg">
+                <input id="c-logo-mobile-file" type="file" name="logo_mobile_file" class="form-control" accept="image/png,image/webp,image/jpeg">
                 <div class="form-text">Logo compatto, quasi quadrato (es. il simbolo Unical), <strong>bianco su sfondo trasparente</strong>: da telefono compare accanto al nome del portale. Se manca si usa il logo principale ridotto.</div>
                 <?php if(!empty($cfg_p['logo_mobile_path'])): ?>
                     <div class="mt-2 p-2 border rounded bg-light d-flex align-items-center gap-3 flex-wrap">
@@ -250,7 +250,7 @@ $_tmap[array_key_exists($_st, $_tmap) ? $_st : 'testata'] = 'active show';
 
             <div class="col-md-6">
                 <label for="c-favicon-file" class="form-label small fw-bold">Upload Favicon (Icona browser)</label>
-                <input id="c-favicon-file" type="file" name="favicon_file" class="form-control" accept="image/x-icon,image/png,image/jpeg">
+                <input id="c-favicon-file" type="file" name="favicon_file" class="form-control" accept="image/x-icon,image/vnd.microsoft.icon,image/png,.ico">
             </div>
             
             <div class="col-md-3">

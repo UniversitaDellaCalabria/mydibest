@@ -10,7 +10,7 @@ Li calcola `App\Auth\Permessi` (una volta per richiesta, per l'utente e l'area a
 
 | Permesso | Chi ce l'ha | Pagine d'ingresso che apre |
 |---|---|---|
-| `is_full_admin` | Amministratore globale: ruolo 1, anche come ruolo secondario (dalla riga del database) | `anagrafe_docenti.php`, `anagrafe_insegnamenti.php`, `anagrafe_personale.php`, `anagrafe_pta.php`, `area_personale.php`, `audit_log.php`, `comunicazioni.php`, `contatti.php`, `email.php`, `log_accessi.php`, `menu.php`, `nuova_area.php`, `protocollo.php`, `simula.php`, `sistema.php`, `testata.php`, `tirocini.php`, `uffici.php`, `utenti.php` |
+| `is_full_admin` | Amministratore globale: ruolo 1, anche come ruolo secondario (dalla riga del database) | `anagrafe_docenti.php`, `anagrafe_insegnamenti.php`, `anagrafe_personale.php`, `anagrafe_pta.php`, `area_personale.php`, `audit_log.php`, `comunicazioni.php`, `contatti.php`, `email.php`, `log_accessi.php`, `menu.php`, `nuova_area.php`, `protocollo.php`, `revisione_permessi.php`, `simula.php`, `sistema.php`, `testata.php`, `tirocini.php`, `uffici.php`, `utenti.php` |
 | `is_area_manager` | Gestisce tutta l'area aperta: gestore dell'area, abilitato al modulo a cui l'area appartiene, amministratore | `prenotazioni_risorse.php`, `risorse.php` |
 | `can_manage_eventi` | Gestisce almeno un'attività dell'area aperta (assegnata una per una o per perimetro «progetti»/«eventi»), oppure tutta l'area | `archivio.php`, `eventi.php`, `progetti.php` |
 | `can_manage_iscritti` | Come «can_manage_eventi»: iscritti, presenze, badge e statistiche dell'area aperta | `iscritti.php`, `partecipanti.php`, `scanner.php`, `stampa_badge.php`, `stampa_lista_iscritti.php`, `statistiche.php` |
@@ -91,9 +91,6 @@ Nessuna voce fissa: le sue pagine seguono le aree del modulo.
 | Cosa devo fare | `amministrazione.php?tab=home` | Amministrazione (entra) | `amministrazione.php` |
 | Modulistica | `amministrazione.php?tab=modulistica` | Amministrazione | `amministrazione.php` |
 | Richieste di pubblicazione | `pubblicazioni.php?vista=arrivate` | richieste di pubblicazione | `pubblicazioni.php` |
-| Da compilare | `pubblicazioni.php?vista=da_compilare` | richieste di pubblicazione | `pubblicazioni.php` |
-| Impostazioni | `amministrazione.php?tab=impostazioni` | Amministrazione | `amministrazione.php` |
-| Campi e colonne | `amministrazione.php?tab=campi` | Amministrazione | `amministrazione.php` |
 | SOS aule | `sos_aule.php` | Amministrazione | `sos_aule.php`, `sos_cartello.php` |
 
 ### Persone e permessi (`persone`)
@@ -125,7 +122,7 @@ Nessuna voce fissa: le sue pagine seguono le aree del modulo.
 |---|---|---|---|
 | Protocollo (Titulus) | `protocollo.php` | amministratori | `protocollo.php` |
 | Testi delle email | `email.php` | amministratori | `email.php` |
-| Sistema e registri | `sistema.php` | amministratori | `sistema.php`, `audit_log.php`, `log_accessi.php` |
+| Sistema e registri | `sistema.php` | amministratori | `sistema.php`, `audit_log.php`, `log_accessi.php`, `revisione_permessi.php` |
 | Entra come… | `simula.php` | amministratori | `simula.php` |
 
 ## 3. Pagina per pagina
@@ -137,7 +134,7 @@ L'indirizzo è quello del file (si apre anche senza «.php»); la colonna «Nucl
 | `admin_footer.php` | — | scheda | non si apre: la include ogni pagina d'ingresso | — | — | — |
 | `admin_header.php` | — | scheda | non si apre: la include ogni pagina d'ingresso | — | — | — |
 | `allegato_a.php` | `admin/allegato_a.php` | pagina | convenzioni FSL | — | — | — |
-| `amministrazione.php` | `admin/amministrazione.php` | pagina | Amministrazione (entra) | Amministrazione | Cosa devo fare; Modulistica; Impostazioni; Campi e colonne | — |
+| `amministrazione.php` | `admin/amministrazione.php` | pagina | Amministrazione (entra) | Amministrazione | Cosa devo fare; Modulistica | — |
 | `amministrazione_campi.php` | — | scheda | come la pagina che la include (`amministrazione.php`); da sola dà 403 | Amministrazione | — | — |
 | `amministrazione_home.php` | — | scheda | come la pagina che la include (`amministrazione.php`); da sola dà 403 | Amministrazione | — | — |
 | `amministrazione_impostazioni.php` | — | scheda | come la pagina che la include (`amministrazione.php`); da sola dà 403 | Amministrazione | — | — |
@@ -199,9 +196,10 @@ L'indirizzo è quello del file (si apre anche senza «.php»); la colonna «Nucl
 | `prenotazioni_risorse.php` | `admin/prenotazioni_risorse.php` | pagina | gestori di tutta l'area | segue l'area aperta | — | — |
 | `progetti.php` | `admin/progetti.php` | pagina | chi gestisce attività dell'area | segue l'area aperta | — | — |
 | `protocollo.php` | `admin/protocollo.php` | pagina | amministratori | Sistema | Protocollo (Titulus) | — |
-| `pubblicazioni.php` | `admin/pubblicazioni.php` | pagina | richieste di pubblicazione | Amministrazione | Richieste di pubblicazione; Da compilare | — |
+| `pubblicazioni.php` | `admin/pubblicazioni.php` | pagina | richieste di pubblicazione | Amministrazione | Richieste di pubblicazione | — |
 | `push_ajax.php` | `admin/push_ajax.php` | fuori | controllo proprio (sessione, chiave del cron o ruolo) | — | — | — |
 | `report_ambiti.php` | `admin/report_ambiti.php` | pagina | modulo Eventi e seminari | Eventi e seminari | Report per ambito | — |
+| `revisione_permessi.php` | `admin/revisione_permessi.php` | pagina | amministratori | Sistema | Sistema e registri | `admin/revisione_permessi` |
 | `risorse.php` | `admin/risorse.php` | pagina | gestori di tutta l'area | segue l'area aperta | — | — |
 | `scanner.php` | `admin/scanner.php` | pagina | chi gestisce attività dell'area | segue l'area aperta | — | — |
 | `scuole.php` | `admin/scuole.php` | pagina | scuole FSL | Formazione Scuola Lavoro | Anagrafe delle scuole | — |
@@ -238,7 +236,10 @@ Le pagine servite da `App\Http\Nucleo` (tabella `App\Portale\Instradamento\Rotte
 | `admin/fsl_scuole` | `admin/fsl_scuole`, `admin/fsl_scuole.php` | `App\Portale\Pagine\PaginaScuoleFsl` | `admin/fsl_scuole.php` | convenzioni FSL |
 | `admin/sos_aule` | `admin/sos_aule`, `admin/sos_aule.php` | `App\Portale\Pagine\PaginaSosPannello` | `admin/sos_aule.php` | Amministrazione |
 | `admin/sos_cartello` | `admin/sos_cartello`, `admin/sos_cartello.php` | `App\Portale\Pagine\PaginaSosCartello` | `admin/sos_cartello.php` | Amministrazione |
+| `admin/revisione_permessi` | `admin/revisione_permessi`, `admin/revisione_permessi.php` | `App\Portale\Pagine\PaginaRevisionePermessi` | `admin/revisione_permessi.php` | amministratori |
 | `stampa_ricevuta` | `stampa_ricevuta`, `stampa_ricevuta.php` | `App\Portale\Pagine\PaginaStampaRicevuta` | `stampa_ricevuta.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
+| `allegato_prenotazione` | `allegato_prenotazione`, `allegato_prenotazione.php` | `App\Portale\Pagine\PaginaAllegatoPrenotazione` | `allegato_prenotazione.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
+| `i_miei_dati` | `i_miei_dati`, `i_miei_dati.php` | `App\Portale\Pagine\PaginaIMieiDati` | `i_miei_dati.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
 
 ## 5. SOS aule: chi entra dove
 

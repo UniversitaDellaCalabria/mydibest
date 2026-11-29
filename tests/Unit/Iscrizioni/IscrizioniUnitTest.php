@@ -148,7 +148,7 @@ final class IscrizioniUnitTest extends TestCase
         $this->assertStringContainsString('>1</td>', $r['html'], 'almeno un posto');
         $this->assertStringNotContainsString('Matricola', $r['html'], 'i valori vuoti non compaiono');
         $this->assertStringContainsString('Liceo<br />', $r['html']);
-        $this->assertStringContainsString('<a href="https://x.it/eventi/uploads/allegati_prenotazioni/a.pdf">Allegato 1</a> · <a href="https://x.it/eventi/uploads/allegati_prenotazioni/b.pdf">Allegato 2</a>', $r['html']);
+        $this->assertStringContainsString('<a href="https://x.it/eventi/allegato_prenotazione.php?f=a.pdf">Allegato 1</a> · <a href="https://x.it/eventi/allegato_prenotazione.php?f=b.pdf">Allegato 2</a>', $r['html']);
         $this->assertStringContainsString('Orfano campo', $r['html'], 'valori di campi non più presenti, con etichetta ricavata dal nome');
         $this->assertLessThan(strpos($r['html'], 'Orfano campo'), strpos($r['html'], 'Allegati'), 'prima i campi nell\'ordine del modulo');
         $this->assertStringContainsString('https://x.it/eventi/admin/iscritti.php?p_id=3&amp;f_turno=7', $r['html']);
@@ -177,7 +177,7 @@ final class IscrizioniUnitTest extends TestCase
         $this->assertStringContainsString('id="man_3_1" value="b">', $html);
         $this->assertStringContainsString('<div class="small fw-bold text-uppercase text-secondary">Parte due</div>', $html);
         $this->assertStringContainsString('[scuola sa= codice=CS1]', $html);
-        $this->assertStringContainsString('<a href="../uploads/allegati_prenotazioni/f.pdf" target="_blank">Allegato 1</a>', $html);
+        $this->assertStringContainsString('<a href="../allegato_prenotazione.php?f=f.pdf" target="_blank">Allegato 1</a>', $html);
         $this->assertStringContainsString('Numero di studenti partecipanti</label><input type="number" name="custom_numero_partecipanti" id="man_7" class="form-control form-control-sm" value="" min="8" max="25" required>', $html);
         $this->assertStringContainsString('<input type="hidden" name="custom_hid" value="fisso">', $html);
         $this->assertStringContainsString('min="1" max="7"', $html, 'valutazione: tante stelle quante le opzioni (almeno 5)');

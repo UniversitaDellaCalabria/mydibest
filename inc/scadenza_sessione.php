@@ -1,0 +1,33 @@
+<?php
+// inc/scadenza_sessione.php - La sessione scade dopo 2 ore senza attività (regola in App\Auth\ScadenzaSessione). Caricata da config.php a ogni richiesta,
+// subito dopo session_start e prima della guardia della simulazione. A questo punto l'autoload non c'è ancora: lo si carica qui, solo se serve.
+// Alla scadenza: via l'identità, nuovo identificativo di sessione, cookie «uscito» (niente accesso automatico dal SSO) e uscita completa da esci.php?scaduta=1,
+// che chiude anche la sessione SAML: altrimenti «Accedi» farebbe rientrare la persona di prima senza password. L'avviso lo mostra logout-success.php.
+// Le richieste di soli dati (AJAX, controlli automatici, immagini) non possono fare l'uscita: ricevono 401 e in sessione resta il segno «da chiudere»,
+// così la prima pagina aperta dopo passa comunque da esci.php.
+if (empty($_SESSION['utente_id']) && empty($_SESSION['scadenza_da_chiudere'])) {
+    unset($_SESSION['ultima_attivita']); // un'ora rimasta da un accesso precedente non deve far scadere il prossimo
+} else {
+    require_once dirname(__DIR__) . '/src/bootstrap.php';
+    $__ora = time();
+    $__esito = \App\Auth\ScadenzaSessione::valuta($_SESSION, $__ora, (string)($_SERVER['SCRIPT_NAME'] ?? ''), (string)($_SERVER['REQUEST_METHOD'] ?? 'GET'), $_GET);
+    if ($__esito === \App\Auth\ScadenzaSessione::ATTIVITA) {
+        $_SESSION[\App\Auth\ScadenzaSessione::CHIAVE] = $__ora;
+    } elseif ($__esito === \App\Auth\ScadenzaSessione::SCADUTA) {
+        if (!empty($_SESSION['utente_id'])) {
+            foreach (\App\Auth\ScadenzaSessione::chiaviDaTogliere() as $__k) { unset($_SESSION[$__k]); }
+            session_regenerate_id(true);
+            (new \App\Auth\CookieUscito())->imposta(true);
+            $_SESSION[\App\Auth\ScadenzaSessione::DA_CHIUDERE] = true;
+        }
+        if (\App\Auth\ScadenzaSessione::chiedeDati($_SERVER)) {
+            http_response_code(401);
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['ok' => false, 'errore' => 'Sessione scaduta: ricarica la pagina.'], JSON_UNESCAPED_UNICODE);
+        } else {
+            header('Location: ' . \App\Auth\ScadenzaSessione::indirizzoUscita((string)($_SERVER['SCRIPT_NAME'] ?? '')), true, 302);
+        }
+        exit;
+    }
+    unset($__ora, $__esito, $__k);
+}

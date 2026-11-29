@@ -123,7 +123,7 @@ $rossi_sis = count(array_filter($salute_sis, fn($r_s) => $r_s['semaforo'] === 'r
 
 <div class="card shadow-sm border-0 p-4 mb-4" id="salute"<?php echo $rossi_sis ? ' style="border-left:6px solid #dc2626 !important;"' : ''; ?>>
     <h5 class="fw-bold text-primary border-bottom pb-2 mb-3"><i class="fa fa-traffic-light me-1" aria-hidden="true"></i> Controllo di salute<?php echo $rossi_sis ? ' <span class="badge bg-danger">' . $rossi_sis . ' da sistemare</span>' : ''; ?></h5>
-    <p class="small text-secondary mb-2">Una riga per voce: processi automatici, spazio su disco, backup, certificato HTTPS ed email. Se una voce dei processi o il certificato è in rosso, il controllo notturno avvisa gli amministratori con un'email al giorno.</p>
+    <p class="small text-secondary mb-2">Una riga per voce: processi automatici, spazio su disco, backup, certificato HTTPS, email, cartelle dei file privati e segnalazioni di sicurezza delle pagine. Se una voce dei processi o il certificato è in rosso, il controllo notturno avvisa gli amministratori con un'email al giorno.</p>
     <div class="table-responsive">
         <table class="table table-sm align-middle mb-0">
             <thead><tr><th scope="col">Voce</th><th scope="col">Stato</th><th scope="col">Dettaglio</th></tr></thead>

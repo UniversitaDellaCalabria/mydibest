@@ -40,7 +40,7 @@ final class PrenotazioneRepository
     public function ricevuta(string $codice, int $id): ?array
     {
         $select = "SELECT pr.*, t.nome_turno, t.data_turno, t.orario_inizio, t.orario_fine,
-               e.titolo as evento_titolo, e.luogo as evento_luogo, e.richiede_prenotazione,
+               e.titolo as evento_titolo, e.luogo as evento_luogo, e.richiede_prenotazione, t.evento_id, e.pagina_id,
                pe.titolo as pagina_titolo, pe.colore_primario,
                cp.logo_path, cp.nome_portale, cp.sottotitolo_portale,
                COALESCE(NULLIF(pr.matricola,''), u.matricola_studente, u.matricola_dipendente, u.matricola, '') as matricola_effettiva
@@ -205,6 +205,36 @@ final class PrenotazioneRepository
             'INSERT INTO prenotazioni (turno_id, utente_id, codice_prenotazione, stato, num_posti, nome, cognome, email, matricola, dati_custom_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             [$turnoId, $utenteId, $codice, $stato, $numPosti, $nome, $cognome, $email, $matricola, $datiCustomJson]
         );
+    }
+
+    /**
+     * Le prenotazioni che hanno quel file fra i dati del modulo, con attività e area. Nel JSON salvato le barre del percorso possono essere scritte
+     * «\/»: la query cerca il nome del file, e il percorso intero si confronta sui valori decodificati (una voce esatta, non un pezzo di testo).
+     *
+     * @return list<array{utente_id: mixed, email: mixed, evento_id: mixed, pagina_id: mixed}>
+     */
+    public function conAllegato(string $percorso): array
+    {
+        $righe = $this->db->righe(
+            'SELECT pr.utente_id, pr.email, pr.dati_custom_json, e.id AS evento_id, e.pagina_id
+             FROM prenotazioni pr
+             LEFT JOIN turni t ON t.id = pr.turno_id
+             LEFT JOIN eventi e ON e.id = t.evento_id
+             WHERE pr.dati_custom_json LIKE ?',
+            ['%' . addcslashes(basename($percorso), '\\%_') . '%']
+        );
+        $trovate = [];
+        foreach ($righe as $riga) {
+            foreach ((array) json_decode((string) $riga['dati_custom_json'], true) as $valore) {
+                if (is_string($valore) && in_array($percorso, Allegati::percorsi($valore), true)) {
+                    unset($riga['dati_custom_json']);
+                    $trovate[] = $riga;
+                    break;
+                }
+            }
+        }
+
+        return $trovate;
     }
 
     public function impostaConvenzione(int $prenotazioneId, string $convenzione): void

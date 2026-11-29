@@ -172,15 +172,8 @@ if (!function_exists('invia_attestati_gruppo')) {
 }
 
 if (!function_exists('puo_vedere_prenotazione')) {
-    // L'utente loggato è il titolare della prenotazione, un amministratore o un gestore
+    // L'utente loggato è il titolare della prenotazione, un amministratore o chi gestisce gli iscritti di quell'area o attività
     function puo_vedere_prenotazione(array $p): bool {
-        return \App\Attestati\Accesso::puoVedere(
-            $p,
-            (int)($_SESSION['utente_id'] ?? 0),
-            (int)($_SESSION['utente_ruolo_id'] ?? 5),
-            isset($_SESSION['utente_ruoli_secondari']) ? (string)$_SESSION['utente_ruoli_secondari'] : null,
-            // l'email conta solo se è verificata (non quella messa in sessione: può essere stata scelta a mano e mai confermata)
-            \App\Auth\UtenteRepository::emailVerificata(\App\Core\App::get(\App\Auth\UtenteRepository::class)->perId((int)($_SESSION['utente_id'] ?? 0)))
-        );
+        return \App\Core\App::get(\App\Attestati\Accesso::class)->puoVedere($p, (int)($_SESSION['utente_id'] ?? 0));
     }
 }

@@ -1,6 +1,6 @@
 <?php
 // autorizzazione_scuola.php - Scarica l'autorizzazione della scuola (PDF) caricata per una prenotazione FSL (?code=).
-// Solo chi ha prenotato, i gestori e gli amministratori; il file sta in uploads/autorizzazioni/ (cartella bloccata al web).
+// Solo chi ha prenotato, chi gestisce gli iscritti di quell'attività e gli amministratori; il file sta in uploads/autorizzazioni/ (cartella bloccata al web).
 require_once 'config.php';
 require_once 'functions.php';
 sync_sso_user($conn);

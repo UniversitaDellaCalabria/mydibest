@@ -46,6 +46,7 @@ final class PermessiPagine
         'menu.php'                  => ['is_full_admin'],
         'nuova_area.php'            => ['is_full_admin'],
         'protocollo.php'            => ['is_full_admin'],
+        'revisione_permessi.php'    => ['is_full_admin'],
         'simula.php'                => ['is_full_admin'],
         'sistema.php'               => ['is_full_admin'],
         'testata.php'               => ['is_full_admin'],

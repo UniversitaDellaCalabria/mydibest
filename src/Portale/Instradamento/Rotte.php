@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Portale\Instradamento;
 
 use App\Http\Rotta;
+use App\Portale\Pagine\PaginaAllegatoPrenotazione;
 use App\Portale\Pagine\PaginaApprovaPubblicazioni;
 use App\Portale\Pagine\PaginaContatti;
 use App\Portale\Pagine\PaginaContattiPannello;
@@ -43,7 +44,10 @@ final class Rotte
             new Rotta('admin/fsl_scuole', PaginaScuoleFsl::class, 'Formazione Scuola Lavoro › Scuole e convenzioni', 'admin/fsl_scuole.php'),
             new Rotta('admin/sos_aule', PaginaSosPannello::class, 'Amministrazione › SOS aule', 'admin/sos_aule.php'),
             new Rotta('admin/sos_cartello', PaginaSosCartello::class, 'Amministrazione › SOS aule › Cartelli', 'admin/sos_cartello.php'),
+            new Rotta('admin/revisione_permessi', \App\Portale\Pagine\PaginaRevisionePermessi::class, 'Sistema › Revisione dei permessi', 'admin/revisione_permessi.php'),
             new Rotta('stampa_ricevuta', PaginaStampaRicevuta::class, 'Ricevuta di prenotazione', 'stampa_ricevuta.php'),
+            new Rotta('allegato_prenotazione', PaginaAllegatoPrenotazione::class, 'Allegato di una prenotazione', 'allegato_prenotazione.php'),
+            new Rotta('i_miei_dati', \App\Portale\Pagine\PaginaIMieiDati::class, 'I miei dati', 'i_miei_dati.php'),
         ];
     }
 }

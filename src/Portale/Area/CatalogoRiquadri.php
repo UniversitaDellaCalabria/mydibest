@@ -93,6 +93,8 @@ final class CatalogoRiquadri
                 'profili' => self::TUTTI, 'ordine' => 102],
             'profilo' => ['tipo' => self::SPECIALE, 'forma' => self::ICONA, 'titolo' => 'Il mio profilo', 'descrizione' => 'Dati personali, email e scheda di Ateneo modificabili (pagina profilo.php)', 'icona' => 'fa-user-pen', 'colore' => '#475569',
                 'profili' => self::TUTTI, 'ordine' => 105],
+            'miei_dati' => ['tipo' => self::SPECIALE, 'forma' => self::ICONA, 'titolo' => 'I miei dati', 'descrizione' => 'I dati che il portale ha sulla persona, con i tempi di conservazione e lo scaricamento (pagina i_miei_dati.php)', 'icona' => 'fa-database', 'colore' => '#475569',
+                'profili' => self::TUTTI, 'ordine' => 106],
             'cerca' => ['tipo' => self::SPECIALE, 'forma' => self::ICONA, 'titolo' => 'Cerca nel sito', 'descrizione' => 'Scorciatoia alla ricerca unica del sito (eventi, notizie, guide, docenti, risposte)', 'icona' => 'fa-magnifying-glass', 'colore' => '#334155',
                 'profili' => self::TUTTI, 'ordine' => 108],
             'guida' => ['tipo' => self::SPECIALE, 'forma' => self::ICONA, 'titolo' => 'Come si fa', 'descrizione' => 'Guide brevi con le schermate, una per ruolo', 'icona' => 'fa-circle-question', 'colore' => '#64748b',

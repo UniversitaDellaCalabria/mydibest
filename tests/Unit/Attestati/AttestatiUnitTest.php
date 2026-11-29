@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Attestati;
 
-use App\Attestati\Accesso;
 use App\Attestati\DatiAttestato;
 use App\Attestati\ElencoStudenti;
 use App\Attestati\ModelloElenco;
@@ -169,22 +168,6 @@ final class AttestatiUnitTest extends TestCase
         self::assertSame('', DatiAttestato::crea([], 'X', 'Y')['ore']);
     }
 
-    public function testChiPuoVedereLAttestato(): void
-    {
-        $p = ['utente_id' => '7', 'email' => 'Anna@X.it'];
-        self::assertFalse(Accesso::puoVedere($p, 0, 1, null, null), 'non collegato');
-        self::assertTrue(Accesso::puoVedere($p, 7, 5, null, null), 'titolare per id');
-        self::assertTrue(Accesso::puoVedere(['utente_id' => null, 'email' => 'anna@x.it'], 9, 5, null, 'ANNA@x.IT'), 'titolare per email');
-        self::assertFalse(Accesso::puoVedere($p, 9, 5, '', 'altra@x.it'));
-        self::assertFalse(Accesso::puoVedere($p, 9, 5, '3,4', null));
-        self::assertTrue(Accesso::puoVedere($p, 9, 1, null, null), 'amministratore');
-        self::assertTrue(Accesso::puoVedere($p, 9, 2, null, null), 'gestore');
-        self::assertTrue(Accesso::puoVedere($p, 9, 5, '3,2', null), 'gestore come ruolo secondario');
-        self::assertTrue(Accesso::eStaff(5, '1'));
-        self::assertFalse(Accesso::eStaff(5, '12'));
-        self::assertFalse(Accesso::eStaff(3, null));
-    }
-
     public function testNomiDiFileECodici(): void
     {
         self::assertSame('rossi_mario', NomeFile::slug('Rossi Mario'));
@@ -206,7 +189,12 @@ final class AttestatiUnitTest extends TestCase
         self::assertSame('/assets/vendor/a.js', Librerie::urlVendor('https://sito.it', 'a.js'));
         $s = Librerie::scriptLibreria('https://sito.it/eventi', 'qrcode');
         self::assertStringContainsString('<script src="/eventi/assets/js/qrcode-generator-1.4.4.min.js" integrity="sha384-', $s);
-        self::assertStringContainsString("document.write('<script src=\"https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js\"", $s);
+        self::assertDoesNotMatchRegularExpression('/cdnjs|jsdelivr|document\.write/', $s, 'nessun ripiego su CDN');
+        // L'impronta deve essere quella del file in assets/js: senza ripiego, se non corrisponde il browser non carica niente
+        foreach (['qrcode' => 'qrcode-generator-1.4.4.min.js', 'html5-qrcode' => 'html5-qrcode-2.3.8.min.js'] as $nome => $file) {
+            $impronta = base64_encode(hash_file('sha384', RADICE_SITO . '/assets/js/' . $file, true));
+            self::assertStringContainsString('integrity="sha384-' . $impronta . '"', htmlspecialchars_decode(Librerie::scriptLibreria('https://sito.it', $nome)));
+        }
         self::assertSame('', Librerie::scriptLibreria('https://sito.it', 'sconosciuta'));
     }
 

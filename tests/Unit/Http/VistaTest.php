@@ -396,6 +396,13 @@ final class VistaTest extends TestCase
             'pannello/autenticazione_richiesta' => [['css_bootstrap' => 'a.css', 'css_icone' => 'b.css', 'link_accedi' => '../saml_login.php?redirect=admin%2Findex.php'],
                 ['css_bootstrap' => 'a.css?x=1&y=2', 'css_icone' => 'b.css', 'link_accedi' => '../saml_login.php?redirect=' . urlencode($cattivo)]],
             'pubblico/contatti' => [['contatti' => []], ['contatti' => [$pubblico, ['link_url' => '', 'esterno' => false] + $pubblico]]],
+            'pubblico/i_miei_dati' => (static function () use ($cattivo): array {
+                $sezione = ['titolo' => $cattivo, 'quanti' => 1, 'conservazione' => $cattivo, 'link' => 'profilo.php', 'link_testo' => 'Il mio profilo', 'elementi' => [['righe' => [['etichetta' => $cattivo, 'valore' => $cattivo]]]]];
+                $pagina = ['sezioni' => [$sezione, ['link' => '', 'quanti' => 0, 'elementi' => []] + $sezione], 'errore' => $cattivo, 'massimo' => 5, 'campoCsrf' => '<input type="hidden" name="csrf_token" value="tok">',
+                    'dipartimento' => $cattivo, 'contatto' => $cattivo, 'contattoEmail' => 'segreteria@prova.it'];
+
+                return [$pagina, ['sezioni' => [], 'errore' => '', 'dipartimento' => '', 'contatto' => '', 'contattoEmail' => ''] + $pagina];
+            })(),
             'pubblico/approva_pubblicazioni' => (static function () use ($cattivo): array {
                 $base = ['avvisoHtml' => '<div class="alert alert-warning">Avviso</div>', 'temaHtml' => '<script nonce="x"></script>'];
                 $scheda = ['titolo' => $cattivo, 'richiedente' => $cattivo, 'dataEvento' => '10/12/2026', 'inviata' => '26/11/2026 alle 10:30', 'href' => 'approva_pubblicazioni.php?id=5', 'locandina' => ''];
@@ -423,6 +430,14 @@ final class VistaTest extends TestCase
                 $pannello(0, []),
                 $pannello(-1, [$recapiti($contatto), $recapiti(['luogo' => '', 'orari' => '', 'telefono' => '', 'email' => '', 'link_url' => '', 'visibile' => 0, 'id' => 8] + $contatto)]),
                 $pannello(7, [$recapiti($contatto)]),
+            ],
+            'pannello/revisione_permessi' => [
+                ['area' => 1, 'campoCsrf' => '<input type="hidden" name="csrf_token" value="tok">', 'ultima' => '15/05/2026', 'daFare' => 1, 'persone' => 1, 'fermi' => 1, 'confermati' => 1,
+                    'righe' => [
+                        ['ancora' => 'r-abc', 'chiave' => 'ruolo|1|2', 'persona' => $cattivo, 'email' => $cattivo, 'permesso' => $cattivo, 'dal' => '—', 'ultimo' => 'mai', 'togli' => 1, 'fermo' => 1, 'confermato' => 0],
+                        ['ancora' => 'r-def', 'chiave' => 'form|1|2', 'persona' => 'Rossi Mario', 'email' => '', 'permesso' => 'Co-gestore', 'dal' => '01/02/2026', 'ultimo' => '01/11/2026', 'togli' => 0, 'fermo' => 0, 'confermato' => 1],
+                    ]],
+                ['area' => 1, 'campoCsrf' => '', 'ultima' => '', 'daFare' => 0, 'persone' => 0, 'fermi' => 0, 'confermati' => 0, 'righe' => []],
             ],
             'pannello/fsl_numeri' => [
                 [

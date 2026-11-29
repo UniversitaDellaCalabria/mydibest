@@ -68,11 +68,17 @@ prova(str_contains($qr1, 'data-qr="https://x.it"') && str_contains($qr1, '<scrip
 // Chi può vedere
 // L'email del titolare si legge dall'anagrafe (non dalla sessione) e conta solo se verificata: l'utente c'è davvero
 $q("INSERT INTO utenti (id, nome, cognome, email, ruolo_id, ruoli_secondari) VALUES (99071, 'Anna', 'Verdi', 'anna99@prova.it', 5, '')");
-$_SESSION = ['utente_id' => 99071, 'utente_ruolo_id' => 5, 'utente_email' => 'ANNA99@prova.it'];
+$_SESSION = ['utente_id' => 99071, 'utente_email' => 'ANNA99@prova.it'];
 $pren = ['utente_id' => '99071', 'email' => 'altra@x.it'];
 prova(puo_vedere_prenotazione($pren) && puo_vedere_prenotazione(['utente_id' => null, 'email' => 'anna99@prova.it']) && !puo_vedere_prenotazione(['utente_id' => 8, 'email' => 'x@x.it']), "puo_vedere_prenotazione(): titolare per id o email");
-$_SESSION = ['utente_id' => 9, 'utente_ruolo_id' => 5, 'utente_ruoli_secondari' => '3,2'];
-prova(puo_vedere_prenotazione(['utente_id' => 8, 'email' => 'x@x.it']), "puo_vedere_prenotazione(): gestore come ruolo secondario");
+// «Gestore» di per sé non apre le prenotazioni altrui: serve gestire quell'attività. L'amministratore (dal database, non dalla sessione) sì
+$q("DELETE FROM utenti WHERE id IN (99072, 99073)");
+$q("INSERT INTO utenti (id, nome, cognome, email, ruolo_id, ruoli_secondari) VALUES (99072, 'Gino', 'Gestore', 'gino99@prova.it', 2, ''), (99073, 'Ada', 'Admin', 'ada99@prova.it', 5, '3,1')");
+$altrui = ['utente_id' => 8, 'email' => 'x@x.it', 'evento_id' => 9901, 'pagina_id' => $area];
+$_SESSION = ['utente_id' => 99072, 'utente_ruolo_id' => 2, 'utente_ruoli_secondari' => '1'];
+$gestore_vede = puo_vedere_prenotazione($altrui);
+$_SESSION = ['utente_id' => 99073];
+prova(!$gestore_vede && puo_vedere_prenotazione($altrui), "puo_vedere_prenotazione(): il gestore che non gestisce l'attività no, l'amministratore sì (ruoli dal database)");
 $_SESSION = [];
 prova(!puo_vedere_prenotazione($pren), "puo_vedere_prenotazione(): non collegato");
 
@@ -93,7 +99,7 @@ prova(invia_email_attestato_se_concluso($conn, 9906) === true && count($EMAIL) =
 prova(invia_email_attestato_se_concluso($conn, 9906) === false && invia_email_attestato_se_concluso($conn, 9901) === true && str_contains($EMAIL[1]['corpo'], '<strong>Anna Verdi &lt;b&gt;</strong>') && str_contains($EMAIL[1]['corpo'], "all'evento <strong>Evento prova attestati</strong> del 10/09/2026."), "invia_email_attestato_se_concluso(): una volta sola, evento con data");
 
 // Pulizia
-$q("DELETE FROM utenti WHERE id = 99071");
+$q("DELETE FROM utenti WHERE id IN (99071, 99072, 99073)");
 $q("DELETE FROM partecipanti_prenotazione WHERE prenotazione_id BETWEEN 9901 AND 9920");
 $q("DELETE FROM prenotazioni WHERE id BETWEEN 9901 AND 9920");
 $q("DELETE FROM turni WHERE id BETWEEN 99011 AND 99060");

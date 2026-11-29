@@ -4,7 +4,7 @@ require_once 'config.php';
 require_once 'functions.php';
 consenti_esecuzione_cron([1, 2]); // anche i gestori: pulsante "Attestati" in Iscritti
 // Dal pulsante di una persona collegata (né da riga di comando né con la chiave CRON_KEY) l'azione manda email: serve il token csrf nel link
-if (PHP_SAPI !== 'cli' && !\App\Sistema\AccessoCron::chiaveValida((string)(env_valore('CRON_KEY') ?? ''), (string)($_GET['key'] ?? ''))) {
+if (PHP_SAPI !== 'cli' && !\App\Sistema\AccessoCron::chiaveValida((string)(env_valore('CRON_KEY') ?? ''), \App\Sistema\AccessoCron::chiaveRicevuta($_SERVER, $_GET))) {
     csrf_verify($_GET['csrf'] ?? '');
 }
 

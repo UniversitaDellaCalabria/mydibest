@@ -20,6 +20,40 @@ final class ImpostazioniSistemaRepository
     {
     }
 
+    /** La riga che «Revisione finita» scrive nel registro delle attività: la data dell'ultima revisione dei permessi si legge da lì (niente colonne nuove). */
+    public const AZIONE_REVISIONE = 'Revisione dei permessi finita';
+    /** Finché non c'è una revisione, il promemoria conta da questa riga, scritta al primo giro del cron. */
+    public const AZIONE_INIZIO_CONTEGGIO = 'Revisione dei permessi: inizio del conteggio';
+    /** Dopo tanti giorni la revisione dei permessi va rifatta (circa 6 mesi). */
+    public const GIORNI_REVISIONE = 182;
+
+    /** Quando è stata chiusa l'ultima revisione dei permessi (null = mai). */
+    public function revisionePermessiIl(): ?int
+    {
+        $quando = $this->db->valore('SELECT MAX(data_ora) FROM log_attivita WHERE azione = ?', [self::AZIONE_REVISIONE]);
+
+        return $quando ? (strtotime((string) $quando) ?: null) : null;
+    }
+
+    /** Da quando si contano i giorni se non c'è ancora nessuna revisione (null = il cron non è ancora passato). */
+    public function inizioConteggioRevisioneIl(): ?int
+    {
+        $quando = $this->db->valore('SELECT MIN(data_ora) FROM log_attivita WHERE azione = ?', [self::AZIONE_INIZIO_CONTEGGIO]);
+
+        return $quando ? (strtotime((string) $quando) ?: null) : null;
+    }
+
+    /** La riga è del cron, quindi senza utente (AuditLog ne chiede uno). */
+    public function segnaInizioConteggioRevisione(int $adesso): void
+    {
+        $this->db->esegui('INSERT INTO log_attivita (utente_id, azione, data_ora) VALUES (NULL, ?, ?)', [self::AZIONE_INIZIO_CONTEGGIO, date('Y-m-d H:i:s', $adesso)]);
+    }
+
+    public static function revisioneDaFare(?int $ultima, int $adesso): bool
+    {
+        return $ultima === null || $adesso - $ultima >= self::GIORNI_REVISIONE * 86400;
+    }
+
     /** @return array<string, mixed>|null la riga 1 (null se manca) */
     public function riga(): ?array
     {

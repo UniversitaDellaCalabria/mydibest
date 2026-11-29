@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Iscrizioni\Vista;
 
 use App\Eventi\Turni;
+use App\Iscrizioni\Allegati;
 
 /** Tabella di riepilogo di una prenotazione per le email a gestori, referenti e indirizzi aggiuntivi. */
 final class RiepilogoPrenotazione
@@ -58,8 +59,8 @@ final class RiepilogoPrenotazione
                 }
                 if (strpos($v, 'uploads/allegati_prenotazioni/') !== false) {
                     $link = [];
-                    foreach (array_filter(array_map('trim', explode(',', $v))) as $i => $path) {
-                        $link[] = '<a href="' . htmlspecialchars($urlBase . '/' . ltrim($path, '/')) . '">Allegato ' . ($i + 1) . '</a>';
+                    foreach (Allegati::percorsi($v) as $i => $path) {
+                        $link[] = '<a href="' . htmlspecialchars(Allegati::indirizzo($path, $urlBase . '/')) . '">Allegato ' . ($i + 1) . '</a>';
                     }
                     $cella = implode(' · ', $link);
                 } else {

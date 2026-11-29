@@ -31,6 +31,9 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
+// La sessione scade dopo 2 ore senza attività (inc/scadenza_sessione.php)
+require_once __DIR__ . '/inc/scadenza_sessione.php';
+
 // «Entra come…» dell'amministratore: se si sta guardando il portale come un'altra persona, la guardia blocca ogni modifica (inc/simulazione_guardia.php)
 require_once __DIR__ . '/inc/simulazione_guardia.php';
 
@@ -49,9 +52,10 @@ header("Permissions-Policy: geolocation=(), microphone=(), payment=(), usb=(), c
 // Le violazioni arrivano a csp_report.php, che le scrive nel registro degli errori del server (righe «[CSP] ...»).
 // Lo stile resta con 'unsafe-inline' (serve anche all'editor di testi).
 // Per tornare al testo vecchio (script in linea sempre permessi) basta mettere 'unsafe-inline' al posto del nonce qui sotto.
-$_csp_script = "'self' 'nonce-" . csp_nonce() . "' cdn.jsdelivr.net cdnjs.cloudflare.com";
-$_csp_resto = "style-src 'self' 'unsafe-inline' cdn.jsdelivr.net cdnjs.cloudflare.com; " .
-    "font-src 'self' cdnjs.cloudflare.com data:; " .
+// Nessun CDN ammesso: librerie e caratteri stanno sul server (assets/vendor, assets/js).
+$_csp_script = "'self' 'nonce-" . csp_nonce() . "'";
+$_csp_resto = "style-src 'self' 'unsafe-inline'; " .
+    "font-src 'self' data:; " .
     "img-src 'self' data: blob:; " .
     "connect-src 'self'; " .
     "base-uri 'self'; object-src 'none'; ";

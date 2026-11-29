@@ -7,11 +7,19 @@ require_once 'functions.php';
 
 sync_sso_user($conn);
 
-$code = trim($_GET['code'] ?? '');
-if (empty($code)) { die("Codice di sicurezza non valido."); }
+$code = trim((string)($_GET['code'] ?? ''));
+if ($code === '') { die("Codice di sicurezza non valido."); }
+// Prima l'accesso e poi la ricerca: senza accesso la risposta non dice se il codice esiste. Dopo l'accesso si torna qui (link nelle email).
+if (empty($_SESSION['utente_id'])) { header('Location: saml_login.php?redirect=' . urlencode('stampa_attestato.php?code=' . urlencode($code))); exit; }
+// Il codice non si deve poter indovinare provando a raffica: numero limitato di tentativi FALLITI per indirizzo
+if (limite_superato('stampa_attestato', 30, 3600)) {
+    while (ob_get_level() > 0) ob_end_clean();
+    http_response_code(429);
+    exit('Troppi tentativi ravvicinati. Riprova più tardi.');
+}
 
 $base = get_attestato($conn, $code);
-if (!$base) { die("Nessun dato trovato per questo codice."); }
+if (!$base) { registra_tentativo_fallito('stampa_attestato'); die("Nessun dato trovato per questo codice."); }
 $p = prenotazione_per_attestati($conn, (int)$base['id']);
 
 $avviso = fn($titolo, $testo) => die("<div style='text-align:center; font-family:sans-serif; margin-top:50px;'><h2 style='color:#dc3545;'>" . htmlspecialchars($titolo) . "</h2><p>" . $testo . "</p></div>");

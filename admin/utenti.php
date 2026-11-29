@@ -33,9 +33,14 @@ if (isset($_POST['change_user_role'])) {
     $nome_mod    = trim($_POST['nome']    ?? '');
     $cognome_mod = trim($_POST['cognome'] ?? '');
     $email_mod   = trim($_POST['email']   ?? '');
-    \App\Core\App::get(\App\Auth\UtenteRepository::class)->aggiornaDaAdmin($u_id_mod, $r_id_mod, $sec_roles,
+    $repo_utenti = \App\Core\App::get(\App\Auth\UtenteRepository::class);
+    $avviso_admin = \App\Core\App::get(\App\Auth\AvvisoAmministratori::class);
+    $u_prima = $repo_utenti->perId($u_id_mod);
+    $admin_prima = $avviso_admin->destinatari();
+    $repo_utenti->aggiornaDaAdmin($u_id_mod, $r_id_mod, $sec_roles,
         !empty($nome_mod) ? $nome_mod : null, $cognome_mod, !empty($email_mod) ? $email_mod : null);
     registra_log_audit($conn, "Modifica Utente", ["ID" => $u_id_mod, "Ruolo" => $r_id_mod]);
+    $avviso_admin->seCambiato($u_prima, $repo_utenti->perId($u_id_mod), $admin_prima, (int)$_SESSION['utente_id'], (string)($_SERVER['REMOTE_ADDR'] ?? ''));
     flash_set("Utente aggiornato!");
     admin_redirect("utenti.php?p_id=$filtro_p");
 }
@@ -44,8 +49,13 @@ if (isset($_POST['del_user'])) {
     csrf_verify($_POST['csrf_token'] ?? '');
     $u_del_id = (int)$_POST['del_user'];
     if ($u_del_id !== (int)$_SESSION['utente_id']) {
-        \App\Core\App::get(\App\Auth\UtenteRepository::class)->eliminaConPrenotazioni($u_del_id);
+        $repo_utenti = \App\Core\App::get(\App\Auth\UtenteRepository::class);
+        $avviso_admin = \App\Core\App::get(\App\Auth\AvvisoAmministratori::class);
+        $u_prima = $repo_utenti->perId($u_del_id);
+        $admin_prima = $avviso_admin->destinatari();
+        $repo_utenti->eliminaConPrenotazioni($u_del_id);
         registra_log_audit($conn, "Eliminazione Utente", ["ID" => $u_del_id]);
+        $avviso_admin->seCambiato($u_prima, $repo_utenti->perId($u_del_id), $admin_prima, (int)$_SESSION['utente_id'], (string)($_SERVER['REMOTE_ADDR'] ?? ''));
         flash_set("Utente eliminato!");
     } else {
         flash_set("Non puoi eliminare il tuo account.", 'danger');

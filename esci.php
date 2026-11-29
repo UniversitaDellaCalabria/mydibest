@@ -10,6 +10,9 @@ if (session_status() === PHP_SESSION_NONE) {
 //    Stesso nome e parametri di imposta_cookie_uscito() in functions.php.
 setcookie(COOKIE_USCITO, '1', ['expires' => time() + 30 * 86400, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
 
+// Uscita per inattività (inc/scadenza_sessione.php): dall'indirizzo si prende solo un sì/no, che logout-success.php trasforma nell'avviso
+$pagina_uscita = 'logout-success.php' . (($_GET['scaduta'] ?? null) === '1' ? '?scaduta=1' : '');
+
 // 1. Svuota i dati applicativi dalla sessione e distruggi subito la sessione PHP.
 //    SimpleSAML usa la propria sessione (cookie "SimpleSAML"), separata da PHPSESSID,
 //    quindi distruggere qui la sessione PHP non impedisce il flusso SLO.
@@ -31,12 +34,12 @@ if (file_exists($simplesaml_path)) {
     // Indirizzo del portale (URL_SITO del .env, vedi App\Core\Sito). Solo l'autoload delle classi: questa pagina non carica config.php né functions.php.
     require_once __DIR__ . '/src/bootstrap.php';
     $env_logout = new \App\Sistema\FileEnv(FILE_ENV);
-    $return_url = (new \App\Core\Sito(__DIR__, $env_logout->valore('URL_SITO'), null, $env_logout->valore('HOST_AMMESSI')))->urlBase() . '/logout-success.php';
+    $return_url = (new \App\Core\Sito(__DIR__, $env_logout->valore('URL_SITO'), null, $env_logout->valore('HOST_AMMESSI')))->urlBase() . '/' . $pagina_uscita;
     $as->logout($return_url);
     // Non arriva mai qui se SAML era attivo
 }
 
 // 3. Fallback (SimpleSAML non installato o utente non autenticato via SAML):
 
-header("Location: logout-success.php");
+header("Location: " . $pagina_uscita);
 exit;

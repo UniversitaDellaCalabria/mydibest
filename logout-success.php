@@ -1,5 +1,8 @@
 <?php
 // Nessuna sessione qui: la pagina non la usa e ne creerebbe una nuova, vuota, subito dopo il logout
+require_once __DIR__ . '/src/bootstrap.php'; // solo le classi, per il testo dell'avviso
+// ?scaduta=1: uscita per inattività. Dall'indirizzo si legge solo un sì/no, mai un testo
+$scaduta = ($_GET['scaduta'] ?? null) === '1';
 ?>
 <!DOCTYPE html>
 <html lang="it">
@@ -43,6 +46,10 @@
 <body>
 
 <div class="logout-card">
+<?php if ($scaduta): ?>
+    <div class="alert alert-warning fw-bold mb-4" role="alert"><?php echo htmlspecialchars(\App\Auth\ScadenzaSessione::AVVISO, ENT_QUOTES, 'UTF-8'); ?></div>
+<?php endif; ?>
+
     <!-- LOGO PORTALE -->
     <div class="mb-4">
         <img src="uploads/logo_attestato_1788960266.png" alt="Logo Unical DiBEST" style="max-height: 70px; object-fit: contain;">

@@ -59,7 +59,10 @@ final class ServizioIscritti
         $dati = [];
         foreach ($post as $k => $v) {
             if (strpos((string) $k, 'custom_') === 0) {
-                $dati[substr((string) $k, 7)] = is_array($v) ? implode(', ', $v) : trim((string) $v);
+                $valore = is_array($v) ? implode(', ', $v) : trim((string) $v);
+                if (!\App\Iscrizioni\Allegati::scrittoAMano($valore)) { // i percorsi degli allegati li scrive solo il caricamento
+                    $dati[substr((string) $k, 7)] = $valore;
+                }
             }
         }
 

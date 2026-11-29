@@ -1,0 +1,36 @@
+# =========================================================================
+# Hardening cartella uploads/ - impedisce l'esecuzione di script caricati
+# (Fase 1 - Messa in Sicurezza Silenziosa)
+# =========================================================================
+
+# Nega l'esecuzione di PHP anche se qualcuno riuscisse a caricare un .php
+<IfModule mod_php.c>
+    php_flag engine off
+</IfModule>
+<IfModule mod_php7.c>
+    php_flag engine off
+</IfModule>
+<IfModule mod_php8.c>
+    php_flag engine off
+</IfModule>
+
+# Blocca comunque l'accesso diretto a qualunque file eseguibile per estensione
+<FilesMatch "\.(php|php[0-9]?|phtml|pl|py|cgi|sh|exe)$">
+    Require all denied
+</FilesMatch>
+
+Options -ExecCGI -Indexes
+
+# I file caricati non passano dal portale e quindi non hanno la sua CSP: le protezioni si mettono qui.
+<IfModule mod_headers.c>
+    # Il browser usa il tipo dichiarato e non indovina dal contenuto
+    Header set X-Content-Type-Options "nosniff"
+
+    # File che possono contenere JavaScript (anche quelli caricati in passato): aperti all'indirizzo diretto si scaricano
+    # e non eseguono niente. Dentro <img> continuano a vedersi. Non estendere ai PDF e alle immagini normali: con
+    # «sandbox» alcuni browser non mostrano più i PDF.
+    <FilesMatch "\.(?i:svg|svgz|html|htm|xhtml|xml)$">
+        Header set Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox"
+        Header set Content-Disposition "attachment"
+    </FilesMatch>
+</IfModule>

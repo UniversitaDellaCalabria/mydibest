@@ -13,7 +13,7 @@ $mesi_inc    = max(0, (int)(env_valore('CONSERVAZIONE_INCARICHI_MESI') ?? 0));
 $mesi_conv   = max(0, (int)(env_valore('CONSERVAZIONE_CONVOCAZIONI_MESI') ?? 12));
 $giorni_nas  = max(1, (int)(env_valore('BACKUP_NAS_GIORNI') ?? 30));
 $mesi_stud   = (int)MESI_CONSERVAZIONE_STUDENTI;
-$mesi_assistenza = max(0, (int)(env_valore('CONSERVAZIONE_ASSISTENZA_MESI') ?? 12)) ?: 12;
+$mesi_assistenza = max(0, (int)(env_valore('CONSERVAZIONE_ASSISTENZA_MESI') ?? 12)); // 0 = il cron non cancella le chat
 $aggiornata  = date('d/m/Y', filemtime(__FILE__));
 
 $page_cfg['titolo'] = "Privacy e cookie";
@@ -48,7 +48,7 @@ require_once 'header.php';
 
     <h2 id="dati">2. Quali dati trattiamo</h2>
     <h3>Chi visita il portale</h3>
-    <p>Dati tecnici necessari al funzionamento e alla sicurezza (indirizzo IP, data e ora, pagina richiesta). Per limitare i tentativi ripetuti l'indirizzo IP viene salvato solo in forma cifrata (hash) e cancellato dopo un'ora. Non usiamo strumenti di analisi o di profilazione.</p>
+    <p>Dati tecnici necessari al funzionamento e alla sicurezza (indirizzo IP, data e ora, pagina richiesta). Per limitare i tentativi ripetuti l'indirizzo IP viene salvato solo in forma cifrata (hash) e cancellato dopo un giorno. Non usiamo strumenti di analisi o di profilazione.</p>
     <h3>Chi accede con SPID, CIE o credenziali Unical</h3>
     <p>Dal sistema di autenticazione riceviamo nome, cognome, codice fiscale, indirizzo email e, se presenti, matricola di studente o di dipendente. Registriamo la data dell'ultimo accesso e, in un registro degli accessi, data, indirizzo IP e tipo di browser.</p>
     <h3>Chi si prenota o iscrive</h3>
@@ -93,7 +93,9 @@ require_once 'header.php';
             ? $mesi_pren . " mesi dopo l'attività nome e cognome vengono ridotti alle iniziali ed email, matricola, risposte al modulo, allegati e messaggi vengono cancellati. Restano, in forma non identificativa, i dati per le statistiche e per la verifica degli attestati."
             : "per il tempo necessario alla gestione delle attività, al rilascio e alla verifica degli attestati e agli obblighi di documentazione dell'Ateneo."; ?></li>
         <li><strong>Lettere di incarico di tutorato</strong> (dati del vincitore, conferma con SPID/CIE, firme, registro delle attività, UNILAV e dichiarazione individuale con i dati per il pagamento: l'IBAN è conservato cifrato e visibile solo al tutor e all'ufficio pagamenti, con registro degli accessi): <?php echo $mesi_inc > 0 ? "$mesi_inc mesi dopo il protocollo restano solo nome, ore, compenso e numeri di protocollo; dati personali, PDF e registro vengono cancellati (gli originali firmati sono nel protocollo di Ateneo)." : "per il tempo necessario agli adempimenti amministrativi e contabili dell'incarico; gli originali firmati sono conservati nel protocollo di Ateneo."; ?></li>
-        <li><strong>Chat di assistenza</strong> (messaggi, nome, email, indirizzo IP, pratica collegata, recapiti delle notifiche e domande senza risposta di Didacticus): <?php echo $mesi_assistenza; ?> mesi dopo l'ultimo messaggio; poi i messaggi si cancellano e restano solo argomento, tempi e valutazione, senza dati identificativi.</li>
+        <li><strong>Chat di assistenza</strong> (messaggi, nome, email, indirizzo IP, pratica collegata, recapiti delle notifiche e domande senza risposta di Didacticus): <?php echo $mesi_assistenza > 0
+            ? "$mesi_assistenza mesi dopo l'ultimo messaggio; poi i messaggi si cancellano e restano solo argomento, tempi e valutazione, senza dati identificativi."
+            : "fino alla richiesta di cancellazione."; ?></li>
         <li><strong>Convocazioni delle sedute dei consigli</strong> (link personali e motivi delle assenze giustificate): <?php echo $mesi_conv; ?> mesi dopo la seduta; le presenze restano nel verbale.</li>
         <li><strong>Avvisi dei nuovi eventi</strong> (email e argomenti scelti): finché non ti cancelli dal link in ogni email o da <a href="avvisi.php">avvisi.php</a>; le iscrizioni non confermate si cancellano dopo 30 giorni.</li>
         <li><strong>Account</strong>: <?php echo $mesi_utenti > 0 ? "eliminati dopo $mesi_utenti mesi senza accessi." : "finché l'utente utilizza il servizio; su richiesta vengono eliminati."; ?></li>
@@ -102,7 +104,7 @@ require_once 'header.php';
 
     <h2 id="diritti">6. Esercizio dei diritti degli interessati</h2>
     <p>Fatte salve le limitazioni all’esercizio dei diritti degli interessati di cui agli artt. 2-undecies e 2-duodecies del d.lgs. 196/2003 s.m.i. (“Codice in materia di protezione dei dati personali”), l’interessato può esercitare i propri diritti ai sensi e nei limiti degli artt. 15-21 RGPD, tra cui il diritto di chiedere al titolare l’accesso ai Suoi dati personali, la rettifica o la cancellazione degli stessi, nonché la limitazione del trattamento dei dati che La riguarda, l’opposizione al trattamento e la portabilità dei Suoi dati. Infine, l’interessato ha il diritto di proporre reclamo a un’autorità di controllo competente, ai sensi dell’art. 77, par. 1, RGPD. Lei può esercitare i diritti sopra indicati inviando una comunicazione scritta presso la sede del Titolare o all’indirizzo di posta elettronica <a href="mailto:rpd@unical.it">rpd@unical.it</a>.</p>
-    <p>Molti dati si possono consultare e correggere direttamente nell'<a href="area_personale.php">Area personale</a>. Per i minorenni i diritti sono esercitati dai genitori o da chi ne fa le veci. L'autorità di controllo in Italia è il <a href="https://www.garanteprivacy.it" target="_blank" rel="noopener">Garante per la protezione dei dati personali</a>.</p>
+    <p>Molti dati si possono consultare e correggere direttamente nell'<a href="area_personale.php">Area personale</a>; chi ha fatto l'accesso può vederli tutti insieme e scaricarli dalla pagina <a href="i_miei_dati.php">I miei dati</a>. Per i minorenni i diritti sono esercitati dai genitori o da chi ne fa le veci. L'autorità di controllo in Italia è il <a href="https://www.garanteprivacy.it" target="_blank" rel="noopener">Garante per la protezione dei dati personali</a>.</p>
     <p class="small text-secondary">Informazioni generali sulla protezione dei dati in Ateneo: <a href="https://www.unical.it/privacy/" target="_blank" rel="noopener">unical.it/privacy</a>.</p>
 
     <h2 id="cookie">7. Cookie e altri strumenti</h2>
@@ -114,7 +116,6 @@ require_once 'header.php';
                 <tr><td class="font-monospace">PHPSESSID</td><td>cookie tecnico</td><td>Mantiene la sessione di navigazione e di accesso</td><td>fino alla chiusura del browser</td></tr>
                 <tr><td class="font-monospace">SimpleSAML</td><td>cookie tecnico</td><td>Accesso con SPID, CIE o credenziali Unical (sistema di autenticazione dell'Ateneo)</td><td>fino alla chiusura del browser</td></tr>
                 <tr><td class="font-monospace">dibest_uscito</td><td>cookie tecnico</td><td>Ricorda che sei uscito, per non riaccedere in automatico</td><td>30 giorni</td></tr>
-                <tr><td class="font-monospace">_ev_csrf</td><td>cookie tecnico</td><td>Protezione dei moduli del pannello dei gestori</td><td>fino alla chiusura del browser</td></tr>
                 <tr><td class="font-monospace">cookie_dibest_accepted</td><td>memoria locale</td><td>Ricorda che hai chiuso il banner informativo</td><td>finché non la cancelli</td></tr>
                 <tr><td class="font-monospace">zoom_dibest, hc_dibest</td><td>memoria locale</td><td>Preferenze di accessibilità: dimensione del testo e alto contrasto</td><td>finché non la cancelli</td></tr>
                 <tr><td class="font-monospace">barra_gestore_chiusa, adminTheme</td><td>memoria locale</td><td>Solo per i gestori: barra di gestione ridotta e tema del pannello</td><td>finché non la cancelli</td></tr>

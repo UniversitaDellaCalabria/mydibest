@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Iscrizioni\Vista;
 
+use App\Iscrizioni\Allegati;
 use App\Iscrizioni\CampiAnagrafe;
 use App\Iscrizioni\RegoleFsl;
 
@@ -52,8 +53,8 @@ final class CampiFormAdmin
             if ($tipo === 'file') {
                 if ($val !== '') {
                     $link = [];
-                    foreach (array_filter(array_map('trim', explode(',', $val))) as $i => $path) {
-                        $link[] = '<a href="../' . $h($path) . '" target="_blank">Allegato ' . ($i + 1) . '</a>';
+                    foreach (Allegati::percorsi($val) as $i => $path) {
+                        $link[] = '<a href="' . $h(Allegati::indirizzo($path, '../')) . '" target="_blank">Allegato ' . ($i + 1) . '</a>';
                     }
                     $out .= '<div class="small p-2 border rounded bg-light">' . implode(' · ', $link) . '</div>';
                 } else {

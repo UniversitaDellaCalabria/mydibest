@@ -1,0 +1,162 @@
+AGGIORNAMENTO SICUREZZA - cose da fare sul server, in ordine
+=================================================================================
+PRIMA la copia di prova (mydibest_pp), POI il sito vero (mydibest). Si usa lo stesso pacchetto tutte e due le volte.
+I passi da 1 a 8 si fanno due volte. All'inizio di ogni giro, sul server, scrivi una di queste due righe:
+      P=/opt/lampp/htdocs/mydibest_pp; U=https://dibest2.unical.it/mydibest_pp     (primo giro: copia di prova)
+      P=/opt/lampp/htdocs/mydibest;    U=https://dibest2.unical.it/mydibest        (secondo giro: sito vero)
+Passa al sito vero solo se sulla copia di prova e' andato bene tutto, controlli finali compresi.
+Procedura generale (copie di sicurezza, ritorno indietro): strumenti/modello_istruzioni_aggiornamento.txt.
+
+
+0. PREPARAZIONE
+---------------
+Dal tuo computer, DOPO il commit (il pacchetto prende solo i file che git conosce), con Git Bash nella cartella del portale:
+      bash strumenti/crea_pacchetto.sh
+Deve finire con "Commit incluso: ..." senza avvisi di modifiche non committate.
+
+Poi da PowerShell (tre file: pacchetto, script NUOVO della copia di prova, .htaccess di uploads/, che nel pacchetto non c'e'):
+      scp "G:\Il mio Drive\SITI WEB\Eventi DiBEST\sito_claude\aggiornamento_completo.tgz" "G:\Il mio Drive\SITI WEB\Eventi DiBEST\sito_claude\strumenti\crea_ambiente_prova.sh" dodaroe@160.97.37.188:~/
+      scp "G:\Il mio Drive\SITI WEB\Eventi DiBEST\sito_claude\uploads\.htaccess" dodaroe@160.97.37.188:~/uploads_htaccess
+
+Il crea_ambiente_prova.sh vecchio rifiuta il pacchetto nuovo (l'elenco di controllo ora e' in inc/): va sostituito.
+
+Sul server (ssh dodaroe@160.97.37.188), una volta sola: servono i moduli headers e rewrite di Apache (devono comparire entrambi):
+      apache2ctl -M 2>/dev/null | grep -E "headers|rewrite"
+Se ne manca uno:  sudo a2enmod headers rewrite && sudo systemctl reload apache2
+
+
+1. PACCHETTO
+------------
+Copia di prova:
+      sudo bash ~/crea_ambiente_prova.sh aggiorna-codice --pacchetto ~/aggiornamento_completo.tgz
+Deve finire con "CODICE DELLA COPIA AGGIORNATO". Con un ERRORE la copia va in pausa: fermati.
+
+Sito vero (prima le copie di sicurezza del database e dei file, poi l'estrazione):
+      DATA=$(date +%Y%m%d_%H%M)
+      grep '^DB_NAME' $P/.env
+      sudo mysqldump --single-transaction --no-tablespaces NOME_DATABASE | gzip > ~/db_prima_aggiornamento_$DATA.sql.gz
+      gzip -t ~/db_prima_aggiornamento_$DATA.sql.gz && ls -lh ~/db_prima_aggiornamento_$DATA.sql.gz
+      tar tzf ~/aggiornamento_completo.tgz > ~/elenco_file_$DATA.txt
+      (cd $P && tar czf ~/backup_file_prima_$DATA.tgz --ignore-failed-read -T ~/elenco_file_$DATA.txt)
+      tar xzf ~/aggiornamento_completo.tgz -C $P
+      (cd $P && chmod 644 inc/SHA256SUMS_pacchetto.txt && awk '{f=$2; sub(/^\*/,"",f); print f}' inc/SHA256SUMS_pacchetto.txt | xargs chmod 644)
+      sudo systemctl reload php84-fpm
+
+
+2. uploads/.htaccess
+--------------------
+Il confronto deve mostrare SOLO righe in piu' (il blocco mod_headers):
+      diff $P/uploads/.htaccess ~/uploads_htaccess
+      cp $P/uploads/.htaccess ~/uploads_htaccess_prima_$(basename $P)
+      sudo install -m 644 ~/uploads_htaccess $P/uploads/.htaccess
+Controllo (crea un SVG finto, guarda le intestazioni, lo toglie):
+      echo '<svg xmlns="http://www.w3.org/2000/svg"/>' | sudo tee $P/uploads/prova_p1.svg >/dev/null
+      curl -skI $U/uploads/prova_p1.svg
+      sudo rm $P/uploads/prova_p1.svg
+Devono esserci: "200", "X-Content-Type-Options: nosniff", "Content-Security-Policy: default-src 'none'; ... sandbox",
+"Content-Disposition: attachment". Poi apri nel browser un PDF e un'immagine di uploads/: si devono vedere come prima.
+Con un errore 500 rimetti subito il file di prima:
+      sudo install -m 644 ~/uploads_htaccess_prima_$(basename $P) $P/uploads/.htaccess
+
+
+3. .htaccess DELLE CARTELLE PRIVATE (dopo il pacchetto: serve allegato_prenotazione.php)
+----------------------------------------------------------------------------------------
+Se "tee" risponde "Permission denied" (cartella collegata al NAS), usa  sudo -u www-data tee  invece di  sudo tee.
+
+a) Allegati delle prenotazioni. Se la cartella non c'e' ancora, non fare niente: la crea il portale, gia' chiusa, al primo allegato.
+      printf '%s\n' 'RewriteEngine On' 'RewriteCond %{REQUEST_URI} ^(.*)/uploads/allegati_prenotazioni/([A-Za-z0-9_.-]+)$' 'RewriteRule ^ %1/allegato_prenotazione.php?f=%2 [R=302,L]' 'RewriteRule ^ - [F]' | sudo tee $P/uploads/allegati_prenotazioni/.htaccess >/dev/null
+   NIENTE "Require all denied" in questo file: fermerebbe anche il rimando dei link vecchi.
+   Controllo (il nome del file non conta, il rimando parte comunque):
+      curl -skI $U/uploads/allegati_prenotazioni/prova.pdf
+   Devono esserci "302" e "Location: .../allegato_prenotazione.php?f=prova.pdf".
+   Con un 500: togli il file (sudo rm $P/uploads/allegati_prenotazioni/.htaccess) e avvisa.
+   Con un 200 o un 404 invece del 302: il .htaccess non viene letto, i file sono ancora aperti: avvisa.
+
+b) Le altre cartelle (verbali, firme_conservate, forms, convenzioni_tesi...). Crea il .htaccess solo dove manca (copia la riga intera):
+      for c in verbali pratiche convenzioni convenzioni_compilate convenzioni_tesi autorizzazioni incarichi comunicazioni didacticus sos forms pubblicazioni protocollo_file firme_conservate; do d=$P/uploads/$c; [ -d "$d" ] && [ ! -e "$d/.htaccess" ] && { echo 'Require all denied' | sudo tee "$d/.htaccess" >/dev/null && echo "creato in $c"; }; done
+
+
+4. .env: ANTIVIRUS (solo se ClamAV e' installato; senza la riga il portale funziona come prima)
+----------------------------------------------------------------------------------------------
+Una volta sola, sul server (devono rispondere un percorso, "active" e "OK"):
+      which clamdscan
+      systemctl is-active clamav-daemon
+      sudo -u www-data /usr/bin/clamdscan --no-summary --fdpass /etc/hostname
+Se l'ultimo da' un errore di permesso su clamd.ctl:
+      sudo usermod -aG clamav www-data
+      sudo systemctl restart apache2 php84-fpm
+Per ogni giro: il primo comando deve mostrare una riga vuota (il .env finisce con un a capo), poi si aggiunge la riga.
+      sudo tail -c1 $P/.env | xxd -p        (deve rispondere 0a)
+      echo 'ANTIVIRUS=/usr/bin/clamdscan' | sudo tee -a $P/.env >/dev/null
+
+
+5. CRONTAB CON X-Cron-Key (solo nel secondo giro: la copia di prova non ha cron)
+-------------------------------------------------------------------------------
+Va fatto DOPO il codice nuovo: quello vecchio non legge l'intestazione. La chiave in ?key= finisce nei log di Apache.
+      crontab -l > ~/crontab_prima_sicurezza.txt
+      crontab -l | grep -E 'cron_(background|attestati|reminders|backup)'      (se non compare niente: sudo crontab -l)
+Con  crontab -e  lascia i cinque campi dell'orario come sono (qui scritti ORARIO), togli ?key=... dall'indirizzo e aggiungi
+l'intestazione (la chiave e' CRON_KEY del .env di mydibest):
+      ORARIO curl -s -H "X-Cron-Key: LA_CHIAVE" https://dibest2.unical.it/mydibest/cron_background.php >/dev/null 2>&1
+      ORARIO curl -s -H "X-Cron-Key: LA_CHIAVE" https://dibest2.unical.it/mydibest/cron_attestati.php >/dev/null 2>&1
+      ORARIO curl -s -H "X-Cron-Key: LA_CHIAVE" https://dibest2.unical.it/mydibest/admin/cron_reminders.php >/dev/null 2>&1
+      ORARIO curl -s -H "X-Cron-Key: LA_CHIAVE" https://dibest2.unical.it/mydibest/admin/cron_backup.php >/dev/null 2>&1
+Non aggiungere -L. Le altre opzioni di curl, un indirizzo diverso o parametri come ?email=1 restano come sono.
+Controllo (200; con una chiave sbagliata 403):
+      curl -s -o /dev/null -w '%{http_code}\n' -H "X-Cron-Key: LA_CHIAVE" https://dibest2.unical.it/mydibest/cron_background.php
+Per tornare indietro:  crontab ~/crontab_prima_sicurezza.txt
+Facoltativo: la chiave vecchia e' nei log; si puo' cambiare (CRON_KEY nel .env e nelle righe del crontab).
+
+
+6. CONTROLLO DEI FILE
+---------------------
+Deve finire con TUTTO_OK:
+      cd $P && sha256sum -c --quiet inc/SHA256SUMS_pacchetto.txt && echo TUTTO_OK
+Una volta sola, togli i vecchi elenchi rimasti nella radice (si leggevano dal web):
+      sudo rm -f $P/SHA256SUMS_pacchetto.txt $P/SHA256SUMS_checkin.txt
+
+
+7. DURATA DELLE SESSIONI (una volta sola)
+-----------------------------------------
+      grep -nE "^\s*session\.(gc_maxlifetime|gc_probability|gc_divisor|save_path)" /opt/php84/etc/php.ini
+Il portale chiede da se' 8 ore (session.gc_maxlifetime). Se pero' save_path e' condiviso con altre applicazioni che hanno un
+gc_maxlifetime piu' corto, le sessioni si possono perdere lo stesso e la scadenza di 2 ore non chiude la sessione di Ateneo:
+va detto a Opus.
+
+
+8. SCHEMA DEL DATABASE (149)
+----------------------------
+Non si lancia nessun comando SQL: parte da sola al primo accesso. Apri $U/admin/ e accedi.
+Aggiunge solo il riquadro «I miei dati» nell'area personale. Se compare un errore, fermati.
+
+
+CONTROLLI DOPO (prima sulla copia di prova, poi sul sito vero)
+==============================================================
+A) Sistema -> «Controllo di salute»:
+   - «Cartelle dei file privati»: verde. Se e' rossa elenca le cartelle: per allegati_prenotazioni rifai il passo 3a; per le altre
+     il .htaccess c'e' ma non chiude l'accesso (guardalo con cat) oppure manca (passo 3b).
+   - «Antivirus»: verde. Gialla = manca la riga nel .env; rossa = clamd non risponde.
+   - «Segnalazioni di sicurezza delle pagine»: parte da zero; dopo aver girato per il portale deve restare bassa
+     (gialla sopra le 20 al giorno). File: cache/csp_segnalazioni.log (cache/ deve restare scrivibile da Apache).
+   - «Revisione dei permessi»: gialla finche' non apri Sistema -> «Revisione dei permessi» e premi «Revisione finita».
+     Il primo giro del cron non manda email: segna l'inizio del conteggio, il promemoria arriva dopo 6 mesi.
+B) Prova del rientro, sulla copia di prova: accedi, lascia il portale fermo per piu' di 2 ore, poi apri una pagina.
+   Deve comparire l'avviso «Per sicurezza sei uscito dopo 2 ore senza attivita'», e premendo «Accedi» deve chiedere
+   la password. Se ti fa rientrare senza password, non passare al sito vero.
+C) File di prova EICAR, SOLO sulla copia di prova: crealo sul tuo computer (https://www.eicar.org; non va nel portale ne' nel
+   repository, l'antivirus del computer potrebbe cancellarlo) e caricalo in un modulo come .pdf. Deve comparire
+   «Il file non e' stato accettato: il controllo antivirus ha trovato un problema.» e nel registro degli errori di PHP una riga
+   "[Antivirus] ...".
+D) Dal browser: un allegato dal pannello Iscritti si apre; lo stesso indirizzo in una finestra anonima chiede l'accesso.
+   Un attestato con il QR si vede, senza violazioni CSP nella console. «I miei dati» si apre e si scarica.
+E) Il giorno dopo l'aggiornamento del sito vero: la «Salute del sito» deve mostrare i cron eseguiti di recente.
+F) Una volta sola, per sapere se ci sono SVG o pagine HTML gia' caricati (da guardare, non da cancellare a occhi chiusi):
+      find /opt/lampp/htdocs/mydibest/uploads -type f \( -iname '*.svg' -o -iname '*.svgz' -o -iname '*.htm*' -o -iname '*.xhtml' -o -iname '*.xml' \) -ls
+
+
+DA SAPERE
+=========
+- Chi ha il ruolo 2 («gestore») senza aree assegnate non vede piu' ricevute, attestati ed elenchi delle altre aree.
+  Chi ha delle aree vede solo quelle. Se qualcuno lo segnala, assegnagli l'area o l'attivita'.
+- Il link a un allegato nelle email chiede l'accesso e lo apre solo chi ha prenotato, un amministratore o chi gestisce gli
+  iscritti di quell'attivita'. Referenti e indirizzi aggiuntivi senza questi permessi vedono "File non trovato.".

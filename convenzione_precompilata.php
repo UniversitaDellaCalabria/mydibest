@@ -7,8 +7,15 @@ require_once 'config.php';
 require_once 'functions.php';
 
 $codice = strtoupper(trim((string)($_GET['code'] ?? '')));
+// Il codice non si deve poter indovinare provando a raffica: numero limitato di tentativi FALLITI per indirizzo (come risorsa_ics.php)
+if (limite_superato('convenzione_precompilata', 30, 3600)) {
+    while (ob_get_level() > 0) ob_end_clean();
+    http_response_code(429);
+    exit('Troppi tentativi ravvicinati. Riprova più tardi.');
+}
 $pr = preg_match('/^[A-Z0-9-]{4,50}$/', $codice) ? \App\Core\App::per($conn)->get(\App\Fsl\PrenotazioneFslRepository::class)->perCodiceConvenzione($codice) : null;
-if (!$pr || !check_rate_limit($conn, 'convenzione_precompilata', 30, 3600)) {
+if (!$pr) {
+    registra_tentativo_fallito('convenzione_precompilata');
     while (ob_get_level() > 0) ob_end_clean();
     http_response_code(404);
     exit('Documento non disponibile: controlla il codice della prenotazione.');
