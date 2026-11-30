@@ -676,7 +676,7 @@ consumaToken($t, $sedutaId)    // vale una sola volta, per quel verbale''')
             ['<code>cron_background.php</code>', 'Passo principale: auto-archiviazione, email post evento, promemoria elenco studenti, attestati delle classi, verifica/promemoria/avvisi/scadenze delle convenzioni, documenti FSL, valutazioni FSL, conservazione dei dati, <b>riepilogo «Da fare per te»</b> (<code>RiepilogoPersone::cron()</code>), <b>convenzioni di tesi</b>, controllo notturno del sito, aggiornamento anagrafe di Ateneo.'],
             ['<code>cron_attestati.php</code>', 'Invio degli attestati.'],
             ['<code>admin/cron_reminders.php</code>', 'Promemoria agli iscritti (prossime 72 ore) e, tramite <code>ServizioPromemoria</code>, quelli dei moduli registrati con le interfacce <code>PromemoriaRisorse</code> e <code>Pianificati</code>: prenotazioni di risorse, lista d\'attesa (<code>scala()</code>), scadenze delle risorse, pratiche ferme e solleciti di firma.'],
-            ['<code>admin/cron_backup.php</code>', 'Esporta il database (<code>.sql.gz</code>) e i file (<code>.zip</code>), copia sul NAS, invia la copia cifrata del DB; poi <code>VerificaBackup</code> rilegge tutto.'],
+            ['<code>admin/cron_backup.php</code>', 'Esporta il database (<code>.sql.gz</code>) e i file (<code>.zip</code>), copia sul NAS, manda l’esito per email (senza allegati); poi <code>VerificaBackup</code> rilegge tutto.'],
         ])
         + '<ul><li>La sospensione dei promemoria (<code>SospensionePromemoria</code>) non segna nulla come inviato: alla riattivazione il cron rimanda ciò che è ancora dovuto.</li>'
           '<li>Conservazione (variabili <code>CONSERVAZIONE_*_MESI</code>): log, audit, prenotazioni anonimizzate, account inattivi, lettere di incarico, convocazioni.</li>'
@@ -788,7 +788,7 @@ rm -f cache/schema_v*.ok                      # se serve: forza il ricalcolo del
             ['Database', '<code>DB_HOST</code>, <code>DB_USER</code>, <code>DB_PASS</code>, <code>DB_NAME</code>'],
             ['SSO', '<code>SIMPLESAML_PATH</code>'],
             ['Indirizzi e cron', '<code>URL_SITO</code>, <code>CRON_KEY</code>'],
-            ['Backup', '<code>BACKUP_NAS_PATH</code>, <code>BACKUP_NAS_GIORNI</code>, <code>BACKUP_EMAIL</code>, <code>BACKUP_EMAIL_FREQUENZA</code>, <code>BACKUP_PASSWORD</code>'],
+            ['Backup', '<code>BACKUP_NAS_PATH</code>, <code>BACKUP_NAS_GIORNI</code>, <code>BACKUP_EMAIL</code>, <code>BACKUP_EMAIL_FREQUENZA</code>'],
             ['Conservazione', '<code>CONSERVAZIONE_LOG_MESI</code>, <code>_AUDIT_MESI</code>, <code>_PRENOTAZIONI_MESI</code>, <code>_UTENTI_MESI</code>, <code>_INCARICHI_MESI</code>, <code>_CONVOCAZIONI_MESI</code>'],
             ['Tutorato e firme', '<code>INCARICHI_SOLO_SPID_CIE</code>, <code>ARUBA_ARSS_URL</code>, <code>ARUBA_ARSS_DOMINIO</code>, <code>ARUBA_ARSS_CERTID</code>, <code>CIFRATURA_CHIAVE</code>, <code>FIRME_GIORNI_SOLLECITO</code>'],
             ['Riepiloghi', '<code>RIEPILOGO_PERSONE</code>'],

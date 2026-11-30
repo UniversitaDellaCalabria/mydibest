@@ -671,7 +671,6 @@ scrivi_env() {   # $1 = password db, $2 = email di prova
         echo "# Nessun backup su NAS né per email dalla copia"
         echo "BACKUP_NAS_PATH="
         echo "BACKUP_EMAIL="
-        echo "BACKUP_PASSWORD="
         echo
         echo "# Regole di funzionamento: come nel sito vero (se ci sono)"
         for k in INCARICHI_SOLO_SPID_CIE FIRME_GIORNI_SOLLECITO RIEPILOGO_PERSONE ASSISTENZA_WIDGET \

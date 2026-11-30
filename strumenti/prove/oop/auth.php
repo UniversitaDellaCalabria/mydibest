@@ -88,9 +88,6 @@ $r = invia_report_email_settimanale($conn, true);
 prova($r === true && count($EMAIL) >= 2 && str_contains($EMAIL[0]['oggetto'], 'Riepilogo settimanale email MyDiBEST'), "invia_report_email_settimanale(): una email a ogni amministratore");
 @unlink($marker);
 prova(is_array(stato_backup()), "stato_backup() restituisce un array");
-$zf = tempnam(sys_get_temp_dir(), 'bk'); file_put_contents($zf, str_repeat('dati ', 100)); $enc = $zf . '.enc'; $err = null;
-prova(cifra_openssl_aes($zf, $enc, 'una-password-lunga', $err) && str_starts_with((string)file_get_contents($enc), 'Salted__'), "cifra_openssl_aes(): formato openssl enc");
-@unlink($zf); @unlink($enc);
 prova(env_valore('CHIAVE_CHE_NON_ESISTE_MAI') === null, "env_valore(): chiave assente = null");
 
 $q("DELETE FROM eventi WHERE id IN (9191, 9192)"); $q("DELETE FROM pagine_eventi WHERE id = 9190");

@@ -1,5 +1,5 @@
 <?php
-// inc/sistema.php - Registro delle operazioni, CSRF, file .env, backup cifrati, controllo del sito, riepiloghi, cache della configurazione.
+// inc/sistema.php - Registro delle operazioni, CSRF, file .env, controllo del sito, riepiloghi, cache della configurazione.
 // Caricato da functions.php (nell'ordine indicato lì): non includerlo da solo.
 
 // =======================================================================
@@ -73,19 +73,6 @@ if (!function_exists('env_valore')) {
         static $env = null;
         $env ??= new \App\Sistema\FileEnv(defined('FILE_ENV') ? FILE_ENV : RADICE_SITO . '/.env');
         return $env->valore($chiave);
-    }
-}
-
-// ── Cifratura dei backup (facciate di App\Sistema\Backup\Cifratura) ─────────────
-if (!function_exists('cifra_zip_aes')) {
-    function cifra_zip_aes(string $src, string $dest, string $password, ?string &$errore = null): bool {
-        return (new \App\Sistema\Backup\Cifratura())->zipAes($src, $dest, $password, $errore);
-    }
-}
-
-if (!function_exists('cifra_openssl_aes')) {
-    function cifra_openssl_aes(string $src, string $dest, string $password, ?string &$errore = null): bool {
-        return (new \App\Sistema\Backup\Cifratura())->opensslAes($src, $dest, $password, $errore);
     }
 }
 

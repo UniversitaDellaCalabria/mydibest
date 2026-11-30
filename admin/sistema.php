@@ -320,16 +320,8 @@ $bk = stato_backup();
 $cfg_bk = [
     'NAS (BACKUP_NAS_PATH)' => env_valore('BACKUP_NAS_PATH') ?? '— non configurato',
     'Conservazione sul NAS' => (int)(env_valore('BACKUP_NAS_GIORNI') ?? 30) . ' giorni',
-    'Copia via email (BACKUP_EMAIL)' => env_valore('BACKUP_EMAIL') ?? '— non configurata',
+    'Email con l\'esito (BACKUP_EMAIL)' => env_valore('BACKUP_EMAIL') ?? '— non configurata',
     'Frequenza email' => env_valore('BACKUP_EMAIL_FREQUENZA') ?? 'settimanale (il lunedì)',
-    'Password della copia cifrata' => env_valore('BACKUP_PASSWORD') !== null ? (strlen(env_valore('BACKUP_PASSWORD')) >= 12 ? 'impostata' : 'troppo corta (servono 12 caratteri)') : '— non impostata',
-    'Cifratura della copia via email' => (function () {
-        // Prova reale su un file temporaneo: la costante AES può esserci anche con una libreria zip senza cifratura
-        $tmp = tempnam(sys_get_temp_dir(), 'bk'); file_put_contents($tmp, 'prova');
-        $zip_ok = cifra_zip_aes($tmp, $tmp . '.zip', 'prova-cifratura-123', $err_z); \App\Core\File::togli($tmp . '.zip');
-        $ssl_ok = !$zip_ok && cifra_openssl_aes($tmp, $tmp . '.enc', 'prova-cifratura-123', $err_s); \App\Core\File::togli($tmp . '.enc'); \App\Core\File::togli($tmp);
-        return $zip_ok ? 'ZIP AES-256 (si apre con 7-Zip)' : ($ssl_ok ? 'OpenSSL AES-256 (lo ZIP cifrato non è disponibile su questo server)' : 'NON disponibile');
-    })(),
 ];
 $icona_bk = fn($ok) => $ok === false ? '<i class="fa fa-circle-xmark text-danger me-1"></i>' : ($ok ? '<i class="fa fa-circle-check text-success me-1"></i>' : '<i class="fa fa-circle-info text-secondary me-1"></i>');
 ?>
@@ -338,7 +330,7 @@ $icona_bk = fn($ok) => $ok === false ? '<i class="fa fa-circle-xmark text-danger
         <h5 class="fw-bold text-primary m-0"><i class="fa fa-database me-1"></i> Backup</h5>
         <div class="d-flex gap-2 flex-wrap">
             <a href="cron_backup.php" target="_blank" class="btn btn-outline-primary btn-sm fw-bold" data-confirm="Eseguire ora il backup completo? Può richiedere qualche minuto."><i class="fa fa-play me-1"></i> Esegui backup ora</a>
-            <a href="cron_backup.php?email=1" target="_blank" class="btn btn-outline-secondary btn-sm fw-bold" data-confirm="Eseguire il backup e inviare subito la copia cifrata del database via email?"><i class="fa fa-envelope me-1"></i> Backup + invio email</a>
+            <a href="cron_backup.php?email=1" target="_blank" class="btn btn-outline-secondary btn-sm fw-bold" data-confirm="Eseguire il backup e inviare subito l'email con l'esito?"><i class="fa fa-envelope me-1"></i> Backup + invio email</a>
         </div>
     </div>
     <div class="row g-4">
@@ -355,7 +347,6 @@ $icona_bk = fn($ok) => $ok === false ? '<i class="fa fa-circle-xmark text-danger
                     <?php foreach (($bk['righe'] ?? []) as [$ok_r, $msg_r]): ?>
                         <li class="mb-1"><?php echo $icona_bk($ok_r); ?><?php echo htmlspecialchars($msg_r); ?></li>
                     <?php endforeach; ?>
-                    <li class="mb-1"><?php echo $icona_bk(!empty($bk['ultima_email']) ? true : null); ?>Ultima copia via email: <?php echo !empty($bk['ultima_email']) ? date('d/m/Y H:i', strtotime($bk['ultima_email'])) : 'mai'; ?></li>
                 </ul>
             <?php endif; ?>
         </div>
@@ -365,7 +356,7 @@ $icona_bk = fn($ok) => $ok === false ? '<i class="fa fa-circle-xmark text-danger
                     <tr><th class="fw-semibold text-secondary" style="width:48%;"><?php echo htmlspecialchars($k_bk); ?></th><td><?php echo htmlspecialchars($v_bk); ?></td></tr>
                 <?php endforeach; ?>
             </table>
-            <div class="form-text">Questi valori si impostano nel file <code>.env</code> del server (non dal pannello, per sicurezza). Il database via email parte solo cifrato.</div>
+            <div class="form-text">Questi valori si impostano nel file <code>.env</code> del server (non dal pannello, per sicurezza). Il database non viene mai spedito per email.</div>
         </div>
     </div>
 </div>

@@ -99,7 +99,7 @@ require_once 'header.php';
         <li><strong>Convocazioni delle sedute dei consigli</strong> (link personali e motivi delle assenze giustificate): <?php echo $mesi_conv; ?> mesi dopo la seduta; le presenze restano nel verbale.</li>
         <li><strong>Avvisi dei nuovi eventi</strong> (email e argomenti scelti): finché non ti cancelli dal link in ogni email o da <a href="avvisi.php">avvisi.php</a>; le iscrizioni non confermate si cancellano dopo 30 giorni.</li>
         <li><strong>Account</strong>: <?php echo $mesi_utenti > 0 ? "eliminati dopo $mesi_utenti mesi senza accessi." : "finché l'utente utilizza il servizio; su richiesta vengono eliminati."; ?></li>
-        <li><strong>Copie di sicurezza</strong> (backup cifrati): 7 giorni sul server e <?php echo $giorni_nas; ?> giorni sull'archivio dell'Ateneo.</li>
+        <li><strong>Copie di sicurezza</strong> (backup): 7 giorni sul server e <?php echo $giorni_nas; ?> giorni sull'archivio dell'Ateneo.</li>
     </ul>
 
     <h2 id="diritti">6. Esercizio dei diritti degli interessati</h2>

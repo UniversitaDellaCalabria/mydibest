@@ -16,7 +16,7 @@ final class StatoBackup
     /**
      * Lo stato dell'ultimo backup ([] se non è mai stato eseguito).
      *
-     * @return array{data?: string, ok?: bool, ultima_email?: string, nas?: array<string, mixed>}
+     * @return array{data?: string, ok?: bool, nas?: array<string, mixed>}
      */
     public function leggi(): array
     {

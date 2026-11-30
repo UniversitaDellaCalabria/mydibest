@@ -60,8 +60,7 @@ final class ReportEmailSettimanale
         $b = $this->backup->leggi();
         if ($b) {
             $corpo .= '<p><strong>Backup</strong>: ultimo il ' . date('d/m/Y H:i', (int) strtotime((string) ($b['data'] ?? ''))) . ' — ' . (!empty($b['ok']) ? '✅ completato' : '⚠️ con problemi') . '. '
-                    . 'NAS: ' . $h($b['nas']['messaggio'] ?? '-') . '. '
-                    . (!empty($b['ultima_email']) ? 'Ultima copia via email: ' . date('d/m/Y', (int) strtotime((string) $b['ultima_email'])) . '.' : 'Nessuna copia via email.') . '</p>';
+                    . 'NAS: ' . $h($b['nas']['messaggio'] ?? '-') . '.</p>';
             if (strtotime((string) ($b['data'] ?? '')) < time() - 2 * 86400) {
                 $corpo .= "<p style='color:#b91c1c;'><strong>Attenzione: l'ultimo backup ha più di 2 giorni.</strong> Controlla che il cron di admin/cron_backup.php sia attivo.</p>";
             }
