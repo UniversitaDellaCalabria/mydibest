@@ -16,6 +16,7 @@ spl_autoload_register(static function (string $classe): void {
     $mappa = [
         'App\\' => __DIR__ . '/',
         'Unical\\Titulus\\' => dirname(__DIR__) . '/protocollo/php-titulus-utility/src/',
+        'Unical\\USign\\' => dirname(__DIR__) . '/firma/php-usign/src/',
     ];
     foreach ($mappa as $prefisso => $cartella) {
         if (strncmp($classe, $prefisso, strlen($prefisso)) !== 0) {

@@ -53,7 +53,10 @@ final class VerificaPdfFirmato
                 $len = ($len << 8) | ord($der[2 + $k]);
             } $hl = 2 + $n;
         }
-        $der = substr($der, 0, $hl + $len);
+        // Lunghezza indefinita (BER, 0x80: la usano le firme Aruba, anche via U-Sign): non si taglia, OpenSSL ignora gli zeri in coda
+        if (ord($der[1]) !== 0x80) {
+            $der = substr($der, 0, $hl + $len);
+        }
         if (!function_exists('openssl_cms_verify')) {
             return $out;
         }

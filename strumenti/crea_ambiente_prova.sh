@@ -250,8 +250,11 @@ prepara_cartelle() {
         MSG "uploads/pubblicazioni non si copia (allegati dei docenti): resta vuota"
         # Stessa cosa per uploads/sos (le foto delle segnalazioni SOS aule)
         MSG "uploads/sos non si copia (foto delle segnalazioni SOS aule): resta vuota"
+        # E uploads/firma_remota (PDF firmati con U-Sign non registrati, tenuti per l'ufficio)
+        MSG "uploads/firma_remota non si copia (PDF firmati con U-Sign da controllare): resta vuota"
         rsync -a --safe-links --filter='+ /pubblicazioni/.htaccess' --filter='- /pubblicazioni/*' \
-            --filter='+ /sos/.htaccess' --filter='- /sos/*' "$VERO/uploads"/ "$PP/uploads"/ || AVVISO "rsync ha segnalato qualcosa su uploads/ (vedi sopra): controlla con «stato»."
+            --filter='+ /sos/.htaccess' --filter='- /sos/*' \
+            --filter='+ /firma_remota/.htaccess' --filter='- /firma_remota/*' "$VERO/uploads"/ "$PP/uploads"/ || AVVISO "rsync ha segnalato qualcosa su uploads/ (vedi sopra): controlla con «stato»."
         segna uploads "copiati"
     fi
 
@@ -336,6 +339,14 @@ dopo_i_dati() {
         sql "$DB_PP" -e "DELETE FROM push_sottoscrizioni"
         MSG "Notifiche push: sottoscrizioni azzerate (i telefoni veri non ricevono nulla dalla copia)"
     fi
+
+    # Firma con U-Sign: le richieste del sito vero hanno i token dei processi di PRODUZIONE. Nella copia non devono esserci
+    # (il cron di prova o la scrivania potrebbero chiederne lo stato o annullarli).
+    local t n=0
+    for t in firma_remota_file firma_remota_processi firma_remota_utenti; do
+        if esiste "$t"; then sql "$DB_PP" -e "DELETE FROM \`$t\`"; n=$((n + 1)); fi
+    done
+    [ "$n" = 0 ] || MSG "Firma con U-Sign: richieste di firma e controlli dei firmatari azzerati (contengono i token di produzione)"
 
     if esiste titulus_config; then
         local url host nuovo nuovohost
@@ -669,6 +680,11 @@ scrivi_env() {   # $1 = password db, $2 = email di prova
         echo "PUSH_VAPID_PUBLIC="
         echo "PUSH_VAPID_PRIVATE="
         echo "PUSH_VAPID_SUBJECT="
+        echo
+        echo "# Firma con U-Sign: spenta. Per provarla togli il ; e metti l'utenza di PRE-PRODUZIONE (la copia accetta solo *.pp.cineca.it)"
+        echo ";USIGN_URL=https://unical.webfirma.pp.cineca.it/my-web-firma/"
+        echo ";USIGN_UTENTE="
+        echo ";USIGN_PASSWORD="
         echo
         echo "# Nessun backup su NAS né per email dalla copia"
         echo "BACKUP_NAS_PATH="

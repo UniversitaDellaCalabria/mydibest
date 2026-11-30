@@ -110,7 +110,7 @@ $ex_fi = $ric_fi->espandi([['nome' => 'firmati.zip', 'percorso' => $zf_fi], ['no
 prova(count($ex_fi) === 4 && $ex_fi[0]['nome'] === 'verbale_1_C_signed.pdf' && $ex_fi[0]['dati'] === "%PDF-1.4\ndentro" && $ex_fi[1]['errore'] !== null && $ex_fi[2]['nome'] === 'pratica_2_C.pdf' && $ex_fi[3]['errore'] !== null && str_contains($ex_fi[3]['errore'], 'p7m'), "ricarica: lo ZIP si apre nei suoi PDF (senza cartelle e file nascosti), il .p7m è rifiutato", json_encode(array_map(fn($e) => [$e['nome'], $e['errore']], $ex_fi)));
 @unlink($zf_fi); @unlink($pf_fi); @unlink($xf_fi);
 $pag3_fi = (string) file_get_contents($radice . '/firme.php');
-prova(str_contains($pag3_fi, "'carica'") && str_contains($pag3_fi, 'RicaricaFirmati') && substr_count($pag3_fi, 'csrf_verify') === 2 && str_contains($pag3_fi, 'enctype="multipart/form-data"'), "firme.php: modulo «Carica i firmati» con CSRF");
+prova(str_contains($pag3_fi, "'carica'") && str_contains($pag3_fi, 'RicaricaFirmati') && substr_count($pag3_fi, 'csrf_verify') === 3 /* ZIP, carica, U-Sign */ && str_contains($pag3_fi, 'enctype="multipart/form-data"'), "firme.php: modulo «Carica i firmati» con CSRF");
 
 // ---- Conferme degli attestati in blocco ----
 sezione("Conferme degli attestati in blocco");

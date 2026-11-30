@@ -786,6 +786,27 @@ final class Definizioni
             INDEX idx_segnalazione (segnalazione_id, id),
             CONSTRAINT fk_sos_cronologia FOREIGN KEY (segnalazione_id) REFERENCES sos_segnalazioni (id) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        // v150: firma remota U-Sign (App\Firme\FirmaRemota): un processo di firma su U-Sign per ogni «Firma con U-Sign» e i suoi documenti. Il token è un segreto
+        // (con il token si scaricano i file senza password): mai in pagine, log, registro o messaggi. file_id = identificativo di U-Sign, con cui si abbina il PDF firmato;
+        // percorso_copia = il PDF firmato che non si è potuto registrare, in uploads/firma_remota/ (chiusa al web)
+        'firma_remota_processi' => "CREATE TABLE IF NOT EXISTS firma_remota_processi (
+            id INT AUTO_INCREMENT PRIMARY KEY, token VARCHAR(255) NOT NULL, utente_id INT NOT NULL,
+            stato ENUM('aperto','in_raccolta','firmato','rifiutato','chiuso','annullato','errore') NOT NULL DEFAULT 'aperto',
+            stato_usign VARCHAR(40) NOT NULL DEFAULT '', motivo_rifiuto VARCHAR(1000) NOT NULL DEFAULT '', link VARCHAR(500) NOT NULL DEFAULT '',
+            ultimo_errore VARCHAR(500) NOT NULL DEFAULT '', tentativi INT NOT NULL DEFAULT 0, creato_il DATETIME DEFAULT CURRENT_TIMESTAMP,
+            aggiornato_il DATETIME DEFAULT NULL, chiuso_il DATETIME DEFAULT NULL,
+            UNIQUE KEY uq_token (token), INDEX idx_stato (stato, aggiornato_il), INDEX idx_utente (utente_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        'firma_remota_file' => "CREATE TABLE IF NOT EXISTS firma_remota_file (
+            id INT AUTO_INCREMENT PRIMARY KEY, processo_id INT NOT NULL, file_id VARCHAR(64) NOT NULL, tipo VARCHAR(40) NOT NULL, documento_id INT NOT NULL,
+            nome_file VARCHAR(255) NOT NULL DEFAULT '', titolo VARCHAR(255) NOT NULL DEFAULT '', esito ENUM('attesa','registrato','scartato','errore') NOT NULL DEFAULT 'attesa',
+            messaggio VARCHAR(500) NOT NULL DEFAULT '', percorso_copia VARCHAR(255) DEFAULT NULL, registrato_il DATETIME DEFAULT NULL,
+            UNIQUE KEY uq_processo_file (processo_id, file_id), INDEX idx_documento (tipo, documento_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        // v150: chi ha un certificato di firma remota valido secondo U-Sign: la risposta vale 24 ore (niente chiamata a ogni pagina)
+        'firma_remota_utenti' => "CREATE TABLE IF NOT EXISTS firma_remota_utenti (
+            utente_id INT NOT NULL PRIMARY KEY, puo_firmare TINYINT(1) NOT NULL DEFAULT 0, controllato_il DATETIME NOT NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
     ];
     }
 
@@ -797,6 +818,10 @@ final class Definizioni
     public static function colonne(): array
     {
     return [
+        // v151: il titolo del documento in firma con U-Sign, per mostrarlo alla persona anche quando non è più tra quelli da firmare
+        'firma_remota_file' => [
+            'titolo' => "ADD COLUMN titolo VARCHAR(255) NOT NULL DEFAULT '' AFTER nome_file",
+        ],
         // v148: studenti di SOS aule riconosciuti anche dalla matricola; l'email diventa facoltativa. Un ALTER solo: se non riesce si riprova tutto alla richiesta dopo
         'sos_studenti' => [
             'matricola' => 'ADD COLUMN matricola VARCHAR(50) DEFAULT NULL, ADD UNIQUE KEY uq_matricola (matricola), MODIFY email VARCHAR(150) DEFAULT NULL',

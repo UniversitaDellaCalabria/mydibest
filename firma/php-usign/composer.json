@@ -1,0 +1,20 @@
+{
+    "name": "unical/php-usign",
+    "description": "Connettore PHP per la firma digitale remota asincrona di U-Sign (Cineca): crea il processo, carica i file, lo assegna a chi firma, ne legge lo stato e scarica i file firmati.",
+    "type": "library",
+    "license": "AGPL-3.0-or-later",
+    "keywords": ["u-sign", "firma remota", "firma digitale", "pades", "cineca"],
+    "require": {
+        "php": ">=8.2",
+        "ext-curl": "*",
+        "ext-json": "*"
+    },
+    "autoload": {
+        "psr-4": {
+            "Unical\\USign\\": "src/"
+        }
+    },
+    "scripts": {
+        "test": "php tests/esegui.php"
+    }
+}

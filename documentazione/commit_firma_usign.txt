@@ -1,0 +1,64 @@
+# I due comandi, dalla cartella del portale (le righe che iniziano con # non entrano nel messaggio).
+# Il primo e' tutto su UNA riga: si copia senza il «#» iniziale.
+#
+#   git add .env.example cron_background.php firme.php firma src/autoload.php src/Core/Ambiente.php src/Core/Schema/Definizioni.php src/Core/Schema/Migrazioni.php src/Firme/AzioniFirmaRemota.php src/Firme/FabbricaClienteHttpUSign.php src/Firme/FabbricaClienteUSign.php src/Firme/FirmaRemota.php src/Firme/FirmaRemotaRepository.php src/Firme/Registrazione.php src/Firme/ScrivaniaFirme.php src/Sistema/SaluteSito.php src/Tutorato/VerificaPdfFirmato.php strumenti/crea_ambiente_prova.sh strumenti/crea_pacchetto.sh strumenti/crea_zip_aggiornamento.php strumenti/locale/controlla_pdf_usign.php strumenti/locale/prepara_prova_usign.php strumenti/prove/oop/firme_scrivania.php tests/Integration/Firme/AzioniFirmaRemotaTest.php tests/Integration/Firme/FirmaRemotaBase.php tests/Integration/Firme/FirmaRemotaTest.php tests/Unit/Tutorato/VerificaPdfFirmatoBerTest.php documentazione/istruzioni_aggiornamento_usign.txt documentazione/commit_firma_usign.txt
+#
+#   git commit --cleanup=strip -F documentazione/commit_firma_usign.txt
+#
+# Facoltative (schermate della scrivania, 5 jpg): aggiungi  documentazione/schermate_firma_usign  al git add se le vuoi nel repository.
+#
+# Perche' c'e' ogni file:
+#   .env.example                      le tre righe USIGN_* commentate, con l'indirizzo di pre-produzione
+#   cron_background.php               il giro del cron che raccoglie le richieste firmate (solo se USIGN_* c'e')
+#   firme.php                         la scrivania: «Firma con U-Sign», riquadro delle richieste, ricarica al ritorno
+#   firma/                            la libreria firma/php-usign (src, prove, esempio, LICENSE) e firma/.htaccess che chiude la cartella;
+#                                     tutta nuova, tutta di questo lavoro (i desktop.ini di Drive git li ignora)
+#   src/autoload.php                  lo spazio dei nomi Unical\USign -> firma/php-usign/src
+#   src/Core/Ambiente.php             usignVietato(): nella copia di prova solo server *.pp.cineca.it
+#   src/Core/Schema/Definizioni.php   tabelle firma_remota_* (v150) e colonna titolo (v151)
+#   src/Core/Schema/Migrazioni.php    VERSIONE 151
+#   src/Firme/AzioniFirmaRemota.php   le azioni della scrivania (avvia, aggiorna, annulla)
+#   src/Firme/FabbricaClienteHttpUSign.php, FabbricaClienteUSign.php   il cliente U-Sign dal contenitore (le prove usano quello finto)
+#   src/Firme/FirmaRemota.php         il servizio: avvio, raccolta, registrazione, annullamento
+#   src/Firme/FirmaRemotaRepository.php   l'SQL delle tabelle firma_remota_*
+#   src/Firme/Registrazione.php       registra la fabbrica nel contenitore
+#   src/Firme/ScrivaniaFirme.php      documentiDi(): i documenti di un tipo senza ingoiare i guasti
+#   src/Sistema/SaluteSito.php        uploads/firma_remota tra le cartelle private controllate
+#   src/Tutorato/VerificaPdfFirmato.php   firme CMS a lunghezza indefinita (Aruba): prima risultavano «integrita': no»
+#   strumenti/crea_ambiente_prova.sh  la copia di prova svuota firma_remota_*, non copia uploads/firma_remota, .env con USIGN_* spente
+#   strumenti/crea_pacchetto.sh, crea_zip_aggiornamento.php   nel pacchetto solo firma/.htaccess e firma/php-usign/src
+#   strumenti/locale/controlla_pdf_usign.php, prepara_prova_usign.php   prova in locale (U2, U5); rifiutano di girare sul server
+#   strumenti/prove/oop/firme_scrivania.php   firme.php ha ora 3 csrf_verify (ZIP, carica, U-Sign), non 2
+#   tests/Integration/Firme/*,tests/Unit/Tutorato/VerificaPdfFirmatoBerTest.php   le prove
+#   documentazione/istruzioni_aggiornamento_usign.txt, commit_firma_usign.txt   istruzioni per il server e questo file
+#
+# NON inclusi (lavori diversi o file solo di lavoro):
+#   admin/assistenza.php, assistenza.php, profilo.php, assets/js/assistenza-push.js   messaggi delle notifiche push (altro lavoro)
+#   documentazione/istruzioni_aggiornamento_sicurezza.txt   ritocco alle istruzioni di Sicurezza 29/11 (altro lavoro)
+#   CLAUDE.md                         la nota sul lavoro in corso resta fino alla pubblicazione della libreria (U7)
+#   documentazione/RIPRENDI_DA_QUI.md, strumenti/locale/*.ps1, documentazione/piano_firma_usign.md (ignorato da git)
+#   tutti gli altri file non tracciati (schermate e schizzi di altri lavori, prova_titulus, PASSAGGIO_GATEWAY.txt...)
+
+Firma digitale remota con U-Sign dalla scrivania delle firme
+
+Chi ha un certificato di firma remota U-Sign (Cineca) sceglie nella scrivania
+delle firme uno o più documenti e preme «Firma con U-Sign»: il portale crea una
+richiesta su U-Sign con i PDF, la persona firma su U-Sign con PIN e OTP (il
+portale non li vede mai) e, al ritorno sulla scrivania o al giro del cron, il
+portale scarica i PDF firmati e li registra con la stessa verifica dei PDF
+caricati a mano. Si possono rifiutare o annullare le richieste; un PDF che non
+si registra resta in uploads/firma_remota per l'ufficio.
+
+Chi può firmare lo dice U-Sign (certificato valido per l'email verificata del
+profilo, risposta tenuta 24 ore). Senza USIGN_URL, USIGN_UTENTE e
+USIGN_PASSWORD nel .env la firma remota è spenta e la scrivania è come prima;
+nella copia di prova si accetta solo un server di pre-produzione.
+
+Libreria nuova firma/php-usign (spazio dei nomi Unical\USign, AGPL-3.0, prove
+proprie): nel pacchetto entrano solo firma/.htaccess e firma/php-usign/src.
+
+Verifica dei PDF firmati: le firme Aruba usano la lunghezza indefinita (BER) e
+risultavano «integrità: no» anche quando erano buone; ora si leggono.
+
+Schema 151: tabelle firma_remota_processi, firma_remota_file e
+firma_remota_utenti (vuote). La copia di prova le svuota.

@@ -1,0 +1,129 @@
+AGGIORNAMENTO DEL PORTALE IN DUE TEMPI - prima la COPIA DI PROVA, poi il SITO VERO
+Firma digitale remota con U-Sign (Cineca) dalla scrivania delle firme (firme.php)
+Pacchetto: aggiornamento_completo.tgz (strumenti/crea_pacchetto.sh)  -  commit: ________  -  aggiornato il: ________
+====================================================================================================
+SCHEMA DEL DATABASE: fino alla 151. Nessun comando SQL: si aggiorna da solo al primo accesso a una pagina del pannello.
+Si AGGIUNGE soltanto (nessuna colonna o tabella tolta).
+  v150  tabelle nuove firma_remota_processi, firma_remota_file, firma_remota_utenti      (vuote)
+  v151  colonna titolo di firma_remota_file
+Se sul server non hai ancora caricato l'aggiornamento Sicurezza (schema 149), il pacchetto lo porta insieme: fai ANCHE
+i passi di documentazione/istruzioni_aggiornamento_sicurezza.txt.
+
+APPENA CARICATO: la firma con U-Sign e' SPENTA finche' nel .env non ci sono le tre righe USIGN_*. Senza, la scrivania
+delle firme e' identica a prima e il cron non fa niente di nuovo.
+
+COSA FA: in firme.php chi ha un certificato di firma remota U-Sign valido (lo chiede il portale a U-Sign con l'email
+verificata del profilo) vede «Firma con U-Sign». Il portale crea la richiesta su U-Sign con i PDF scelti e la persona
+firma su U-Sign con PIN e OTP (il portale non li vede mai). U-Sign manda da se' un'email al firmatario. Quando la
+persona torna sulla scrivania, preme «Ho firmato, aggiorna», o al giro del cron (ogni 15 minuti), il portale scarica i
+PDF firmati, li verifica e li registra come se fossero stati caricati a mano.
+Corretto anche un difetto vecchio: i PDF firmati con Aruba (firma CMS a lunghezza indefinita) risultavano «integrita': no»
+anche quando erano buoni, sia da U-Sign sia caricati a mano.
+
+COSA IL PACCHETTO NON PORTA: strumenti/ (va copiato a parte crea_ambiente_prova.sh, che e' cambiato: ora svuota le
+richieste U-Sign nella copia e non copia uploads/firma_remota), la documentazione, firma/php-usign/tests ed esempi.
+
+PREPARAZIONE (dal tuo computer, Git Bash nella cartella del portale)
+ P0) Il commit (lo fai tu): i comandi sono in documentazione/commit_firma_usign.txt.
+ P1) Crea il pacchetto. Deve finire con "Commit incluso: ...". Le modifiche non committate che puo' segnalare sono solo
+     quelle elencate come ESCLUSE in commit_firma_usign.txt (non entrano nel pacchetto); se ne segnala altre, fermati.
+      bash strumenti/crea_pacchetto.sh
+     Controllo: nel pacchetto ci devono essere firma/.htaccess e 21 file di firma/php-usign/src, niente tests o esempi:
+      tar tzf aggiornamento_completo.tgz | grep '^firma/' | wc -l          (deve rispondere 22)
+ P2) Copia sul server il pacchetto e lo script della copia di prova. Da PowerShell:
+      scp "G:\Il mio Drive\SITI WEB\Eventi DiBEST\sito_claude\aggiornamento_completo.tgz" "G:\Il mio Drive\SITI WEB\Eventi DiBEST\sito_claude\strumenti\crea_ambiente_prova.sh" dodaroe@160.97.37.188:~/
+
+All'inizio di ogni tempo, sul server, scrivi una di queste due righe:
+      P=/opt/lampp/htdocs/mydibest_pp; U=https://dibest2.unical.it/mydibest_pp     (tempo 1: copia di prova)
+      P=/opt/lampp/htdocs/mydibest;    U=https://dibest2.unical.it/mydibest        (tempo 2: sito vero)
+
+TEMPO 1 - LA COPIA DI PROVA (sul server, con U-Sign di PRE-PRODUZIONE)
+ 1) Aggiorna SOLO il codice della copia:
+      sudo bash ~/crea_ambiente_prova.sh aggiorna-codice --pacchetto ~/aggiornamento_completo.tgz
+    Deve finire con "CODICE DELLA COPIA AGGIORNATO". Se finisce con un ERRORE la copia e' in pausa: NON andare avanti.
+ 2) Apri $U/admin/ e accedi: lo schema passa alla v151. Controllo (devono uscire 3 tabelle):
+      grep '^DB_NAME' $P/.env
+      sudo mysql NOME_DATABASE -e "SHOW TABLES LIKE 'firma\_remota\_%'"
+      ls $P/cache/schema_v151_*.ok
+ 3) La cartella della libreria deve essere chiusa al web (deve rispondere 403):
+      curl -s -o /dev/null -w '%{http_code}\n' $U/firma/php-usign/src/ConfigUSign.php
+ 4) Le tre righe nel .env. La password NON si scrive nel comando (finirebbe nella cronologia della shell): la chiede read.
+    Il primo comando deve rispondere 0a (il .env finisce con un a capo); se risponde altro, prima:  echo | sudo tee -a $P/.env >/dev/null
+      sudo tail -c1 $P/.env | xxd -p
+      sudo grep -c '^USIGN_' $P/.env                         (deve rispondere 0: se no, le righe ci sono gia', correggile con nano)
+      echo 'USIGN_URL=https://unical.webfirma.pp.cineca.it/my-web-firma/' | sudo tee -a $P/.env >/dev/null
+      echo 'USIGN_UTENTE="UTENZA_APPLICATIVA_DI_CINECA"' | sudo tee -a $P/.env >/dev/null
+      read -rs -p 'Password U-Sign: ' PW; echo; printf 'USIGN_PASSWORD="%s"\n' "$PW" | sudo tee -a $P/.env >/dev/null; unset PW
+    (la password non puo' contenere le virgolette "; se le contiene, chiedi a Cineca di cambiarla)
+    Permessi: il .env non deve essere leggibile dagli altri utenti (l'ultima cifra deve essere 0):
+      sudo stat -c '%a %U:%G' $P/.env
+      sudo chmod o-rwx $P/.env                              (solo se l'ultima cifra non e' 0)
+    Nella copia di prova il portale accetta SOLO un indirizzo *.pp.cineca.it: con l'indirizzo di produzione la firma
+    resta spenta (e' voluto).
+ 5) PROVA (fascia arancione; la copia si apre solo dalla rete di Ateneo o in VPN):
+    a. Il tuo account nella copia deve avere la tua email di Ateneo VERIFICATA (se la copia e' anonimizzata: gli
+       amministratori restano come sono; altrimenti rifai la copia con --tieni la_tua_email).
+    b. Prepara un documento di PROVA che aspetta la tua firma (per esempio un verbale di una seduta di prova con te
+       segretario, inviato alla firma), titolo che cominci con «PROVA».
+    c. Apri $U/firme.php: deve comparire «Firma con U-Sign» (se non compare: email non verificata, certificato U-Sign
+       non valido, o righe del .env sbagliate). Scegli il documento e premi «Firma con U-Sign» -> «Apri U-Sign».
+    d. Su U-Sign entra con UNICAL_ID e firma con PIN e OTP. Torna sulla scheda del portale: la pagina si ricarica da sola,
+       oppure premi «Ho firmato, aggiorna». Deve dire «1 documento firmato e registrato» e il documento non e' piu' da firmare.
+       Nella copia di prova il cron non gira: la raccolta avviene solo cosi'.
+    e. Facoltativo: una seconda richiesta da RIFIUTARE su U-Sign (deve comparire «Hai rifiutato: <motivo>», poi «Annulla
+       la richiesta») e una terza da annullare dal portale prima di firmare.
+    f. Cancella il documento di prova come lo cancelli di solito (non ha valore).
+ 6) Verifica dall'esterno (dal tuo computer, rete di Ateneo o VPN):
+      bash strumenti/verifica_sito.sh https://dibest2.unical.it/mydibest_pp
+
+TEMPO 2 - IL SITO VERO (solo se il tempo 1 e' andato bene in ogni parte)
+      DATA=$(date +%Y%m%d_%H%M)
+ A) Copia di sicurezza del database (nome in DB_NAME:  grep '^DB_NAME' $P/.env )
+      sudo mysqldump --single-transaction --no-tablespaces NOME_DATABASE | gzip > ~/db_prima_usign_$DATA.sql.gz
+      gzip -t ~/db_prima_usign_$DATA.sql.gz && ls -lh ~/db_prima_usign_$DATA.sql.gz
+    (il file deve essere grande, non 0 byte: NON andare avanti senza)
+ B) Copia di sicurezza dei file che stai per sostituire (l'avviso di tar sui file nuovi e' normale)
+      tar tzf ~/aggiornamento_completo.tgz > ~/elenco_file_$DATA.txt
+      (cd $P && tar czf ~/backup_file_prima_$DATA.tgz --ignore-failed-read -T ~/elenco_file_$DATA.txt)
+ C) Estrai il pacchetto, poi OPcache subito
+      tar xzf ~/aggiornamento_completo.tgz -C $P --no-same-owner
+      sudo systemctl reload php84-fpm
+ D) CONTROLLO DEI FILE (deve finire con TUTTO_OK)
+      cd $P && sha256sum -c --quiet inc/SHA256SUMS_pacchetto.txt && echo TUTTO_OK
+ E) Apri $U/admin/ : lo schema passa alla v151. Stessi controlli del tempo 1, punti 2 e 3.
+ F) Le tre righe nel .env come al tempo 1 punto 4, ma con l'indirizzo di PRODUZIONE (senza «.pp») e l'utenza di
+    produzione (chiedi a Cineca se e' diversa da quella di pre-produzione):
+      echo 'USIGN_URL=https://unical.webfirma.cineca.it/my-web-firma/' | sudo tee -a $P/.env >/dev/null
+ G) Prova con un documento vero che devi firmare tu (oppure uno di prova, come al tempo 1). Qui il cron gira: una
+    richiesta firmata si registra anche senza tornare sulla pagina, entro 15 minuti. Nel risultato del cron compare la riga
+    «- Firma con U-Sign: N richieste di firma chiuse.»
+ H) Verifica:  bash strumenti/verifica_sito.sh https://dibest2.unical.it/mydibest
+
+DA SAPERE
+ - Chi puo' firmare lo decide U-Sign (certificato valido per l'email verificata del profilo); la risposta vale 24 ore.
+   Chi non ha l'email verificata non vede il pulsante.
+ - Un PDF firmato che il portale non riesce a registrare (documento gia' firmato in altro modo, verifica non riuscita)
+   resta in uploads/firma_remota/<numero>/ (chiusa al web) e la persona vede il messaggio nella scrivania per 14 giorni.
+   La «Salute del sito» controlla anche che questa cartella sia chiusa.
+ - Se U-Sign non risponde, la richiesta resta aperta e il cron riprova; dopo circa un giorno di errori la persona vede
+   «U-Sign non risponde da tempo...» e puo' annullare.
+ - Il tuo certificato di firma remota scade il 15/01/2027: rinnovalo prima.
+ - Da chiedere a Cineca: (1) la tipologia documentale (document_type) giusta al posto di ALTRO: con ALTRO U-Sign mostra
+   «Tipologia: file che arriva da Titulus», che e' fuorviante; (2) l'utenza applicativa di produzione.
+ - Codice su GitHub (dal tuo computer):  git push tutti main
+
+COME SPEGNERLA (senza tornare indietro col codice)
+      sudo sed -i '/^USIGN_/d' $P/.env
+    Effetto immediato, non serve riavviare. Le richieste gia' aperte restano su U-Sign: se qualcuno le firma, il portale le
+    registra quando la riaccendi. Prima di spegnerla per sempre fai annullare (o annulla) le richieste aperte.
+
+COME TORNARE INDIETRO NEL SITO VERO
+ 0) Se il problema e' solo nella firma con U-Sign: spegnila (sopra).
+ 1) I FILE (lo schema nuovo e' solo aggiunto):
+      cd $P && tar xzf ~/backup_file_prima_$DATA.tgz && sudo rm -rf $P/firma && sudo systemctl reload php84-fpm
+    Gli altri file nuovi che prima non c'erano si vedono con:
+      tar tzf ~/backup_file_prima_$DATA.tgz | sort > ~/gia_presenti_$DATA.txt; sort ~/elenco_file_$DATA.txt | comm -13 ~/gia_presenti_$DATA.txt -
+    (si tolgono a mano). Le tabelle firma_remota_*, la cartella uploads/firma_remota e i marcatori cache/schema_v15*_*.ok
+    possono restare. Togli anche le righe USIGN_* dal .env.
+ 2) IL DATABASE solo se serve (CANCELLA le modifiche fatte dopo la copia: chiedimi prima):
+      gunzip -c ~/db_prima_usign_$DATA.sql.gz | sudo mysql NOME_DATABASE

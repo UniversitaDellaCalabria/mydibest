@@ -38,7 +38,7 @@ final class SaluteSito
     public const SOGLIA_SEGNALAZIONI_CSP = 20;
 
     /** Le cartelle di uploads/ con file privati, oltre a quelle che si possono tenere sul NAS (ControlloSito::CARTELLE_SUL_NAS). */
-    private const ALTRE_CARTELLE_PRIVATE = ['comunicazioni', 'didacticus', 'sos', 'forms', 'pubblicazioni', 'protocollo_file', 'firme_conservate'];
+    private const ALTRE_CARTELLE_PRIVATE = ['comunicazioni', 'didacticus', 'sos', 'forms', 'pubblicazioni', 'protocollo_file', 'firme_conservate', 'firma_remota'];
 
     private const CERT_TENTA_DI_NUOVO_DOPO = 3600;
     private const CERT_VALIDO_PER = 86400;

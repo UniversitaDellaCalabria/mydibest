@@ -3,6 +3,7 @@
 // Da firmare: la scrivania delle firme. Tutti i documenti che aspettano la firma della persona collegata (pratiche, convenzioni FSL e di tesi, lettere
 // di tutorato, verbali) in un elenco solo, con l'anteprima del PDF a fianco. Le pagine di firma di ogni modulo restano: «Firma» porta lì.
 // Logica in App\Firme\ScrivaniaFirme; qui solo il disegno. Si arriva da area_personale.php, dal Cruscotto del Direttore e dalla barra.
+// Firma remota U-Sign (pulsanti e riquadro delle richieste): App\Firme\AzioniFirmaRemota.
 // =========================================================================
 ini_set('display_errors', 0);
 ini_set('log_errors', 1);
@@ -11,12 +12,36 @@ error_reporting(E_ALL);
 require_once __DIR__ . '/middleware.php';
 
 $h = static fn ($s): string => htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8');
+// Firma con U-Sign: all'apertura si chiede com'è andata alle richieste aperte, prima di leggere l'elenco
+$usign_fi = null;
+$registrati_fi = null;
+try {
+    $usign_fi = \App\Core\App::per($conn)->get(\App\Firme\AzioniFirmaRemota::class);
+    if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') $registrati_fi = $usign_fi->apertura((array) ($user_info ?? []));
+    if ($registrati_fi !== null) da_fare_aggiorna();
+} catch (\Throwable $e_us) { error_log('[Firme] U-Sign non disponibile: ' . $e_us->getMessage()); }
+
 $scrivania_fi = null;
 $documenti_fi = [];
 try {
     $scrivania_fi = \App\Core\App::per($conn)->get(\App\Firme\ScrivaniaFirme::class);
     $documenti_fi = $scrivania_fi->documenti($user_info ?? null);
 } catch (\Throwable $e_fi) { error_log('[Firme] non disponibili: ' . $e_fi->getMessage()); }
+
+// Pulsanti della firma con U-Sign: si fa e si torna alla pagina con il messaggio
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && (isset($_POST['usign_riga']) || str_starts_with((string) ($_POST['azione'] ?? ''), 'usign_'))) {
+    csrf_verify($_POST['csrf_token'] ?? '');
+    $esito_us = ['tipo' => 'warning', 'messaggio' => 'La firma con U-Sign non è disponibile in questo momento.', 'link' => ''];
+    try {
+        // il pulsante di una riga sta nello stesso modulo dello ZIP: vale lui, non il campo nascosto «azione»
+        $azione_us = isset($_POST['usign_riga']) ? \App\Firme\AzioniFirmaRemota::AVVIA : (string) $_POST['azione'];
+        if ($usign_fi) $esito_us = $usign_fi->esegui($azione_us, $_POST, (array) ($user_info ?? []), $documenti_fi);
+    } catch (\Throwable $e_us2) { error_log('[Firme] U-Sign: ' . $e_us2->getMessage()); }
+    flash_set($esito_us['messaggio'], $esito_us['tipo'], $esito_us['link'] === '' ? null
+        : '<div class="text-center"><a class="btn btn-sm btn-danger fw-bold" href="' . $h($esito_us['link']) . '" target="_blank" rel="noopener"><i class="fa fa-arrow-up-right-from-square me-1" aria-hidden="true"></i>Apri U-Sign</a></div>');
+    $torna_us = (string) ($_GET['tipo'] ?? '');
+    vai_a('firme.php' . (preg_match('/^[a-z_]+$/', $torna_us) ? '?tipo=' . $torna_us : ''));
+}
 
 // Scarico dei documenti scelti in un file ZIP (da firmare sul proprio computer e ricaricare)
 $errore_fi = '';
@@ -78,6 +103,17 @@ if (!isset($conteggi_fi[$filtro_fi])) $filtro_fi = '';
 $visibili_fi = $filtro_fi === '' ? $documenti_fi : array_values(array_filter($documenti_fi, static fn ($d): bool => $d->tipo === $filtro_fi));
 $totale_fi = count($documenti_fi);
 
+// Firma con U-Sign: il riquadro delle richieste si vede sempre, i pulsanti solo a chi ha un certificato valido
+$usign_riq = ['richieste' => [], 'inFirma' => [], 'aperte' => false, 'azioni' => false];
+$usign_puo = false;
+try {
+    if ($usign_fi) {
+        $usign_riq = $usign_fi->riquadro((array) ($user_info ?? []), $documenti_fi);
+        $usign_puo = $documenti_fi && $usign_fi->puoAvviare((array) ($user_info ?? []));
+    }
+} catch (\Throwable $e_us3) { error_log('[Firme] richieste U-Sign: ' . $e_us3->getMessage()); }
+$qui_fi = 'firme.php' . ($filtro_fi !== '' ? '?tipo=' . urlencode($filtro_fi) : '');
+
 $page_cfg['titolo'] = 'Da firmare';
 require_once 'header.php';
 echo ui_tema_script();
@@ -92,6 +128,44 @@ echo ui_tema_script();
         <?php echo ui_intestazione('Da firmare', 'area_personale.php', 'Area personale', $totale_fi > 0 ? $totale_fi . ($totale_fi === 1 ? ' documento aspetta la tua firma' : ' documenti aspettano la tua firma') : ''); ?>
         <div class="d-print-none"><?php echo ui_tema_pulsante(); ?></div>
     </div>
+    <?php echo flash_html(); ?>
+    <?php if ($registrati_fi !== null): ?><div class="alert alert-success py-2" role="status"><i class="fa fa-circle-check me-1" aria-hidden="true"></i><?php echo $h($registrati_fi); ?></div><?php endif; ?>
+    <?php if ($usign_riq['richieste']): ?>
+        <section class="card border-0 shadow-sm mb-3 d-print-none" style="border-radius: 12px;" aria-labelledby="fi-usign"><div class="card-body">
+            <h2 class="h6 fw-bold mb-2" id="fi-usign"><i class="fa fa-signature me-1" aria-hidden="true"></i>Le tue richieste di firma con U-Sign</h2>
+            <?php foreach ($usign_riq['richieste'] as $r_us): ?>
+                <div class="ui-riga-elenco">
+                    <div class="small text-secondary">Richiesta del <?php echo $h($r_us['data']); ?></div>
+                    <ul class="list-unstyled mb-1">
+                        <?php foreach ($r_us['documenti'] as $d_us): ?>
+                            <li><span class="fw-semibold"><?php echo $h($d_us['titolo']); ?></span>
+                                <?php if ($d_us['messaggio'] !== ''): ?><span class="d-block small text-warning-emphasis"><?php echo $h($d_us['messaggio']); ?></span><?php endif; ?>
+                                <?php if ($d_us['pagina'] !== ''): ?><a class="d-block small" href="<?php echo $h($d_us['pagina']); ?>">Apri la pagina del documento</a><?php endif; ?>
+                            </li>
+                        <?php endforeach; ?>
+                    </ul>
+                    <div class="small fw-semibold<?php echo $r_us['stato'] === 'aperto' ? '' : ' text-danger-emphasis'; ?>"><?php echo $h($r_us['testo']); ?></div>
+                    <?php if ($r_us['nota'] !== ''): ?><div class="small text-secondary"><?php echo $h($r_us['nota']); ?></div><?php endif; ?>
+                    <?php if ($r_us['stato'] === 'aperto' && $r_us['link'] === ''): ?><div class="small text-secondary">Apri U-Sign dal link dell'email che hai ricevuto.</div><?php endif; ?>
+                    <?php if ($r_us['stato'] !== 'problema'): ?>
+                        <form method="post" action="<?php echo $h($qui_fi); ?>" class="d-flex flex-wrap gap-2 mt-2">
+                            <?php csrf_field(); ?>
+                            <input type="hidden" name="processo" value="<?php echo $r_us['id']; ?>">
+                            <?php if ($r_us['stato'] === 'aperto'): ?>
+                                <?php if ($r_us['link'] !== ''): ?><a class="btn btn-sm btn-danger fw-bold" href="<?php echo $h($r_us['link']); ?>" target="_blank" rel="noopener">Apri U-Sign</a><?php endif; ?>
+                                <?php if ($usign_riq['azioni']): ?>
+                                    <button type="submit" name="azione" value="usign_aggiorna" class="btn btn-sm btn-outline-danger fw-bold">Ho firmato, aggiorna</button>
+                                    <button type="submit" name="azione" value="usign_annulla" class="btn btn-sm btn-outline-secondary" data-conferma="Annullare la richiesta di firma? Si cancella anche su U-Sign; i documenti restano da firmare." data-conferma-pulsante="Sì, annulla la richiesta">Annulla</button>
+                                <?php endif; ?>
+                            <?php elseif ($usign_riq['azioni']): ?>
+                                <button type="submit" name="azione" value="usign_annulla" class="btn btn-sm btn-outline-secondary">Annulla la richiesta</button>
+                            <?php endif; ?>
+                        </form>
+                    <?php endif; ?>
+                </div>
+            <?php endforeach; ?>
+        </div></section>
+    <?php endif; ?>
     <?php if (!$documenti_fi): ?>
         <?php echo ui_vuoto('fa-circle-check', 'Non hai documenti da firmare', 'Quando un documento aspetta la tua firma (una pratica, una convenzione, una lettera di tutorato, un verbale) compare qui, con l\'anteprima e il pulsante per firmarlo.', 'area_personale.php', 'Torna all\'area personale', '#0f766e'); ?>
     <?php else: ?>
@@ -118,20 +192,24 @@ echo ui_tema_script();
                 <div class="d-flex flex-wrap align-items-center gap-2 mb-2 d-print-none">
                     <label class="small fw-semibold mb-0"><input type="checkbox" class="form-check-input me-1" id="fi-tutti"> Seleziona tutti</label>
                     <button type="submit" class="btn btn-sm btn-outline-danger fw-bold ms-auto" title="Un PDF per documento, da firmare sul tuo computer"><i class="fa fa-file-zipper me-1" aria-hidden="true"></i>Scarica i selezionati (ZIP)</button>
+                    <?php if ($usign_puo): ?><button type="submit" name="azione" value="usign_avvia" class="btn btn-sm btn-danger fw-bold" title="Una sola firma con OTP per tutti i documenti selezionati"><i class="fa fa-signature me-1" aria-hidden="true"></i>Firma con U-Sign</button><?php endif; ?>
                 </div>
                 <div class="card border-0 shadow-sm" style="border-radius: 12px;"><div class="card-body">
-                    <?php foreach ($visibili_fi as $d_fi): ?>
+                    <?php foreach ($visibili_fi as $d_fi): $in_us = isset($usign_riq['inFirma'][$d_fi->tipo . ':' . $d_fi->id]); ?>
                         <div class="fi-riga ui-riga-elenco" id="fi-<?php echo $h($d_fi->tipo . '-' . $d_fi->id); ?>">
                             <div class="d-flex align-items-start justify-content-between gap-2">
                                 <input type="checkbox" class="form-check-input mt-1 fi-sel" name="scelti[]" value="<?php echo $h($d_fi->tipo . ':' . $d_fi->id); ?>" aria-label="Seleziona <?php echo $h($d_fi->titolo); ?>"<?php echo $d_fi->percorso === null ? ' disabled' : ''; ?>>
                                 <div class="flex-grow-1">
-                                    <span class="fw-semibold"><?php echo $h($d_fi->titolo); ?></span><?php if ($d_fi->giorni >= \App\Portale\DaFarePersona::GIORNI_FERMA): ?> <span class="badge text-bg-danger"><?php echo $d_fi->giorni; ?> giorni</span><?php elseif ($d_fi->giorni > 0): ?> <span class="badge text-bg-light border"><?php echo $d_fi->giorni; ?> g</span><?php endif; ?>
+                                    <span class="fw-semibold"><?php echo $h($d_fi->titolo); ?></span><?php if ($d_fi->giorni >= \App\Portale\DaFarePersona::GIORNI_FERMA): ?> <span class="badge text-bg-danger"><?php echo $d_fi->giorni; ?> giorni</span><?php elseif ($d_fi->giorni > 0): ?> <span class="badge text-bg-light border"><?php echo $d_fi->giorni; ?> g</span><?php endif; ?><?php if ($in_us): ?> <span class="badge text-bg-info">In firma su U-Sign</span><?php endif; ?>
                                     <span class="d-block small text-secondary"><?php echo $h($d_fi->dettaglio); ?></span>
                                 </div>
                                 <div class="d-flex flex-wrap gap-1 justify-content-end text-nowrap">
                                     <?php if ($d_fi->percorso !== null): ?>
                                         <button type="button" class="btn btn-sm btn-outline-secondary fi-vedi d-none d-lg-inline-block" data-src="<?php echo $h($d_fi->linkPdf()); ?>" data-riga="fi-<?php echo $h($d_fi->tipo . '-' . $d_fi->id); ?>">Anteprima</button>
                                         <a class="btn btn-sm btn-outline-secondary d-lg-none" href="<?php echo $h($d_fi->linkPdf()); ?>" target="_blank" rel="noopener">PDF</a>
+                                    <?php endif; ?>
+                                    <?php if ($usign_puo && !$in_us && $d_fi->percorso !== null && $d_fi->registra !== null): ?>
+                                        <button type="submit" name="usign_riga" value="<?php echo $h($d_fi->tipo . ':' . $d_fi->id); ?>" class="btn btn-sm btn-outline-danger fw-bold">Firma con U-Sign</button>
                                     <?php endif; ?>
                                     <a class="btn btn-sm btn-danger fw-bold" href="<?php echo $h($d_fi->linkFirma); ?>">Firma <i class="fa fa-arrow-right ms-1" aria-hidden="true"></i></a>
                                 </div>
@@ -187,5 +265,21 @@ echo ui_tema_script();
         </details>
     <?php endif; ?>
 </div>
+
+<?php if ($usign_riq['aperte'] && $usign_riq['azioni']): ?>
+<script nonce="<?php echo csp_nonce(); ?>">
+(function () {
+    // Tornando sulla scheda dopo aver firmato su U-Sign la pagina si ricarica (una volta, e non prima di 15 secondi dall'apertura) e controlla da sé
+    var aperta = Date.now(), fatto = false;
+    document.addEventListener('visibilitychange', function () {
+        if (fatto || document.visibilityState !== 'visible' || Date.now() - aperta < 15000) return;
+        var file = document.querySelector('input[name="firmati[]"]');
+        if (file && file.value) return; // non si perdono i file già scelti per la ricarica
+        fatto = true;
+        window.location.replace(<?php echo json_encode($qui_fi, JSON_HEX_TAG | JSON_HEX_AMP); ?>);
+    });
+})();
+</script>
+<?php endif; ?>
 
 <?php echo ui_barra_telefono(); require_once 'footer.php'; ?>

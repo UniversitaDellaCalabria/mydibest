@@ -249,6 +249,19 @@ try {
 }
 
 // =========================================================================
+// TASK 1p: FIRMA REMOTA U-SIGN: per le richieste di firma aperte (al massimo 50 per giro) si chiede lo stato e si registrano i PDF firmati.
+// Senza USIGN_* nel .env non fa nulla.
+// =========================================================================
+try {
+    $firma_usign = \App\Core\App::get(\App\Firme\FirmaRemota::class);
+    if ($firma_usign->configurata()) {
+        echo '- Firma con U-Sign: ' . $firma_usign->aggiorna(null) . " richieste di firma chiuse.\n";
+    }
+} catch (\Throwable $e) {
+    error_log('Cron, firma con U-Sign: ' . $e->getMessage());
+}
+
+// =========================================================================
 // TASK 1h: CONTROLLO AUTOMATICO DEL PORTALE, una volta al giorno dalle 3 di notte
 // (pagine, file riservati, spazio su disco, backup, email): avviso agli amministratori solo se qualcosa non va
 // =========================================================================

@@ -53,6 +53,31 @@ final class ScrivaniaFirme
     }
 
     /**
+     * I documenti di UN tipo, senza ingoiare gli errori: un elenco vuoto vuol dire davvero «niente da firmare». Serve a chi sta per decidere
+     * che un documento non è più in attesa. Gli errori del database, che il portale di norma tiene silenziosi (la query torna vuota), qui sono eccezioni.
+     *
+     * @param array<string, mixed> $utente
+     * @return list<DocumentoDaFirmare>
+     * @throws \Throwable la fonte non risponde, o il tipo non è di nessuna fonte
+     */
+    public function documentiDi(array $utente, string $tipo): array
+    {
+        foreach ($this->fonti as $f) {
+            if ($f->tipo() !== $tipo) {
+                continue;
+            }
+            $prima = (new \mysqli_driver())->report_mode;
+            mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+            try {
+                return $f->documenti($utente);
+            } finally {
+                mysqli_report($prima);
+            }
+        }
+        throw new \RuntimeException('Nessuna fonte di documenti da firmare per il tipo «' . $tipo . '».');
+    }
+
+    /**
      * Un documento dell'elenco, riconosciuto da tipo e numero (per lo scarico in blocco e la ricarica dei firmati).
      *
      * @param list<DocumentoDaFirmare> $documenti

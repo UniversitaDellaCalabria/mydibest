@@ -12,7 +12,7 @@ namespace App\Core;
  *  - la sessione e il cookie «uscito» hanno nomi diversi (le due cartelle sullo stesso sito non si scollegano a vicenda);
  *  - le email vanno solo a EMAIL_PROVA (senza, non parte nulla); con EMAIL_PROVA_VERE=1 vanno ai destinatari veri, come nel sito vero,
  *    sempre con [PROVA] nell'oggetto (gli indirizzi finti dell'anonimizzazione, *.invalid, vanno comunque a EMAIL_PROVA);
- *  - Titulus si parla solo se l'indirizzo è di pre-produzione;
+ *  - Titulus e U-Sign (firma remota) si parlano solo se l'indirizzo è di pre-produzione;
  *  - le notifiche push non partono;
  *  - i processi automatici (cron) non partono, a meno di CRON_PROVA=1;
  *  - niente scritture sul NAS (/mnt/...);
@@ -167,6 +167,17 @@ final class Ambiente
 
         return 'Ambiente di prova: non invio a Titulus perché l\'indirizzo del servizio non è di pre-produzione (il nome del server deve finire con «'
             . self::SEGNO_TITULUS_PREPROD . '»). Cambialo in Sistema → Protocollo.';
+    }
+
+    /** Motivo per cui in prova non si parla con U-Sign (firma remota), null se si può (sito vero, oppure indirizzo di pre-produzione). */
+    public function usignVietato(string $url): ?string
+    {
+        if (!$this->prova || self::hostPreprod($url)) {
+            return null;
+        }
+
+        return 'Ambiente di prova: la firma con U-Sign resta spenta perché l\'indirizzo del servizio non è di pre-produzione (il nome del server deve finire con «'
+            . self::SEGNO_TITULUS_PREPROD . '»). Cambia USIGN_URL nel file .env.';
     }
 
     /** Il nome del server dell'indirizzo finisce con «.pp.cineca.it»? (conta solo il server, non il resto dell'indirizzo) */
