@@ -63,14 +63,24 @@ if (isset($_POST['del_user'])) {
     admin_redirect("utenti.php?p_id=$filtro_p");
 }
 
-// Email scelta a mano e mai confermata: il pannello manda il codice di conferma ALLA PERSONA (al suo indirizzo), ma non può segnarla verificata:
-// la conferma la fa solo chi riceve il codice, scrivendolo nel suo profilo (App\Auth\VerificaEmail::richiediDalPannello)
+// Email scelta a mano e mai confermata: il pannello manda il codice di conferma ALLA PERSONA (al suo indirizzo), che lo scrive nel suo profilo
+// (App\Auth\VerificaEmail::richiediDalPannello); oppure l'amministratore, se è sicuro che l'email è sua, la segna verificata senza codice (sotto)
 if (isset($_POST['manda_codice_email'])) {
     csrf_verify($_POST['csrf_token'] ?? '');
     $u_codice_id = (int)$_POST['manda_codice_email'];
     $err_codice = \App\Core\App::get(\App\Auth\VerificaEmail::class)->richiediDalPannello($u_codice_id);
     if ($err_codice === null) registra_log_audit($conn, "Pannello: codice di conferma email mandato", ["ID" => $u_codice_id]);
     flash_set($err_codice ?? "Codice mandato all'indirizzo della persona. L'email risulta confermata solo quando lei scrive il codice nel suo profilo.", $err_codice === null ? 'success' : 'danger');
+    admin_redirect("utenti.php?p_id=$filtro_p");
+}
+// La pagina è solo degli amministratori globali ($is_full_admin in cima): chi preme si fa garante che l'email è della persona
+if (isset($_POST['verifica_email_admin'])) {
+    csrf_verify($_POST['csrf_token'] ?? '');
+    $u_ver_id = (int)$_POST['verifica_email_admin'];
+    $u_ver = \App\Core\App::get(\App\Auth\UtenteRepository::class)->perId($u_ver_id);
+    $err_ver = \App\Core\App::get(\App\Auth\VerificaEmail::class)->verificaDalPannello($u_ver_id);
+    if ($err_ver === null) registra_log_audit($conn, "Pannello: email segnata verificata dall'amministratore", ["ID" => $u_ver_id, "Email" => (string)($u_ver['email'] ?? '')]);
+    flash_set($err_ver ?? "Email segnata come verificata: da ora le prenotazioni e i compiti legati a questo indirizzo sono della persona.", $err_ver === null ? 'success' : 'danger');
     admin_redirect("utenti.php?p_id=$filtro_p");
 }
 
@@ -360,8 +370,9 @@ $corpo_utente = function (array $u) use ($ruoli, $filtro_p, $page_cfg, $eventi_a
                 <form method="POST" class="mt-2 d-flex flex-wrap align-items-center gap-2 ui-fs-80">
                     <?php csrf_field(); ?>
                     <span class="badge ui-bg-attenzione-sfondo ui-c-attenzione-testo"><i class="fa fa-envelope-circle-check me-1" aria-hidden="true"></i>email non verificata</span>
-                    <span class="text-secondary">L'ha scelta la persona (o il pannello) e non l'ha confermata: non le dà compiti né permessi. La conferma la fa solo lei, con il codice.</span>
+                    <span class="text-secondary">L'ha scelta la persona (o il pannello) e non l'ha confermata: non le dà compiti né permessi. La conferma con il codice; se sei sicuro che l'indirizzo è suo, puoi verificarla tu.</span>
                     <button type="submit" name="manda_codice_email" value="<?php echo $uid; ?>" class="btn btn-sm btn-outline-primary fw-bold" data-confirm="Mandare il codice di conferma all'indirizzo di questa persona?"><i class="fa fa-paper-plane me-1" aria-hidden="true"></i>Manda il codice di conferma</button>
+                    <button type="submit" name="verifica_email_admin" value="<?php echo $uid; ?>" class="btn btn-sm btn-outline-success fw-bold" data-conferma="Sei sicuro che <?php echo htmlspecialchars((string)($u['email'] ?? '')); ?> è di <?php echo htmlspecialchars(trim(($u['nome'] ?? '') . ' ' . ($u['cognome'] ?? ''))); ?>? Da verificata, la persona vede le prenotazioni e riceve i compiti legati a questo indirizzo. Resta scritto nel registro." data-conferma-pulsante="Sì, è sua: verifica"><i class="fa fa-circle-check me-1" aria-hidden="true"></i>Verifica tu l'email</button>
                 </form>
                 <?php endif; ?>
                 <?php if (!empty($u['codice_fiscale']) || !empty($u['matricola_studente']) || !empty($u['matricola_dipendente'])): ?>

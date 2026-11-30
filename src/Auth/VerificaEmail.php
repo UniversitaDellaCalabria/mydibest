@@ -75,8 +75,8 @@ final class VerificaEmail
     }
 
     /**
-     * Dal pannello: manda il codice di conferma all'email che la persona ha già (scelta a mano e mai confermata). Il pannello NON segna mai l'email
-     * come verificata: la verifica la fa solo chi riceve il codice, scrivendolo nel suo profilo. Ritorna null se è partito, altrimenti il motivo.
+     * Dal pannello: manda il codice di conferma all'email che la persona ha già (scelta a mano e mai confermata): la verifica la fa chi riceve
+     * il codice, scrivendolo nel suo profilo. Ritorna null se è partito, altrimenti il motivo. (Senza codice: verificaDalPannello.)
      */
     public function richiediDalPannello(int $utenteId): ?string
     {
@@ -93,6 +93,33 @@ final class VerificaEmail
         }
 
         return $this->richiedi($utenteId, $email);
+    }
+
+    /**
+     * Dal pannello, SOLO per gli amministratori del portale (admin/utenti.php): l'amministratore si fa garante che l'email è della persona
+     * (es. una docente di scuola che ha prenotato con quell'indirizzo) e la segna verificata senza codice. È una garanzia vera: un'email verificata
+     * dà le prenotazioni e i compiti legati a quell'indirizzo. Non si può verificare l'email di un altro account. Ritorna null se fatto, altrimenti il motivo.
+     */
+    public function verificaDalPannello(int $utenteId): ?string
+    {
+        $utente = $this->utenti->perId($utenteId);
+        if ($utente === null) {
+            return 'Utente non trovato.';
+        }
+        $email = mb_strtolower(trim((string) ($utente['email'] ?? '')));
+        if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            return "Questa persona non ha un'email valida da verificare.";
+        }
+        if (UtenteRepository::emailVerificata($utente) === $email) {
+            return "L'email di questa persona è già verificata.";
+        }
+        if ($this->utenti->emailUsataDaAltri($email, $utenteId)) {
+            return 'Questa email è già associata a un altro account.';
+        }
+        $this->annulla($utenteId);
+
+        return $this->utenti->impostaEmailVerificata($utenteId, $email, $this->orologio->adesso()->format('Y-m-d H:i:s'))
+            ? null : 'Errore durante il salvataggio. Riprova.';
     }
 
     /**

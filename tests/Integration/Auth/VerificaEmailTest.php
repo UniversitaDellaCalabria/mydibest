@@ -164,7 +164,7 @@ final class VerificaEmailTest extends DatabaseDiProva
         self::assertNull($this->db->valore('SELECT email_verificata_il FROM utenti WHERE id = 12'));
     }
 
-    // ───────────── V1d: il pannello manda il codice, ma non può segnare l'email come verificata ─────────────
+    // ───────────── V1d: il pannello manda il codice; solo l'amministratore, se è sicuro, segna l'email verificata ─────────────
 
     public function testIlPannelloMandaIlCodiceEMaiLoSegnaVerificata(): void
     {
@@ -182,7 +182,27 @@ final class VerificaEmailTest extends DatabaseDiProva
         self::assertSame('Utente non trovato.', $s->richiediDalPannello(999));
     }
 
-    public function testIlPannelloNonHaUnaStradaPerSegnareVerificata(): void
+    public function testLAmministratoreVerificaLEmailSenzaCodice(): void
+    {
+        $this->db->esegui("INSERT INTO utenti (id, nome, cognome, email, email_personalizzata, email_verificata_il) VALUES (10, 'Mia', 'Scelta', 'Mia@Gmail.com', 1, NULL),
+            (11, 'Gia', 'Verificata', 'gia@gmail.com', 1, '2026-10-01 09:00:00'), (12, 'Doppia', 'Uno', 'dora@unical.it', 1, NULL)");
+        $s = $this->servizio();
+        $s->richiediDalPannello(10);
+        self::assertNull($s->verificaDalPannello(10));
+        $u = $this->db->riga('SELECT email, email_personalizzata, email_verificata_il FROM utenti WHERE id = 10');
+        self::assertSame(['mia@gmail.com', 1, '2026-10-30 10:00:00'], [$u['email'], (int) $u['email_personalizzata'], $u['email_verificata_il']]);
+        self::assertSame('mia@gmail.com', UtenteRepository::emailVerificata($u));
+        self::assertNull($s->inCorso(10), 'il codice già mandato non serve più');
+        self::assertCount(1, $this->mailer->inviate, 'la verifica dal pannello non manda email');
+        self::assertStringContainsString('già verificata', (string) $s->verificaDalPannello(11));
+        self::assertStringContainsString('già verificata', (string) $s->verificaDalPannello(1), 'quella del login di Ateneo vale già');
+        self::assertSame('Questa email è già associata a un altro account.', $s->verificaDalPannello(12), 'non si verifica l\'email di un altro account');
+        self::assertNull($this->db->valore('SELECT email_verificata_il FROM utenti WHERE id = 12'));
+        self::assertStringContainsString('non ha un\'email', (string) $s->verificaDalPannello(3));
+        self::assertSame('Utente non trovato.', $s->verificaDalPannello(999));
+    }
+
+    public function testCambiareLEmailDalPannelloNonEreditaLaVerifica(): void
     {
         $this->db->esegui("INSERT INTO utenti (id, nome, cognome, email, email_personalizzata, email_verificata_il) VALUES (10, 'Mia', 'Scelta', 'mia@gmail.com', 1, NULL)");
         $repo = new UtenteRepository($this->db);
@@ -192,8 +212,6 @@ final class VerificaEmailTest extends DatabaseDiProva
         $this->db->esegui("UPDATE utenti SET email_verificata_il = '2026-10-01 09:00:00' WHERE id = 10");
         $repo->aggiornaDaAdmin(10, 3, '', null, 'Scelta', 'nuova@gmail.com');
         self::assertNull($this->db->valore('SELECT email_verificata_il FROM utenti WHERE id = 10'), 'un indirizzo cambiato dal pannello non eredita la verifica');
-        $metodi = array_map(static fn (\ReflectionMethod $m): string => $m->getName(), (new \ReflectionClass(VerificaEmail::class))->getMethods(\ReflectionMethod::IS_PUBLIC));
-        self::assertSame([], array_values(array_filter($metodi, static fn (string $n): bool => str_starts_with($n, 'segna') || str_starts_with($n, 'forza'))), 'nessun metodo per segnare verificata a mano');
     }
 
     public function testControlloDelleEmailSceltePrimaDellaVerifica(): void
