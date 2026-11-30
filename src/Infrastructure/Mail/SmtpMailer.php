@@ -12,7 +12,8 @@ use Throwable;
 /**
  * Client SMTP del portale senza librerie esterne: STARTTLS/SSL, autenticazione, verifica di ogni risposta del server,
  * registro degli invii (log_email). Se l'host SMTP manca o non risponde usa mail() di PHP.
- * Con AMBIENTE=prova nel .env (copia in /mydibest_pp) tutte le email vanno a EMAIL_PROVA, con [PROVA] nell'oggetto (App\Core\Ambiente).
+ * Con AMBIENTE=prova nel .env (copia in /mydibest_pp) tutte le email vanno a EMAIL_PROVA, con [PROVA] nell'oggetto (App\Core\Ambiente);
+ * con anche EMAIL_PROVA_VERE=1 vanno ai destinatari veri, sempre con [PROVA] (gli indirizzi finti *.invalid restano a EMAIL_PROVA).
  * Con $cartellaLocale (ambiente locale) non invia nulla: salva l'email in quella cartella (visibile da /__email).
  * Impostazioni SMTP dalla tabella impostazioni_sistema (riga 1), come prima. Spostato da inc/base.php (inviaNotificaEmail).
  */

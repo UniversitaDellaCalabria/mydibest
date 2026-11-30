@@ -647,6 +647,8 @@ scrivi_env() {   # $1 = password db, $2 = email di prova
         echo "AMBIENTE=prova"
         echo "EMAIL_PROVA=$2"
         echo ";CRON_PROVA=1"
+        echo "# Con la riga qui sotto le email vanno ai destinatari veri (per provare un flusso con le persone coinvolte); i cron restano spenti"
+        echo ";EMAIL_PROVA_VERE=1"
         echo
         echo "DB_HOST=$(leggi_env "$vero" DB_HOST)"
         echo "DB_USER=$UTENTE_PP"
@@ -952,6 +954,7 @@ cmd_stato() {
     if [ -f "$PP/.env" ]; then
         if grep -qiE '^[[:space:]]*AMBIENTE[[:space:]]*=[[:space:]]*"?prova' "$PP/.env"; then MSG "  .env          presente, AMBIENTE=prova"; else MSG "  .env          presente MA SENZA AMBIENTE=prova: NON è un ambiente di prova!"; fi
         MSG "  email di prova $(leggi_env "$PP/.env" EMAIL_PROVA)"
+        x="$(leggi_env "$PP/.env" EMAIL_PROVA_VERE)"; if [ "$x" = 1 ]; then MSG "  email         AI DESTINATARI VERI (EMAIL_PROVA_VERE=1): toglila a prova finita"; fi
         x="$(leggi_env "$PP/.env" CRON_PROVA)"; MSG "  cron          $([ "$x" = 1 ] && echo 'ACCESI (CRON_PROVA=1)' || echo 'spenti')"
     elif [ -f "$PP/.env.sospeso" ]; then MSG "  .env          SOSPESO (.env.sospeso): la copia è IN PAUSA: rilancia aggiorna-codice con un pacchetto giusto"
     else MSG "  .env          manca"; fi

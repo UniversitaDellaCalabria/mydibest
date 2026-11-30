@@ -10,7 +10,8 @@ namespace App\Core;
  *
  * Con l'ambiente di prova acceso:
  *  - la sessione e il cookie «uscito» hanno nomi diversi (le due cartelle sullo stesso sito non si scollegano a vicenda);
- *  - le email vanno solo a EMAIL_PROVA (senza, non parte nulla);
+ *  - le email vanno solo a EMAIL_PROVA (senza, non parte nulla); con EMAIL_PROVA_VERE=1 vanno ai destinatari veri, come nel sito vero,
+ *    sempre con [PROVA] nell'oggetto (gli indirizzi finti dell'anonimizzazione, *.invalid, vanno comunque a EMAIL_PROVA);
  *  - Titulus si parla solo se l'indirizzo è di pre-produzione;
  *  - le notifiche push non partono;
  *  - i processi automatici (cron) non partono, a meno di CRON_PROVA=1;
@@ -36,6 +37,7 @@ final class Ambiente
         private bool $prova = false,
         private string $emailProva = '',
         private bool $cronProva = false,
+        private bool $emailVere = false,
     ) {
     }
 
@@ -50,7 +52,7 @@ final class Ambiente
         self::$corrente = $ambiente;
     }
 
-    /** Legge AMBIENTE, EMAIL_PROVA e CRON_PROVA dal file .env (lettura grezza: «prova» resta testo). */
+    /** Legge AMBIENTE, EMAIL_PROVA, CRON_PROVA ed EMAIL_PROVA_VERE dal file .env (lettura grezza: «prova» resta testo). */
     public static function daFile(string $percorso): self
     {
         $testo = is_file($percorso) && is_readable($percorso) ? (string) file_get_contents($percorso) : '';
@@ -74,10 +76,13 @@ final class Ambiente
             return $x;
         };
 
+        $acceso = static fn (string $chiave): bool => in_array(strtolower($leggi($chiave)), ['1', 'true', 'yes', 'on', 'si', 'sì'], true);
+
         return new self(
             strtolower($leggi('AMBIENTE')) === 'prova',
             $leggi('EMAIL_PROVA'),
-            in_array(strtolower($leggi('CRON_PROVA')), ['1', 'true', 'yes', 'on', 'si', 'sì'], true),
+            $acceso('CRON_PROVA'),
+            $acceso('EMAIL_PROVA_VERE'),
         );
     }
 
@@ -97,6 +102,12 @@ final class Ambiente
         return $this->cronProva;
     }
 
+    /** EMAIL_PROVA_VERE=1: in prova le email vanno ai destinatari veri (per provare un flusso con le persone coinvolte). */
+    public function emailVere(): bool
+    {
+        return $this->emailVere;
+    }
+
     /** Nome del cookie di sessione da usare (null = quello normale di PHP). */
     public function nomeSessione(): ?string
     {
@@ -111,6 +122,8 @@ final class Ambiente
     /**
      * Email in prova: tutti i destinatari (A, CC, CCN) diventano EMAIL_PROVA, l'oggetto comincia con [PROVA] e il testo dice a chi era diretta.
      * Fuori dalla prova ritorna le stesse cose senza toccarle. Se manca EMAIL_PROVA ritorna null: non si deve inviare nulla.
+     * Con EMAIL_PROVA_VERE=1 il destinatario resta quello vero (oggetto [PROVA] e un avviso in cima); i CC/CCN finti spariscono.
+     * Se però il destinatario è finto (*.invalid, dall'anonimizzazione) l'email va a EMAIL_PROVA come sempre.
      *
      * @param list<string> $cc
      * @param list<string> $ccn
@@ -121,6 +134,13 @@ final class Ambiente
         if (!$this->prova) {
             return ['a' => $a, 'cc' => $cc, 'ccn' => $ccn, 'oggetto' => $oggetto, 'corpo' => $corpoHtml];
         }
+        if ($this->emailVere && !self::indirizzoFinto($a)) {
+            $veri = static fn (array $elenco): array => array_values(array_filter($elenco, static fn ($x) => !self::indirizzoFinto((string) $x)));
+            $nota = '<p style="margin:0 0 14px;padding:8px 12px;border:1px solid #fd7e14;background:#fff3e6;color:#1a0f00;font:13px/1.4 Arial,sans-serif">'
+                . '<strong>Email dall\'ambiente di prova di MyDiBEST:</strong> fa parte di una prova, non è una comunicazione ufficiale.</p>';
+
+            return ['a' => $a, 'cc' => $veri($cc), 'ccn' => $veri($ccn), 'oggetto' => '[PROVA] ' . $oggetto, 'corpo' => $nota . $corpoHtml];
+        }
         $prova = $this->emailProva();
         if ($prova === '') {
             return null;
@@ -130,6 +150,12 @@ final class Ambiente
             . '<strong>Destinatari originali:</strong> ' . htmlspecialchars($originali, ENT_QUOTES, 'UTF-8') . '</p>';
 
         return ['a' => $prova, 'cc' => [], 'ccn' => [], 'oggetto' => '[PROVA] ' . $oggetto, 'corpo' => $nota . $corpoHtml];
+    }
+
+    /** Indirizzo finto messo dall'anonimizzazione (@esempio.invalid) o comunque su un dominio .invalid, che non esiste per definizione. */
+    private static function indirizzoFinto(string $email): bool
+    {
+        return (bool) preg_match('/\.invalid\s*>?\s*$/i', $email);
     }
 
     /** Motivo per cui in prova non si parla con Titulus, null se si può (sito vero, oppure indirizzo di pre-produzione). */

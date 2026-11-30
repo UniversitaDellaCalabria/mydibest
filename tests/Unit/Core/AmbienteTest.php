@@ -115,6 +115,44 @@ final class AmbienteTest extends TestCase
         self::assertStringContainsString('&lt;b&gt;x&lt;/b&gt;', $r['corpo']);
     }
 
+    public function testEmailProvaVereDalloEnv(): void
+    {
+        self::assertTrue(Ambiente::daFile($this->env("AMBIENTE=prova\nEMAIL_PROVA_VERE=1\n"))->emailVere());
+        self::assertFalse(Ambiente::daFile($this->env("AMBIENTE=prova\n;EMAIL_PROVA_VERE=1\n"))->emailVere());
+        self::assertFalse(Ambiente::daFile($this->env("AMBIENTE=prova\nEMAIL_PROVA_VERE=0\n"))->emailVere());
+    }
+
+    public function testConEmailVereVaAlDestinatarioVeroConOggettoProva(): void
+    {
+        $r = (new Ambiente(true, 'prove@unical.it', false, true))
+            ->riscriviEmail('anna@unical.it', 'Richiesta', '<p>Testo</p>', ['capo@unical.it', 'x@esempio.invalid'], ['y@esempio.invalid']);
+
+        self::assertNotNull($r);
+        self::assertSame('anna@unical.it', $r['a']);
+        self::assertSame(['capo@unical.it'], $r['cc'], 'i CC finti spariscono, i veri restano');
+        self::assertSame([], $r['ccn']);
+        self::assertStringStartsWith('[PROVA] Richiesta', $r['oggetto']);
+        self::assertStringContainsString('ambiente di prova', $r['corpo']);
+        self::assertStringEndsWith('<p>Testo</p>', $r['corpo']);
+    }
+
+    public function testConEmailVereGliIndirizziFintiVannoAEmailProva(): void
+    {
+        $r = (new Ambiente(true, 'prove@unical.it', false, true))->riscriviEmail('Mario.Rossi@ESEMPIO.INVALID', 'O', 'C');
+        self::assertNotNull($r);
+        self::assertSame('prove@unical.it', $r['a']);
+        self::assertNull((new Ambiente(true, '', false, true))->riscriviEmail('m@esempio.invalid', 'O', 'C'), 'senza EMAIL_PROVA il finto non parte');
+        self::assertNotNull((new Ambiente(true, '', false, true))->riscriviEmail('anna@unical.it', 'O', 'C'), 'il vero parte anche senza EMAIL_PROVA');
+    }
+
+    public function testEmailVereFuoriDallaProvaNonCambiaNulla(): void
+    {
+        self::assertSame(
+            ['a' => 'a@x.it', 'cc' => [], 'ccn' => [], 'oggetto' => 'O', 'corpo' => 'C'],
+            (new Ambiente(false, '', false, true))->riscriviEmail('a@x.it', 'O', 'C')
+        );
+    }
+
     public function testSenzaEmailProvaNonSiInviaNulla(): void
     {
         self::assertNull((new Ambiente(true))->riscriviEmail('anna@x.it', 'O', 'C'));
