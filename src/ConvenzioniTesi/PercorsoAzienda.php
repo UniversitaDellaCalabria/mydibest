@@ -25,10 +25,11 @@ final class PercorsoAzienda
         $scadePresto = $stipulata && $al !== '' && $al <= date('Y-m-d', (int) strtotime($oggi . ' +' . ServizioConvenzioniTesi::GIORNI_AVVISO_SCADENZA . ' days'));
         $scaduta = $stipulata && $al !== '' && $al < $oggi;
 
-        $inUfficio = [Costanti::CARICATA, Costanti::IN_CARICO, Costanti::DA_FIRMARE, Costanti::FIRMATA];
+        $inUfficio = [Costanti::CARICATA, Costanti::IN_TITULUS, Costanti::IN_CARICO, Costanti::DA_FIRMARE, Costanti::FIRMATA];
         $firmataAzienda = $stipulata || in_array($stato, $inUfficio, true);
         $notaUfficio = match ($stato) {
             Costanti::CARICATA => 'ricevuta, il Dipartimento la prende in carico',
+            Costanti::IN_TITULUS => 'il Dipartimento la sta firmando',
             Costanti::IN_CARICO => 'in carico al Dipartimento',
             Costanti::DA_FIRMARE => 'dal Direttore per la firma',
             Costanti::FIRMATA => 'firmata dal Direttore, manca il protocollo',
@@ -73,6 +74,9 @@ final class PercorsoAzienda
                 if ($scadePresto) {
                     $azione = ['testo' => $scaduta ? 'Rinnova la convenzione (scaduta)' : 'Rinnova la convenzione', 'link' => $link];
                 }
+                break;
+            case Costanti::IN_TITULUS:
+                $attesa = 'Il Dipartimento sta firmando la convenzione.';
                 break;
             default:
                 $attesa = $stato === Costanti::DA_FIRMARE ? 'La convenzione aspetta la firma del Direttore.' : 'Convenzione ricevuta: il Dipartimento la sta lavorando, ti scriviamo a ogni passo.';

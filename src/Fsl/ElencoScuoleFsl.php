@@ -8,6 +8,7 @@ use App\Anagrafi\ServizioScuole;
 use App\Anagrafi\Testi;
 use App\Core\Database;
 use App\Core\Orologio;
+use App\Protocollo\ProtocolloRepository;
 
 /**
  * L'elenco della pagina «Scuole» del pannello FSL: UNA riga per istituto (le sedi sono la stessa scuola, come per la convenzione), con lo stato
@@ -30,7 +31,8 @@ final class ElencoScuoleFsl
         private Database $db,
         private ServizioScuole $scuole,
         private PeriodiConvenzione $periodi,
-        private Orologio $orologio
+        private Orologio $orologio,
+        private ProtocolloRepository $protocollo
     ) {
     }
 
@@ -95,7 +97,7 @@ final class ElencoScuoleFsl
         }
         $inCorso = [];
         foreach ($this->db->righe(
-            "SELECT cc.id, cc.stato_iter, cc.email, cc.attivita_in_attesa, cc.docenti_json, (cc.dati_json IS NOT NULL AND cc.dati_json <> '') AS compilata, $sqlCom AS ist
+            "SELECT cc.id, cc.stato_iter, cc.email, cc.attivita_in_attesa, cc.docenti_json, (cc.dati_json IS NOT NULL AND cc.dati_json <> '') AS compilata, (SELECT sp.pec FROM scuole sp WHERE sp.codice = cc.scuola_codice LIMIT 1) AS pec_sede, $sqlCom AS ist
              FROM convenzioni_compilate cc
              WHERE IFNULL(cc.stato_iter, '') NOT IN ('protocollata', 'unita') AND " . ConvenzioneCompilataRepository::SQL_CONTA . '
              ORDER BY cc.id DESC'
@@ -109,6 +111,13 @@ final class ElencoScuoleFsl
         foreach ($inCorso as $ist => $elenco) {
             foreach ($elenco as $i => $x) {
                 $inCorso[$ist][$i]['titulus'] = $titulus[(int) $x['id']] ?? 'libero';
+            }
+        }
+        // Convenzioni registrate con la PEC alla scuola ancora da mandare
+        $pec = [];
+        foreach ($this->db->righe("SELECT $sqlCom AS ist, COUNT(*) AS n FROM convenzioni_compilate cc WHERE cc.stato_iter = 'protocollata' AND " . PecScuola::sqlDaMandare('cc') . ' GROUP BY ist') as $x) {
+            if ($x['ist'] !== '') {
+                $pec[(string) $x['ist']] = (int) $x['n'];
             }
         }
         $integrazioni = [];
@@ -159,7 +168,7 @@ final class ElencoScuoleFsl
             $gruppi[$chiave]['pren'][] = ['elenco_manca' => $manca['elenco'], 'autorizzazione_manca' => $manca['autorizzazione'], 'id' => (int) $p['id'], 'dal' => $dal, 'al' => $al, 'fsl' => $fsl, 'evento' => (int) $p['evento_id'], 'email' => strtolower(trim((string) $p['email'])), 'docente' => trim((string) $p['p_nome'] . ' ' . (string) $p['p_cognome']),
                 'studenti' => (int) ((json_decode((string) ($p['dati_custom_json'] ?? ''), true) ?: [])[\CAMPO_PARTECIPANTI] ?? 0), 'nome_modulo' => ServizioScuole::nomeScrittoNelModulo($p)];
         }
-        foreach (array_keys($registro + $inCorso + $messaggi + $integrazioni) as $ist) {
+        foreach (array_keys($registro + $inCorso + $messaggi + $integrazioni + $pec) as $ist) {
             $gruppi[$ist] ??= ['pren' => []];
         }
 
@@ -168,7 +177,7 @@ final class ElencoScuoleFsl
         $anagrafe = [];
         if ($codici) {
             $segnaposto = implode(',', array_fill(0, count($codici), '?'));
-            foreach ($this->db->righe("SELECT codice, denominazione, comune, provincia, istituto_codice FROM scuole WHERE codice IN ($segnaposto) OR istituto_codice IN ($segnaposto) ORDER BY codice", [...$codici, ...$codici]) as $s) {
+            foreach ($this->db->righe("SELECT codice, denominazione, comune, provincia, istituto_codice, pec FROM scuole WHERE codice IN ($segnaposto) OR istituto_codice IN ($segnaposto) ORDER BY codice", [...$codici, ...$codici]) as $s) {
                 $ist = (string) (in_array((string) $s['codice'], $codici, true) ? $s['codice'] : $s['istituto_codice']);
                 if (!isset($anagrafe[$ist]) || $s['codice'] === $ist) {
                     $anagrafe[$ist] = $s;
@@ -176,9 +185,19 @@ final class ElencoScuoleFsl
             }
         }
 
+        // Con la firma in Titulus: le caricate senza una PEC della scuola, e i documenti firmati da controllare
+        $conIter = AvvioIterFsl::regolaInIter($this->protocollo);
+        foreach ($inCorso as $ist => $elenco) {
+            foreach ($elenco as $i => $x) {
+                $inCorso[$ist][$i]['pec_manca'] = $conIter && (string) $x['stato_iter'] === Costanti::ITER_CARICATA && !AvvioIterFsl::haPec($x['pec_sede'] ?? '', $anagrafe[$ist]['pec'] ?? '');
+                $inCorso[$ist][$i]['iter_controllare'] = (string) $x['stato_iter'] === Costanti::ITER_IN_TITULUS
+                    && (string) ($this->protocollo->iterApertoDelDocumento(ProtocollaDefinitivaFslInTitulus::RIF, (int) $x['id'])['iter_stato'] ?? '') === 'da_controllare';
+            }
+        }
+
         $righe = [];
         foreach ($gruppi as $chiave => $g) {
-            $righe[] = $this->riga((string) $chiave, $g['pren'] ?? [], $registro[$chiave] ?? [], $inCorso[$chiave] ?? [], $messaggi[$chiave] ?? 0, $integrazioni[$chiave] ?? 0, $anagrafe[$chiave] ?? null, $anno, $oggi, $tra);
+            $righe[] = $this->riga((string) $chiave, $g['pren'] ?? [], $registro[$chiave] ?? [], $inCorso[$chiave] ?? [], $messaggi[$chiave] ?? 0, $integrazioni[$chiave] ?? 0, $anagrafe[$chiave] ?? null, $anno, $oggi, $tra, $pec[$chiave] ?? 0);
         }
         usort($righe, static fn (array $a, array $b): int => [$a['da_fare'] ? 0 : 1, $a['scade'] ? 0 : 1, mb_strtolower($a['nome'])] <=> [$b['da_fare'] ? 0 : 1, $b['scade'] ? 0 : 1, mb_strtolower($b['nome'])]);
 
@@ -192,7 +211,7 @@ final class ElencoScuoleFsl
      * @param array<string, mixed>|null $anagrafe
      * @return array<string, mixed>
      */
-    private function riga(string $chiave, array $pren, array $registro, array $compilazioni, int $nMessaggi, int $nIntegrazioni, ?array $anagrafe, int $anno, string $oggi, string $tra): array
+    private function riga(string $chiave, array $pren, array $registro, array $compilazioni, int $nMessaggi, int $nIntegrazioni, ?array $anagrafe, int $anno, string $oggi, string $tra, int $nPec = 0): array
     {
         $st = StatoConvenzioneScuola::da($registro, $compilazioni, $oggi, $tra);
         $conv = $st['stato'];
@@ -227,7 +246,7 @@ final class ElencoScuoleFsl
         }
 
         // Cosa c'è da fare: il criterio è di StatoConvenzioneScuola (lo stesso della scheda), su TUTTE le compilazioni in corso
-        $c = StatoConvenzioneScuola::cose($compilazioni, ['stato' => $conv, 'scadenza' => $scadenza, 'n_messaggi' => $nMessaggi, 'n_integrazioni' => $nIntegrazioni, 'n_scoperte' => count($scoperte), 'a_mano' => $aMano,
+        $c = StatoConvenzioneScuola::cose($compilazioni, ['stato' => $conv, 'scadenza' => $scadenza, 'n_messaggi' => $nMessaggi, 'n_integrazioni' => $nIntegrazioni, 'n_pec' => $nPec, 'n_scoperte' => count($scoperte), 'a_mano' => $aMano,
             'n_elenchi' => count(array_filter($pren, static fn (array $p): bool => $p['elenco_manca'])), 'n_autorizzazioni' => count(array_filter($pren, static fn (array $p): bool => $p['autorizzazione_manca']))]);
         $tags = $c['tags'];
         $cosa = $c['cosa'];
@@ -268,7 +287,7 @@ final class ElencoScuoleFsl
             foreach ($elenco as $x) {
                 $fase = match ((string) $x['stato_iter']) {
                     Costanti::ITER_CARICATA => ProtocollaConvenzioneInTitulus::RIF,
-                    Costanti::ITER_FIRMATA => ProtocollaDefinitivaFslInTitulus::RIF,
+                    Costanti::ITER_FIRMATA, Costanti::ITER_IN_TITULUS => ProtocollaDefinitivaFslInTitulus::RIF,
                     default => null,
                 };
                 if ($fase !== null) {

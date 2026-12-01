@@ -456,7 +456,7 @@ final class ServizioRegistroTutorato
     {
         return match (true) {
             $i['stato'] === 'confermata' => ['docente', $i['confermata_il'], (string) $i['docente_email'], $this->sito->urlBase() . '/firma_incarico.php?t=' . $i['token_docente'], 'la lettera di incarico'],
-            $i['stato'] === 'firmata_docente' => ['direttore', $i['firmata_docente_il'], (string) $i['direttore_email'], $this->sito->urlBase() . '/firma_incarico.php?t=' . $i['token_direttore'], 'la lettera di incarico'],
+            $i['stato'] === 'firmata_docente' && (string) $i['token_direttore'] !== '' => ['direttore', $i['firmata_docente_il'], (string) $i['direttore_email'], $this->sito->urlBase() . '/firma_incarico.php?t=' . $i['token_direttore'], 'la lettera di incarico'],
             $i['fine_stato'] === 'da_firmare' => ['fine', $i['aggiornata_il'], (string) $i['docente_email'], $this->sito->urlBase() . '/firma_incarico.php?t=' . $i['token_fine'], 'la dichiarazione di fine attività'],
             default => null,
         };

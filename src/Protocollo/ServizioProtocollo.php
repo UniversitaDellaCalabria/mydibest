@@ -62,6 +62,10 @@ final class ServizioProtocollo
     public function protocolla(RichiestaProtocollo $r): EsitoProtocollo
     {
         $regola = $r->regolaId !== null ? $this->repo->regola($r->regolaId) : $this->repo->regolaPer($r->applicaA);
+        // La stessa regola senza l'iter: protocollo normale (non in bozza, senza voce d'indice), con la sua classificazione, repertorio, fascicolo, UO e RPA
+        if ($regola !== null && $r->senzaIter) {
+            $regola['azione'] = 'protocolla';
+        }
         // Documento tra uffici senza mittente indicato da chi chiama: si usa l'ufficio della regola (e il suo RPA, se c'è)
         if ($regola !== null && (string) $regola['tipo_documento'] === 'interno' && $r->mittenteInterno === null && trim((string) $regola['uo']) !== '') {
             $r = $r->conMittenteInterno([
@@ -223,6 +227,21 @@ final class ServizioProtocollo
         }
     }
 
+    /** La libreria pronta per leggere (numero di un iter, risposte complete: niente registro, niente scritture), o il motivo per cui non si può. */
+    public function lettore(): ServizioTitulus|string
+    {
+        $errore = $this->nonPronto() ?? $this->vietatoInProva();
+        if ($errore !== null) {
+            return $errore;
+        }
+        $password = $this->cifratura->decifra($this->repo->passwordCifrata());
+        if ($password === null) {
+            return 'La password di Titulus non si legge: controlla che CIFRATURA_CHIAVE nel .env sia quella di quando è stata salvata, oppure salvala di nuovo.';
+        }
+
+        return new ServizioTitulus($this->config(), $password, $this->fabbrica, null, $this->xml);
+    }
+
     /**
      * Il file di un documento già protocollato, ripreso da Titulus (sola lettura: non scrive in Titulus né nel registro). Parte dal registro degli
      * invii (solo gli invii riusciti, l'ultimo per primo): si usa il numero di record, se manca il numero di protocollo. Non lancia mai eccezioni.
@@ -246,10 +265,11 @@ final class ServizioProtocollo
 
     /**
      * Il file di UNO specifico invio del registro (la riga del registro degli invii nel pannello): stesse regole di scaricaFile().
+     * Con $soloPdf = false restituisce il file anche se non è un PDF (il giro dell'iter deve poter dire che è tornato un .p7m).
      *
      * @return array{ok: bool, messaggio: string, contenuto: string, titolo: string, id: string}
      */
-    public function scaricaFileDelloInvio(int $invioId): array
+    public function scaricaFileDelloInvio(int $invioId, bool $soloPdf = true): array
     {
         try {
             $invio = $this->repo->invio($invioId);
@@ -257,7 +277,7 @@ final class ServizioProtocollo
                 return $this->nonLetto('Questo invio non è riuscito o non ha un numero di record né di protocollo: non c\'è nulla da riprendere da Titulus.');
             }
 
-            return $this->leggiFile($this->idDelloInvio($invio), (string) ($invio['file_principale'] ?? ''));
+            return $this->leggiFile($this->idDelloInvio($invio), (string) ($invio['file_principale'] ?? ''), $soloPdf);
         } catch (Throwable $e) {
             return $this->nonLetto($e->getMessage());
         }
@@ -378,7 +398,7 @@ final class ServizioProtocollo
     /**
      * @return array{ok: bool, messaggio: string, contenuto: string, titolo: string, id: string}
      */
-    private function leggiFile(string $id, string $titoloPrincipale): array
+    private function leggiFile(string $id, string $titoloPrincipale, bool $soloPdf = true): array
     {
         try {
             $errore = $this->nonPronto() ?? $this->vietatoInProva();
@@ -421,7 +441,7 @@ final class ServizioProtocollo
             if ($dichiarata !== '' && !hash_equals($dichiarata, hash('sha256', $letto['contenuto']))) {
                 return $this->nonLetto('Il file «' . mb_substr($file['titolo'], 0, 120) . '» scaricato da Titulus non ha la stessa impronta (SHA-256) che Titulus dichiara: il download è corrotto o incompleto, non lo accetto. Riprova.');
             }
-            if (!str_starts_with($letto['contenuto'], '%PDF-')) {
+            if ($soloPdf && !str_starts_with($letto['contenuto'], '%PDF-')) {
                 return $this->nonLetto('Il file «' . mb_substr($file['titolo'], 0, 120) . '» in Titulus non è un PDF: come documento protocollato accetto solo un PDF.');
             }
 

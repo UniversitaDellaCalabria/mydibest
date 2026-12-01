@@ -42,6 +42,8 @@ abstract class TutoratoBase extends DatabaseDiProva
     protected function tabelle(): array
     {
         return [
+            // senza righe: nessuna regola in «iter» lasciata da un altro test nel database di prova
+            'titulus_regole' => self::tabellaVera('titulus_regole'),
             'tutorato_bandi' => <<<'SQL'
                 CREATE TABLE `tutorato_bandi` (
                 `id` int(11) NOT NULL AUTO_INCREMENT,

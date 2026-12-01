@@ -20,6 +20,11 @@ $haAllegato = false;
 foreach ($c->elenco('files') as $f) {
     $haAllegato = $haAllegato || $f->grezzo('quale') === 'allegato';
 }
+$iterAttivo = (bool) $c->grezzo('iter_attivo');
+$pecScuola = (string) $c->grezzo('pec_scuola');
+$riserva = (string) $c->grezzo('iter_riserva');
+$inTitulus = $c->grezzo('iter_titulus') !== null ? $c->iter_titulus : null;
+$daControllare = $inTitulus !== null && $inTitulus->grezzo('stato') === 'da_controllare';
 $campoAllegato = static function (string $idCampo) use ($id, $haAllegato): string {
     ob_start(); ?>
     <label for="<?php echo $idCampo; ?>" class="form-label small mb-0">Allegato A (PDF anche senza firma, fino a <?php echo (int) (\App\Fsl\Costanti::MAX_FIRMATA / 1048576); ?> MB)<?php echo $haAllegato ? ' – carica solo per sostituirlo' : ''; ?></label>
@@ -44,6 +49,10 @@ $formDocenti = '';
         <?php echo $c->grezzo('passi_html'); ?>
     </header>
 
+    <?php if ($riserva !== '' && in_array($st, ['in_carico', 'da_firmare', 'firmata_direttore'], true)): ?>
+        <div class="alert alert-warning py-2 px-3 small mt-2 mb-1" role="note" data-iter-riserva><i class="fa fa-triangle-exclamation me-1" aria-hidden="true"></i><strong>Firma del Direttore nel portale</strong> (Titulus ha rifiutato l'iter: <?php echo $c->iter_riserva; ?>). Dopo la sua firma la convenzione si protocolla in modo normale, già firmata.</div>
+    <?php endif; ?>
+
     <?php foreach ($c->elenco('files') as $f): ?>
         <div class="sc-file"><span><i class="fa fa-file-pdf me-1" aria-hidden="true"></i><?php echo $f->nome; ?></span><span><?php echo $f->grezzo('data') !== '' ? $data((string) $f->grezzo('data')) : ''; ?> · <a href="convenzione_file.php?c=<?php echo $id; ?><?php echo $percorso((string) $f->grezzo('quale')); ?>" target="_blank" rel="noopener">Scarica</a></span></div>
     <?php endforeach; ?>
@@ -59,7 +68,7 @@ $formDocenti = '';
     <?php endforeach; ?>
 
 <?php // ───────── 1 · La scuola non ha ancora caricato il PDF (avviata, compilata o file rifiutato) ───────── ?>
-<?php if (!in_array($st, ['caricata_scuola', 'in_carico', 'da_firmare', 'firmata_direttore'], true)): ?>
+<?php if (!in_array($st, ['caricata_scuola', 'in_carico', 'da_firmare', 'firmata_direttore', 'in_titulus'], true)): ?>
     <?php if ($st === 'rifiutata'): ?><p class="small mt-2 mb-1"><span class="badge bg-secondary">Rifiutato da te: attende un nuovo file</span> <?php echo $c->nota_ufficio; ?></p><?php endif; ?>
     <p class="small text-secondary mt-2 mb-2"><?php echo $c->grezzo('compilata') ? 'La scuola ha compilato online e deve caricare il PDF firmato.' : 'Il link per compilare è partito per email al referente: finché non compila non c\'è altro da fare.'; ?></p>
     <div class="sc-azioni">
@@ -72,8 +81,9 @@ $formDocenti = '';
 
 <?php // ───────── 2 · Caricata dalla scuola: controllo e presa in carico ───────── ?>
 <?php if ($st === 'caricata_scuola'): ?>
+    <?php if ($c->grezzo('iter_respinto') !== ''): ?><div class="alert alert-danger py-2 px-3 small mt-3 mb-1" role="alert" data-iter-respinto><i class="fa fa-circle-xmark me-1" aria-hidden="true"></i><strong>Respinta in Titulus:</strong> <?php echo $c->iter_respinto; ?> <span class="d-block text-secondary">La scuola non è stata avvisata: correggi quello che serve e rimandala al protocollo, oppure rimandala alla scuola con un motivo.</span></div><?php endif; ?>
     <h4 class="h6 fw-bold mt-3 mb-1"><i class="fa fa-clipboard-check me-1" aria-hidden="true"></i>Controlla la convenzione</h4>
-    <?php echo $avvisoTitulus('ingresso'); ?>
+    <?php echo $avvisoTitulus($iterAttivo ? 'iter' : 'ingresso'); ?>
     <form method="POST" enctype="multipart/form-data" class="iter-controlla" id="controlla<?php echo $id; ?>"><?php echo $csrf; ?>
         <ol class="iter-azioni">
             <li><div><strong>PDF firmato dalla scuola</strong>
@@ -89,6 +99,16 @@ $formDocenti = '';
                     <div class="col-sm-3"><label class="form-label small mb-0" for="scVa<?php echo $id; ?>">Valida fino al</label><input id="scVa<?php echo $id; ?>" type="date" name="scadenza" class="form-control form-control-sm" value="<?php echo $c->valida_al; ?>"></div>
                     <div class="col-12"><?php echo $campiDocenti(); ?></div>
                     <div class="col-12"><button type="submit" name="cv_controllo" value="<?php echo $id; ?>" formnovalidate class="btn btn-sm btn-outline-secondary"><i class="fa fa-floppy-disk me-1" aria-hidden="true"></i>Salva date e docenti</button></div></div></div></li>
+            <?php if ($iterAttivo): ?>
+            <li><div><strong>Che cosa fai</strong>
+                <?php if ($pecScuola === ''): ?>
+                    <div class="mt-1"><a class="btn btn-azione fw-bold" href="#pecScuola"><i class="fa fa-envelope-circle-check me-1" aria-hidden="true"></i>Scrivi la PEC della scuola</a></div>
+                    <div class="form-text">Senza la PEC della scuola la convenzione non va al protocollo: si scrive in cima alla scheda.</div>
+                <?php elseif (!$bloccoTitulus): ?>
+                    <div class="d-flex flex-wrap gap-2 mt-1"><button type="submit" name="cv_iter" value="<?php echo $id; ?>" formnovalidate class="btn btn-azione fw-bold" data-conferma="Mandare la convenzione a Titulus per la firma del Direttore? Parte un documento in partenza verso la scuola (PEC <?php echo $c->pec_scuola; ?>): da qui non si annulla." data-conferma-livello="pericolo"><i class="fa fa-stamp me-1" aria-hidden="true"></i>Invia al protocollo</button></div>
+                    <div class="form-text">Il Direttore la firma in Titulus. PEC della scuola: <?php echo $c->pec_scuola; ?></div>
+                <?php else: ?><div class="form-text">Prima va chiarito l'invio a Titulus qui sopra.</div><?php endif; ?></div></li>
+            <?php else: ?>
             <li><div><strong>Che cosa fai</strong>
                 <?php if ($pronto): ?><div class="d-flex flex-wrap gap-2 mt-1"><button type="submit" name="cv_titulus" value="<?php echo $id; ?>" formnovalidate class="btn btn-azione fw-bold" data-conferma="Mandare la convenzione a Titulus? Il protocollo si assegna subito e non si annulla da qui. Poi parte l'invio al Direttore." data-conferma-livello="pericolo"><i class="fa fa-stamp me-1" aria-hidden="true"></i>Invia al protocollo</button></div><?php endif; ?>
                 <div class="row g-2 mt-1 align-items-end">
@@ -96,9 +116,10 @@ $formDocenti = '';
                     <div class="col-sm-3"><label for="scProtInData<?php echo $id; ?>" class="form-label small mb-0">Data</label><input id="scProtInData<?php echo $id; ?>" type="date" name="prot_ingresso_data" class="form-control form-control-sm" value="<?php echo $oggiIso; ?>"></div>
                     <div class="col-sm-5"><button type="submit" name="cv_prendi" value="<?php echo $id; ?>" formnovalidate class="btn btn-outline-danger fw-bold w-100"><i class="fa fa-pen me-1" aria-hidden="true"></i>Registra il numero a mano</button></div></div>
                 <div class="form-text"><?php echo $pronto ? '«Invia al protocollo» prende il numero da Titulus; «Registra il numero a mano» è per chi ha già protocollato nel sistema di Ateneo.' : 'Protocolla la convenzione nel sistema di protocollo di Ateneo, poi scrivi qui numero e data.'; ?></div></div></li>
+            <?php endif; ?>
         </ol>
     </form>
-    <div class="iter-esito small"><i class="fa fa-bolt me-1" aria-hidden="true"></i>Appena il protocollo in entrata è registrato: la scuola riceve l'avviso e <strong><?php echo $senzaDirettore ? 'il Direttore' : $direttore->nome; ?></strong> riceve da solo l'email con il link per firmare.</div>
+    <div class="iter-esito small"><i class="fa fa-bolt me-1" aria-hidden="true"></i><?php if ($iterAttivo): ?>In Titulus va un solo documento: il Direttore lo firma lì. Il portale controlla da solo e, quando c'è il numero, registra la convenzione, avvisa i docenti e la scuola.<?php else: ?>Appena il protocollo in entrata è registrato: la scuola riceve l'avviso e <strong><?php echo $senzaDirettore ? 'il Direttore' : $direttore->nome; ?></strong> riceve da solo l'email con il link per firmare.<?php endif; ?></div>
     <details class="mt-2"><summary class="small fw-bold text-danger">Rimanda alla scuola: qualcosa non va, con un motivo</summary>
         <form method="POST" class="mt-1 sc-campo"><?php echo $csrf; ?>
             <label class="form-label small fw-bold" for="scMotivo<?php echo $id; ?>">Perché il file non va (la scuola lo riceve per email)</label>
@@ -114,7 +135,7 @@ $formDocenti = '';
         <?php else: ?><span class="fw-bold"><?php echo $direttore->nome; ?></span> · <?php echo $direttore->email; ?><?php endif; ?></div>
     <p class="mb-2 small">
         <?php if ($inviata): ?><i class="fa fa-hourglass-half me-1" aria-hidden="true"></i>Il link per firmare è stato mandato a <strong><?php echo $senzaDirettore ? 'il Direttore' : $direttore->nome; ?></strong><?php echo $c->grezzo('da_firmare_il') !== '' ? ' il ' . $dataOra((string) $c->grezzo('da_firmare_il')) : ''; ?>. Quando firma, il PDF torna qui e la convenzione passa al protocollo definitivo.
-        <?php else: ?><i class="fa fa-triangle-exclamation me-1 text-danger" aria-hidden="true"></i>Protocollo in entrata registrato (<?php echo $c->grezzo('protocollo_ingresso') !== '' ? $c->protocollo_ingresso : '—'; ?>), ma <strong>l'email al Direttore non è partita</strong>: controlla che sia indicato qui sopra e premi il pulsante.<?php endif; ?></p>
+        <?php else: ?><i class="fa fa-triangle-exclamation me-1 text-danger" aria-hidden="true"></i><?php echo $riserva !== '' ? 'La convenzione è passata al Direttore nel portale' : 'Protocollo in entrata registrato (' . ($c->grezzo('protocollo_ingresso') !== '' ? $c->protocollo_ingresso : '—') . ')'; ?>, ma <strong>l'email al Direttore non è partita</strong>: controlla che sia indicato qui sopra e premi il pulsante.<?php endif; ?></p>
     <div class="sc-azioni">
         <form method="POST" class="m-0"><?php echo $csrf; ?><button type="submit" name="cv_invia_direttore" value="<?php echo $id; ?>" class="btn <?php echo $inviata ? 'btn-outline-secondary' : 'btn-azione fw-bold'; ?>" data-conferma="Mandare al Direttore il link per firmare?"><i class="fa fa-file-signature me-1" aria-hidden="true"></i><?php echo $inviata ? 'Rimanda il link al Direttore' : 'Manda il link al Direttore per la firma'; ?></button></form>
     </div>
@@ -138,7 +159,7 @@ $formDocenti = '';
     <ol class="iter-azioni">
         <li><div><strong>Scarica il PDF firmato dal Direttore</strong>
             <div class="mt-1"><?php echo $file('dir', 'PDF firmato dal Direttore', 'btn-outline-success'); ?></div>
-            <div class="text-secondary small mt-1">Firmato da <?php echo $c->grezzo('firmatario_direttore') !== '' ? $c->firmatario_direttore : 'il Direttore'; ?><?php echo $c->grezzo('firmata_direttore_il') !== '' ? ' il ' . $data((string) $c->grezzo('firmata_direttore_il')) : ''; ?>. Protocollo in entrata: <?php echo $c->grezzo('protocollo_ingresso') !== '' ? $c->protocollo_ingresso : '—'; ?>.</div>
+            <div class="text-secondary small mt-1">Firmato da <?php echo $c->grezzo('firmatario_direttore') !== '' ? $c->firmatario_direttore : 'il Direttore'; ?><?php echo $c->grezzo('firmata_direttore_il') !== '' ? ' il ' . $data((string) $c->grezzo('firmata_direttore_il')) : ''; ?>.<?php echo $riserva !== '' ? '' : ' Protocollo in entrata: ' . ($c->grezzo('protocollo_ingresso') !== '' ? $c->protocollo_ingresso : '—') . '.'; ?></div>
             <?php if ($c->grezzo('avviso_firma') !== ''): ?><div class="alert alert-warning py-1 px-2 mt-1 mb-0 small" role="note"><i class="fa fa-triangle-exclamation me-1" aria-hidden="true"></i><strong>Da controllare:</strong> <?php echo $c->avviso_firma; ?></div><?php endif; ?></div></li>
         <li><div><strong>Protocollalo</strong> in via definitiva nel sistema di Ateneo, poi scrivi qui il protocollo e per quanto vale la convenzione.
             <form method="POST" enctype="multipart/form-data" class="row g-2 mt-1"><?php echo $csrf; ?>
@@ -159,6 +180,36 @@ $formDocenti = '';
     <?php if ((int) $c->grezzo('convenzione_id') > 0): ?>
         <form method="POST" class="mt-2"><?php echo $csrf; ?><button type="submit" name="cv_ripeti_applicazione" value="<?php echo $id; ?>" class="btn btn-sm btn-outline-secondary" data-conferma="Ripetere l'approvazione delle prenotazioni coperte? Chi è già coperto non riceve altre email."><i class="fa fa-check-double me-1" aria-hidden="true"></i>Ripeti l'approvazione</button></form>
     <?php endif; ?>
+<?php endif; ?>
+
+<?php // ───────── In firma in Titulus (iter «approva e firma»): un solo documento, in partenza ───────── ?>
+<?php if ($st === 'in_titulus'): ?>
+    <h4 class="h6 fw-bold mt-3 mb-1"><i class="fa fa-file-signature me-1" aria-hidden="true"></i>In firma in Titulus</h4>
+    <?php if ($inTitulus !== null): ?>
+        <div class="alert <?php echo $daControllare ? 'alert-warning' : 'alert-info'; ?> py-2 px-3 small mb-2" role="<?php echo $daControllare ? 'alert' : 'status'; ?>" data-protocollo-iter="<?php echo $inTitulus->stato; ?>">
+            <?php if ($daControllare): ?><strong>Da controllare in Titulus.</strong> Numero di protocollo <?php echo $inTitulus->numero; ?>. <?php echo $inTitulus->motivo; ?>
+            <?php else: ?>Il Direttore la firma in Titulus<?php echo $inTitulus->grezzo('il') !== '' ? ' (inviata il ' . $dataOra((string) $inTitulus->grezzo('il')) . ')' : ''; ?>. Il portale controlla da solo l'iter.<?php echo $inTitulus->grezzo('motivo') !== '' ? ' Ultimo tentativo non riuscito: ' . $inTitulus->motivo : ''; ?>
+            <?php endif; ?>
+            <form method="POST" class="mt-1 mb-0"><?php echo $csrf; ?><button type="submit" name="cv_iter_controlla" value="<?php echo $id; ?>" class="btn btn-sm btn-outline-dark">Controlla adesso</button></form></div>
+    <?php endif; ?>
+    <?php echo $avvisoTitulus('iter'); ?>
+    <?php if ($c->grezzo('protocollo_errore') !== ''): ?><div class="alert alert-danger py-2 px-3 small mb-2" role="alert"><i class="fa fa-triangle-exclamation me-1" aria-hidden="true"></i><?php echo $c->protocollo_errore; ?></div><?php endif; ?>
+    <?php if ($daControllare): ?>
+        <form method="POST" enctype="multipart/form-data" class="d-flex flex-wrap gap-2 align-items-end mb-2"><?php echo $csrf; ?>
+            <div class="flex-grow-1 sc-campo"><label for="scTp<?php echo $id; ?>" class="form-label small fw-bold mb-0">Documento protocollato: il PDF firmato, scaricato da Titulus</label>
+                <input type="file" name="protocollato" id="scTp<?php echo $id; ?>" class="form-control form-control-sm" accept=".pdf,application/pdf" required></div>
+            <button type="submit" name="cv_carica_protocollato" value="<?php echo $id; ?>" class="btn btn-sm btn-azione fw-bold" data-conferma="Confermare questo file come convenzione firmata? La convenzione si registra con il numero di Titulus, docenti e scuola vengono avvisati." data-conferma-livello="pericolo">Conferma il documento</button></form>
+    <?php endif; ?>
+    <details class="mt-2"><summary class="small fw-bold">Concludi a mano: scrivi il numero e carica il PDF firmato</summary>
+        <form method="POST" enctype="multipart/form-data" class="row g-2 mt-1"><?php echo $csrf; ?>
+            <div class="col-12"><label for="scTf<?php echo $id; ?>" class="form-label small fw-bold mb-0">PDF firmato dal Direttore in PAdES</label><input type="file" name="file_definitivo" id="scTf<?php echo $id; ?>" class="form-control form-control-sm" accept=".pdf,application/pdf" required></div>
+            <div class="col-sm-3"><label for="scTn<?php echo $id; ?>" class="form-label small mb-0">N. protocollo</label><input id="scTn<?php echo $id; ?>" name="protocollo" class="form-control form-control-sm" maxlength="80" required></div>
+            <div class="col-sm-3"><label for="scTnd<?php echo $id; ?>" class="form-label small mb-0">Data protocollo</label><input id="scTnd<?php echo $id; ?>" type="date" name="protocollo_data" class="form-control form-control-sm" value="<?php echo $oggiIso; ?>"></div>
+            <div class="col-sm-3"><label for="scTd<?php echo $id; ?>" class="form-label small mb-0">Valida dal</label><input id="scTd<?php echo $id; ?>" type="date" name="data_stipula" class="form-control form-control-sm" required value="<?php echo $c->valida_dal; ?>"></div>
+            <div class="col-sm-3"><label for="scTa<?php echo $id; ?>" class="form-label small mb-0">Valida fino al</label><input id="scTa<?php echo $id; ?>" type="date" name="scadenza" class="form-control form-control-sm" required value="<?php echo $c->valida_al; ?>"></div>
+            <div class="col-12 sc-campo"><?php echo $campoAllegato('scAti' . $id); ?></div>
+            <div class="col-12"><?php echo $campiDocenti(); ?></div>
+            <div class="col-12"><button type="submit" name="cv_completa" value="<?php echo $id; ?>" class="btn btn-sm btn-outline-success fw-bold" data-conferma="Registrare la convenzione con il numero scritto qui, confermare le prenotazioni in attesa della scuola e avvisarla?">Registra il numero a mano</button></div></form></details>
 <?php endif; ?>
 
 <?php // ───────── Cambiare referente (ogni passo) ───────── ?>

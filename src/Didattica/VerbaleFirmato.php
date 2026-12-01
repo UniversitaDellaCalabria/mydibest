@@ -11,8 +11,8 @@ use App\Sistema\FileEnv;
 use App\Tutorato\VerificaPdfFirmato;
 
 /**
- * Il verbale firmato in PAdES: si carica il PDF del verbale, firma il segretario e poi il coordinatore (firma_verbale.php, firma remota
- * Aruba se configurata, altrimenti scarica, firma e ricarica); solleciti dal cron.
+ * Il verbale firmato in PAdES: si carica il PDF del verbale, firma il segretario e poi il coordinatore (firma_verbale.php, U-Sign o
+ * scarica, firma e ricarica); solleciti dal cron.
  */
 final class VerbaleFirmato
 {

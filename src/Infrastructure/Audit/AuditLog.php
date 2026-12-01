@@ -26,4 +26,12 @@ final class AuditLog
             [$utenteId, $azione, $json, $ip]
         ) > 0;
     }
+
+    /** Un'operazione fatta dal portale da solo (cron, passaggi automatici): nel registro senza una persona. @param array<string, mixed> $dettagli */
+    public function registraDiSistema(string $azione, array $dettagli): bool
+    {
+        $json = $dettagli ? json_encode($dettagli, JSON_UNESCAPED_UNICODE) : null;
+
+        return $this->db->esegui('INSERT INTO log_attivita (utente_id, azione, dettagli_json, indirizzo_ip) VALUES (NULL, ?, ?, ?)', [$azione, $json, 'Sistema']) > 0;
+    }
 }

@@ -19,8 +19,6 @@ use App\Infrastructure\Mail\Mailer;
 use App\Infrastructure\Pdf\VerificaFirme;
 use App\Infrastructure\Sicurezza\Cifratura;
 use App\Iscrizioni\RegistroOperazioni;
-use App\Tutorato\FirmaRemota;
-use Tests\Doppi\FirmaRemotaFinta;
 use Tests\Doppi\AnagrafiClientApiFinto;
 use Tests\Doppi\IscrizioniRegistroFinto;
 use Tests\Doppi\MailerFinto;
@@ -45,7 +43,6 @@ $c->istanza(ClientApiAteneo::class, new AnagrafiClientApiFinto());
 $c->istanza(Orologio::class, new OrologioFisso('2026-10-05 12:00:00'));
 $c->istanza(Sito::class, new Sito($radice, 'https://portale.test/eventi'));
 $c->istanza(RegistroOperazioni::class, new IscrizioniRegistroFinto());
-$c->istanza(FirmaRemota::class, new FirmaRemotaFinta());
 $c->istanza(Cifratura::class, new Cifratura('una-frase-lunga-almeno-sedici'));
 $c->istanza(FabbricaClienteTitulus::class, $titulus);
 $c->istanza(VerificaFirme::class, new class () implements VerificaFirme {

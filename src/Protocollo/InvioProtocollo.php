@@ -13,7 +13,7 @@ use Throwable;
  */
 final class InvioProtocollo
 {
-    public function __construct(private ServizioProtocollo $protocollo, private ProtocolloRepository $registro)
+    public function __construct(private ServizioProtocollo $protocollo, private ProtocolloRepository $registro, private ?SeguitiIter $seguiti = null)
     {
     }
 
@@ -160,7 +160,7 @@ final class InvioProtocollo
     public static function testoInApprovazione(string $il): string
     {
         return 'Il documento è stato inviato a Titulus' . ($il !== '' ? ' il ' . date('d/m/Y H:i', (int) strtotime($il)) : '') . " e aspetta l'approvazione: il numero di protocollo non c'è ancora. "
-            . "Il portale non lo rimanda, per non fare due documenti. Quando Titulus assegna il numero, scrivilo a mano; se in Titulus è stato respinto, dichiaralo e potrai rimandarlo.";
+            . "Il portale non lo rimanda, per non fare due documenti. Dove c'è «Controlla adesso» il numero lo legge il portale; altrimenti, quando Titulus lo assegna, scrivilo a mano. Se in Titulus è stato respinto, dichiaralo e potrai rimandarlo.";
     }
 
     /**
@@ -205,7 +205,18 @@ final class InvioProtocollo
      */
     public function respinto(string $rifTipo, int $rifId, string $nota, ?int $utenteId = null): ?string
     {
-        return $this->conBlocco($rifTipo, $rifId, fn (): ?string => $this->chiudiSottoBlocco($rifTipo, $rifId, 'respinto', ['in_approvazione'], 'Respinto in Titulus', $nota, $utenteId));
+        $errore = $this->conBlocco($rifTipo, $rifId, fn (): ?string => $this->chiudiSottoBlocco($rifTipo, $rifId, 'respinto', ['in_approvazione'], 'Respinto in Titulus', $nota, $utenteId));
+        if ($errore !== null) {
+            return $errore;
+        }
+        // Il documento del portale segue l'esito (se il suo tipo ha un seguito); il «respinto» nel registro resta comunque
+        try {
+            $seguito = $this->seguiti?->per($rifTipo)?->respinto($rifId, $nota);
+        } catch (Throwable $e) {
+            $seguito = $e->getMessage();
+        }
+
+        return $seguito === null ? null : 'Registrato come respinto, ma il documento nel portale non è stato aggiornato: ' . $seguito;
     }
 
     /** @param callable(): ?string $f */
@@ -273,6 +284,9 @@ final class InvioProtocollo
             if ($registrato && in_array($st['stato'], ['incerto', 'in_approvazione'], true)) {
                 $this->registro->segnaInvio($rifTipo, $rifId, 'verificato', 'Registrazione a mano', 'Registrato a mano il numero ' . $numeroAMano, null);
             }
+            if ($registrato) {
+                $this->registro->chiudiIterDelDocumento($rifTipo, $rifId);
+            }
 
             return ['errore' => null, 'valore' => $valore];
         } finally {
@@ -283,9 +297,9 @@ final class InvioProtocollo
     /**
      * @param string $baseVecchio tipo di riferimento di prima dell'impronta (vedi giaAssegnato()); '' se il riferimento non cambia con il file
      * @param string|null $fileDal momento in cui il file che parte è stato caricato (data e ora come nel database)
-     * @return array{numero: string, errore: string|null, incerto?: bool, data?: string}
+     * @return array{numero: string, errore: string|null, incerto?: bool, data?: string, rifiuto?: string}
      *         il numero di protocollo e la data («Y-m-d») dell'invio riuscito (non quella di oggi, se il numero era già stato dato), oppure il motivo per cui non c'è
-     *         (già scritto per chi legge); incerto = la risposta di Titulus non è arrivata
+     *         (già scritto per chi legge); incerto = la risposta di Titulus non è arrivata; rifiuto = il messaggio di un invio provato adesso e di certo non riuscito
      */
     public function numero(RichiestaProtocollo $r, string $baseVecchio = '', ?string $fileDal = null): array
     {
@@ -323,7 +337,7 @@ final class InvioProtocollo
                 }
             }
             if (!$esito->ok) {
-                return ['numero' => '', 'errore' => 'Titulus: ' . $esito->messaggio . ($esito->incerto ? ' ' . self::testoIncerto('') : ''), 'incerto' => $esito->incerto];
+                return ['numero' => '', 'errore' => 'Titulus: ' . $esito->messaggio . ($esito->incerto ? ' ' . self::testoIncerto('') : ''), 'incerto' => $esito->incerto] + ($esito->incerto ? [] : ['rifiuto' => $esito->messaggio]);
             }
             if ($esito->numProt === '') {
                 // l'invio è riuscito e il registro ha la riga «ok» senza numero: da adesso il documento è «in approvazione» e non si rimanda

@@ -15,7 +15,7 @@ use Throwable;
  * (Zeep): stesse operazioni (saveDocument, addInFolder, setWSUser, getRecordInfos, getDocumentURL), autenticazione HTTP Basic.
  * Il WSDL è letto una volta sola e la password non compare mai nei messaggi d'errore.
  */
-final class ClienteSoapTitulus implements ClienteTitulus
+final class ClienteSoapTitulus implements ClienteTitulus, LettoreXmlTitulus
 {
     private ?SoapClient $soap = null;
 
@@ -102,6 +102,16 @@ final class ClienteSoapTitulus implements ClienteTitulus
         }
 
         return $out;
+    }
+
+    public function xmlRecord(string $id): string
+    {
+        return LetturaFileTitulus::testoXml($this->chiama('getRecordInfos', ['id' => $this->identificativo($id, 'del documento')]));
+    }
+
+    public function xmlDocumento(string $id): string
+    {
+        return LetturaFileTitulus::testoXml($this->chiama('loadDocument', ['id' => $this->identificativo($id, 'del documento'), 'lock' => false]));
     }
 
     public function urlDocumento(string $id): ?string

@@ -57,8 +57,10 @@ require_once 'header.php';
         // Dichiarazione individuale (modello N. 6): passi 2 e 3, prima di accettare (si richiede solo se la cifratura è configurata)
         $dich_sv = \App\Core\App::per($conn)->get(\App\Tutorato\ServizioDichiarazione::class);
         $dich_richiesta = $dich_sv->richiesta(); $dich_st = $dich_sv->stato((int)$i['id']); $dich_ok = !$dich_richiesta || $dich_st['completa']; ?>
+        <?php // allo studente l'invio a Titulus e la firma del Direttore lì si dicono con una frase sola
+        $in_firma_dip = in_array(\App\Tutorato\Vista\StatiIncarico::chiave($i), ['da_inviare', 'in_titulus'], true); ?>
         <h1 class="fw-bold h3 mb-1">Lettera di incarico di tutorato</h1>
-        <p class="text-secondary mb-3"><?php echo $h($i['bando_titolo']); ?> · <?php echo badge_stato_incarico($i['stato']); ?></p>
+        <p class="text-secondary mb-3"><?php echo $h($i['bando_titolo']); ?> · <?php echo $in_firma_dip ? ui_stato_colore('#7c3aed', 'Il Dipartimento sta firmando la lettera') : badge_stato_incarico($i['stato']); ?></p>
         <div class="row g-3">
             <div class="col-lg-5">
                 <div class="card border-0 shadow-sm mb-3"><div class="card-body">
@@ -83,7 +85,7 @@ require_once 'header.php';
                         <div class="card border-0 shadow-sm mb-3" style="border-left:5px solid <?php echo $dich_ok ? '#047857' : '#b45309'; ?> !important;"><div class="card-body">
                             <h2 class="h6 fw-bold"><i class="fa fa-file-pen me-1" aria-hidden="true"></i>Prima di accettare: la dichiarazione individuale</h2>
                             <p class="small text-secondary mb-2">Il modello «N. 6» dell'Ateneo (dati personali, pagamento con IBAN, posizione contributiva) si compila qui, senza stampare niente.</p>
-                            <?php if ((string)($i['iter'] ?? '') === 'uniticket'): ?><p class="small mb-2"><i class="fa fa-id-card me-1" aria-hidden="true"></i>Quando accetti, la dichiarazione (modello SCAFIS) e la lettera vengono confermate con i dati della tua identità digitale (SPID o CIE).</p><?php endif; ?>
+                            <p class="small mb-2"><i class="fa fa-id-card me-1" aria-hidden="true"></i>Quando accetti, la dichiarazione (modello SCAFIS) e la lettera vengono confermate con i dati della tua identità digitale (SPID o CIE).</p>
                             <ol class="list-unstyled mb-0 small">
                                 <li class="mb-1"><i class="fa <?php echo $dich_st['passo2'] ? 'fa-circle-check text-success' : 'fa-circle text-secondary'; ?> me-1" aria-hidden="true"></i><strong>Passo 2</strong> · dati personali e pagamento <a class="btn btn-sm <?php echo $dich_st['passo2'] ? 'btn-outline-secondary' : 'btn-warning fw-bold'; ?> ms-1 py-0" href="dichiarazione_tutorato.php?t=<?php echo $h(urlencode($tok)); ?>&amp;passo=2"><?php echo $dich_st['passo2'] ? 'Rivedi' : 'Compila'; ?></a></li>
                                 <li><i class="fa <?php echo $dich_st['passo3'] ? 'fa-circle-check text-success' : 'fa-circle text-secondary'; ?> me-1" aria-hidden="true"></i><strong>Passo 3</strong> · posizione contributiva <a class="btn btn-sm <?php echo $dich_st['passo3'] ? 'btn-outline-secondary' : 'btn-warning fw-bold'; ?> ms-1 py-0" href="dichiarazione_tutorato.php?t=<?php echo $h(urlencode($tok)); ?>&amp;passo=3"><?php echo $dich_st['passo3'] ? 'Rivedi' : 'Compila'; ?></a></li>
@@ -112,7 +114,7 @@ require_once 'header.php';
                     <div class="card border-0 shadow-sm"><div class="card-body small">
                         <h2 class="h6 fw-bold">Hai accettato l'incarico</h2>
                         <?php if ($firma): ?><p>Il <?php echo date('d/m/Y \a\l\l\e H:i', strtotime($firma['confermata_il'])); ?> con <?php echo $h(METODI_ACCESSO[$firma['metodo']] ?? $firma['metodo']); ?>.</p><?php endif; ?>
-                        <p class="mb-0">Ora: <?php echo $h(STATI_INCARICO[$i['stato']][0] ?? $i['stato']); ?>. Quando avrà tutte le firme riceverai la lettera per email.</p>
+                        <p class="mb-0">Ora: <?php echo $h($in_firma_dip ? 'Il Dipartimento sta firmando la lettera' : (STATI_INCARICO[$i['stato']][0] ?? $i['stato'])); ?>. Quando avrà tutte le firme riceverai la lettera per email.</p>
                     </div></div>
                     <?php if (in_array($i['stato'], ['firmata', 'protocollata'], true)): ?>
                         <a class="btn btn-success fw-bold mt-3" href="registro_tutorato.php?id=<?php echo (int)$i['id']; ?>"><i class="fa fa-clipboard-list me-1" aria-hidden="true"></i>Apri il registro delle attività</a>

@@ -22,6 +22,13 @@ if (isset($_GET['file'], $_GET['incarico'])) {
     $i = incarico_tutorato($conn, (int)$_GET['incarico']);
     if (!$i) nega_accesso();
     while (ob_get_level() > 0) ob_end_clean();
+    if ($_GET['file'] === 'ticket') {
+        // «Per il ticket»: lettera repertoriata e dichiarazione individuale firmata in un .zip (la pagina è già riservata a chi gestisce il tutorato)
+        $pk_t = \App\Core\App::per($conn)->get(\App\Tutorato\PacchettoTicket::class)->zip([(int)$i['id']], $puo_tutorato, $utente_admin);
+        if ($pk_t['errore'] !== null) { http_response_code(404); exit($pk_t['errore']); }
+        registra_log_audit($conn, "Tutorato: file per il ticket scaricati", ["Lettera" => (int)$i['id']]);
+        invia_file_scaricabile($pk_t['percorso'], $pk_t['nome'], 'application/zip');
+    }
     if ($_GET['file'] === 'word' && ($tmp = docx_lettera_incarico($i))) {
         invia_file_scaricabile($tmp, str_replace('.pdf', '.docx', nome_file_incarico($i)), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
     }
@@ -118,6 +125,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$ee) registra_log_audit($conn, "Tutorato: UNILAV caricato", ["Lettera" => $iid_u]);
         flash_set($ee ?? "UNILAV caricato.", $ee ? 'danger' : 'success');
         admin_redirect("$base&incarico=$iid_u#pagamento");
+    }
+    // «Per il ticket» per le pratiche scelte insieme
+    if (isset($_POST['per_ticket'])) {
+        $pk_t = \App\Core\App::per($conn)->get(\App\Tutorato\PacchettoTicket::class)->zip(array_map('intval', (array)($_POST['ids'] ?? [])), $puo_tutorato, $utente_admin);
+        if ($pk_t['errore'] !== null) { flash_set($pk_t['errore'], 'warning'); admin_redirect("$base&vista=validare"); }
+        registra_log_audit($conn, "Tutorato: file per il ticket scaricati", ["Lettere" => $pk_t['lettere']]);
+        invia_file_scaricabile($pk_t['percorso'], $pk_t['nome'], 'application/zip');
     }
     // Il referente valida e passa le pratiche all'ufficio pagamenti (una, alcune o tutte)
     if (isset($_POST['passa_pagamenti'])) {
@@ -241,15 +255,52 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     // Esito incerto o «in approvazione» in Titulus: lo chiude l'operatore dopo aver cercato la lettera in Titulus
     if (isset($_POST['prot_incerto_chiudi']) || isset($_POST['prot_respinto'])) {
-        if (incarico_tutorato($conn, $iid)) {
+        if ($x_st = incarico_tutorato($conn, $iid)) {
             [$msg_st, $tipo_st] = protocollo_stato_azione($conn, \App\Tutorato\ProtocollaLetteraInTitulus::RIF, $iid, isset($_POST['prot_respinto']), 'Tutorato: lettera');
+            if ($x_st['stato'] === 'in_titulus' && $tipo_st === 'success') {
+                \App\Core\App::per($conn)->get(\App\Tutorato\ServizioIncarichi::class)->nonInTitulus($iid, $autore);
+                $msg_st = isset($_POST['prot_respinto']) ? "Registrato: in Titulus la lettera è stata respinta. Ora puoi premere «Invia al protocollo»." : "Registrato: in Titulus la lettera non c'è. Ora puoi premere «Invia al protocollo».";
+            }
             flash_set($msg_st, $tipo_st);
         }
         admin_redirect("$base&incarico=$iid");
     }
+    // Iter «approva e firma»: invio al protocollo, controllo, documento confermato a mano, ritorno al Direttore nel portale se la regola non è più «iter»
+    if (isset($_POST['invia_iter'])) {
+        $r_it = \App\Core\App::per($conn)->get(\App\Tutorato\AvvioIterLettera::class)->invia($iid, $autore, (int)($_SESSION['utente_id'] ?? 0) ?: null);
+        if ($r_it['inviata']) registra_log_audit($conn, "Tutorato: lettera inviata al protocollo per la firma in Titulus", ["Lettera" => $iid]);
+        flash_set($r_it['messaggio'], $r_it['tono']);
+        admin_redirect("$base&incarico=$iid");
+    }
+    if (isset($_POST['manda_direttore'])) {
+        $err = \App\Tutorato\AvvioIterLettera::regolaInIter(\App\Core\App::per($conn)->get(\App\Protocollo\ProtocolloRepository::class))
+            ? "La regola delle lettere è in azione «iter»: premi «Invia al protocollo»."
+            : \App\Core\App::per($conn)->get(\App\Tutorato\ServizioIncarichi::class)->passaAlDirettore($iid, '', $autore);
+        if (!$err) registra_log_audit($conn, "Tutorato: lettera mandata alla firma del Direttore nel portale", ["Lettera" => $iid]);
+        flash_set($err ?? "Il Direttore ha ricevuto l'email con il link per firmare.", $err ? 'danger' : 'success');
+        admin_redirect("$base&incarico=$iid");
+    }
+    if (isset($_POST['controlla_iter'])) {
+        if (incarico_tutorato($conn, $iid)) {
+            [$msg_it, $tono_it] = protocollo_iter_azione($conn, \App\Tutorato\ProtocollaLetteraInTitulus::RIF, $iid);
+            flash_set($msg_it, $tono_it);
+        }
+        admin_redirect("$base&incarico=$iid");
+    }
+    if (isset($_POST['carica_titulus'])) {
+        // Il file «da controllare» si conferma a mano: è la lettera firmata dal Direttore, con il numero già letto da Titulus
+        $f = $_FILES['pdf_titulus'] ?? null;
+        $err = (!$f || ($f['error'] ?? 1) !== UPLOAD_ERR_OK || !is_uploaded_file((string)$f['tmp_name'])) ? "Scegli il PDF del documento protocollato."
+            : (incarico_tutorato($conn, $iid) ? \App\Core\App::per($conn)->get(\App\Protocollo\GiroIter::class)->confermaAMano(\App\Tutorato\ProtocollaLetteraInTitulus::RIF, $iid, (string)$f['tmp_name'], (int)($_SESSION['utente_id'] ?? 0) ?: null) : "Lettera non trovata.");
+        if (!$err) registra_log_audit($conn, "Tutorato: lettera firmata in Titulus confermata dall'ufficio", ["Lettera" => $iid]);
+        flash_set($err ?? "Documento confermato: la lettera è repertoriata e il registro del tutor è aperto.", $err ? 'danger' : 'success');
+        admin_redirect("$base&incarico=$iid");
+    }
     if (isset($_POST['protocolla'])) {
         // il numero scritto a mano passa dalla prenotazione dell'invio: non si accetta se Titulus ne ha dato un altro, e chiude un esito incerto solo se la registrazione riesce
-        $err = \App\Core\App::per($conn)->get(\App\Tutorato\ProtocollaLetteraInTitulus::class)->protocolloAMano($iid, (string)($_POST['protocollo'] ?? ''), (string)($_POST['protocollo_data'] ?? ''), !empty($_POST['invia_copia']), $autore);
+        $f = $_FILES['pdf_titulus'] ?? null; // solo per una lettera «in firma in Titulus»: il PDF firmato dal Direttore lì
+        $pdf_t = $f && ($f['error'] ?? 1) === UPLOAD_ERR_OK && $f['size'] <= 20 * 1024 * 1024 && is_uploaded_file((string)$f['tmp_name']) ? (string)file_get_contents($f['tmp_name']) : '';
+        $err = \App\Core\App::per($conn)->get(\App\Tutorato\ProtocollaLetteraInTitulus::class)->protocolloAMano($iid, (string)($_POST['protocollo'] ?? ''), (string)($_POST['protocollo_data'] ?? ''), !empty($_POST['invia_copia']), $autore, $pdf_t);
         if (!$err) registra_log_audit($conn, "Tutorato: lettera protocollata", ["Lettera" => $iid, "Protocollo" => $_POST['protocollo'] ?? '']);
         flash_set($err ?? "Protocollo registrato.", $err ? 'danger' : 'success');
         admin_redirect("$base&incarico=$iid");
@@ -306,8 +357,7 @@ $passi_html = function (array $i) use ($h) {
 <?php
 echo pn_testata('Tutorato · lettere di incarico', 'fa-user-graduate',
     'Per ogni bando: i vincitori, la lettera di incarico, la conferma dello studente, le firme e il protocollo.',
-    (!firma_remota_disponibile() && $is_full_admin ? '<span class="small text-secondary me-2"><i class="fa fa-circle-info me-1" aria-hidden="true"></i>Firma remota Aruba non configurata (.env): docente e direttore caricano il PDF firmato in PAdES.</span>' : '')
-        . '<a class="btn btn-sm btn-outline-secondary" href="email.php?p_id=' . (int)$filtro_p . '&amp;gruppo=Tutorato"><i class="fa fa-envelope-open-text me-1" aria-hidden="true"></i>Testi delle email</a>',
+    '<a class="btn btn-sm btn-outline-secondary" href="email.php?p_id=' . (int)$filtro_p . '&amp;gruppo=Tutorato"><i class="fa fa-envelope-open-text me-1" aria-hidden="true"></i>Testi delle email</a>',
     );
 ?>
 
@@ -317,6 +367,8 @@ $da_validare = $pag_sv->daValidare();
 $cifr_ok = \App\Core\App::per($conn)->get(\App\Tutorato\ServizioDichiarazione::class)->richiesta();
 $vista_validare = ($_GET['vista'] ?? '') === 'validare';
 $vista_cosa = ($_GET['vista'] ?? '') === 'cosa'; // «Cosa devo fare»: si apre dalla voce di menu del modulo; chi arriva con altri indirizzi vede ciò che vedeva
+// Lettere che l'iter in Titulus non riesce a chiudere da solo
+$da_controllare_t = array_values(array_filter(\App\Core\App::per($conn)->get(\App\Protocollo\GiroIter::class)->daControllare(), fn(array $x): bool => $x['rif_tipo'] === \App\Tutorato\ProtocollaLetteraInTitulus::RIF));
 ?>
 <ul class="nav nav-pills mb-3" aria-label="Sezioni del tutorato">
     <li class="nav-item"><a class="nav-link<?php echo $vista_cosa ? ' active' : ''; ?>"<?php echo $vista_cosa ? ' aria-current="page"' : ''; ?> href="<?php echo $base; ?>&amp;vista=cosa"><i class="fa fa-list-check me-1" aria-hidden="true"></i>Cosa devo fare</a></li>
@@ -324,21 +376,32 @@ $vista_cosa = ($_GET['vista'] ?? '') === 'cosa'; // «Cosa devo fare»: si apre 
     <li class="nav-item"><a class="nav-link<?php echo $vista_validare ? ' active' : ''; ?>" href="<?php echo $base; ?>&amp;vista=validare"><i class="fa fa-clipboard-check me-1" aria-hidden="true"></i>Da validare e pagamenti<?php echo $da_validare ? ' <span class="badge bg-warning text-dark">' . count($da_validare) . '</span>' : ''; ?></a></li>
 </ul>
 <?php if (!$cifr_ok && $is_full_admin): ?><div class="alert alert-warning small"><i class="fa fa-triangle-exclamation me-1" aria-hidden="true"></i><strong>Dichiarazione individuale online non attiva.</strong> Per conservare i dati bancari dei tutor cifrati scrivi nel file <code>.env</code> la riga <code>CIFRATURA_CHIAVE=</code> seguita da una frase lunga e casuale (almeno 16 caratteri, da conservare anche fuori dal server). Finché manca, la dichiarazione non si richiede agli studenti.</div><?php endif; ?>
+<?php if ($da_controllare_t): ?>
+<div class="alert alert-warning small" role="alert" data-iter-da-controllare><i class="fa fa-triangle-exclamation me-1" aria-hidden="true"></i><strong>Lettere da controllare in Titulus:</strong>
+    <ul class="mb-0 mt-1"><?php foreach ($da_controllare_t as $x): ?><li><a class="fw-bold" href="<?php echo $base; ?>&amp;incarico=<?php echo (int)$x['rif_id']; ?>"><?php echo $h($x['oggetto']); ?></a><?php echo $x['motivo'] !== '' ? ' · ' . $h($x['motivo']) : ''; ?></li><?php endforeach; ?></ul></div>
+<?php endif; ?>
 
 <?php if ($vista_cosa):
     // Cosa devo fare nel tutorato: i numeri di ciò che aspetta chi gestisce, su tutti i bandi (CoseDaFare); ogni pulsante apre la scheda giusta
     $cose_t = \App\Core\App::get(\App\Portale\CoseDaFare::class);
     $per_stato_t = []; $n_registri_t = 0;
-    try { $per_stato_t = $cose_t->tutoratoPerStato(); $n_registri_t = $cose_t->tutoratoRegistriDaControllare(); } catch (\Throwable $e) { error_log('Tutorato, cosa devo fare: ' . $e->getMessage()); }
+    try { $per_stato_t = $cose_t->tutoratoPerStato(); $n_registri_t = $cose_t->tutoratoRegistriDaControllare();
+        // le firmate dal docente senza il link del Direttore non sono «da firmare»: aspettano di andare al protocollo
+        if ($n_fermi_t = $cose_t->tutoratoLettereDaInviare()) { $per_stato_t['da_inviare'] = $n_fermi_t; $per_stato_t['firmata_docente'] = max(0, ($per_stato_t['firmata_docente'] ?? 0) - $n_fermi_t); } } catch (\Throwable $e) { error_log('Tutorato, cosa devo fare: ' . $e->getMessage()); }
     $nt = fn(string ...$k) => array_sum(array_map(fn($x) => $per_stato_t[$x] ?? 0, $k));
-    echo pn_compiti([
+    // le due tessere dell'iter «approva e firma» solo se serve (regola in «iter», o lettere rimaste in quegli stati)
+    $con_iter_t = \App\Tutorato\AvvioIterLettera::regolaInIter(\App\Core\App::per($conn)->get(\App\Protocollo\ProtocolloRepository::class)) || $nt('da_inviare', 'in_titulus') > 0;
+    echo pn_compiti(array_merge($con_iter_t ? [
+        ['numero' => $nt('da_inviare'), 'titolo' => 'Da inviare al protocollo', 'testo' => 'Firmate dal docente e non partite per Titulus.', 'href' => $base, 'bottone' => 'Apri i bandi', 'tono' => 'tuo', 'vuoto' => 'Nessuna lettera ferma.'],
+        ['numero' => $nt('in_titulus'), 'titolo' => 'In firma in Titulus', 'testo' => 'Il Direttore le firma in Titulus: il portale controlla da solo.', 'href' => $base, 'bottone' => 'Vedi i bandi', 'tono' => 'attesa', 'vuoto' => 'Nessuna lettera in firma in Titulus.'],
+    ] : [], [
         ['numero' => $nt('bozza'), 'titolo' => 'Lettere da inviare', 'testo' => 'Vincitori con la lettera ancora in bozza.', 'href' => $base, 'bottone' => 'Apri i bandi', 'tono' => 'tuo', 'vuoto' => 'Nessuna lettera in bozza.'],
         ['numero' => $nt('firmata'), 'titolo' => 'Lettere da validare', 'testo' => 'Firmate da tutti: controllale e registra il protocollo.', 'href' => $base, 'bottone' => 'Apri i bandi', 'tono' => 'tuo', 'vuoto' => 'Nessuna lettera da validare.'],
         ['numero' => $nt('confermata', 'firmata_docente'), 'titolo' => 'Incarichi da firmare', 'testo' => 'Firma del docente o del Direttore: hanno ricevuto il link.', 'href' => $base, 'bottone' => 'Vedi i bandi', 'tono' => 'attesa', 'vuoto' => 'Nessuna firma in attesa.'],
         ['numero' => $n_registri_t, 'titolo' => 'Registri da controllare', 'testo' => 'Tutor con ore inviate e non ancora approvate dal docente.', 'href' => $base, 'bottone' => 'Vedi i bandi', 'tono' => 'attesa', 'vuoto' => 'Nessun registro da controllare.'],
         ['numero' => count($da_validare), 'titolo' => 'Pagamenti da preparare', 'testo' => 'Fine attività firmata: controlla e passa all\'ufficio pagamenti.', 'href' => $base . '&vista=validare', 'bottone' => 'Prepara i pagamenti', 'tono' => 'tuo', 'vuoto' => 'Nessun pagamento da preparare.'],
         ['numero' => $nt('inviata'), 'titolo' => 'Aspettano lo studente', 'testo' => 'Devono confermare con SPID o CIE. Puoi rimandare l\'email dalla lettera.', 'href' => $base, 'bottone' => 'Vedi', 'tono' => 'attesa', 'vuoto' => 'Nessuna conferma in attesa.'],
-    ], 'Cosa devo fare nel tutorato'); ?>
+    ]), 'Cosa devo fare nel tutorato'); ?>
     <div class="d-flex flex-wrap gap-2"><a class="btn btn-outline-secondary fw-bold" href="<?php echo $base; ?>"><i class="fa fa-user-graduate me-1" aria-hidden="true"></i>Bandi e lettere</a>
         <a class="btn btn-outline-secondary fw-bold" href="<?php echo $base; ?>&amp;nuovo_bando=1"><i class="fa fa-plus-circle me-1" aria-hidden="true"></i>Nuovo bando</a></div>
 
@@ -360,6 +423,7 @@ $vista_cosa = ($_GET['vista'] ?? '') === 'cosa'; // «Cosa devo fare»: si apre 
         <?php endforeach; ?>
         </tbody></table></div></div>
     <p class="mt-3 d-flex flex-wrap gap-2 align-items-center"><button type="submit" name="passa_pagamenti" value="1" class="btn btn-success fw-bold" data-confirm="Passare le pratiche selezionate all'ufficio pagamenti?"><i class="fa fa-paper-plane me-1" aria-hidden="true"></i>Passa le selezionate all'ufficio pagamenti</button>
+        <?php if (\App\Tutorato\PacchettoTicket::disponibile()): ?><button type="submit" name="per_ticket" value="1" class="btn btn-outline-primary fw-bold" title="Un .zip con la lettera repertoriata e la dichiarazione individuale firmata delle pratiche selezionate"><i class="fa fa-file-zipper me-1" aria-hidden="true"></i>Per il ticket</button><?php endif; ?>
         <span class="small text-secondary">Una pratica con documenti mancanti non si può passare: la colonna «Controlli» dice cosa manca.</span></p>
     </form>
     <script nonce="<?php echo csp_nonce(); ?>">document.getElementById('selTutte').addEventListener('change', function (e) { document.querySelectorAll('.pratica-pronta:not(:disabled)').forEach(function (c) { c.checked = e.target.checked; }); });</script>
@@ -511,7 +575,7 @@ $vista_cosa = ($_GET['vista'] ?? '') === 'cosa'; // «Cosa devo fare»: si apre 
         <div class="d-flex flex-wrap gap-2 align-items-start mb-2">
             <div class="flex-grow-1"><h5 class="fw-bold mb-0"><?php echo $h($d['TITOLO'] . ' ' . $d['NOMINATIVO']); ?></h5><div class="small text-secondary font-monospace"><?php echo $h($i['codice']); ?> · <?php echo $h($i['codice_fiscale']); ?> · <?php echo $h($i['email']); ?></div></div>
             <?php if ((string)$i['iter'] === 'uniticket'): ?><span class="badge text-bg-warning align-self-center" title="Il vincitore prende servizio su Uniticket; lettera e modello SCAFIS vanno allegati lì"><i class="fa fa-route me-1" aria-hidden="true"></i>Iter per Uniticket</span><?php endif; ?>
-            <?php echo badge_stato_incarico($i['stato']); ?><?php echo !empty($i['anonimizzata']) ? ' <span class="badge bg-secondary" title="Dati personali, PDF e registro cancellati per la conservazione dei dati">dati cancellati</span>' : ''; ?>
+            <?php echo badge_stato_incarico(\App\Tutorato\Vista\StatiIncarico::chiave($i)); ?><?php echo !empty($i['anonimizzata']) ? ' <span class="badge bg-secondary" title="Dati personali, PDF e registro cancellati per la conservazione dei dati">dati cancellati</span>' : ''; ?>
         </div>
         <?php if ($i['stato'] !== 'annullata') echo $passi_html($i); ?>
         <?php if ($i['nota_studente'] && $i['stato'] === 'inviata'): ?><div class="alert alert-warning small mt-2 mb-0"><strong>Segnalazione dello studente:</strong> <?php echo nl2br($h($i['nota_studente'])); ?> — annulla la lettera e crea una copia corretta.</div><?php endif; ?>
@@ -528,15 +592,23 @@ $vista_cosa = ($_GET['vista'] ?? '') === 'cosa'; // «Cosa devo fare»: si apre 
                     <dt class="col-sm-4">Responsabile dell'attività</dt><dd class="col-sm-8"><?php echo $h($d['FIRMA_DOCENTE']); ?> · <?php echo $h($i['docente_email']); ?><?php echo $i['docente_persona_id'] ? ' <span class="badge bg-light text-dark border">anagrafe</span>' : ''; ?></dd>
                     <dt class="col-sm-4">Direttore</dt><dd class="col-sm-8"><?php echo $h($d['FIRMA_DIRETTORE']); ?> · <?php echo $h($i['direttore_email']); ?></dd>
                     <?php if ($firma_s): ?><dt class="col-sm-4">Accettazione</dt><dd class="col-sm-8">con <?php echo $h(METODI_ACCESSO[$firma_s['metodo']] ?? $firma_s['metodo']); ?><?php echo $firma_s['livello'] ? ' livello ' . (int)$firma_s['livello'] : ''; ?> il <?php echo date('d/m/Y H:i', strtotime($firma_s['confermata_il'])); ?><?php echo $firma_s['spid_code'] ? ' · spidCode ' . $h($firma_s['spid_code']) : ''; ?></dd><?php endif; ?>
-                    <?php if ($i['protocollo'] !== ''): ?><dt class="col-sm-4">Protocollo</dt><dd class="col-sm-8"><?php echo $h($i['protocollo'] . ' del ' . date('d/m/Y', strtotime($i['protocollo_data']))); ?></dd><?php endif; ?>
+                    <?php if ($i['protocollo'] !== ''): ?><dt class="col-sm-4">Protocollo</dt><dd class="col-sm-8"><?php echo $h($i['protocollo'] . ' del ' . date('d/m/Y', strtotime($i['protocollo_data'])) . ((string)($i['repertorio'] ?? '') !== '' ? ' · repertorio ' . $i['repertorio'] : '')); ?></dd><?php endif; ?>
                 </dl>
                 <div class="d-flex flex-wrap gap-2 mt-3 align-items-center">
                     <?php $url_inc_i = $base . '&incarico=' . (int)$i['id']; ?>
                     <?php if ($i['file_pdf']): ?>
                         <a class="btn btn-sm btn-primary fw-bold" href="<?php echo $h($url_inc_i); ?>&amp;file=pdf&amp;scarica=1"><i class="fa fa-download me-1" aria-hidden="true"></i><?php echo in_array($i['stato'], ['firmata', 'protocollata'], true) ? 'Scarica il PDF con tutte le firme' : 'Scarica il PDF attuale'; ?></a>
                     <?php endif; ?>
+                    <?php if ($i['stato'] === 'protocollata' && empty($i['anonimizzata'])): ?>
+                        <?php if (\App\Tutorato\PacchettoTicket::disponibile()): ?>
+                            <a class="btn btn-sm btn-outline-primary fw-bold" href="<?php echo $h($url_inc_i); ?>&amp;file=ticket" title="Un .zip con la lettera repertoriata e la dichiarazione individuale firmata"><i class="fa fa-file-zipper me-1" aria-hidden="true"></i>Per il ticket</a>
+                        <?php else: // senza l'estensione zip: i due file uno alla volta ?>
+                            <a class="btn btn-sm btn-outline-primary" href="<?php echo $h($url_inc_i); ?>&amp;file=<?php echo !empty($i['file_segnato']) ? 'segnata' : 'pdf'; ?>&amp;scarica=1">Per il ticket: lettera</a>
+                            <?php if (!empty($i['scafis_pdf'])): ?><a class="btn btn-sm btn-outline-primary" href="../documento_tutorato.php?i=<?php echo (int)$i['id']; ?>&amp;f=scafis&amp;scarica=1">Per il ticket: dichiarazione</a><?php endif; ?>
+                        <?php endif; ?>
+                    <?php endif; ?>
                     <?php echo pn_menu_riga([
-                        $i['file_pdf'] ? pn_voce_link($url_inc_i . '&file=pdf', 'Apri il PDF', 'fa-up-right-from-square', false, 'target="_blank" rel="noopener"') : pn_voce_link($url_inc_i . '&file=anteprima', 'Anteprima del PDF', 'fa-file-pdf', false, 'target="_blank" rel="noopener"'),
+                        $i['file_pdf'] ? pn_voce_link($url_inc_i . '&file=pdf','Apri il PDF', 'fa-up-right-from-square', false, 'target="_blank" rel="noopener"') : pn_voce_link($url_inc_i . '&file=anteprima', 'Anteprima del PDF', 'fa-file-pdf', false, 'target="_blank" rel="noopener"'),
                         $i['file_pdf'] && !empty($i['file_segnato']) ? pn_voce_link($url_inc_i . '&file=segnata&scarica=1', 'Scarica la copia con la segnatura', 'fa-stamp', false, 'title="Copia della lettera firmata con numero e data di protocollo in alto a destra"') : '',
                         pn_voce_link($url_inc_i . '&file=word', 'Word precompilato', 'fa-file-word'),
                     ]); ?>
@@ -557,7 +629,46 @@ $vista_cosa = ($_GET['vista'] ?? '') === 'cosa'; // «Cosa devo fare»: si apre 
                     <button type="submit" name="invia_studente" value="1" class="btn btn-sm btn-outline-primary"><i class="fa fa-rotate-right me-1" aria-hidden="true"></i>Invia di nuovo l'email</button>
                 </div></form>
             <?php endif; ?>
-            <?php if (in_array($i['stato'], ['confermata', 'firmata_docente'], true)): $chi = $i['stato'] === 'confermata' ? 'del docente' : 'del direttore'; ?>
+            <?php $chiave_i = \App\Tutorato\Vista\StatiIncarico::chiave($i); ?>
+            <?php if ($chiave_i === 'da_inviare' || $chiave_i === 'in_titulus'):
+                $rif_t = \App\Tutorato\ProtocollaLetteraInTitulus::RIF; $nasc_t = ['incarico_id' => (string)(int)$i['id']];
+                protocollo_stato_riquadro(\App\Core\App::per($conn)->get(\App\Tutorato\ProtocollaLetteraInTitulus::class)->stato((int)$i['id']), 'prot_incerto_chiudi', 'prot_respinto', '1', $nasc_t);
+            endif; ?>
+            <?php if ($chiave_i === 'da_inviare'): $con_iter_i = \App\Tutorato\AvvioIterLettera::regolaInIter(\App\Core\App::per($conn)->get(\App\Protocollo\ProtocolloRepository::class)); ?>
+                <form method="POST" class="card border-0 shadow-sm mb-3 ui-bsx-4-ambra"><div class="card-body"><?php csrf_field(); ?><input type="hidden" name="incarico_id" value="<?php echo (int)$i['id']; ?>">
+                    <h6 class="fw-bold"><i class="fa fa-paper-plane me-1" aria-hidden="true"></i>Da inviare al protocollo</h6>
+                    <?php if ((string)($i['iter_respinto'] ?? '') !== ''): ?><div class="alert alert-danger small py-1"><strong>Respinta in Titulus:</strong> <?php echo $h($i['iter_respinto']); ?></div><?php endif; ?>
+                    <?php if ((string)($i['iter_motivo'] ?? '') !== ''): ?><div class="alert alert-warning small py-1"><strong>Non è partita da sola:</strong> <?php echo $h($i['iter_motivo']); ?></div><?php endif; ?>
+                    <?php if ($con_iter_i): ?>
+                        <p class="small text-secondary">Il docente ha firmato. Il portale manda la lettera a Titulus, in partenza per il tutor: il Direttore la firma lì.</p>
+                        <button type="submit" name="invia_iter" value="1" class="btn btn-sm btn-success fw-bold" data-conferma="Mandare la lettera a Titulus per la firma del Direttore?"><i class="fa fa-paper-plane me-1" aria-hidden="true"></i>Invia al protocollo</button>
+                    <?php else: ?>
+                        <p class="small text-secondary">La regola delle lettere non è più in azione «iter»: il Direttore la firma nel portale.</p>
+                        <button type="submit" name="manda_direttore" value="1" class="btn btn-sm btn-primary fw-bold"><i class="fa fa-file-signature me-1" aria-hidden="true"></i>Manda al Direttore</button>
+                    <?php endif; ?>
+                </div></form>
+            <?php elseif ($chiave_i === 'in_titulus'): $sit_i = \App\Core\App::per($conn)->get(\App\Protocollo\GiroIter::class)->situazione($rif_t, (int)$i['id']);
+                protocollo_iter_riquadro($conn, $rif_t, (int)$i['id'], 'controlla_iter', '1', $nasc_t); ?>
+                <div class="card border-0 shadow-sm mb-3 ui-bsx-4-verde"><div class="card-body">
+                    <h6 class="fw-bold"><i class="fa fa-file-signature me-1" aria-hidden="true"></i>In firma in Titulus</h6>
+                    <p class="small text-secondary">Il Direttore firma la lettera in Titulus. Quando c'è il numero il portale la registra, apre il registro al tutor e avvisa come dopo il protocollo.</p>
+                    <?php if ($sit_i && $sit_i['numero'] !== ''): ?>
+                        <form method="POST" enctype="multipart/form-data" class="mb-2"><?php csrf_field(); ?><input type="hidden" name="incarico_id" value="<?php echo (int)$i['id']; ?>">
+                            <label class="small fw-bold" for="pdfTitulus">Documento protocollato (n. <?php echo $h($sit_i['numero']); ?>)</label>
+                            <input type="file" id="pdfTitulus" name="pdf_titulus" class="form-control form-control-sm mb-2" accept=".pdf,application/pdf" required>
+                            <button type="submit" name="carica_titulus" value="1" class="btn btn-sm btn-primary fw-bold"><i class="fa fa-upload me-1" aria-hidden="true"></i>Carica e conferma</button></form>
+                    <?php endif; ?>
+                    <details class="small"><summary class="fw-bold">Registra a mano il protocollo</summary>
+                        <form method="POST" enctype="multipart/form-data" class="mt-2"><?php csrf_field(); ?><input type="hidden" name="incarico_id" value="<?php echo (int)$i['id']; ?>">
+                            <div class="row g-2"><div class="col-7"><input class="form-control form-control-sm" name="protocollo" value="<?php echo $h($sit_i['numero'] ?? ''); ?>" placeholder="Numero di protocollo" aria-label="Numero di protocollo" required></div>
+                                <div class="col-5"><input type="date" class="form-control form-control-sm" name="protocollo_data" value="<?php echo date('Y-m-d'); ?>" aria-label="Data del protocollo"></div></div>
+                            <label class="small mt-2" for="pdfTitulusMano">PDF firmato dal Direttore in Titulus</label>
+                            <input type="file" id="pdfTitulusMano" name="pdf_titulus" class="form-control form-control-sm" accept=".pdf,application/pdf" required>
+                            <label class="form-check mt-2"><input class="form-check-input" type="checkbox" name="invia_copia" value="1" checked> invia allo studente la lettera firmata</label>
+                            <button type="submit" name="protocolla" value="1" class="btn btn-sm btn-success fw-bold mt-1">Registra il protocollo</button></form></details>
+                </div></div>
+            <?php endif; ?>
+            <?php if (in_array($chiave_i, ['confermata', 'firmata_docente'], true)): $chi = $i['stato'] === 'confermata' ? 'del docente' : 'del direttore'; ?>
                 <form method="POST" enctype="multipart/form-data" class="card border-0 shadow-sm mb-3"><div class="card-body"><?php csrf_field(); ?><input type="hidden" name="incarico_id" value="<?php echo (int)$i['id']; ?>">
                     <h6 class="fw-bold">In attesa della firma <?php echo $chi; ?></h6>
                     <p class="small text-secondary">Ha ricevuto l'email con il link per firmare. Se ti invia il PDF firmato (PAdES), caricalo qui: deve essere la lettera scaricata dal portale con la sua firma aggiunta.</p>
@@ -573,8 +684,8 @@ $vista_cosa = ($_GET['vista'] ?? '') === 'cosa'; // «Cosa devo fare»: si apre 
             <?php if (in_array($i['stato'], ['firmata', 'protocollata'], true) && (string)$i['iter'] === 'uniticket'): $scafis_ok = !empty($i['scafis_pdf']); ?>
                 <div class="card border-0 shadow-sm mb-3 ui-bsx-4-ambra"><div class="card-body">
                     <h6 class="fw-bold"><i class="fa fa-paperclip me-1" aria-hidden="true"></i>Da allegare su Uniticket</h6>
-                    <?php $segnata_ok = !empty($i['file_segnato']); ?>
-                    <p class="small text-secondary mb-2">Due file: la <strong>lettera di incarico firmata da tutte le parti</strong><?php echo $segnata_ok ? ', con il numero di protocollo in alto a destra,' : ' (da protocollare)'; ?> e il <strong>modello SCAFIS</strong> compilato, con i dati dell'identità digitale (SPID/CIE) del vincitore.<?php echo $segnata_ok ? '' : ' Poi registra qui sotto il protocollo.'; ?></p>
+                    <?php $segnata_ok = !empty($i['file_segnato']); $da_prot = !$segnata_ok && $i['stato'] !== 'protocollata'; /* con l'iter in Titulus la lettera arriva già protocollata */ ?>
+                    <p class="small text-secondary mb-2">Due file: la <strong>lettera di incarico firmata da tutte le parti</strong><?php echo $segnata_ok ? ', con il numero di protocollo in alto a destra,' : ($da_prot ? ' (da protocollare)' : ''); ?> e il <strong>modello SCAFIS</strong> compilato, con i dati dell'identità digitale (SPID/CIE) del vincitore.<?php echo $da_prot ? ' Poi registra qui sotto il protocollo.' : ''; ?></p>
                     <div class="d-flex flex-wrap gap-2">
                         <?php if ($segnata_ok): ?><a class="btn btn-sm btn-primary fw-bold" href="<?php echo $base; ?>&amp;incarico=<?php echo (int)$i['id']; ?>&amp;file=segnata&amp;scarica=1"><i class="fa fa-download me-1" aria-hidden="true"></i>1. Lettera di incarico firmata e protocollata</a>
                         <?php else: ?><a class="btn btn-sm btn-primary fw-bold" href="<?php echo $base; ?>&amp;incarico=<?php echo (int)$i['id']; ?>&amp;file=pdf&amp;scarica=1"><i class="fa fa-download me-1" aria-hidden="true"></i>1. Lettera di incarico firmata</a><?php endif; ?>
@@ -707,8 +818,8 @@ $vista_cosa = ($_GET['vista'] ?? '') === 'cosa'; // «Cosa devo fare»: si apre 
                     ob_start(); csrf_field(); $csrf_i = (string)ob_get_clean();
                     echo pn_menu_riga([
                         pn_voce_post('duplica', '1', 'Crea una copia in bozza', 'fa-copy', '', false, ['incarico_id' => (int)$i['id']]),
-                        !in_array($i['stato'], ['protocollata', 'annullata'], true)
-                            ? '<form method="POST" class="px-3 py-2 pn-voce-pericolo">' . $csrf_i . '<input type="hidden" name="incarico_id" value="' . (int)$i['id'] . '">'
+                        !in_array($i['stato'], ['protocollata', 'annullata', 'in_titulus'], true)
+                            ?'<form method="POST" class="px-3 py-2 pn-voce-pericolo">' . $csrf_i . '<input type="hidden" name="incarico_id" value="' . (int)$i['id'] . '">'
                                 . '<label class="small fw-bold d-block" for="motivoAnn">Annulla la lettera</label>'
                                 . '<input class="form-control form-control-sm mb-2" id="motivoAnn" name="motivo" placeholder="Motivo (facoltativo)">'
                                 . '<button type="submit" name="annulla" value="1" class="btn btn-sm btn-outline-danger w-100" data-conferma="Annullare la lettera? I link inviati smettono di funzionare." data-conferma-livello="pericolo"><i class="fa fa-ban me-1" aria-hidden="true"></i>Annulla la lettera</button></form>'
@@ -824,7 +935,7 @@ $vista_cosa = ($_GET['vista'] ?? '') === 'cosa'; // «Cosa devo fare»: si apre 
             <tr><td><a class="fw-bold text-decoration-none" href="<?php echo $base; ?>&amp;incarico=<?php echo (int)$x['id']; ?>"><?php echo $h(trim($x['cognome'] . ' ' . $x['nome'])); ?></a><div class="text-secondary font-monospace ui-fs-80"><?php echo $h($x['codice']); ?></div></td>
                 <td><?php echo $h(mb_strimwidth((string)$x['attivita'], 0, 80, '…')); ?><div class="text-secondary"><?php echo $h(rtrim(rtrim((string)$x['ore'], '0'), '.') . ' ore · € ' . number_format((float)$x['compenso'], 2, ',', '.')); ?></div></td>
                 <td><?php echo $h(trim($x['docente_nome'] . ' ' . $x['docente_cognome'])); ?></td>
-                <td><?php echo badge_stato_incarico($x['stato']); ?><?php if ($x['stato'] === 'bozza' && ($mx = \App\Tutorato\ServizioIncarichi::datiMancanti($x))) echo ' <span class="badge bg-warning text-dark" title="' . $h('Mancano: ' . implode(', ', $mx)) . '">dati da completare</span>'; ?><?php echo ($x['pagamento_stato'] ?? '') === 'pagata' ? ' <span class="badge bg-success">pagato</span>' : (($x['pagamento_stato'] ?? '') === 'in_ufficio' ? ' <span class="badge bg-primary">all\'ufficio pagamenti</span>' : (($x['pagamento_stato'] ?? '') === 'rimandata' ? ' <span class="badge bg-warning text-dark">rimandata dall\'ufficio</span>' : '')); ?><?php echo ($x['fine_stato'] ?? '') !== '' ? ' <span class="badge" style="background:' . STATI_FINE_ATTIVITA[$x['fine_stato']][1] . ';">' . ($x['fine_stato'] === 'protocollata' ? 'fine protocollata' : ($x['fine_stato'] === 'firmata' ? 'attività completate' : 'fine attività')) . '</span>' : ''; ?><?php echo $x['nota_studente'] && $x['stato'] === 'inviata' ? ' <span class="badge bg-warning text-dark">segnalazione</span>' : ''; ?></td>
+                <td><?php echo badge_stato_incarico(\App\Tutorato\Vista\StatiIncarico::chiave($x)); ?><?php if ($x['stato'] === 'bozza' && ($mx = \App\Tutorato\ServizioIncarichi::datiMancanti($x))) echo ' <span class="badge bg-warning text-dark" title="' . $h('Mancano: ' . implode(', ', $mx)) . '">dati da completare</span>'; ?><?php echo ($x['pagamento_stato'] ?? '') === 'pagata' ? ' <span class="badge bg-success">pagato</span>' : (($x['pagamento_stato'] ?? '') === 'in_ufficio' ? ' <span class="badge bg-primary">all\'ufficio pagamenti</span>' : (($x['pagamento_stato'] ?? '') === 'rimandata' ? ' <span class="badge bg-warning text-dark">rimandata dall\'ufficio</span>' : '')); ?><?php echo ($x['fine_stato'] ?? '') !== '' ? ' <span class="badge" style="background:' . STATI_FINE_ATTIVITA[$x['fine_stato']][1] . ';">' . ($x['fine_stato'] === 'protocollata' ? 'fine protocollata' : ($x['fine_stato'] === 'firmata' ? 'attività completate' : 'fine attività')) . '</span>' : ''; ?><?php echo $x['nota_studente'] && $x['stato'] === 'inviata' ? ' <span class="badge bg-warning text-dark">segnalazione</span>' : ''; ?></td>
                 <td class="text-nowrap"><?php echo date('d/m/Y H:i', strtotime($x['aggiornata_il'] ?: $x['creata_il'])); ?></td></tr>
         <?php endforeach; ?>
         </tbody></table></div></div>

@@ -99,6 +99,7 @@ final class ProtocollaDefinitivaFslInTitulus
             rifTipo: InvioProtocollo::rifPerFile(self::RIF, $principale->contenuto),
             rifId: $id,
             utenteId: $utenteId,
+            senzaIter: true,   // il Direttore ha già firmato nel portale: protocollo normale anche se la regola è in azione «iter»
         );
         $n = $this->invio->numero($richiesta, self::RIF, (string) ($cc['firmata_direttore_il'] ?? ''));
         if ($n['errore'] !== null) {
@@ -137,7 +138,10 @@ final class ProtocollaDefinitivaFslInTitulus
         if (!$cc) {
             return ['errore' => 'Convenzione non trovata.', 'prenotazioni' => 0, 'convenzione_id' => 0];
         }
-        $r = $this->invio->aMano($this->iter->rifDefinitivo($cc), $id, trim((string) ($dati['protocollo'] ?? '')), fn (): array => $this->iter->completa($id, $pdf, $dati, $autore, $allegato), self::RIF, (string) ($cc['firmata_direttore_il'] ?? ''));
+        // In firma in Titulus il documento è quello partito con l'iter (il PDF della scuola): un numero diverso da quello già dato non si accetta
+        $inTitulus = (string) $cc['stato_iter'] === Costanti::ITER_IN_TITULUS;
+        $rif = $inTitulus ? $this->iter->rifIter($cc) : $this->iter->rifDefinitivo($cc);
+        $r = $this->invio->aMano($rif, $id, trim((string) ($dati['protocollo'] ?? '')), fn (): array => $this->iter->completa($id, $pdf, $dati, $autore, $allegato), self::RIF, (string) ($cc[$inTitulus ? 'iter_il' : 'firmata_direttore_il'] ?? ''));
 
         return $r['errore'] !== null ? ['errore' => $r['errore'], 'prenotazioni' => 0, 'convenzione_id' => 0] : $r['valore'];
     }

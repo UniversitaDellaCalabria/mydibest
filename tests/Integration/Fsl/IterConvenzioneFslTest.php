@@ -14,8 +14,6 @@ use App\Infrastructure\Pdf\VerificaFirme;
 use App\Infrastructure\Sicurezza\Cifratura;
 use App\Protocollo\InvioProtocollo;
 use App\Protocollo\ProtocolloRepository;
-use App\Tutorato\FirmaRemota;
-use Tests\Doppi\FirmaRemotaFinta;
 use Tests\Doppi\TitulusFintoFsl;
 use Unical\Titulus\FabbricaClienteTitulus;
 
@@ -46,7 +44,6 @@ final class IterConvenzioneFslTest extends FslBase
         mkdir($this->radiceProva . '/uploads/convenzioni', 0755, true);
         mkdir($this->radiceProva . '/uploads/convenzioni_compilate/firmate', 0755, true);
         $this->c->istanza(Sito::class, new Sito($this->radiceProva, 'https://portale.test/eventi'));
-        $this->c->istanza(FirmaRemota::class, new FirmaRemotaFinta());
         $this->c->istanza(VerificaFirme::class, new class () implements VerificaFirme {
             public function firmePades(string $pdf): array
             {

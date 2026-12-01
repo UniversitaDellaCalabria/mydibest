@@ -36,7 +36,6 @@ final class CompilazioneSicurezzaTest extends FslBase
         $this->radiceProva = sys_get_temp_dir() . '/fsl_sic_' . bin2hex(random_bytes(4));
         mkdir($this->radiceProva . '/uploads/convenzioni_compilate', 0755, true);
         $this->c->istanza(Sito::class, new Sito($this->radiceProva, 'https://portale.test/eventi'));
-        $this->c->istanza(\App\Tutorato\FirmaRemota::class, new \Tests\Doppi\FirmaRemotaFinta());
         $this->db->esegui('ALTER TABLE utenti ADD COLUMN nome VARCHAR(100) NULL, ADD COLUMN cognome VARCHAR(100) NULL');
         $this->db->esegui("ALTER TABLE pagine_eventi ADD COLUMN tipo_area VARCHAR(20) NOT NULL DEFAULT ''");
         $this->db->esegui('ALTER TABLE partecipanti_prenotazione ADD COLUMN escluso TINYINT NOT NULL DEFAULT 0');

@@ -788,7 +788,7 @@ final class ServizioConvenzioneOnline
     private function convenzioneCheCopre(array $cc, array $dati, array $prenotate, array $p0): ?array
     {
         $scuola = (string) ($cc['scuola_codice'] ?? '');
-        if ($this->scuole->codiceIstituto($scuola) === '' || in_array((string) ($cc['stato_iter'] ?? ''), [Costanti::ITER_CARICATA, Costanti::ITER_IN_CARICO, Costanti::ITER_DA_FIRMARE, Costanti::ITER_FIRMATA, Costanti::ITER_UNITA], true)) {
+        if ($this->scuole->codiceIstituto($scuola) === '' || in_array((string) ($cc['stato_iter'] ?? ''), [Costanti::ITER_CARICATA, Costanti::ITER_IN_CARICO, Costanti::ITER_DA_FIRMARE, Costanti::ITER_FIRMATA, Costanti::ITER_IN_TITULUS, Costanti::ITER_UNITA], true)) {
             return null;
         }
         $scelti = array_filter(array_map(static fn ($a): int => (int) ($a['pr'] ?? 0), (array) ($dati['attivita'] ?? [])));
@@ -819,7 +819,8 @@ final class ServizioConvenzioneOnline
         $doc = in_array($doc, ['allegato', 'allegato_pdf'], true) ? $doc : 'convenzione_sola';
         $radice = $this->sito->radice();
         $logo = $cc['logo'] && is_file($radice . '/' . $cc['logo']) ? $radice . '/' . $cc['logo'] : null;
-        $prot = trim((string) ($cc['protocollo'] ?? '') . (!empty($cc['protocollo_data']) ? ' del ' . date('d/m/Y', strtotime($cc['protocollo_data'])) : ''));
+        // il protocollo registrato ha già la sua data («123 del 01/10/2026»): non si ripete
+        $prot = trim((string) ($cc['protocollo'] ?? '') . (!empty($cc['protocollo_data']) && !str_contains((string) ($cc['protocollo'] ?? ''), ' del ') ? ' del ' . date('d/m/Y', strtotime($cc['protocollo_data'])) : ''));
         $prot = (string) ($cc['protocollo'] ?? '') !== '' ? $prot : '';
         $s = $ctx['s'];
         $sigla = preg_replace('/[^A-Za-z0-9]+/', '_', (string) ($s['codice'] ?: $s['denominazione']));

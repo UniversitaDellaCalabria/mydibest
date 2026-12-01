@@ -9,11 +9,11 @@ use App\Protocollo\ProtocolloRepository;
 use Throwable;
 
 /**
- * Protocollo definitivo automatico della convenzione di tesi: appena il Direttore ha firmato (con Aruba o ricaricando il file), il PDF firmato parte per Titulus
- * con la validità già decisa dall'ufficio in «Controlla la convenzione», il numero ricevuto si registra e la convenzione è stipulata.
+ * Protocollo definitivo automatico della convenzione di tesi: appena il Direttore ha firmato (con U-Sign o ricaricando il file), il PDF firmato parte per Titulus
+ * il numero ricevuto si registra e la convenzione è stipulata con la validità decisa dall'ufficio in «Controlla la convenzione» (se manca, quella proposta).
  *
  * Parte SOLO se il collegamento a Titulus è pronto, c'è la regola, l'interruttore «protocollo automatico dopo la firma» delle tesi (admin/protocollo.php, spento di
- * partenza, separato da quello della FSL) è acceso, il file non ha avvisi di firma e le date di validità sono salvate. In ogni altro caso resta tutto all'ufficio.
+ * partenza, separato da quello della FSL) è acceso e il file non ha avvisi di firma. In ogni altro caso resta tutto all'ufficio.
  * Non fallisce mai: la firma del Direttore è già salvata e un errore di Titulus si legge solo nel pannello, accanto a «Invia al protocollo» e al numero a mano.
  * Mai due protocolli: il pulsante, l'automatico e il numero a mano usano la stessa prenotazione dell'invio (InvioProtocollo), per documento.
  */
@@ -47,7 +47,8 @@ final class ProtocolloAutomaticoConvenzioneTesi
     {
         try {
             $c = $this->conv->perId($id);
-            if (!$c || (string) $c['stato'] !== Costanti::FIRMATA || !$this->acceso() || !$this->protocolla->disponibile()) {
+            // dopo la riserva (Titulus aveva rifiutato l'iter) il protocollo normale parte anche con l'interruttore spento, come per le convenzioni FSL
+            if (!$c || (string) $c['stato'] !== Costanti::FIRMATA || (!$this->acceso() && (string) ($c['iter_riserva'] ?? '') === '') || !$this->protocolla->disponibile()) {
                 return null;
             }
             // Un esito incerto, un'approvazione in corso o un numero dato a un file di prima fermano l'automatico: li decide l'ufficio
@@ -65,12 +66,7 @@ final class ProtocolloAutomaticoConvenzioneTesi
             if ($avviso !== '') {
                 return $this->segnala($id, 'Il file ha un avviso sulla firma: controllalo e poi premi «Invia al protocollo» (o scrivi il numero a mano).');
             }
-            $dal = (string) ($c['valida_dal'] ?? '');
-            $al = (string) ($c['valida_al'] ?? '');
-            if ($dal === '' || $al === '') {
-                return $this->segnala($id, 'Mancano le date di validità decise alla presa in carico: scrivile qui sotto e premi «Invia al protocollo».');
-            }
-            $esito = $this->protocolla->protocolla($id, ['valida_dal' => $dal, 'valida_al' => $al], '', null);
+            $esito = $this->protocolla->protocolla($id, ['valida_dal' => (string) ($c['valida_dal'] ?? ''), 'valida_al' => (string) ($c['valida_al'] ?? '')], '', null);
             if ($esito['errore'] === null) {
                 $this->conv->segnaErroreProtocollo($id, '');
 

@@ -147,7 +147,7 @@ final class ServizioDichiarazione
     }
 
     /**
-     * PDF della dichiarazione (SCAFIS) con i dati dell'identità digitale con cui il tutor ha accettato: si genera alla conferma della lettera (iter per Uniticket).
+     * PDF della dichiarazione (SCAFIS) con i dati dell'identità digitale con cui il tutor ha accettato: si genera alla conferma della lettera (o, se manca, quando la lettera va a Titulus).
      * Registra l'apertura dei dati. Null se la dichiarazione non è completa.
      *
      * @param array<string, mixed> $incarico

@@ -74,7 +74,6 @@ final class EmailVerificataOttoPuntiTest extends DatabaseDiProva
         $this->c->istanza(Mailer::class, $this->mailer);
         $this->c->istanza(\App\Core\IndirizzoClient::class, new \Tests\Doppi\ClientFinto());
         $this->c->istanza(\Unical\Titulus\FabbricaClienteTitulus::class, new \Unical\Titulus\FabbricaClienteSoap());
-        $this->c->istanza(\App\Tutorato\FirmaRemota::class, new \Tests\Doppi\FirmaRemotaFinta());
         $this->c->istanza(\App\Infrastructure\Pdf\VerificaFirme::class, new \Tests\Doppi\FirmeFinte());
     }
 

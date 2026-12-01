@@ -6,7 +6,7 @@
 // Iter (le email partono solo quando la lettera passa alla persona successiva): studente (SPID/CIE) → docente (PAdES) →
 // direttore (PAdES) → operatore (protocollo). Solo PAdES: le firme stanno dentro il PDF (/ByteRange) e ogni firma si aggiunge
 // alla precedente senza toccarla; i .p7m (CAdES) sono rifiutati. I PDF stanno in uploads/incarichi/ (bloccata al web).
-// La logica sta in src/Tutorato/ (ServizioIncarichi, ServizioRegistroTutorato, DocumentiIncarico, FirmaRemotaAruba, ...): qui restano le facciate.
+// La logica sta in src/Tutorato/ (ServizioIncarichi, ServizioRegistroTutorato, DocumentiIncarico, ...): qui restano le facciate.
 // Caricato da functions.php (nell'ordine indicato lì): non includerlo da solo.
 
 if (!defined('STATI_INCARICO')) define('STATI_INCARICO', \App\Tutorato\Costanti::STATI_INCARICO);
@@ -195,21 +195,6 @@ if (!function_exists('firmatario_incarico')) {
     // Chi deve firmare con il link: il docente o il direttore riconosciuti dall'accesso (email, codice fiscale o scheda dell'anagrafe)
     function firmatario_incarico(array $i, string $ruolo, ?array $u): bool {
         return \App\Core\App::get(\App\Tutorato\ServizioIncarichi::class)->firmatario($i, $ruolo, $u);
-    }
-}
-
-if (!function_exists('firma_remota_disponibile')) {
-    // Firma remota Aruba (ArubaSignService, ARSS) – PAdES: configurazione nel .env (ARUBA_ARSS_URL, ARUBA_ARSS_DOMINIO, ARUBA_ARSS_CERTID)
-    function firma_remota_disponibile(): bool {
-        return \App\Core\App::get(\App\Tutorato\FirmaRemota::class)->disponibile();
-    }
-}
-
-if (!function_exists('firma_remota_aruba')) {
-    // Firma PAdES (pdfsignatureV2, profilo PADESBES) del PDF con la firma remota Aruba. $aspetto = segnaposto della firma visibile
-    // (pagina, x, y, l, a in punti). Ritorna [PDF firmato, null] oppure [null, messaggio di errore].
-    function firma_remota_aruba(string $pdf, string $utente, string $password, string $otp, ?array $aspetto = null, string $motivo = ''): array {
-        return \App\Core\App::get(\App\Tutorato\FirmaRemota::class)->firma($pdf, $utente, $password, $otp, $aspetto, $motivo);
     }
 }
 

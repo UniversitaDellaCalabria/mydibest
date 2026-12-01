@@ -10,6 +10,12 @@ $csrf = $d->grezzo('campoCsrf');
     <div class="alert alert-warning py-2 px-3 small mb-2" role="alert" data-protocollo-stato="incerto"><i class="fa fa-circle-question me-1" aria-hidden="true"></i><strong>Esito incerto.</strong> <?php echo \App\Http\DatiVista::escapa(\App\Protocollo\InvioProtocollo::testoIncerto($il)); ?>
         <form method="POST" class="mt-1 mb-0" data-conferma="Hai cercato il documento in Titulus e non c'è? Allora si potrà inviare di nuovo. Se invece c'è, NON confermare: scrivi qui il suo numero a mano." data-conferma-livello="pericolo"><?php echo $csrf; ?>
             <button type="submit" name="cv_incerto_chiudi" value="<?php echo \App\Http\DatiVista::escapa($valore); ?>" class="btn btn-sm btn-outline-dark">Non c'è in Titulus: riprova</button></form></div>
+<?php elseif ($st === 'in_approvazione' && (string) $d->grezzo('fase') === 'iter'): ?>
+    <?php // Con l'iter «approva e firma» l'attesa è normale e il numero lo legge il portale: resta solo la dichiarazione del rifiuto ?>
+    <details class="mb-2" data-protocollo-stato="in_approvazione"><summary class="small fw-bold">In Titulus è stato respinto?</summary>
+        <form method="POST" class="mt-1 mb-0 sc-campo" data-conferma="In Titulus il documento è stato respinto? La convenzione torna da controllare (la scuola non viene avvisata). Se è ancora in firma o ha già il numero, NON confermare." data-conferma-livello="pericolo"><?php echo $csrf; ?>
+            <label class="d-block small mb-1">Motivo (facoltativo) <input type="text" name="motivo_respinto" class="form-control form-control-sm" maxlength="300"></label>
+            <button type="submit" name="cv_respinto" value="<?php echo \App\Http\DatiVista::escapa($valore); ?>" class="btn btn-sm btn-outline-dark">Respinto</button></form></details>
 <?php elseif ($st === 'in_approvazione'): ?>
     <div class="alert alert-warning py-2 px-3 small mb-2" role="alert" data-protocollo-stato="in_approvazione"><i class="fa fa-hourglass-half me-1" aria-hidden="true"></i><strong>In approvazione in Titulus.</strong> <?php echo \App\Http\DatiVista::escapa(\App\Protocollo\InvioProtocollo::testoInApprovazione($il)); ?>
         <form method="POST" class="mt-1 mb-0" data-conferma="In Titulus il documento è stato respinto? Allora potrai rimandarlo. Se invece è ancora in approvazione o ha già il numero, NON confermare." data-conferma-livello="pericolo"><?php echo $csrf; ?>

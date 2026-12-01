@@ -5,10 +5,14 @@ declare(strict_types=1);
 namespace App\Fsl\Azioni;
 
 use App\Core\Container;
+use App\Core\File;
+use App\Fsl\AvvioIterFsl;
 use App\Fsl\BloccoOccupato;
+use App\Fsl\Costanti;
 use App\Fsl\ConvenzioneCompilataRepository;
 use App\Fsl\DocentiConvenzione;
 use App\Fsl\OriginaleDaTitulus;
+use App\Fsl\PecScuola;
 use App\Fsl\ProtocollaConvenzioneInTitulus;
 use App\Fsl\ProtocollaDefinitivaFslInTitulus;
 use App\Fsl\ServizioConvenzioneFirmata;
@@ -17,6 +21,7 @@ use App\Fsl\ServizioFirmaDirettore;
 use App\Fsl\ServizioReferenteConvenzione;
 use App\Fsl\ServizioUnioneConvenzioni;
 use App\Http\Richiesta;
+use App\Protocollo\GiroIter;
 use App\Protocollo\InvioProtocollo;
 
 /**
@@ -32,7 +37,7 @@ final class AzioniIter
     public const AZIONI = [
         'cv_controllo', 'cv_prendi', 'cv_titulus', 'cv_rifiuta', 'cv_invia_direttore', 'cv_titulus_def', 'cv_completa', 'cv_carica_protocollato',
         'cv_riprova_originale', 'cv_incerto_chiudi', 'cv_respinto', 'cv_ripeti_applicazione', 'att_conferma', 'att_scarta', 'cv_cambia_referente', 'cv_unisci',
-        'avvia_conferma',
+        'avvia_conferma', 'cv_iter', 'cv_iter_controlla', 'cv_pec_mandata', 'pec_scuola',
     ];
 
     public function __construct(
@@ -65,13 +70,17 @@ final class AzioniIter
             'cv_controllo' => $this->controllo($r, $id),
             'cv_prendi' => $this->primaDi($r, $id, fn (string $allegato): array => $this->prendi($r, $id, $autore, $allegato)),
             'cv_titulus' => $this->primaDi($r, $id, fn (string $allegato): array => $this->titulus($id, $autore, $utente, $allegato)),
+            'cv_iter' => $this->primaDi($r, $id, fn (string $allegato): array => $this->inviaIter($id, $autore, $utente, $allegato)),
+            'cv_iter_controlla' => $this->controllaIter($id),
+            'cv_pec_mandata' => $this->pecMandata($id),
+            'pec_scuola' => $this->pecScuola($istituto, (string) $r->post('pec', '')),
             'cv_completa' => $this->primaDi($r, $id, fn (string $allegato): array => $this->completa($r, $id, $autore, $allegato)),
             'cv_titulus_def' => $this->titulusDef($r, $id, $autore, $utente),
             'cv_rifiuta' => $this->rifiuta($id, (string) $r->post('motivo', '')),
             'cv_invia_direttore' => $this->mandaAlDirettore($id),
-            'cv_carica_protocollato' => $this->caricaProtocollato($r, $id),
+            'cv_carica_protocollato' => $this->caricaProtocollato($r, $id, $utente),
             'cv_riprova_originale' => $this->riprovaOriginale($id),
-            'cv_incerto_chiudi', 'cv_respinto' => $this->esitoIncerto((string) $r->post($azione), $azione === 'cv_respinto', $operatore),
+            'cv_incerto_chiudi', 'cv_respinto' => $this->esitoIncerto((string) $r->post($azione), $azione === 'cv_respinto', $operatore, (string) $r->post('motivo_respinto', '')),
             'cv_ripeti_applicazione' => $this->ripetiApplicazione($id),
             'att_conferma', 'att_scarta' => $this->attivitaSegnalata((string) $r->post($azione), $azione === 'att_conferma'),
             'cv_cambia_referente' => $this->cambiaReferente((int) $r->post('cv_referente_id', 0), (string) $r->post('nuova_email', ''), $autore),
@@ -92,7 +101,7 @@ final class AzioniIter
             'cv_cambia_referente' => [(int) $r->post('cv_referente_id', 0)],
             'att_conferma', 'att_scarta' => [(int) explode(':', (string) $r->post($azione) . ':0')[0]],
             'cv_incerto_chiudi', 'cv_respinto' => [(int) explode(':', (string) $r->post($azione) . ':0')[0]],
-            'avvia_conferma' => [],
+            'avvia_conferma', 'pec_scuola' => [],
             default => [(int) $r->post($azione)],
         };
     }
@@ -138,6 +147,9 @@ final class AzioniIter
 
     private function titulus(int $id, string $autore, ?int $utente, string $allegato): array
     {
+        if ($this->contenitore->get(AvvioIterFsl::class)->attivo()) {
+            return Esito::fa('Con la firma in Titulus la convenzione non si protocolla in entrata: usa «Invia al protocollo» (ricarica la pagina).', 'danger');
+        }
         // Il protocollo in entrata lo assegna Titulus: la convenzione firmata (e l'Allegato A) partono come documento in arrivo
         $es = $this->contenitore->get(ProtocollaConvenzioneInTitulus::class)->protocolla($id, $autore, $utente, $allegato);
         if ($es['errore'] !== null) {
@@ -146,6 +158,43 @@ final class AzioniIter
 
         return Esito::fa('Protocollata in Titulus con il numero ' . $es['numero'] . ': la scuola è stata avvisata. ' . ($es['direttore'] === null ? "Il Direttore ha ricevuto l'email con il link per firmare." : $es['direttore']),
             $es['direttore'] === null ? 'success' : 'warning', ['Convenzione FSL protocollata in entrata con Titulus', ['Compilazione' => $id, 'Protocollo in entrata' => $es['numero']]], 'convenzione');
+    }
+
+    /** «Invia al protocollo» con la regola in azione «iter»: un solo documento in partenza, che il Direttore firma in Titulus. */
+    private function inviaIter(int $id, string $autore, ?int $utente, string $allegato): array
+    {
+        $cc = $this->compilate->perId($id);
+        $errore = $cc && $allegato !== '' ? $this->iter->sostituisciAllegato($cc, $allegato) : null;
+        if ($errore !== null) {
+            return Esito::fa($errore, 'danger');
+        }
+        $es = $this->contenitore->get(AvvioIterFsl::class)->invia($id, $autore, $utente);
+
+        return Esito::fa($es['messaggio'], $es['tono'], $es['inviata'] ? ['Convenzione FSL inviata al protocollo per la firma in Titulus', ['Compilazione' => $id]] : null, 'convenzione');
+    }
+
+    /** «Controlla adesso»: il giro dell'iter per questa convenzione. */
+    private function controllaIter(int $id): array
+    {
+        $es = $this->contenitore->get(GiroIter::class)->controlla(ProtocollaDefinitivaFslInTitulus::RIF, $id);
+
+        return Esito::fa($es['messaggio'], match ($es['esito']) {
+            'concluso' => 'success', 'in_corso', 'saltato' => 'info', default => 'warning',
+        }, null, 'convenzione');
+    }
+
+    private function pecMandata(int $id): array
+    {
+        $errore = $this->contenitore->get(PecScuola::class)->segnaMandata($id);
+
+        return Esito::daErrore($errore, 'Segnato: la PEC alla scuola è stata mandata.', 'PEC alla scuola segnata come mandata', ['Compilazione' => $id], 'convenzione');
+    }
+
+    private function pecScuola(string $istituto, string $pec): array
+    {
+        $errore = $this->contenitore->get(PecScuola::class)->salva($istituto, $pec);
+
+        return Esito::daErrore($errore, 'PEC della scuola salvata.', 'PEC della scuola scritta dall\'ufficio', ['Istituto' => $istituto, 'PEC' => mb_strtolower(trim($pec))], 'convenzione');
     }
 
     private function prendi(Richiesta $r, int $id, string $autore, string $allegato): array
@@ -207,12 +256,32 @@ final class AzioniIter
             ['Convenzione FSL protocollata e registrata', ['Compilazione' => $id, 'Convenzione' => $es['convenzione_id'], 'Protocollo' => (string) $r->post('protocollo', ''), 'Prenotazioni confermate' => $es['prenotazioni']]], 'convenzione');
     }
 
-    private function caricaProtocollato(Richiesta $r, int $id): array
+    private function caricaProtocollato(Richiesta $r, int $id, ?int $utente): array
     {
         [$errore, $pdf] = $this->iter->leggiFacoltativo($r->file('protocollato'), 'Documento protocollato');
+        // In firma in Titulus il file «da controllare» si conferma a mano: è il documento firmato, con il numero già letto da Titulus
+        if ((string) ($this->compilate->perId($id)['stato_iter'] ?? '') === Costanti::ITER_IN_TITULUS) {
+            $errore ??= $pdf === '' ? 'Scegli il PDF del documento protocollato.' : $this->confermaIter($id, $pdf, $utente);
+
+            return Esito::daErrore($errore, 'Documento protocollato confermato: la convenzione è registrata, i docenti sono avvisati.', 'Documento firmato in Titulus confermato dall\'ufficio', ['Compilazione' => $id], 'convenzione');
+        }
         $errore ??= $pdf === '' ? 'Scegli il PDF del documento protocollato.' : $this->iter->caricaProtocollato($id, $pdf);
 
         return Esito::daErrore($errore, 'Documento protocollato caricato: è quello che vedono la scuola e il registro. Il PDF firmato dal Direttore non è stato toccato.', "Documento protocollato caricato dall'ufficio", ['Compilazione' => $id], 'convenzione');
+    }
+
+    private function confermaIter(int $id, string $pdf, ?int $utente): ?string
+    {
+        $temporaneo = (string) tempnam(sys_get_temp_dir(), 'iter');
+        try {
+            if (file_put_contents($temporaneo, $pdf) !== strlen($pdf)) {
+                return 'Non riesco a salvare il file: riprova tra poco.';
+            }
+
+            return $this->contenitore->get(GiroIter::class)->confermaAMano(ProtocollaDefinitivaFslInTitulus::RIF, $id, $temporaneo, $utente);
+        } finally {
+            File::togli($temporaneo);
+        }
     }
 
     private function riprovaOriginale(int $id): array
@@ -224,20 +293,28 @@ final class AzioniIter
     }
 
     /** Esito incerto: la risposta di Titulus non è arrivata. L'ufficio cerca il documento in Titulus; se non c'è, si può riprovare (se c'è, scrive il numero a mano). */
-    private function esitoIncerto(string $valore, bool $respinto, array $operatore): array
+    private function esitoIncerto(string $valore, bool $respinto, array $operatore, string $motivo = ''): array
     {
         [$id, $fase] = array_pad(explode(':', $valore, 2), 2, '');
         $cc = $this->compilate->perId((int) $id);
         if (!$cc) {
             return Esito::fa('Compilazione non trovata.', 'danger');
         }
-        $rif = $fase === 'ingresso' ? $this->iter->rifIngresso($cc) : $this->iter->rifDefinitivo($cc);
+        $rif = match ($fase) {
+            'ingresso' => $this->iter->rifIngresso($cc),
+            'iter' => $this->iter->rifIter($cc),
+            default => $this->iter->rifDefinitivo($cc),
+        };
+        $motivo = mb_substr(trim($motivo), 0, 300);
         $chi = $operatore['email'] !== '' ? $operatore['email'] : 'ufficio';
         $utente = $operatore['id'] > 0 ? $operatore['id'] : null;
         $invio = $this->contenitore->get(InvioProtocollo::class);
         $errore = $respinto
-            ? $invio->respinto($rif, (int) $id, 'Respinto in Titulus, dichiarato da ' . $chi, $utente)
+            ? $invio->respinto($rif, (int) $id, ($motivo !== '' ? $motivo . ' — ' : '') . 'Respinto in Titulus, dichiarato da ' . $chi, $utente)
             : $invio->chiudiIncerto($rif, (int) $id, 'Cercato in Titulus da ' . $chi . ': il documento non c\'è', $utente);
+        if ($errore === null && !$respinto && $fase === 'iter') {
+            $this->compilate->annullaInTitulus((int) $id);   // in Titulus non c'è: torna da controllare
+        }
 
         return Esito::fa($errore ?? ($respinto ? 'Registrato: in Titulus il documento è stato respinto. Ora puoi premere di nuovo «Invia al protocollo».' : 'Registrato: hai verificato che in Titulus il documento non c\'è. Ora puoi premere di nuovo «Invia al protocollo».'),
             $errore ? 'danger' : 'success', $errore ? null : [$respinto ? 'Documento respinto in Titulus: si può rimandare' : 'Esito incerto verificato in Titulus: documento non protocollato', ['Compilazione' => (int) $id, 'Fase' => $fase]], 'convenzione');

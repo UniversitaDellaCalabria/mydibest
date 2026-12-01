@@ -18,8 +18,6 @@ use App\Infrastructure\Sicurezza\Cifratura;
 use App\Protocollo\InvioProtocollo;
 use App\Protocollo\ProtocolloRepository;
 use App\Protocollo\ServizioProtocollo;
-use App\Tutorato\FirmaRemota;
-use Tests\Doppi\FirmaRemotaFinta;
 use Unical\Titulus\ConfigTitulus;
 use Unical\Titulus\FabbricaClienteTitulus;
 use Unical\Titulus\GeneratoreXml;
@@ -45,7 +43,6 @@ final class ConvenzioneFirmataTest extends FslBase
         $this->radiceProva = sys_get_temp_dir() . '/fsl_firmata_' . bin2hex(random_bytes(4));
         mkdir($this->radiceProva . '/uploads/convenzioni_compilate', 0755, true);
         $this->c->istanza(Sito::class, new Sito($this->radiceProva, 'https://portale.test/eventi'));
-        $this->c->istanza(FirmaRemota::class, new FirmaRemotaFinta());
         // «%%FIRMA» = firma PAdES valida che copre tutto il file; «%%MODIFICATO» = firma con il file cambiato dopo; «%%ROTTA» = struttura non valida
         $this->c->istanza(VerificaFirme::class, new class () implements VerificaFirme {
             public function firmePades(string $pdf): array

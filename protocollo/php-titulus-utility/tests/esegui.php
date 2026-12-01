@@ -11,6 +11,7 @@ use Unical\Titulus\ConfigTitulus;
 use Unical\Titulus\DocumentoDaProtocollare;
 use Unical\Titulus\FabbricaClienteTitulus;
 use Unical\Titulus\GeneratoreXml;
+use Unical\Titulus\LettoreXmlTitulus;
 use Unical\Titulus\LetturaFileTitulus;
 use Unical\Titulus\ParametriProtocollo;
 use Unical\Titulus\RegistroInMemoria;
@@ -233,6 +234,27 @@ prova(!$pv['ok'], 'prova del collegamento: errore mostrato');
 $finto->errore = null;
 prova($svc->provaConnessione()['ok'], 'prova del collegamento riuscita');
 
+// Titulus ha salvato ma il registro non si scrive: non è un fallimento certo (il documento è di là)
+$rotto = new class () implements Unical\Titulus\RegistroInvii {
+    public int $volte = 0;
+
+    public function registra(array $riga): int
+    {
+        if (++$this->volte === 1) {
+            throw new RuntimeException('database spento');
+        }
+
+        return 1;
+    }
+
+    public function numeroAssegnato(string $rifTipo, ?int $rifId): ?string
+    {
+        return null;
+    }
+};
+$e = (new ServizioTitulus($cfg, 'segreta', $fabbrica, $rotto))->protocolla($doc, $paramIter->con('arrivo', 'iter'));
+prova(!$e->ok && $e->incerto && str_contains($e->messaggio, 'database spento'), 'registro che non si scrive dopo il salvataggio: esito incerto');
+
 // Collegamento non pronto
 $spento = new ServizioTitulus(new ConfigTitulus('http://x', 'u', 'A', attivo: false), 'p', $fabbrica);
 prova(!$spento->protocolla($doc, $param)->ok && $spento->nonPronto() !== null, 'collegamento spento: non invia');
@@ -394,6 +416,71 @@ prova(!$r['ok'] && str_contains($r['messaggio'], 'vuoto'), 'servizio: file vuoto
 prova(!$svc->fileDelDocumento('  ')['ok'] && !$svc->scaricaFile('')['ok'], 'servizio: numero o identificativo mancante');
 prova(!$spento->fileDelDocumento('777')['ok'] && !$spento->scaricaFile('f1')['ok'], 'servizio: collegamento spento = non legge');
 prova(str_contains((new ServizioTitulus($cfg, '', $fabbrica))->scaricaFile('f1')['messaggio'], 'password'), 'servizio: senza password lo dice');
+
+sezione('Risposte complete in XML');
+$lettore = new class () implements ClienteTitulus, LettoreXmlTitulus {
+    public ?string $erroreRecord = null;
+    public function salvaDocumento(string $xmlDocumento, array $allegati, bool $inviaEmail): array
+    {
+        throw new LogicException('una lettura non deve scrivere');
+    }
+    public function fascicola(string $xmlFascicolo, string $matricolaRpa): void
+    {
+        throw new LogicException('una lettura non deve scrivere');
+    }
+    public function infoRecord(string $nrecord): array
+    {
+        return [];
+    }
+    public function urlDocumento(string $id): ?string
+    {
+        return null;
+    }
+    public function fileDelDocumento(string $id): array
+    {
+        return [];
+    }
+    public function scaricaFile(string $fileId): string
+    {
+        return '';
+    }
+    public function prova(): string
+    {
+        return '';
+    }
+    public function xmlRecord(string $id): string
+    {
+        if ($this->erroreRecord !== null) {
+            throw new RuntimeException($this->erroreRecord);
+        }
+
+        return '<response><doc nrecord="' . $id . '"><repertorio numero="7"/></doc></response>';
+    }
+    public function xmlDocumento(string $id): string
+    {
+        return '<Document><doc nrecord="' . $id . '"/></Document>';
+    }
+};
+$fabbricaLettore = new class ($lettore) implements FabbricaClienteTitulus {
+    public function __construct(private ClienteTitulus $c)
+    {
+    }
+    public function crea(ConfigTitulus $config, string $password): ClienteTitulus
+    {
+        return $this->c;
+    }
+};
+$s3 = new ServizioTitulus($cfg, 'segreta', $fabbricaLettore);
+$x = $s3->xmlCompleti('777');
+prova($x['record']['ok'] && str_contains($x['record']['xml'], '<repertorio numero="7"/>') && $x['documento']['ok'] && str_contains($x['documento']['xml'], 'nrecord="777"'), 'xmlCompleti: le due risposte intere, senza scrivere');
+$lettore->erroreRecord = 'Titulus ha risposto con un errore (getRecordInfos): HTTP 403 Forbidden';
+$x = $s3->xmlCompleti('777');
+prova(!$x['record']['ok'] && $x['record']['xml'] === '' && str_contains($x['record']['messaggio'], 'Permesso negato') && str_contains($x['record']['messaggio'], 'getRecordInfos') && $x['documento']['ok'], 'xmlCompleti: se una lettura non riesce c\'è il motivo e l\'altra resta');
+$x = $s3->xmlCompleti(' ');
+prova(!$x['record']['ok'] && !$x['documento']['ok'] && str_contains($x['documento']['messaggio'], 'Manca il numero'), 'xmlCompleti: senza numero');
+$x = $svc->xmlCompleti('777');
+prova(!$x['record']['ok'] && str_contains($x['record']['messaggio'], 'non sa leggere'), 'xmlCompleti: un cliente senza queste letture lo dice');
+prova(is_subclass_of(\Unical\Titulus\ClienteSoapTitulus::class, LettoreXmlTitulus::class), 'client SOAP: ha le letture complete');
 
 // --- Registro su file ----------------------------------------------------------------------------------------------------------
 sezione('Registro su file');

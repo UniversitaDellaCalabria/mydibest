@@ -17,7 +17,7 @@ if (!function_exists('area_tappe_tutorato')) {
         $fine_t = in_array((string) $mt['fine_stato'], ['firmata', 'protocollata'], true);
         $tappe_t = [
             ['Incarico accettato' . ($dst['completa'] ? ' e dichiarazione individuale compilata' : ''), !in_array($mt['stato'], ['bozza', 'inviata', 'annullata'], true), $mt['confermata_il'] ? 'accettato il ' . date('d/m/Y', strtotime($mt['confermata_il'])) : $mancano_t],
-            ['Lettera firmata dal docente e dal Direttore', $firmata_t, $mt['protocollo'] !== '' ? 'protocollo ' . $mt['protocollo'] : ''],
+            ['Lettera firmata dal docente e dal Direttore', $firmata_t, $mt['protocollo'] !== '' ? 'protocollo ' . $mt['protocollo'] : (in_array(\App\Tutorato\Vista\StatiIncarico::chiave($mt), ['da_inviare', 'in_titulus'], true) ? 'il Dipartimento sta firmando la lettera' : '')],
             ['Registro delle presenze', $mt['fine_stato'] !== '' || $fine_t, $mt['ore_approvate'] !== null ? \App\Tutorato\DatiLettera::oreTesto($mt['ore_approvate']) . ' ore approvate' : ''],
             ['Fine attività firmata dal docente titolare', $fine_t, $mt['fine_firmata_il'] ? date('d/m/Y', strtotime($mt['fine_firmata_il'])) : ''],
             ['Validata dal referente e passata ai pagamenti', in_array($ps_t, ['in_ufficio', 'pagata'], true), $mt['pagamento_passato_il'] && in_array($ps_t, ['in_ufficio', 'pagata'], true) ? date('d/m/Y', strtotime($mt['pagamento_passato_il'])) : ''],

@@ -333,9 +333,53 @@ final class IncaricoRepository
         $this->db->esegui('UPDATE tutorato_incarichi SET nota_studente = ? WHERE id = ?', [$testo, $id]);
     }
 
-    public function segnaFirmataDocente(int $id, string $tokenDirettore): void
+    /** Senza token: con l'iter «approva e firma» il Direttore non firma nel portale. */
+    public function segnaFirmataDocente(int $id, ?string $tokenDirettore): void
     {
         $this->db->esegui("UPDATE tutorato_incarichi SET stato = 'firmata_docente', firmata_docente_il = NOW(), token_direttore = ?, solleciti = 0, sollecito_il = NULL WHERE id = ?", [$tokenDirettore, $id]);
+    }
+
+    // ---- iter «approva e firma»: ogni passaggio vale solo dallo stato giusto (true se la riga è cambiata) --------------------------------------------------
+
+    /** Da «firmata dal docente» al Direttore nel portale (anche di ritorno da Titulus, con la riserva: $riserva = il messaggio di Titulus). */
+    public function segnaAlDirettore(int $id, string $tokenDirettore, string $riserva = ''): bool
+    {
+        return $this->db->esegui(
+            "UPDATE tutorato_incarichi SET stato = 'firmata_docente', token_direttore = ?, iter_riserva = ?, iter_motivo = '', solleciti = 0, sollecito_il = NULL, aggiornata_il = NOW()
+             WHERE id = ? AND (stato = 'in_titulus' OR (stato = 'firmata_docente' AND (token_direttore IS NULL OR token_direttore = '')))",
+            [$tokenDirettore, mb_substr($riserva, 0, 500), $id]
+        ) > 0;
+    }
+
+    public function prendiPerTitulus(int $id): bool
+    {
+        return $this->db->esegui(
+            "UPDATE tutorato_incarichi SET stato = 'in_titulus', iter_il = NOW(), iter_riserva = '', iter_respinto = '', iter_motivo = '', aggiornata_il = NOW()
+             WHERE id = ? AND stato = 'firmata_docente' AND (token_direttore IS NULL OR token_direttore = '')",
+            [$id]
+        ) > 0;
+    }
+
+    /** In Titulus non c'è (niente è partito, esito incerto verificato o respinta): torna da inviare. */
+    public function tornaDaInviare(int $id, string $respinto = ''): bool
+    {
+        return $this->db->esegui(
+            "UPDATE tutorato_incarichi SET stato = 'firmata_docente', token_direttore = NULL, iter_il = NULL, iter_respinto = ?, aggiornata_il = NOW() WHERE id = ? AND stato = 'in_titulus'",
+            [mb_substr($respinto, 0, 500), $id]
+        ) > 0;
+    }
+
+    public function segnaIterMotivo(int $id, string $motivo): void
+    {
+        $this->db->esegui('UPDATE tutorato_incarichi SET iter_motivo = ? WHERE id = ?', [mb_substr($motivo, 0, 500), $id]);
+    }
+
+    public function segnaFirmataInTitulus(int $id, string $repertorio): bool
+    {
+        return $this->db->esegui(
+            "UPDATE tutorato_incarichi SET stato = 'firmata', firmata_direttore_il = NOW(), repertorio = ?, solleciti = 0, sollecito_il = NULL, aggiornata_il = NOW() WHERE id = ? AND stato = 'in_titulus'",
+            [mb_substr($repertorio, 0, 60), $id]
+        ) > 0;
     }
 
     public function segnaFirmataDirettore(int $id): void
@@ -409,7 +453,7 @@ final class IncaricoRepository
     {
         $this->db->esegui(
             "UPDATE tutorato_incarichi SET luogo_nascita = '', data_nascita = NULL, comune_residenza = '', indirizzo = '', civico = '', codice_fiscale = '', email = '', telefono = '',
-                              studente_firma_json = NULL, nota_studente = NULL, file_pdf = NULL, file_segnato = NULL, fine_pdf = NULL, token_studente = NULL, token_docente = NULL, token_direttore = NULL, token_fine = NULL, anonimizzata = 1 WHERE id = ?",
+                              studente_firma_json = NULL, nota_studente = NULL, file_pdf = NULL, file_segnato = NULL, fine_pdf = NULL, token_studente = NULL, token_docente = NULL, token_direttore = NULL, token_fine = NULL, iter_motivo = '', iter_respinto = '', iter_riserva = '', anonimizzata = 1 WHERE id = ?",
             [$id]
         );
     }

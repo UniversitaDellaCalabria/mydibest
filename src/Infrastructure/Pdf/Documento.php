@@ -356,7 +356,7 @@ final class Documento
         $this->y = $top + $h + (float)($o['dopo'] ?? 8);
     }
 
-    // Spazio con nome per una firma visibile (Aruba lo usa per l'aspetto della firma PAdES): titolo, riga, nome
+    // Spazio con nome per una firma (la posizione resta nei segnaposto del documento): titolo, riga, nome
     public function spazioFirma(string $nome, string $titolo, string $sotto, float $x, float $l, float $h = 62): void
     {
         $top = $this->y;

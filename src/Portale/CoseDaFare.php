@@ -70,6 +70,12 @@ final class CoseDaFare
         return $out;
     }
 
+    /** Lettere firmate dal docente che non hanno il link del Direttore: con l'iter «approva e firma» aspettano di andare a Titulus. */
+    public function tutoratoLettereDaInviare(): int
+    {
+        return (int) $this->db->valore("SELECT COUNT(*) FROM tutorato_incarichi WHERE stato = 'firmata_docente' AND (token_direttore IS NULL OR token_direttore = '')");
+    }
+
     /** Lettere (non annullate né anonimizzate) con righe del registro inviate dal tutor e non ancora decise dal docente: registri da controllare. */
     public function tutoratoRegistriDaControllare(): int
     {
@@ -84,7 +90,13 @@ final class CoseDaFare
      */
     public function convenzioniDaPrendereInCarico(): int
     {
-        return (int) $this->db->valore("SELECT COUNT(*) FROM convenzioni_compilate cc WHERE cc.stato_iter IN ('caricata_scuola', 'in_carico', 'da_firmare', 'firmata_direttore') AND " . \App\Fsl\ConvenzioneCompilataRepository::SQL_CONTA);
+        return (int) $this->db->valore("SELECT COUNT(*) FROM convenzioni_compilate cc WHERE cc.stato_iter IN ('caricata_scuola', 'in_carico', 'da_firmare', 'firmata_direttore', 'in_titulus') AND " . \App\Fsl\ConvenzioneCompilataRepository::SQL_CONTA);
+    }
+
+    /** Convenzioni registrate dopo l'iter «approva e firma» con la PEC alla scuola ancora da mandare a mano. */
+    public function pecScuoleDaMandare(): int
+    {
+        return (int) $this->db->valore("SELECT COUNT(*) FROM convenzioni_compilate WHERE stato_iter = 'protocollata' AND " . \App\Fsl\PecScuola::sqlDaMandare());
     }
 
     /**

@@ -9,7 +9,7 @@ use App\Protocollo\ProtocolloRepository;
 use Throwable;
 
 /**
- * Protocollo definitivo automatico della convenzione FSL: appena il Direttore ha firmato (con Aruba o ricaricando il file), il PDF firmato parte per
+ * Protocollo definitivo automatico della convenzione FSL: appena il Direttore ha firmato (con U-Sign o ricaricando il file), il PDF firmato parte per
  * Titulus con la validità e i docenti già decisi dall'ufficio alla presa in carico, il numero ricevuto si registra e la convenzione entra nel registro.
  *
  * Parte SOLO se il collegamento a Titulus è pronto, c'è la regola, l'interruttore «protocollo automatico dopo la firma» (admin/protocollo.php,
@@ -41,13 +41,15 @@ final class ProtocolloAutomaticoConvenzioneFsl
     }
 
     /**
-     * Subito dopo la firma del Direttore. @return string|null null se non c'era niente da fare o è andato tutto bene; altrimenti il motivo per cui non è partito o non è riuscito
+     * Subito dopo la firma del Direttore. Parte con l'interruttore acceso e anche, a interruttore spento, per le convenzioni arrivate al Direttore perché
+     * Titulus ha rifiutato l'iter «approva e firma» (riserva): lì il protocollo normale lo ha già deciso l'ufficio con «Invia al protocollo».
+     * @return string|null null se non c'era niente da fare o è andato tutto bene; altrimenti il motivo per cui non è partito o non è riuscito
      */
     public function dopoFirma(int $id): ?string
     {
         try {
             $cc = $this->compilate->perId($id);
-            if (!$cc || (string) $cc['stato_iter'] !== Costanti::ITER_FIRMATA || !$this->acceso() || !$this->protocolla->disponibile()) {
+            if (!$cc || (string) $cc['stato_iter'] !== Costanti::ITER_FIRMATA || (!$this->acceso() && (string) ($cc['iter_riserva'] ?? '') === '') || !$this->protocolla->disponibile()) {
                 return null;
             }
             // Un esito incerto, un'approvazione in corso o un numero dato a un file di prima della stessa compilazione fermano l'automatico: li decide l'ufficio

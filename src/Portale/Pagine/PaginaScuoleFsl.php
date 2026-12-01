@@ -313,7 +313,7 @@ final class PaginaScuoleFsl implements Pagina
             foreach ($c['files'] as $f) {
                 $haFile = $haFile || $f['quale'] === 'scuola';
             }
-            $aperte[$i]['passi_html'] = ui_passi(PassiConvenzione::passi(), PassiConvenzione::corrente((string) $c['stato_iter'], $haFile), 'piccolo', 'Dove si trova la convenzione');
+            $aperte[$i]['passi_html'] = ui_passi(PassiConvenzione::passi((string) $c['stato_iter']), PassiConvenzione::corrente((string) $c['stato_iter'], $haFile), 'piccolo', 'Dove si trova la convenzione');
         }
 
         return $aperte;

@@ -174,9 +174,10 @@ $opt = function (array $voci, $sel) use ($h): string {
     <h2 class="h5 fw-bold">Protocollo automatico dopo la firma del Direttore</h2>
     <p class="small text-secondary mb-2">Se è acceso, appena il Direttore ha firmato il portale manda <strong>da solo</strong> la convenzione a Titulus e la registra, con le date di validità e i docenti già decisi alla presa in carico.
         Parte solo se il collegamento è attivo, c'è la regola per le convenzioni e <strong>il file non ha avvisi sulla firma</strong>. Se Titulus non risponde o dà un errore la firma resta salvata e l'ufficio vede il motivo nel pannello, con «Invia al protocollo» e il numero a mano. Se la risposta di Titulus si perde il portale <strong>non riprova</strong>: l'esito è incerto e lo verifica l'ufficio. Di partenza è <strong>spento</strong>.</p>
+    <p class="small text-secondary mb-2">Vale per la firma del Direttore <strong>nel portale</strong>. Con le configurazioni in azione «iter» il Direttore firma in Titulus e questi interruttori non servono: la convenzione di tesi parte da sola al caricamento se i controlli sono a posto, e dopo un rifiuto di Titulus il protocollo parte anche a interruttore spento.</p>
     <form method="POST" class="d-flex flex-column gap-1"><?php csrf_field(); ?>
         <label class="form-check"><input class="form-check-input" type="checkbox" name="automatico_fsl" value="1"<?php echo (int)($c['automatico_fsl'] ?? 0) ? ' checked' : ''; ?>> <strong>Convenzioni FSL</strong>: protocollo automatico dopo la firma</label>
-        <label class="form-check"><input class="form-check-input" type="checkbox" name="automatico_tesi" value="1"<?php echo (int)($c['automatico_tesi'] ?? 0) ? ' checked' : ''; ?>> <strong>Convenzioni di tesi</strong>: protocollo automatico dopo la firma <span class="text-secondary small">(il PDF firmato parte con la validità decisa in «Controlla la convenzione»; con un avviso sulla firma o un esito incerto non parte)</span></label>
+        <label class="form-check"><input class="form-check-input" type="checkbox" name="automatico_tesi" value="1"<?php echo (int)($c['automatico_tesi'] ?? 0) ? ' checked' : ''; ?>> <strong>Convenzioni di tesi</strong>: protocollo automatico dopo la firma <span class="text-secondary small">(il PDF firmato parte con la validità decisa in «Controlla la convenzione», o dalla data del protocollo per 5 anni; con un avviso sulla firma o un esito incerto non parte)</span></label>
         <div><button class="btn btn-danger fw-bold mt-1" type="submit" name="salva_automatici" value="1"><i class="fa fa-save me-1" aria-hidden="true"></i>Salva</button></div>
     </form>
 </div></div>
@@ -204,11 +205,11 @@ $opt = function (array $voci, $sel) use ($h): string {
             $dedicata = $vale && (string)$vale['applica_a'] === (string)$ctx;
             $dove = match (true) {
                 $ctx === 'convenzione_fsl' => 'Formazione Scuola Lavoro → Scuole e convenzioni, scheda della scuola (presa in carico della convenzione firmata)',
-                $ctx === 'convenzione_fsl_definitivo' => 'Formazione Scuola Lavoro → Scuole e convenzioni, scheda della scuola (firmate dal Direttore: protocollo definitivo).',
+                $ctx === 'convenzione_fsl_definitivo' => 'Formazione Scuola Lavoro → Scuole e convenzioni, scheda della scuola (protocollo definitivo dopo la firma del Direttore; in azione «iter»: «Invia al protocollo», prima della firma).',
                 $ctx === 'convenzione_tesi' => 'Convenzioni di tesi (presa in carico della convenzione firmata)',
-                $ctx === 'convenzione_tesi_definitivo' => 'Convenzioni di tesi (firmate dal Direttore: protocollo definitivo).',
+                $ctx === 'convenzione_tesi_definitivo' => 'Convenzioni di tesi (protocollo definitivo dopo la firma del Direttore; in azione «iter»: parte prima della firma).',
                 str_starts_with($ctx, \App\Protocollo\Costanti::PREFISSO_USCITA) => 'Pratiche → attestato firmato: protocollo in uscita (documento in partenza all\'azienda)',
-                $ctx === 'tutorato_lettera' => 'Tutorato → lettera di incarico firmata da tutti',
+                $ctx === 'tutorato_lettera' => 'Tutorato → lettera di incarico firmata da tutti (in azione «iter»: dopo la firma del docente)',
                 $ctx === 'tutorato' => 'Vale per la lettera di tutorato se manca quella dedicata',
                 str_starts_with($ctx, \App\Protocollo\Costanti::PREFISSO_PRATICA) => 'Pratiche → domanda all\'Ufficio protocollo',
                 default => '',

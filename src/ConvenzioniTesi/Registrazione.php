@@ -11,7 +11,8 @@ use App\Core\Sito;
 use App\Infrastructure\Pdf\VerificaFirme;
 use App\Infrastructure\Storage\Upload;
 use App\Protocollo\ProtocolloRepository;
-use App\Tutorato\FirmaRemota;
+use App\Protocollo\SeguitiIter;
+use App\Protocollo\SeguitoIter;
 use App\Tutorato\VerificaPdfFirmato;
 use App\Uffici\Direzione;
 use App\Uffici\UfficiRepository;
@@ -25,8 +26,12 @@ final class Registrazione
         // si risolve solo a firma fatta: se Titulus non è configurato non succede niente, e un errore non può mai far fallire la firma.
         $c->set(ServizioConvenzioniTesi::class, static fn (Container $c): ServizioConvenzioniTesi => (new ServizioConvenzioniTesi(
             $c->get(ConvenzioneTesiRepository::class), $c->get(ModelloConvenzione::class), $c->get(NotificheConvenzioniTesi::class), $c->get(Direzione::class),
-            $c->get(UfficiRepository::class), $c->get(FirmaRemota::class), $c->get(VerificaPdfFirmato::class), $c->get(VerificaFirme::class), $c->get(Upload::class),
+            $c->get(UfficiRepository::class), $c->get(VerificaPdfFirmato::class), $c->get(VerificaFirme::class), $c->get(Upload::class),
             $c->get(Database::class), $c->get(Orologio::class), $c->get(Sito::class), $c->get(ProtocolloRepository::class)
-        ))->conDopoFirma(static fn (int $id): ?string => $c->get(ProtocolloAutomaticoConvenzioneTesi::class)->dopoFirma($id)));
+        ))->conDopoFirma(static fn (int $id): ?string => $c->get(ProtocolloAutomaticoConvenzioneTesi::class)->dopoFirma($id))
+            // con la regola in azione «iter» il file che l'azienda carica, se passa i controlli, va da solo a Titulus
+            ->conDopoCaricamento(static fn (int $id): ?string => $c->get(AvvioIterTesi::class)->dopoCaricamento($id)));
+        // Iter «approva e firma»: cosa succede alla convenzione quando Titulus rifiuta, conclude o respinge
+        $c->set(SeguitiIter::chiave(ProtocollaDefinitivaTesiInTitulus::RIF), static fn (Container $c): SeguitoIter => $c->get(SeguitoTesi::class));
     }
 }

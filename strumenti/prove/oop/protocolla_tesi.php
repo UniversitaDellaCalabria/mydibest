@@ -43,7 +43,7 @@ $repo_pe = $app_pe->get(ProtocolloRepository::class);
 $cifr_pe = new Cifratura('frase-di-prova-per-titulus-lunga');
 $cfg_pe = new ConfiguratoreProtocollo($repo_pe, $cifr_pe);
 $svc_pe = new ServizioProtocollo($repo_pe, $cifr_pe, $fab_pe, new GeneratoreXml());
-$prot_pe = new ProtocollaConvenzioneTesiInTitulus($app_pe->get(ServizioConvenzioniTesi::class), new InvioProtocollo($svc_pe, $repo_pe));
+$prot_pe = new ProtocollaConvenzioneTesiInTitulus($app_pe->get(ServizioConvenzioniTesi::class), new InvioProtocollo($svc_pe, $repo_pe), $repo_pe);
 
 $cartella_pe = $app_pe->get(Sito::class)->radice() . '/' . \App\ConvenzioniTesi\Costanti::DIR_FIRMATE;
 if (!is_dir($cartella_pe)) mkdir($cartella_pe, 0775, true);

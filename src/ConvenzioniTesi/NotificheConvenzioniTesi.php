@@ -96,6 +96,18 @@ final class NotificheConvenzioniTesi
     }
 
     /** Allo studente che ha invitato l'azienda: la convenzione è stipulata, la tesi può cominciare. */
+    /** La convenzione firmata e protocollata, con il file allegato (o, se è troppo grande, il link). @param array{path: string, nome: string}|null $allegato */
+    public function stipulataConFile(string $email, string $azienda, string $token, string $protocollo, string $dal, string $al, ?array $allegato): bool
+    {
+        $d = static fn (string $x): string => $x !== '' ? date('d/m/Y', (int) strtotime($x)) : '';
+        $dove = $allegato !== null
+            ? 'In allegato trovi la convenzione firmata; la puoi scaricare anche dalla tua pagina personale.'
+            : 'Il file è troppo grande per l\'email: scaricalo dalla tua pagina personale, con il pulsante qui sotto.';
+
+        return filter_var($email, FILTER_VALIDATE_EMAIL) !== false && $this->invio->invia($email, 'tesi_stipulata_file',
+            ['azienda' => $azienda, 'protocollo' => $protocollo, 'dal' => $d($dal), 'al' => $d($al), 'dove' => $dove], $this->linkAzienda($token), $allegato !== null ? [$allegato] : []);
+    }
+
     public function stipulataAlloStudente(string $email, string $azienda, string $linkPratica): bool
     {
         return $this->scrivi($email, 'tesi_studente_stipulata', ['azienda' => $this->nomeAzienda($azienda)], $linkPratica);
@@ -133,26 +145,21 @@ final class NotificheConvenzioniTesi
     }
 
     /** @param list<string> $destinatari */
-    public function firmataCaricata(array $destinatari, string $azienda, string $firmatario, bool $sostituita): int
+    public function firmataCaricata(array $destinatari, string $azienda, string $firmatario, bool $sostituita, bool $conIter = false): int
     {
-        return $this->alUfficio($destinatari, 'tesi_firmata_caricata', ['azienda' => $azienda, 'azione' => $sostituita ? 'caricato una nuova versione della' : 'caricato la', 'firmatario_testo' => $firmatario !== '' ? ' (firma di ' . $firmatario . ')' : '']);
+        // con la firma in Titulus non si protocolla in entrata: l'avviso dice cosa fare
+        return $this->alUfficio($destinatari, $conIter ? 'tesi_firmata_caricata_iter' : 'tesi_firmata_caricata', ['azienda' => $azienda, 'azione' => $sostituita ? 'caricato una nuova versione della' : 'caricato la', 'firmatario_testo' => $firmatario !== '' ? ' (firma di ' . $firmatario . ')' : '']);
     }
 
-    public function firmaRichiesta(string $email, string $nome, string $azienda, string $tokenDirettore): bool
+    public function firmaRichiesta(string $email, string $nome, string $azienda, string $tokenDirettore, bool $protocollataInEntrata = true): bool
     {
-        return $this->scrivi($email, 'tesi_firma_richiesta', ['direttore' => $nome, 'azienda' => $azienda], $this->sito->urlBase() . '/firma_convenzione_tesi.php?t=' . urlencode($tokenDirettore));
+        return $this->scrivi($email, 'tesi_firma_richiesta', ['direttore' => $nome, 'azienda' => $azienda, 'ingresso' => $protocollataInEntrata ? ' e protocollata in entrata' : ''], $this->sito->urlBase() . '/firma_convenzione_tesi.php?t=' . urlencode($tokenDirettore));
     }
 
     /** @param list<string> $destinatari */
     public function firmataDalDirettore(array $destinatari, string $azienda): int
     {
         return $this->alUfficio($destinatari, 'tesi_firmata_direttore', ['azienda' => $azienda]);
-    }
-
-    /** La firma del Direttore era stata fatta ma conservata e NON registrata, perché nel frattempo la convenzione è cambiata: serve una firma nuova. @param list<string> $destinatari */
-    public function firmaNonRegistrata(array $destinatari, string $azienda, string $motivo): int
-    {
-        return $this->alUfficio($destinatari, 'tesi_firma_non_registrata', ['azienda' => $azienda, 'motivo' => $motivo]);
     }
 
     /** @param list<string> $destinatari @param list<array<string, string|null>> $convenzioni */

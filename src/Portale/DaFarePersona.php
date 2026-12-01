@@ -114,7 +114,7 @@ final class DaFarePersona
             "SELECT email FROM pratiche_conferme WHERE stato = 'attesa'",
             "SELECT email FROM pratiche_firme WHERE stato = 'attesa'",
             "SELECT docente_email FROM tutorato_incarichi WHERE stato IN ('confermata', 'protocollata') AND docente_email <> ''",
-            "SELECT b.direttore_email FROM tutorato_incarichi i JOIN tutorato_bandi b ON b.id = i.bando_id WHERE i.stato = 'firmata_docente' AND b.direttore_email <> ''",
+            "SELECT b.direttore_email FROM tutorato_incarichi i JOIN tutorato_bandi b ON b.id = i.bando_id WHERE i.stato = 'firmata_docente' AND i.token_direttore <> '' AND b.direttore_email <> ''",
             "SELECT email FROM prenotazioni WHERE valutazione_inviata IS NOT NULL AND valutazione_inviata >= NOW() - INTERVAL 90 DAY",
             "SELECT pr.email FROM prenotazioni pr JOIN turni t ON t.id = pr.turno_id JOIN progetti_dettagli pd ON pd.evento_id = t.evento_id WHERE pd.attestati = 1 AND pr.email <> ''",
             "SELECT email FROM convenzioni_compilate WHERE stato_iter IN ('', 'rifiutata') AND email <> '' AND creata_il >= NOW() - INTERVAL 1 YEAR",
@@ -327,7 +327,7 @@ final class DaFarePersona
         $membro = (int) $this->db->valore("SELECT COUNT(*) FROM uffici_persone p JOIN uffici u ON u.id = p.ufficio_id WHERE u.chiave = 'convenzioni_tesi' AND LOWER(p.email) = ?", [$email]) > 0;
         $stati = "'" . implode("','", CostantiTesi::DA_FARE_UFFICIO) . "'";
         $r = $membro ? $this->db->righe("SELECT azienda, email, stato, DATEDIFF(NOW(), COALESCE(aggiornata_il, creata_il)) AS gg FROM convenzioni_tesi WHERE stato IN ($stati) ORDER BY COALESCE(aggiornata_il, creata_il) LIMIT " . $this->limite) : [];
-        $cosa = [CostantiTesi::MODIFICHE => 'modifiche agli articoli da valutare', CostantiTesi::CARICATA => 'firmata dall\'azienda: da protocollare in entrata', CostantiTesi::IN_CARICO => 'da mandare al Direttore', CostantiTesi::FIRMATA => 'firmata dal Direttore: da protocollare in uscita'];
+        $cosa = [CostantiTesi::MODIFICHE => 'modifiche agli articoli da valutare', CostantiTesi::CARICATA => 'firmata dall\'azienda: da controllare e protocollare', CostantiTesi::IN_CARICO => 'da mandare al Direttore', CostantiTesi::FIRMATA => 'firmata dal Direttore: da protocollare in uscita'];
 
         return $this->gruppo('tesi_ufficio', 'Convenzioni di tesi da seguire', 'fa-handshake', '#047857', count($r), $r, static fn (array $x): array => [
             'testo' => (string) ($x['azienda'] ?: $x['email']), 'dettaglio' => $cosa[$x['stato']] ?? (string) $x['stato'], 'link' => 'admin/convenzioni_tesi.php', 'giorni' => max(0, (int) $x['gg']),

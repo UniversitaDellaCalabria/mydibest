@@ -227,7 +227,7 @@ echo ui_tema_script();
                     <div class="d-flex flex-wrap gap-2"><input aria-label="Firmati" type="file" name="firmati[]" class="form-control form-control-sm" style="max-width: 320px;" accept=".pdf,.zip,application/pdf,application/zip" multiple required>
                         <button type="submit" class="btn btn-sm btn-danger fw-bold">Carica e registra</button></div>
                 </div></form>
-                <p class="small text-secondary mt-2 mb-0">«Firma» apre la pagina del documento, dove puoi firmare con la firma remota o scaricare il PDF, firmarlo sul tuo computer e ricaricarlo; con «Scarica i selezionati» ne prendi più d'uno in un solo ZIP, con i nomi che servono per ricaricarli. I più fermi stanno in alto.</p>
+                <p class="small text-secondary mt-2 mb-0">«Firma» apre la pagina del documento, dove puoi scaricare il PDF, firmarlo sul tuo computer e ricaricarlo (oppure usa «Firma con U-Sign» da qui); con «Scarica i selezionati» ne prendi più d'uno in un solo ZIP, con i nomi che servono per ricaricarli. I più fermi stanno in alto.</p>
             </div>
             <div class="col-lg-6">
                 <div class="fi-anteprima card border-0 shadow-sm" style="border-radius: 12px;"><div class="card-body">

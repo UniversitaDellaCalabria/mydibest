@@ -173,6 +173,12 @@ final class NotificheConvenzioni
         ], $this->linkScuola($tokenPagina));
     }
 
+    /** A un docente di riferimento: la convenzione è firmata e protocollata, la scarica dalla sua Area personale. */
+    public function perDocente(string $email, string $nome, string $scuola, string $protocollo): bool
+    {
+        return $this->alla($email, 'fsl_convenzione_docente', ['nome' => $nome !== '' ? $nome : 'docente', 'scuola' => $scuola, 'protocollo' => $protocollo], $this->sito->urlBase() . '/area_personale.php#convenzioni-docente');
+    }
+
     /** Al Direttore: una convenzione da firmare, con il suo link personale (accesso al portale richiesto). */
     public function firmaRichiesta(string $email, string $nomeDirettore, string $scuola, string $tokenDirettore): bool
     {
@@ -189,23 +195,6 @@ final class NotificheConvenzioni
         $n = 0;
         foreach ($destinatari as $a) {
             if ($this->alla($a, 'fsl_firmata_direttore', ['scuola' => $scuola], $this->linkPannello($compilazione))) {
-                ++$n;
-            }
-        }
-
-        return $n;
-    }
-
-    /**
-     * La firma del Direttore era stata fatta (firma remota) ma conservata e NON registrata, perché nel frattempo la convenzione è cambiata: serve una firma nuova.
-     *
-     * @param list<string> $destinatari
-     */
-    public function firmaNonRegistrata(string $scuola, array $destinatari, string $motivo, int $compilazione = 0): int
-    {
-        $n = 0;
-        foreach ($destinatari as $a) {
-            if ($this->alla($a, 'fsl_firma_non_registrata', ['scuola' => $scuola, 'motivo' => $motivo], $this->linkPannello($compilazione))) {
                 ++$n;
             }
         }

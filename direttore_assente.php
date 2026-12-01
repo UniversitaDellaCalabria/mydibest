@@ -34,7 +34,7 @@ require_once 'header.php';
         <p class="mb-1"><strong>Firma ora:</strong> <?php echo $ora['email'] === '' ? '<span class="text-danger">nessuno (la Direzione non è completa)</span>' : $h($ora['nome']) . ' · ' . $h($ora['email']); ?>
             <?php echo $ass['attiva'] ? '<span class="badge bg-warning text-dark ms-1">Direttore assente</span>' : '<span class="badge bg-success ms-1">Direttore in sede</span>'; ?></p>
         <p class="small text-secondary mb-2">Direttore: <strong><?php echo $dir ? $h($dir['nominativo']) : 'non indicato'; ?></strong> · Vice direttore: <strong><?php echo $vice ? $h($vice['nominativo']) : 'non indicato'; ?></strong>.
-            Con l'interruttore attivo i link di firma (convenzioni, certificati, attestati) e gli avvisi vanno al vice; spento, tornano al Direttore. Il vice ha comunque gli stessi permessi del Direttore.</p>
+            Con l'interruttore attivo i link di firma (convenzioni, certificati, attestati) e gli avvisi vanno al vice; spento, tornano al Direttore. Il vice ha comunque gli stessi permessi del Direttore. I documenti mandati all’iter di approvazione si firmano in Titulus e non dipendono da questo interruttore.</p>
         <form method="POST" class="d-flex flex-wrap gap-2 align-items-end"><?php csrf_field(); ?>
             <?php if ($ass['attiva']): ?>
                 <div class="small text-secondary">Attivo<?php echo $ass['da'] !== '' ? ' da ' . $h($ass['da']) : ''; ?><?php echo $ass['il'] ? ' il ' . $h(date('d/m/Y H:i', strtotime($ass['il']))) : ''; ?><?php echo $ass['fino'] ? ' · rientro il ' . $h(date('d/m/Y', strtotime($ass['fino']))) : ''; ?>.</div>

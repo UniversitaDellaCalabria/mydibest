@@ -22,6 +22,8 @@ final class Costanti
     public const ITER_IN_CARICO = 'in_carico';
     public const ITER_DA_FIRMARE = 'da_firmare';
     public const ITER_FIRMATA = 'firmata_direttore';
+    /** Mandata a Titulus in bozza con la voce d'indice «approva e firma»: il Direttore firma in Titulus (regola in azione «iter»). */
+    public const ITER_IN_TITULUS = 'in_titulus';
     public const ITER_RIFIUTATA = 'rifiutata';
     public const ITER_PROTOCOLLATA = 'protocollata';
     /** Compilazione doppia unita a un'altra dell'istituto (unita_in): non si lavora più, il suo link porta alla pagina che lo dice. */

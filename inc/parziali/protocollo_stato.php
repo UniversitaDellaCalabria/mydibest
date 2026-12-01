@@ -133,3 +133,43 @@ if (!function_exists('protocollo_file_azione')) {
         return [$r['ok'] ? 'File ripreso da Titulus e conservato.' : 'Da Titulus il file non arriva: ' . $r['messaggio'], $r['ok'] ? 'success' : 'warning'];
     }
 }
+
+// ---- Iter «approva e firma» (GiroIter): «Controlla adesso», dove l'ufficio scrive il numero a mano ------------------------------------------------------------
+//
+//   protocollo_iter_riquadro($conn, $rifTipo, $id, 'prot_controlla', '1', ['incarico_id' => '12']);      // nulla se il tipo non ha un seguito
+//   [$messaggio, $tipo] = protocollo_iter_azione($conn, $rifTipo, $id);                                 // nel gestore del POST
+//
+// Si chiama FUORI da un altro <form>, accanto a protocollo_stato_riquadro(): numero a mano e «Respinto» restano dove sono.
+
+if (!function_exists('protocollo_iter_riquadro')) {
+    /** @param array<string, string> $nascosti altri campi del modulo, nome => valore */
+    function protocollo_iter_riquadro($conn, string $rifTipo, int $id, string $nomeControlla, string $valore, array $nascosti = []): void
+    {
+        $it = \App\Core\App::per($conn)->get(\App\Protocollo\GiroIter::class)->situazione($rifTipo, $id);
+        if ($it === null) {
+            return;
+        }
+        $h = static fn ($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
+        $campi = '';
+        foreach ($nascosti as $nome => $v) {
+            $campi .= '<input type="hidden" name="' . $h($nome) . '" value="' . $h($v) . '">';
+        }
+        $daControllare = $it['stato'] === 'da_controllare'; ?>
+        <div class="alert <?php echo $daControllare ? 'alert-warning' : 'alert-info'; ?> py-2 px-3 small mb-2" role="<?php echo $daControllare ? 'alert' : 'status'; ?>" data-protocollo-iter="<?php echo $h($it['stato']); ?>">
+            <?php if ($daControllare): ?><strong>Da controllare in Titulus.</strong> Numero di protocollo <?php echo $h($it['numero']); ?>. <?php echo $h($it['motivo']); ?>
+            <?php else: ?>Il portale controlla da solo l'iter in Titulus.<?php echo $it['motivo'] !== '' ? ' Ultimo tentativo non riuscito: ' . $h($it['motivo']) : ''; ?>
+            <?php endif; ?>
+            <form method="POST" class="mt-1 mb-0"><?php csrf_field(); echo $campi; ?>
+                <button type="submit" name="<?php echo $h($nomeControlla); ?>" value="<?php echo $h($valore); ?>" class="btn btn-sm btn-outline-dark">Controlla adesso</button></form></div>
+    <?php }
+}
+
+if (!function_exists('protocollo_iter_azione')) {
+    /** «Controlla adesso» premuto dall'ufficio: il giro dell'iter per quel documento. @return array{0: string, 1: string} [messaggio, tipo: success|info|warning] */
+    function protocollo_iter_azione($conn, string $rifTipo, int $id): array
+    {
+        $r = \App\Core\App::per($conn)->get(\App\Protocollo\GiroIter::class)->controlla($rifTipo, $id);
+
+        return [$r['messaggio'], match ($r['esito']) { 'concluso' => 'success', 'in_corso', 'saltato' => 'info', default => 'warning' }];
+    }
+}

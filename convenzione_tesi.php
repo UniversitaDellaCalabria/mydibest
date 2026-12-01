@@ -74,7 +74,7 @@ $articoli = $svc->articoliStandard();
 $modificabile = \App\ConvenzioniTesi\ServizioConvenzioniTesi::modificabile($c);
 $pronta = $svc->pronta($c);
 $v = fn(string $k) => $h($errori && isset($_POST[$k]) ? $_POST[$k] : ($dati[$k] ?? ''));
-$passo = match ($stato) { $S::CARICATA => 1, $S::IN_CARICO, $S::DA_FIRMARE => 2, $S::FIRMATA => 3, $S::PROTOCOLLATA => 5, default => 0 };   // indice in Costanti::PASSI (5 = tutti fatti)
+$passo = match ($stato) { $S::CARICATA => 1, $S::IN_TITULUS, $S::IN_CARICO, $S::DA_FIRMARE => 2, $S::FIRMATA => 3, $S::PROTOCOLLATA => 5, default => 0 };   // indice in Costanti::PASSI (5 = tutti fatti)
 $scade_presto = $stato === $S::PROTOCOLLATA && !empty($c['valida_al']) && $c['valida_al'] <= date('Y-m-d', strtotime('+' . \App\ConvenzioniTesi\ServizioConvenzioniTesi::GIORNI_AVVISO_SCADENZA . ' days'));
 
 $page_cfg['titolo'] = 'Convenzione per la tesi';
@@ -92,7 +92,7 @@ require_once 'header.php';
     <p class="text-secondary">Accordo tra il <strong>Dipartimento di Biologia, Ecologia e Scienze della Terra</strong> dell'Università della Calabria e <strong><?php echo $h($c['azienda'] ?: $c['email']); ?></strong> per accogliere studenti che preparano la tesi.
         Si fa tutto da questa pagina, senza registrarsi: puoi chiuderla e riprendere dal link ricevuto per email.</p>
     <?php // Gli stessi passi, con le stesse parole, del pannello dell'ufficio (admin/convenzioni_tesi.php, fasi ①-⑥)
-    echo ui_passi(array_map(static fn (string $t): array => ['titolo' => $t], $S::PASSI), $passo, 'normale', 'Dove si trova la convenzione'); ?>
+    echo ui_passi(array_map(static fn (string $t): array => ['titolo' => $t], $S::passi($c)), $passo, 'normale', 'Dove si trova la convenzione'); ?>
     <?php echo flash_html(); ?>
     <?php if ($errori): ?><div class="alert alert-danger" role="alert"><strong>Controlla i dati:</strong><ul class="mb-0"><?php foreach ($errori as $e): ?><li><?php echo $h($e); ?></li><?php endforeach; ?></ul></div><?php endif; ?>
 
@@ -104,7 +104,7 @@ require_once 'header.php';
     <?php if ($stato === $S::PROTOCOLLATA): ?>
     <section id="stato" class="card border-0 shadow-sm mb-4" style="border-left:5px solid #16a34a !important;"><div class="card-body">
         <h2 class="h5 fw-bold"><i class="fa fa-circle-check text-success me-1" aria-hidden="true"></i>Convenzione stipulata</h2>
-        <p class="mb-2">Protocollo <strong><?php echo $h($c['protocollo']); ?></strong><?php echo $c['protocollo_data'] ? ' del ' . $h(date('d/m/Y', strtotime($c['protocollo_data']))) : ''; ?> · valida dal <strong><?php echo $h(date('d/m/Y', strtotime((string)$c['valida_dal']))); ?></strong> al <strong><?php echo $h(date('d/m/Y', strtotime((string)$c['valida_al']))); ?></strong>.</p>
+        <p class="mb-2">Protocollo <strong><?php echo $h($c['protocollo']); ?></strong><?php echo $c['protocollo_data'] ? ' del ' . $h(date('d/m/Y', strtotime($c['protocollo_data']))) : ''; ?><?php echo (string)($c['repertorio'] ?? '') !== '' ? ' · repertorio ' . $h($c['repertorio']) : ''; ?> · valida dal <strong><?php echo $h(date('d/m/Y', strtotime((string)$c['valida_dal']))); ?></strong> al <strong><?php echo $h(date('d/m/Y', strtotime((string)$c['valida_al']))); ?></strong>.</p>
         <?php if ($svc->fileDaScaricare($id, 'finale')): ?><a class="btn btn-success fw-bold" href="convenzione_tesi.php?t=<?php echo $h($tok); ?>&amp;scarica=finale"><i class="fa fa-file-pdf me-1" aria-hidden="true"></i>Scarica la convenzione firmata</a>
             <?php if ((string)($c['protocollato_origine'] ?? '') === 'copia'): ?><div class="small text-secondary mt-2">Il file firmato dal Direttore non viene mai modificato: questa è una copia con il numero di protocollo e la scritta «copia per consultazione».</div><?php endif; ?><?php endif; ?>
         <?php if ($c['consenso_elenco']): ?><p class="small text-secondary mt-3 mb-0">L'ente compare nell'<a href="aziende_convenzionate_tesi.php">elenco delle aziende convenzionate</a>.</p><?php endif; ?>
@@ -113,13 +113,13 @@ require_once 'header.php';
                 <button type="submit" name="rinnova" value="1" class="btn btn-danger fw-bold"><i class="fa fa-rotate me-1" aria-hidden="true"></i>Rinnova la convenzione</button></form>
         <?php endif; ?>
     </div></section>
-    <?php elseif (in_array($stato, [$S::CARICATA, $S::IN_CARICO, $S::DA_FIRMARE, $S::FIRMATA], true)): ?>
+    <?php elseif (in_array($stato, [$S::CARICATA, $S::IN_TITULUS, $S::IN_CARICO, $S::DA_FIRMARE, $S::FIRMATA], true)): ?>
     <section id="stato" class="card border-0 shadow-sm mb-4 ui-bsx-5-blu"><div class="card-body">
-        <h2 class="h5 fw-bold"><i class="fa fa-hourglass-half me-1 text-primary" aria-hidden="true"></i>Il Dipartimento sta completando la convenzione</h2>
+        <h2 class="h5 fw-bold"><i class="fa fa-hourglass-half me-1 text-primary" aria-hidden="true"></i>Il Dipartimento sta <?php echo $stato === $S::IN_TITULUS ? 'firmando' : 'completando'; ?> la convenzione</h2>
         <ul class="mb-2">
             <li>Convenzione firmata ricevuta il <?php echo $h(date('d/m/Y', strtotime((string)$c['firmata_il']))); ?>.</li>
             <?php if ($c['protocollo_ingresso']): ?><li>Presa in carico: protocollo in entrata <strong><?php echo $h($c['protocollo_ingresso']); ?></strong>.</li><?php endif; ?>
-            <?php if (in_array($stato, [$S::DA_FIRMARE, $S::IN_CARICO], true)): ?><li>È alla firma del Direttore.</li><?php elseif ($stato === $S::FIRMATA): ?><li>Firmata dal Direttore: manca il protocollo definitivo.</li><?php endif; ?>
+            <?php if (in_array($stato, [$S::DA_FIRMARE, $S::IN_CARICO], true)): ?><li>È alla firma del Direttore.</li><?php elseif ($stato === $S::IN_TITULUS): ?><li>La sta firmando il Direttore: non devi fare altro e non puoi più sostituire il file.</li><?php elseif ($stato === $S::FIRMATA): ?><li>Firmata dal Direttore: manca il protocollo definitivo.</li><?php endif; ?>
         </ul>
         <p class="small text-secondary mb-2">Ti scriviamo appena la convenzione è stipulata: potrai scaricarla da questa pagina.</p>
         <?php if ($svc->fileDaScaricare($id, 'azienda')): ?><a class="btn btn-sm btn-outline-secondary" href="convenzione_tesi.php?t=<?php echo $h($tok); ?>&amp;scarica=firmata"><i class="fa fa-file-pdf me-1" aria-hidden="true"></i>Il file che hai caricato</a><?php endif; ?>

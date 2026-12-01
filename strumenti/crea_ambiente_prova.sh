@@ -673,10 +673,7 @@ scrivi_env() {   # $1 = password db, $2 = email di prova
         echo "# Uguale a quella del sito vero: serve per leggere la password di Titulus salvata nel database"
         echo "CIFRATURA_CHIAVE=$(leggi_env "$vero" CIFRATURA_CHIAVE)"
         echo
-        echo "# Firme remote Aruba e notifiche push: vuote di proposito (dalla copia non parte nulla di vero)"
-        echo "ARUBA_ARSS_URL="
-        echo "ARUBA_ARSS_DOMINIO=frRESIGN"
-        echo "ARUBA_ARSS_CERTID=AS0"
+        echo "# Notifiche push: vuote di proposito (dalla copia non parte nulla di vero)"
         echo "PUSH_VAPID_PUBLIC="
         echo "PUSH_VAPID_PRIVATE="
         echo "PUSH_VAPID_SUBJECT="

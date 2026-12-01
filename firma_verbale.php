@@ -1,7 +1,7 @@
 <?php
 // firma_verbale.php - Firma digitale PAdES del verbale di una seduta (link personale dall'email): prima il segretario
-// verbalizzante, poi il coordinatore. Con la firma remota Aruba (se configurata nel .env) si firma dal portale; altrimenti
-// si scarica il PDF, si firma in PAdES e si ricarica. I .p7m (CAdES) non sono accettati. Logica in inc/sedute.php.
+// verbalizzante, poi il coordinatore. Si firma con U-Sign dalla scrivania delle firme (firme.php) oppure si scarica il PDF,
+// si firma in PAdES e si ricarica. I .p7m (CAdES) non sono accettati. Logica in inc/sedute.php.
 require_once __DIR__ . '/middleware.php';
 
 $h = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
@@ -19,18 +19,8 @@ if ($s && $io && isset($_GET['pdf']) && ($f = percorso_verbale_pdf($s))) {
 }
 if ($s && $io && $_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_verify($_POST['csrf_token'] ?? '');
-    $err = null;
-    if (isset($_POST['firma_remota'])) {
-        if (!check_rate_limit($conn, 'firma_remota', 10, 900)) $err = "Troppi tentativi: riprova tra qualche minuto.";
-        else {
-            [$firmato, $err] = firma_remota_aruba((string)file_get_contents(percorso_verbale_pdf($s)), (string)($_POST['utente'] ?? ''), (string)($_POST['password'] ?? ''), (string)($_POST['otp'] ?? ''), null, 'Il ' . ucfirst($chi));
-            if ($firmato) $err = registra_firma_verbale($conn, (int)$s['id'], $firmato, 'firma remota Aruba');
-        }
-    } elseif (isset($_POST['carica'])) {
-        $f = $_FILES['pdf_firmato'] ?? null;
-        $err = (!$f || ($f['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || $f['size'] > 30 * 1024 * 1024) ? "Scegli il PDF firmato (fino a 30 MB)." : registra_firma_verbale($conn, (int)$s['id'], (string)file_get_contents($f['tmp_name']), 'PDF firmato caricato');
-    }
-    unset($_POST['password'], $_POST['otp']);
+    $f = isset($_POST['carica']) ? ($_FILES['pdf_firmato'] ?? null) : null;
+    $err = (!$f || ($f['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || $f['size'] > 30 * 1024 * 1024) ? "Scegli il PDF firmato (fino a 30 MB)." : registra_firma_verbale($conn, (int)$s['id'], (string)file_get_contents($f['tmp_name']), 'PDF firmato caricato');
     flash_set($err ?? ($s['verbale_stato'] === 'segretario' ? "Firma registrata: il verbale passa al coordinatore." : "Firma registrata: il verbale è firmato."), $err ? 'danger' : 'success');
     header('Location: firma_verbale.php?t=' . urlencode($tok) . '&r=' . time()); exit;
 }
@@ -52,19 +42,9 @@ require_once 'header.php';
         <div class="row g-3">
             <div class="col-lg-5">
                 <div class="alert alert-info small"><i class="fa fa-circle-info me-1" aria-hidden="true"></i>Firma richiesta: <strong><?php echo $h($chi); ?></strong>, in formato <strong>PAdES</strong> (firma dentro il PDF). Il formato CAdES (.p7m) non è accettato.</div>
-                <?php if (firma_remota_disponibile()): ?>
-                <form method="POST" class="card border-0 shadow-sm mb-3" style="border-left:5px solid #047857 !important;" autocomplete="off"><div class="card-body">
-                    <?php csrf_field(); ?>
-                    <h2 class="h6 fw-bold"><i class="fa fa-signature me-1 text-success" aria-hidden="true"></i>Firma remota Aruba</h2>
-                    <label class="form-label small fw-bold mb-0" for="frU">Utente della firma remota</label><input class="form-control form-control-sm mb-2" id="frU" name="utente" required autocomplete="off">
-                    <label class="form-label small fw-bold mb-0" for="frP">Password / PIN</label><input type="password" class="form-control form-control-sm mb-2" id="frP" name="password" required autocomplete="off">
-                    <label class="form-label small fw-bold mb-0" for="frO">Codice OTP</label><input class="form-control form-control-sm mb-2" id="frO" name="otp" required inputmode="numeric" autocomplete="one-time-code" style="max-width:160px;">
-                    <button type="submit" name="firma_remota" value="1" class="btn btn-success fw-bold"><i class="fa fa-pen-nib me-1" aria-hidden="true"></i>Firma in PAdES</button>
-                </div></form>
-                <?php endif; ?>
                 <form method="POST" enctype="multipart/form-data" class="card border-0 shadow-sm"><div class="card-body">
                     <?php csrf_field(); ?>
-                    <h2 class="h6 fw-bold"><i class="fa fa-upload me-1" aria-hidden="true"></i><?php echo firma_remota_disponibile() ? 'Oppure: scarica, firma e ricarica' : 'Scarica, firma e ricarica'; ?></h2>
+                    <h2 class="h6 fw-bold"><i class="fa fa-upload me-1" aria-hidden="true"></i>Scarica, firma e ricarica</h2>
                     <ol class="small ps-3 mb-2"><li><a href="firma_verbale.php?t=<?php echo $h(urlencode($tok)); ?>&amp;pdf=1&amp;scarica=1">Scarica il PDF</a> del verbale.</li>
                         <li>Firmalo con il tuo strumento di firma (es. ArubaSign, Dike, Acrobat) scegliendo <strong>PAdES</strong> (PDF), non CAdES (.p7m).</li><li>Carica qui il PDF firmato, senza modificarlo.</li></ol>
                     <input type="file" name="pdf_firmato" class="form-control form-control-sm mb-2" accept=".pdf,application/pdf" required aria-label="PDF firmato in PAdES" data-pdf-firmato="firmato"><script src="assets/js/controllo-pdf-firmato.js" defer></script>

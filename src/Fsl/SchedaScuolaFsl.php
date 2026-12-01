@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Fsl;
 
 use App\Anagrafi\ServizioScuole;
+use App\Protocollo\ProtocolloRepository;
 use App\Anagrafi\Testi;
 use App\Core\Database;
 use App\Core\Orologio;
@@ -35,7 +36,8 @@ final class SchedaScuolaFsl
         private PeriodiConvenzione $periodi,
         private Orologio $orologio,
         private RubricaDocentiScuola $rubrica,
-        private IterNellaScheda $iter
+        private IterNellaScheda $iter,
+        private ProtocolloRepository $protocollo
     ) {
     }
 
@@ -69,6 +71,14 @@ final class SchedaScuolaFsl
             return null;
         }
 
+        // Con la firma in Titulus: la compilazione caricata senza una PEC della scuola e il documento firmato da controllare (come nell'elenco)
+        $conIter = AvvioIterFsl::regolaInIter($this->protocollo);
+        $pecDi = array_column($sedi, 'pec', 'codice');
+        foreach ($compilazioni as $i => $c) {
+            $compilazioni[$i]['pec_manca'] = $conIter && $c['stato_iter'] === Costanti::ITER_CARICATA && !AvvioIterFsl::haPec($pecDi[(string) ($c['riga']['scuola_codice'] ?? '')] ?? '', $anagrafe['pec'] ?? '');
+            $compilazioni[$i]['iter_controllare'] = $c['stato_iter'] === Costanti::ITER_IN_TITULUS
+                && (string) ($this->protocollo->iterApertoDelDocumento(ProtocollaDefinitivaFslInTitulus::RIF, (int) $c['id'])['iter_stato'] ?? '') === 'da_controllare';
+        }
         $conv = $this->convenzione($registro, $compilazioni, $oggi, $tra);
         $iterAperti = $this->iter->arricchisci($conv['in_corso']);
         $iterPrincipale = null;
@@ -239,7 +249,7 @@ final class SchedaScuolaFsl
             $out[] = ['voce' => 'Originale', 'url' => 'convenzione_file.php?c=' . $id . '&f=orig', 'data' => $giorno($r['originale_il'] ?? '') ?: $protocollata, 'origine' => 'ripreso da Titulus'];
         }
         if (!empty($r['file_protocollato'])) {
-            $out[] = ['voce' => 'Documento protocollato', 'url' => 'convenzione_file.php?c=' . $id . '&f=prot', 'data' => $protocollata, 'origine' => 'caricato dall\'ufficio'];
+            $out[] = ['voce' => 'Documento protocollato', 'url' => 'convenzione_file.php?c=' . $id . '&f=prot', 'data' => $protocollata, 'origine' => !empty($r['protocollato_da_titulus']) ? 'firmato in Titulus' : 'caricato dall\'ufficio'];
         } elseif (!empty($c['file_convenzione'])) {
             $out[] = ['voce' => 'Documento protocollato', 'url' => 'convenzione_file.php?id=' . (int) $c['id'] . '&f=conv', 'data' => $registrata, 'origine' => 'copia del portale con la segnatura'];
         } elseif (!empty($r['file_originale']) && !empty($r['file_definitivo'])) {
@@ -259,7 +269,7 @@ final class SchedaScuolaFsl
      */
     private function cose(array $conv, array $iterAperti, array $compilazioni, int $scoperte, bool $aMano, int $elenchi = 0, int $autorizzazioni = 0): array
     {
-        $righe = array_map(static fn (array $c): array => ['id' => $c['id'], 'stato_iter' => $c['stato_iter'], 'compilata' => $c['compilata'], 'da_confermare' => count($c['da_confermare']), 'titulus' => (string) ($c['titulus']['stato'] ?? 'libero')], $iterAperti);
+        $righe = array_map(static fn (array $c): array => ['id' => $c['id'], 'stato_iter' => $c['stato_iter'], 'compilata' => $c['compilata'], 'da_confermare' => count($c['da_confermare']), 'titulus' => (string) ($c['titulus']['stato'] ?? 'libero'), 'pec_manca' => !empty($c['pec_manca']), 'iter_controllare' => !empty($c['iter_controllare'])], $iterAperti);
         $integrazioni = 0;
         foreach ($conv['registro'] as $r) {
             foreach ($r['integrazioni'] as $a) {
@@ -270,7 +280,7 @@ final class SchedaScuolaFsl
         foreach ($compilazioni as $c) {
             $messaggi += $c['archiviata'] ? 0 : (int) $c['non_letti'];
         }
-        $r = StatoConvenzioneScuola::cose($righe, ['stato' => $conv['stato'], 'scadenza' => $conv['scadenza'], 'n_messaggi' => $messaggi, 'n_integrazioni' => $integrazioni, 'n_scoperte' => $scoperte, 'a_mano' => $aMano, 'n_elenchi' => $elenchi, 'n_autorizzazioni' => $autorizzazioni]);
+        $r = StatoConvenzioneScuola::cose($righe, ['stato' => $conv['stato'], 'scadenza' => $conv['scadenza'], 'n_messaggi' => $messaggi, 'n_integrazioni' => $integrazioni, 'n_pec' => count(array_filter($compilazioni, static fn (array $c): bool => $c['stato_iter'] === Costanti::ITER_PROTOCOLLATA && (string) ($c['riga']['pec_stato'] ?? '') === 'da_mandare')), 'n_scoperte' => $scoperte, 'a_mano' => $aMano, 'n_elenchi' => $elenchi, 'n_autorizzazioni' => $autorizzazioni]);
         if (in_array('scaduta_nessuna_attivita', $r['tags'], true) && $r['attesa'] === '') {
             $r['attesa'] = StatoConvenzioneScuola::COSE['scaduta_nessuna_attivita'];
         }
@@ -318,7 +328,7 @@ final class SchedaScuolaFsl
     private function compilazioni(string $istituto): array
     {
         $righe = $this->db->righe(
-            'SELECT cc.* FROM convenzioni_compilate cc
+            'SELECT cc.*, ' . PecScuola::sqlFerma('cc') . ' AS pec_ferma FROM convenzioni_compilate cc
              WHERE ' . ServizioScuole::sqlIstituto('s', 'cc.scuola_codice') . " = ?
                AND ((cc.dati_json IS NOT NULL AND cc.dati_json <> '') OR IFNULL(cc.stato_iter, '') <> '' OR cc.avviata_il IS NOT NULL) ORDER BY cc.id DESC",
             [$istituto]
@@ -336,6 +346,10 @@ final class SchedaScuolaFsl
         foreach ($righe as $r) {
             $id = (int) $r['id'];
             $stato = (string) $r['stato_iter'];
+            if (!empty($r['pec_ferma'])) {
+                $r['pec_stato'] = 'da_mandare';
+                $r['pec_nota'] = 'L\'invio della PEC dal portale si è interrotto: controlla nella casella se è partita, poi mandala.';
+            }
             $dati = json_decode((string) ($r['dati_json'] ?? ''), true);
             $attivita = is_array($dati) ? (array) ($dati['attivita'] ?? []) : [];
             $compilata = is_array($dati) && $dati !== [];

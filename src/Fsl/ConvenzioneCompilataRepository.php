@@ -477,7 +477,7 @@ final class ConvenzioneCompilataRepository
     public function salvaFirmata(int $id, string $file, string $firmatario, ?string $allegato = null, string $avviso = ''): bool
     {
         // un nuovo caricamento riparte da capo: niente presa in carico, motivo di rifiuto, protocollo in entrata o avvisi sulla firma del file precedente; l'Allegato A resta se non se ne carica un altro
-        return $this->db->esegui("UPDATE convenzioni_compilate SET file_firmato = ?, firmatario = ?, firmata_il = NOW(), stato_iter = ?, in_carico_il = NULL, in_carico_da = '', nota_ufficio = '', protocollo_ingresso = '', protocollo_ingresso_data = NULL, avviso_firma_ingresso = ?, avviso_firma = '', file_allegato_scuola = COALESCE(?, file_allegato_scuola) WHERE id = ? AND IFNULL(stato_iter, '') IN ('', ?, ?)",
+        return $this->db->esegui("UPDATE convenzioni_compilate SET file_firmato = ?, firmatario = ?, firmata_il = NOW(), stato_iter = ?, in_carico_il = NULL, in_carico_da = '', nota_ufficio = '', protocollo_ingresso = '', protocollo_ingresso_data = NULL, iter_il = NULL, iter_riserva = '', iter_respinto = '', avviso_firma_ingresso = ?, avviso_firma = '', file_allegato_scuola = COALESCE(?, file_allegato_scuola) WHERE id = ? AND IFNULL(stato_iter, '') IN ('', ?, ?)",
             [$file, $firmatario, Costanti::ITER_CARICATA, MessaggiFirma::taglia($avviso), $allegato, $id, Costanti::ITER_CARICATA, Costanti::ITER_RIFIUTATA]) === 1;
     }
 
@@ -497,6 +497,71 @@ final class ConvenzioneCompilataRepository
     {
         return $this->db->esegui("UPDATE convenzioni_compilate SET stato_iter = ?, in_carico_il = NOW(), in_carico_da = ?, nota_ufficio = '', protocollo_ingresso = ?, protocollo_ingresso_data = ? WHERE id = ? AND stato_iter = ?",
             [Costanti::ITER_IN_CARICO, mb_substr($da, 0, 255), $numero, $data, $id, Costanti::ITER_CARICATA]) === 1;
+    }
+
+    // ---- iter «approva e firma» in Titulus (regola in azione «iter») e PEC alla scuola ----------------------------------------------------------------
+
+    /**
+     * La convenzione controllata parte per l'iter in Titulus: si prende PRIMA di spedire, così nel frattempo la scuola non può sostituire il file e
+     * l'ufficio non può rifiutarlo. false se non è più «caricata dalla scuola».
+     */
+    public function inTitulus(int $id, string $da): bool
+    {
+        return $this->db->esegui("UPDATE convenzioni_compilate SET stato_iter = ?, in_carico_il = NOW(), in_carico_da = ?, nota_ufficio = '', iter_il = NOW(), iter_riserva = '', iter_respinto = '', protocollo_errore = '' WHERE id = ? AND stato_iter = ?",
+            [Costanti::ITER_IN_TITULUS, mb_substr($da, 0, 255), $id, Costanti::ITER_CARICATA]) === 1;
+    }
+
+    /** In Titulus non è partito niente (o si è verificato che il documento non c'è): torna da controllare. */
+    public function annullaInTitulus(int $id): bool
+    {
+        return $this->db->esegui("UPDATE convenzioni_compilate SET stato_iter = ?, in_carico_il = NULL, in_carico_da = '', iter_il = NULL WHERE id = ? AND stato_iter = ?",
+            [Costanti::ITER_CARICATA, $id, Costanti::ITER_IN_TITULUS]) === 1;
+    }
+
+    /** Titulus ha rifiutato l'iter: presa in carico, per la firma del Direttore nel portale. $messaggio: quello di Titulus. */
+    public function iterRiserva(int $id, string $messaggio): bool
+    {
+        return $this->db->esegui("UPDATE convenzioni_compilate SET stato_iter = ?, in_carico_il = COALESCE(in_carico_il, NOW()), iter_il = COALESCE(iter_il, NOW()), iter_riserva = ?, iter_respinto = '', nota_ufficio = '' WHERE id = ? AND stato_iter IN (?, ?)",
+            [Costanti::ITER_IN_CARICO, mb_substr($messaggio !== '' ? $messaggio : 'nessun messaggio', 0, 500), $id, Costanti::ITER_CARICATA, Costanti::ITER_IN_TITULUS]) === 1;
+    }
+
+    /** Respinto in Titulus: torna all'ufficio con il motivo in evidenza (la scuola non è avvisata). */
+    public function iterRespinto(int $id, string $motivo): bool
+    {
+        return $this->db->esegui("UPDATE convenzioni_compilate SET stato_iter = ?, in_carico_il = NULL, in_carico_da = '', iter_il = NULL, iter_respinto = ? WHERE id = ? AND stato_iter = ?",
+            [Costanti::ITER_CARICATA, mb_substr($motivo, 0, 500), $id, Costanti::ITER_IN_TITULUS]) === 1;
+    }
+
+    /** Un file della convenzione conclusa in Titulus: $colonna è scelta dal codice (file_definitivo o file_protocollato). */
+    public function salvaFileConcluso(int $id, string $colonna, string $file): void
+    {
+        $colonna = $colonna === 'file_definitivo' ? 'file_definitivo' : 'file_protocollato';
+        $daTitulus = $colonna === 'file_protocollato' ? ', protocollato_da_titulus = 1' : '';
+        $this->db->esegui("UPDATE convenzioni_compilate SET $colonna = ?$daTitulus WHERE id = ?", [$file, $id]);
+    }
+
+    /** Repertorio e avviso sulla firma letti da Titulus ('' = lascia com'è). */
+    public function salvaRepertorio(int $id, string $repertorio, string $avvisoFirma): void
+    {
+        $rep = mb_substr($repertorio, 0, 60);
+        $avviso = MessaggiFirma::taglia($avvisoFirma);
+        $this->db->esegui("UPDATE convenzioni_compilate SET repertorio = IF(? = '', repertorio, ?), avviso_firma = IF(? = '', avviso_firma, ?) WHERE id = ?",
+            [$rep, $rep, $avviso, $avviso, $id]);
+    }
+
+    /** Una volta sola per convenzione: true a chi deve mandare l'avviso ai docenti. */
+    public function prenotaAvvisoDocenti(int $id): bool
+    {
+        return $this->db->esegui('UPDATE convenzioni_compilate SET docenti_avvisati_il = NOW() WHERE id = ? AND docenti_avvisati_il IS NULL', [$id]) === 1;
+    }
+
+    /** Lo stato della PEC alla scuola, solo se è in uno di $da (così la PEC non parte due volte). @param list<string> $da */
+    public function statoPec(int $id, array $da, string $stato, string $indirizzo, string $nota = ''): bool
+    {
+        $posti = implode(', ', array_fill(0, count($da), '?'));
+
+        return $this->db->esegui("UPDATE convenzioni_compilate SET pec_stato = ?, pec_indirizzo = IF(? = '', pec_indirizzo, ?), pec_nota = ?, pec_il = NOW() WHERE id = ? AND pec_stato IN ($posti)",
+            [$stato, $indirizzo, $indirizzo, mb_substr($nota, 0, 500), $id, ...$da]) === 1;
     }
 
     /**
@@ -554,6 +619,12 @@ final class ConvenzioneCompilataRepository
     /**
      * L'originale restituito da Titulus (o il motivo per cui non c'è): $file null = nessun file; $stato ok | mancante | impronta. Ogni tentativo si conta.
      */
+    /** Il file «da controllare» caricato e confermato dall'ufficio: i controlli automatici su quel file non ci sono stati, e la scheda lo dice. */
+    public function confermatoAMano(int $id): void
+    {
+        $this->db->esegui("UPDATE convenzioni_compilate SET originale_stato = 'a_mano', originale_avviso = '', protocollato_da_titulus = 0 WHERE id = ?", [$id]);
+    }
+
     public function salvaOriginale(int $id, ?string $file, string $stato, string $avviso): void
     {
         $this->db->esegui(
@@ -565,7 +636,7 @@ final class ConvenzioneCompilataRepository
     /** Il documento protocollato caricato a mano dall'ufficio ($file null = lo toglie). */
     public function salvaProtocollato(int $id, ?string $file): void
     {
-        $this->db->esegui('UPDATE convenzioni_compilate SET file_protocollato = ? WHERE id = ?', [$file, $id]);
+        $this->db->esegui('UPDATE convenzioni_compilate SET file_protocollato = ?, protocollato_da_titulus = 0 WHERE id = ?', [$file, $id]);
     }
 
     /** Perché il protocollo automatico non è andato ('' = tutto a posto): lo legge solo l'ufficio. */

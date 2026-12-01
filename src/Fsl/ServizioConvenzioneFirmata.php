@@ -18,6 +18,9 @@ use App\Protocollo\ProtocolloRepository;
  */
 final class ServizioConvenzioneFirmata
 {
+    /** @var (callable(int): mixed)|null chiamata dopo ogni registrazione: docenti e PEC delle convenzioni passate dall'iter (vedi Registrazione) */
+    private $dopoRegistrazione = null;
+
     public function __construct(
         private ConvenzioneCompilataRepository $compilate,
         private ServizioConvenzioni $convenzioni,
@@ -28,6 +31,14 @@ final class ServizioConvenzioneFirmata
         private Sito $sito,
         private ProtocolloRepository $protocollo
     ) {
+    }
+
+    /** Cosa fare dopo una registrazione riuscita: non può farla fallire. @param callable(int): mixed $f */
+    public function conDopoRegistrazione(callable $f): self
+    {
+        $this->dopoRegistrazione = $f;
+
+        return $this;
     }
 
     /**
@@ -491,6 +502,13 @@ final class ServizioConvenzioneFirmata
         $rep = $this->applica($id, $codice);
         [$scuola, $email] = $this->contatti($cc);
         $this->notifiche->attiva($email, $scuola, (string) $cc['token'], $testoProt, $dal, $al, $rep['coperte']);
+        if ($this->dopoRegistrazione !== null) {
+            try {
+                ($this->dopoRegistrazione)($id);
+            } catch (\Throwable $e) {
+                error_log('[convenzione FSL] dopo la registrazione della compilazione ' . $id . ': ' . $e->getMessage());
+            }
+        }
 
         return ['errore' => null, 'prenotazioni' => $rep['coperte'], 'convenzione_id' => $convId, 'esito' => $rep];
     }
@@ -614,6 +632,56 @@ final class ServizioConvenzioneFirmata
         $c = $this->contenutoColonna($cc, 'file_definitivo', Costanti::DIR_CONVENZIONI);
 
         return $c !== null ? \App\Protocollo\InvioProtocollo::rifPerFile(ProtocollaDefinitivaFslInTitulus::RIF, $c) : ProtocollaDefinitivaFslInTitulus::RIF;
+    }
+
+    /** Come rifIngresso(), per il documento mandato all'iter «approva e firma» (il PDF firmato dalla scuola). @param array<string, mixed> $cc */
+    public function rifIter(array $cc): string
+    {
+        $c = $this->contenutoColonna($cc, 'file_firmato', Costanti::DIR_FIRMATE);
+
+        return $c !== null ? \App\Protocollo\InvioProtocollo::rifPerFile(ProtocollaDefinitivaFslInTitulus::RIF, $c) : ProtocollaDefinitivaFslInTitulus::RIF;
+    }
+
+    /**
+     * Conclusa in Titulus: il file firmato ripreso da Titulus è l'«Originale» e il «Documento protocollato» (una copia per ciascuno, perché il file
+     * temporaneo si cancella). Si può ripetere: ciò che c'è già non si riscrive. Un documento protocollato messo dall'ufficio resta quello.
+     */
+    public function conservaFileDiTitulus(int $id, string $contenuto): ?string
+    {
+        $cc = $this->compilate->perId($id);
+        if (!$cc) {
+            return 'Convenzione non trovata.';
+        }
+        foreach (['file_definitivo', 'file_originale', 'file_protocollato'] as $colonna) {
+            $ora = $this->contenutoColonna($cc, $colonna, Costanti::DIR_CONVENZIONI);
+            if ($ora === $contenuto || ($ora !== null && $colonna === 'file_protocollato')) {
+                continue;
+            }
+            $nuovo = $this->scriviNuovo(Costanti::DIR_CONVENZIONI, $contenuto);
+            if ($nuovo === null) {
+                return 'Non riesco a salvare il file ripreso da Titulus: riprova tra poco.';
+            }
+            $colonna === 'file_originale' ? $this->compilate->salvaOriginale($id, $nuovo, 'ok', '') : $this->compilate->salvaFileConcluso($id, $colonna, $nuovo);
+        }
+
+        return null;
+    }
+
+    /**
+     * I file da spedire alla scuola per PEC: la convenzione protocollata e l'Allegato A. Solo quelli che ci sono.
+     *
+     * @return list<array{path: string, nome: string}>
+     */
+    public function allegatiPerLaScuola(int $id): array
+    {
+        $out = [];
+        foreach ([$this->documentoProtocollatoPerScuola($id), $this->fileDaScaricare($id, 'allegato')] as $f) {
+            if ($f !== null) {
+                $out[] = ['path' => $f['percorso'], 'nome' => $f['nome']];
+            }
+        }
+
+        return $out;
     }
 
     /**

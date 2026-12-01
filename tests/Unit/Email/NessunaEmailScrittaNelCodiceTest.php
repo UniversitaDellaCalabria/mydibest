@@ -22,6 +22,8 @@ final class NessunaEmailScrittaNelCodiceTest extends TestCase
         'Didattica/ServizioConvocazioni.php', // la convocazione la scrive per ogni seduta chi la manda
         'Iscritti/ServizioEmailMassiva.php', // il messaggio lo scrive chi lo manda
         'Sistema/LogEmailRepository.php',    // registro degli invii
+        'Fsl/PecScuola.php',                 // PEC alla scuola: testo dal catalogo (fsl_convenzione_pec), spedita con il server PEC del .env
+        'Fsl/Registrazione.php',             // collega a PecScuola il mailer del server PEC
     ];
 
     public function testSoloIPontiAmmessiUsanoIlMailer(): void

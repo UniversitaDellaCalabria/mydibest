@@ -35,9 +35,15 @@
         /** Chiede il permesso (se serve) e si iscrive. @returns Promise<PushSubscription> */
         iscrivi: function (chiavePubblica) {
             if (!this.supportato()) return Promise.reject(new Error('Questo browser non supporta le notifiche.'));
+            var inizio = Date.now();
             return Notification.requestPermission().then(function (p) {
-                if (p !== 'granted') throw new Error(p === 'denied' ? 'Le notifiche sono bloccate per questo sito: abilitale dalle impostazioni del browser (icona del lucchetto).' : 'Permesso non concesso.');
-                return registrazione();
+                if (p === 'granted') return registrazione();
+                if (p === 'denied') throw new Error('Le notifiche sono bloccate per questo sito: clicca sul lucchetto accanto all\'indirizzo, metti «Notifiche: Consenti» e ricarica la pagina.');
+                // 'default': la richiesta è stata chiusa, oppure il browser non l'ha nemmeno mostrata (risposta immediata):
+                // succede dopo averla chiusa più volte (blocco automatico) o con le «richieste discrete» (campanella barrata nella barra dell'indirizzo)
+                throw new Error(Date.now() - inizio < 500
+                    ? 'Il browser non ha mostrato la richiesta (l\'ha bloccata da solo). Clicca sulla campanella barrata o sul lucchetto accanto all\'indirizzo, metti «Notifiche: Consenti» e ricarica la pagina.'
+                    : 'Richiesta chiusa senza consentire. Riprova e scegli «Consenti»; se non compare, clicca sul lucchetto accanto all\'indirizzo e metti «Notifiche: Consenti».');
             }).then(function (reg) {
                 return reg.pushManager.getSubscription().then(function (s) {
                     return s || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uInByte(chiavePubblica) });

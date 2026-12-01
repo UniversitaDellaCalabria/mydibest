@@ -18,6 +18,21 @@ final class Costanti
     /** Durata: l'art. 10 del modello dice 5 anni dalla data di decorrenza. */
     public const DURATA_ANNI = 5;
 
+    /**
+     * La validità con cui si registra la convenzione: le date decise dall'ufficio restano; quelle che mancano si propongono (dal = data del protocollo,
+     * al = DURATA_ANNI anni dopo meno un giorno). Chi chiama controlla che «al» non preceda «dal».
+     *
+     * @return array{0: string, 1: string} [dal, al] in formato AAAA-MM-GG
+     */
+    public static function validita(?string $dal, ?string $al, string $dataProtocollo): array
+    {
+        $data = static fn (?string $x): string => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $x) === 1 ? (string) $x : '';
+        $dal = $data($dal) ?: $dataProtocollo;
+        $al = $data($al) ?: date('Y-m-d', (int) strtotime($dal . ' +' . self::DURATA_ANNI . ' years -1 day'));
+
+        return [$dal, $al];
+    }
+
     // Stati dell'iter
     public const INVITATA = 'invitata';              // il link è partito, l'azienda non ha ancora compilato
     public const COMPILATA = 'compilata';            // dati inseriti: l'azienda scarica la convenzione, la firma e la ricarica
@@ -29,6 +44,7 @@ final class Costanti
     public const FIRMATA = 'firmata_direttore';      // firmata dal Direttore: da protocollare in uscita
     public const RIFIUTATA = 'rifiutata';            // l'ufficio ha rifiutato il file dell'azienda (con motivo): ne carica un altro
     public const PROTOCOLLATA = 'protocollata';      // stipulata: in archivio
+    public const IN_TITULUS = 'in_titulus';          // iter «approva e firma»: il Direttore la firma in Titulus
 
     /** Stati in cui le persone dell'ufficio hanno qualcosa da fare. */
     /**
@@ -42,6 +58,29 @@ final class Costanti
         'Firmata dal Direttore: protocollo in uscita',
         'Stipulata: in archivio e nell\'elenco pubblico',
     ];
+
+    /** Il nome del terzo passo quando il Direttore firma in Titulus e non nel portale. */
+    public const PASSO_IN_TITULUS = 'In firma in Titulus';
+
+    public const PASSO_REPERTORIATA = 'Firmata e repertoriata';
+
+    /**
+     * I passi per quella convenzione: se passa dall'iter di Titulus (in firma lì, o conclusa lì senza riserva) il Direttore non firma nel portale e
+     * non c'è un protocollo in uscita da fare.
+     *
+     * @param array<string, mixed> $c riga di convenzioni_tesi (stato, iter_il, iter_riserva)
+     * @return list<string>
+     */
+    public static function passi(array $c = []): array
+    {
+        $passi = self::PASSI;
+        if ((string) ($c['stato'] ?? '') === self::IN_TITULUS || (!empty($c['iter_il']) && (string) ($c['iter_riserva'] ?? '') === '')) {
+            $passi[2] = self::PASSO_IN_TITULUS;
+            $passi[3] = self::PASSO_REPERTORIATA;
+        }
+
+        return $passi;
+    }
 
     public const DA_FARE_UFFICIO =[self::MODIFICHE, self::CARICATA, self::IN_CARICO, self::FIRMATA];
 
@@ -58,6 +97,7 @@ final class Costanti
         self::MODIFICHE => ['Modifiche da valutare', 'danger'],
         self::RISPOSTA => ['Risposta data: attende l\'azienda', 'info'],
         self::CARICATA => ['Da prendere in carico', 'danger'],
+        self::IN_TITULUS => [self::PASSO_IN_TITULUS, 'info'],
         self::IN_CARICO => ['Da mandare al Direttore', 'danger'],
         self::DA_FIRMARE => ['Dal Direttore per la firma', 'warning'],
         self::FIRMATA => ['Firmata: da protocollare', 'success'],

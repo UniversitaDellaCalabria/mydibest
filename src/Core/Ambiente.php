@@ -137,7 +137,7 @@ final class Ambiente
         if ($this->emailVere && !self::indirizzoFinto($a)) {
             $veri = static fn (array $elenco): array => array_values(array_filter($elenco, static fn ($x) => !self::indirizzoFinto((string) $x)));
             $nota = '<p style="margin:0 0 14px;padding:8px 12px;border:1px solid #fd7e14;background:#fff3e6;color:#1a0f00;font:13px/1.4 Arial,sans-serif">'
-                . '<strong>Email dall\'ambiente di prova di MyDiBEST:</strong> fa parte di una prova, non è una comunicazione ufficiale.</p>';
+                . '<strong>Email dall\'ambiente di prova del portale:</strong> fa parte di una prova, non è una comunicazione ufficiale.</p>';
 
             return ['a' => $a, 'cc' => $veri($cc), 'ccn' => $veri($ccn), 'oggetto' => '[PROVA] ' . $oggetto, 'corpo' => $nota . $corpoHtml];
         }

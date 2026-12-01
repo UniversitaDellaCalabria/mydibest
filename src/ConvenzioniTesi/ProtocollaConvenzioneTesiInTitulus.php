@@ -6,6 +6,7 @@ namespace App\ConvenzioniTesi;
 
 use Unical\Titulus\AllegatoTitulus;
 use App\Protocollo\InvioProtocollo;
+use App\Protocollo\ProtocolloRepository;
 use App\Protocollo\RichiestaProtocollo;
 use InvalidArgumentException;
 
@@ -19,7 +20,7 @@ final class ProtocollaConvenzioneTesiInTitulus
     public const RIF = 'convenzione_tesi_ingresso';
     public const CONTESTO = 'convenzione_tesi';
 
-    public function __construct(private ServizioConvenzioniTesi $convenzioni, private InvioProtocollo $invio)
+    public function __construct(private ServizioConvenzioniTesi $convenzioni, private InvioProtocollo $invio, private ProtocolloRepository $registro)
     {
     }
 
@@ -34,6 +35,9 @@ final class ProtocollaConvenzioneTesiInTitulus
     public function protocolla(int $id, string $autore, ?int $utenteId = null): array
     {
         $ko = static fn (string $m, string $numero = ''): array => ['errore' => $m, 'direttore' => null, 'numero' => $numero];
+        if (AvvioIterTesi::regolaInIter($this->registro)) {
+            return $ko('Con la firma in Titulus la convenzione non si protocolla in entrata: usa «Invia al protocollo» (ricarica la pagina).');
+        }
         $c = $this->convenzioni->perId($id);
         if (!$c || empty($c['file_firmato'])) {
             return $ko('Non c\'è nessuna convenzione firmata da protocollare.');

@@ -177,7 +177,7 @@ final class DichiarazioneIndividuale
      *
      * @param array<string, mixed> $i lettera di incarico
      * @param array<string, mixed> $dati passo2 e passo3
-     * @param array<string, mixed>|null $firma i dati dell'identità digitale con cui il tutor ha accettato (iter per Uniticket): si aggiunge il riquadro come nella lettera
+     * @param array<string, mixed>|null $firma i dati dell'identità digitale con cui il tutor ha accettato (file SCAFIS): si aggiunge il riquadro come nella lettera
      */
     public function pdf(array $i, array $dati, string $data, ?array $firma = null): string
     {

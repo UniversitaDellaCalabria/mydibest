@@ -27,12 +27,14 @@ final class RichiestaProtocollo
         public readonly ?int $rifId = null,
         public readonly ?int $utenteId = null,
         public readonly ?int $regolaId = null,
+        /** true = protocollo normale anche se la regola avvia l'iter (il documento è già stato firmato nel portale: la riserva dell'iter) */
+        public readonly bool $senzaIter = false,
     ) {
     }
 
     /** Stessa richiesta con il mittente interno indicato (per i documenti tra uffici). @param array{nome: string, uff_nome: string, uff_cod: string} $mittente */
     public function conMittenteInterno(array $mittente): self
     {
-        return new self($this->applicaA, $this->oggetto, $this->principale, $this->allegati, $this->esterno, $mittente, $this->rifTipo, $this->rifId, $this->utenteId, $this->regolaId);
+        return new self($this->applicaA, $this->oggetto, $this->principale, $this->allegati, $this->esterno, $mittente, $this->rifTipo, $this->rifId, $this->utenteId, $this->regolaId, $this->senzaIter);
     }
 }

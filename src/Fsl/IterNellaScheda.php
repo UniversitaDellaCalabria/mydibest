@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Fsl;
 
 use App\Core\Container;
+use App\Protocollo\GiroIter;
 use App\Protocollo\InvioProtocollo;
 use Throwable;
 
@@ -57,13 +58,15 @@ final class IterNellaScheda
             }
             $riga = (array) ($c['riga'] ?? []);
             $stato = (string) $c['stato_iter'];
+            $iterAttivo = $this->iterAttivo();
             $fase = match ($stato) {
-                Costanti::ITER_CARICATA => 'ingresso',
+                Costanti::ITER_CARICATA => $iterAttivo ? 'iter' : 'ingresso',   // con la firma in Titulus non si protocolla in entrata
+                Costanti::ITER_IN_TITULUS => 'iter',
                 Costanti::ITER_FIRMATA => 'definitivo',
                 default => '',
             };
             $decisi = json_decode((string) ($riga['docenti_json'] ?? ''), true);
-            $docenti = is_array($decisi) && $decisi ? array_values(array_filter($decisi, 'is_array')) : (in_array($stato, [Costanti::ITER_CARICATA, Costanti::ITER_IN_CARICO, Costanti::ITER_DA_FIRMARE, Costanti::ITER_FIRMATA], true) ? $this->proposti($riga) : []);
+            $docenti = is_array($decisi) && $decisi ? array_values(array_filter($decisi, 'is_array')) : (in_array($stato, [Costanti::ITER_CARICATA, Costanti::ITER_IN_CARICO, Costanti::ITER_DA_FIRMARE, Costanti::ITER_FIRMATA, Costanti::ITER_IN_TITULUS], true) ? $this->proposti($riga) : []);
             $out[] = $c + [
                 'fase_titulus' => $fase,
                 'titulus' => $fase !== '' ? $this->statoInvio($riga, $fase) : self::LIBERO,
@@ -83,6 +86,11 @@ final class IterNellaScheda
                 'ha_protocollato' => $stato === Costanti::ITER_FIRMATA && $this->haProtocollatoAMano($riga),
                 'dopo_firma' => $this->dopoFirma($riga),
                 'passi_html' => '',
+                'iter_attivo' => $iterAttivo,
+                'pec_scuola' => $iterAttivo && $stato === Costanti::ITER_CARICATA ? $this->pecDi((string) ($riga['scuola_codice'] ?? '')) : '',
+                'iter_titulus' => $stato === Costanti::ITER_IN_TITULUS ? $this->situazione((int) $c['id']) : null,
+                'iter_riserva' => (string) ($riga['iter_riserva'] ?? ''),
+                'iter_respinto' => (string) ($riga['iter_respinto'] ?? ''),
             ];
         }
 
@@ -114,10 +122,40 @@ final class IterNellaScheda
                     'restano' => array_map(static fn ($x): array => ['codice' => (string) (($x['codice'] ?? '') ?: '#' . (int) ($x['id'] ?? 0)), 'motivo' => (string) ($x['motivo'] ?? '')], array_values(array_filter((array) ($es['restano'] ?? []), 'is_array'))),
                 ],
                 'originale_stato' => (string) ($riga['originale_stato'] ?? ''), 'originale_avviso' => (string) ($riga['originale_avviso'] ?? ''), 'originale_tentativi' => (int) ($riga['originale_tentativi'] ?? 0),
+                'iter_il' => (string) ($riga['iter_il'] ?? ''), 'repertorio' => (string) ($riga['repertorio'] ?? ''), 'docenti_avvisati_il' => (string) ($riga['docenti_avvisati_il'] ?? ''),
+                'pec_stato' => (string) ($riga['pec_stato'] ?? ''), 'pec_indirizzo' => (string) ($riga['pec_indirizzo'] ?? ''), 'pec_il' => (string) ($riga['pec_il'] ?? ''), 'pec_nota' => (string) ($riga['pec_nota'] ?? ''),
             ];
         }
 
         return $out;
+    }
+
+    private function iterAttivo(): bool
+    {
+        try {
+            return $this->contenitore->get(AvvioIterFsl::class)->attivo();
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
+    private function pecDi(string $codice): string
+    {
+        try {
+            return $this->contenitore->get(AvvioIterFsl::class)->pecDella($codice);
+        } catch (Throwable) {
+            return '';
+        }
+    }
+
+    /** L'iter aperto di questa convenzione (GiroIter::situazione), null se non c'è. @return array<string, string>|null */
+    private function situazione(int $id): ?array
+    {
+        try {
+            return $this->contenitore->get(GiroIter::class)->situazione(ProtocollaDefinitivaFslInTitulus::RIF, $id);
+        } catch (Throwable) {
+            return null;
+        }
     }
 
     private function firmata(): ServizioConvenzioneFirmata
@@ -165,9 +203,11 @@ final class IterNellaScheda
         try {
             $invio = $this->contenitore->get(InvioProtocollo::class);
 
-            return $fase === 'ingresso'
-                ? $invio->stato($this->firmata()->rifIngresso($riga), (int) $riga['id'], ProtocollaConvenzioneInTitulus::RIF, (string) ($riga['firmata_il'] ?? ''))
-                : $invio->stato($this->firmata()->rifDefinitivo($riga), (int) $riga['id'], ProtocollaDefinitivaFslInTitulus::RIF, (string) ($riga['firmata_direttore_il'] ?? ''));
+            return match ($fase) {
+                'ingresso' => $invio->stato($this->firmata()->rifIngresso($riga), (int) $riga['id'], ProtocollaConvenzioneInTitulus::RIF, (string) ($riga['firmata_il'] ?? '')),
+                'iter' => $invio->stato($this->firmata()->rifIter($riga), (int) $riga['id'], ProtocollaDefinitivaFslInTitulus::RIF, (string) ($riga['iter_il'] ?? '')),
+                default => $invio->stato($this->firmata()->rifDefinitivo($riga), (int) $riga['id'], ProtocollaDefinitivaFslInTitulus::RIF, (string) ($riga['firmata_direttore_il'] ?? '')),
+            };
         } catch (Throwable) {
             return self::LIBERO;
         }
@@ -176,6 +216,9 @@ final class IterNellaScheda
     /** Il collegamento a Titulus è pronto e c'è la regola per quel documento? Si chiede una volta sola. */
     private function titulusPronto(string $fase): bool
     {
+        if ($fase === 'iter') {
+            return true;   // «Invia al protocollo» c'è sempre: se Titulus non va, la riserva è la firma del Direttore nel portale
+        }
         try {
             if ($fase === 'ingresso') {
                 return $this->titulusIngresso ??= $this->contenitore->get(ProtocollaConvenzioneInTitulus::class)->disponibile();

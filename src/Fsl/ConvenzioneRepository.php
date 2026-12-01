@@ -78,6 +78,35 @@ final class ConvenzioneRepository
      *
      * @return array<string, string|null>|null
      */
+    /** L'email (verificata) è fra i docenti di riferimento di questa convenzione? @param array<string, mixed> $convenzione */
+    public static function haDocente(array $convenzione, string $email): bool
+    {
+        $email = mb_strtolower(trim($email));
+        foreach ($email !== '' ? (array) (json_decode((string) ($convenzione['docenti_json'] ?? ''), true) ?: []) : [] as $d) {
+            if (is_array($d) && mb_strtolower(trim((string) ($d['email'] ?? ''))) === $email) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Le convenzioni registrate di cui la persona è docente di riferimento, con il nome della scuola. @return list<array<string, mixed>> */
+    public function delDocente(string $email): array
+    {
+        $email = mb_strtolower(trim($email));
+        if ($email === '') {
+            return [];
+        }
+        // LIKE solo per restringere: il confronto vero è sul JSON letto
+        $righe = $this->db->righe(
+            'SELECT c.*, (SELECT s.denominazione FROM scuole s WHERE s.codice = c.scuola_codice LIMIT 1) AS scuola FROM convenzioni_scuole c WHERE c.docenti_json LIKE ? ORDER BY c.id DESC',
+            ['%' . addcslashes($email, '%_\\') . '%']
+        );
+
+        return array_values(array_filter($righe, static fn (array $c): bool => self::haDocente($c, $email)));
+    }
+
     public function fileDi(int $id, string $colonna): ?array
     {
         if (!in_array($colonna, self::COLONNE_FILE, true)) {

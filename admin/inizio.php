@@ -29,7 +29,7 @@ $funzioni_modulo = [
         $puo_didattica ? ['Sedute e verbali', 'Consigli dei corsi di studio, presenze, convalide e piani di studio, verbale in Word ed Excel', 'fa-gavel', 'didattica.php?tab=sedute'] : null,
         $puo_didattica_tutto ? ['Moduli e documenti', 'Modulistica: documenti da scaricare e moduli online guidati', 'fa-file-lines', 'didattica.php?tab=moduli'] : null,
         $puo_didattica_tutto ? ['Ricevimento', 'Sportello a appuntamenti dell’Ufficio didattico', 'fa-user-clock', 'didattica.php?tab=ufficio'] : null,
-        $puo_conv_tesi ? ['Convenzioni di tesi', 'Convenzioni con enti e aziende per svolgere la tesi: modifiche agli articoli, protocollo in entrata e in uscita, firma del Direttore, archivio ed elenco pubblico', 'fa-handshake', 'convenzioni_tesi.php'] : null,
+        $puo_conv_tesi ? ['Convenzioni di tesi', 'Convenzioni con enti e aziende per svolgere la tesi: modifiche agli articoli, protocollo, firma del Direttore, archivio ed elenco pubblico', 'fa-handshake', 'convenzioni_tesi.php'] : null,
         $puo_tutorato ? ['Tutorato · lettere di incarico', 'Bandi e lettere dei vincitori: conferma con SPID/CIE, firme PAdES del docente e del direttore, protocollo', 'fa-user-graduate', 'tutorato.php'] : null,
     ])) : [],
     // Persone e permessi, Sito pubblico e Sistema: le schede vengono dalle voci di MenuModuli (stesso permesso del menu)
@@ -74,7 +74,7 @@ try {
     });
     if ($puo_conv_tesi) $sicuro('convenzioni di tesi', function () use (&$cose, $conn) {
         $n_ct = \App\Core\App::per($conn)->get(\App\ConvenzioniTesi\ServizioConvenzioniTesi::class)->daFare();
-        if ($n_ct > 0) $cose[] = ['didattica', $n_ct, $n_ct === 1 ? 'Convenzione di tesi da seguire' : 'Convenzioni di tesi da seguire', 'Didattica · modifiche agli articoli, protocollo in entrata e in uscita', 'convenzioni_tesi.php', false];
+        if ($n_ct > 0) $cose[] = ['didattica', $n_ct, $n_ct === 1 ? 'Convenzione di tesi da seguire' : 'Convenzioni di tesi da seguire', 'Didattica · modifiche agli articoli e protocollo', 'convenzioni_tesi.php', false];
     });
     if ($puo_didattica) $sicuro('verbali', function () use (&$cose, $cdf, $puo_didattica_tutto, $consigli_referente) {
         $vf = $cdf->verbaliInFirma($puo_didattica_tutto ? null : $consigli_referente);
@@ -96,6 +96,33 @@ try {
     if ($puo_amministrazione) $sicuro('sos aule', function () use (&$cose, $conn) {
         $n_sos = \App\Core\App::per($conn)->get(\App\Amministrazione\CoseDaFareAmministrazione::class)->sosFerme();
         if ($n_sos > 0) $cose[] = ['amministrazione', $n_sos, $n_sos === 1 ? 'Segnalazione SOS non risolta' : 'Segnalazioni SOS non risolte', 'Amministrazione · SOS aule: ferme da più di un giorno', 'sos_aule.php?scheda=registro&stato=non_risolta&dal=&al=', true];
+    });
+    // Iter «approva e firma»: file tornati da controllare e documenti fermi in approvazione da più di tre giorni
+    if ($is_full_admin) $sicuro('iter in Titulus', function () use (&$cose, $conn) {
+        $n_it = count(\App\Core\App::per($conn)->get(\App\Protocollo\GiroIter::class)->daControllare());
+        if ($n_it > 0) $cose[] = ['sistema', $n_it, $n_it === 1 ? 'Documento da controllare in Titulus' : 'Documenti da controllare in Titulus', 'Sistema · Protocollo: controlla in Titulus (iter «approva e firma»)', 'protocollo.php?tab=registro', true];
+    });
+    // La stessa «cosa da fare» per l'ufficio FSL (l'amministratore la vede già nella riga qui sopra)
+    if ($puo_fsl_convenzioni && !$is_full_admin) $sicuro('iter FSL in Titulus', function () use (&$cose, $conn) {
+        $n_if = count(array_filter(\App\Core\App::per($conn)->get(\App\Protocollo\GiroIter::class)->daControllare(),
+            static fn (array $x): bool => $x['rif_tipo'] === \App\Fsl\ProtocollaDefinitivaFslInTitulus::RIF));
+        if ($n_if > 0) $cose[] = ['fsl', $n_if, $n_if === 1 ? 'Convenzione da controllare in Titulus' : 'Convenzioni da controllare in Titulus', 'Formazione Scuola Lavoro · iter «approva e firma» tornato da controllare o fermo da più di tre giorni', 'fsl_scuole.php', true];
+    });
+    // …per l'ufficio del tutorato
+    if ($puo_tutorato && !$is_full_admin) $sicuro('iter tutorato in Titulus', function () use (&$cose, $conn) {
+        $n_il = count(array_filter(\App\Core\App::per($conn)->get(\App\Protocollo\GiroIter::class)->daControllare(),
+            static fn (array $x): bool => $x['rif_tipo'] === \App\Tutorato\ProtocollaLetteraInTitulus::RIF));
+        if ($n_il > 0) $cose[] = ['didattica', $n_il, $n_il === 1 ? 'Lettera di tutorato da controllare in Titulus' : 'Lettere di tutorato da controllare in Titulus', 'Didattica · Tutorato: iter «approva e firma» tornato da controllare o fermo da più di tre giorni', 'tutorato.php', true];
+    });
+    // …e per l'ufficio delle convenzioni di tesi
+    if ($puo_conv_tesi && !$is_full_admin) $sicuro('iter tesi in Titulus', function () use (&$cose, $conn) {
+        $n_it = count(array_filter(\App\Core\App::per($conn)->get(\App\Protocollo\GiroIter::class)->daControllare(),
+            static fn (array $x): bool => $x['rif_tipo'] === \App\ConvenzioniTesi\ProtocollaDefinitivaTesiInTitulus::RIF));
+        if ($n_it > 0) $cose[] = ['didattica', $n_it, $n_it === 1 ? 'Convenzione di tesi da controllare in Titulus' : 'Convenzioni di tesi da controllare in Titulus', 'Didattica · iter «approva e firma» tornato da controllare o fermo da più di tre giorni', 'convenzioni_tesi.php', true];
+    });
+    if ($puo_fsl_convenzioni) $sicuro('PEC alle scuole', function () use (&$cose, $cdf) {
+        $n_pec = $cdf->pecScuoleDaMandare();
+        if ($n_pec > 0) $cose[] = ['fsl', $n_pec, $n_pec === 1 ? 'PEC da mandare alla scuola' : 'PEC da mandare alle scuole', 'Formazione Scuola Lavoro · convenzioni protocollate: manda la PEC e premi «PEC mandata»', 'fsl_scuole.php?cosa=pec_da_mandare', true];
     });
     if ($puo_fsl_convenzioni) $sicuro('convenzioni caricate', function () use (&$cose, $cdf) {
         $n_cf = $cdf->convenzioniDaPrendereInCarico();

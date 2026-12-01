@@ -117,7 +117,7 @@ final class ScuolaRepository
     {
         $cols = self::COLONNE_IMPORTAZIONE;
         $sql = 'INSERT INTO scuole (' . implode(', ', $cols) . ', statale, aggiornata_il) VALUES (' . implode(', ', array_fill(0, count($cols), '?')) . ', ?, NOW())
-            ON DUPLICATE KEY UPDATE ' . implode(', ', array_map(static fn (string $c): string => "$c = VALUES($c)", array_diff($cols, ['codice']))) . ', statale = VALUES(statale), aggiornata_il = NOW()';
+            ON DUPLICATE KEY UPDATE ' . implode(', ', array_map(static fn (string $c): string => $c === 'pec' ? "pec = IF(VALUES(pec) = '', pec, VALUES(pec))" : "$c = VALUES($c)", array_diff($cols, ['codice']))) . ', statale = VALUES(statale), aggiornata_il = NOW()';   // la PEC scritta dall'ufficio resta se il file del Ministero non ne ha una
         $conta = [0, 0, 0, 0];
         foreach (array_chunk($righe, 2000) as $blocco) {
             $this->db->transazione(function (Database $db) use ($blocco, $sql, $statale, &$conta): void {

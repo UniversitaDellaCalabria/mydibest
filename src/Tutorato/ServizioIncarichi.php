@@ -9,17 +9,25 @@ use App\Core\IndirizzoClient;
 use App\Core\Orologio;
 use App\Core\Sito;
 use App\Sistema\FileEnv;
+use Closure;
 
 /**
  * Lettere di incarico dei vincitori dei bandi di tutorato. Iter (le email partono solo quando la lettera passa alla persona successiva):
  *   1. l'operatore invia la lettera allo studente → email con il link (incarico.php);
  *   2. lo studente entra con SPID o CIE, controlla i dati e conferma: nel PDF finiscono i dati dell'autenticazione
  *      (metodo, livello, IdP, spidCode, codice fiscale, data e ora, impronta dei dati) → email al docente;
- *   3. il docente firma digitalmente in PAdES (firma remota Aruba dal portale, oppure carica il PDF firmato) → email al direttore;
+ *   3. il docente firma digitalmente in PAdES (U-Sign, oppure scarica, firma e ricarica) → email al direttore;
  *   4. il direttore firma in PAdES allo stesso modo → email all'operatore, che scarica il PDF con tutte le firme e lo protocolla.
+ * Con la regola «tutorato_lettera» in azione «iter» i passi 3-4 cambiano: dopo il docente la lettera va a Titulus (stato «in_titulus», vedi AvvioIterLettera),
+ * il Direttore firma lì e la lettera torna già protocollata e repertoriata (SeguitoLettera); il Direttore nel portale resta solo come riserva.
  */
 final class ServizioIncarichi
 {
+    /** @var (Closure(): bool)|null la regola delle lettere è in azione «iter»? */
+    private ?Closure $iterAttivo = null;
+    /** @var (Closure(int): (string|null))|null manda a Titulus la lettera appena firmata dal docente */
+    private ?Closure $avviaIter = null;
+
     public function __construct(
         private IncaricoRepository $incarichi,
         private BandoRepository $bandi,
@@ -35,6 +43,24 @@ final class ServizioIncarichi
         private IndirizzoClient $client,
         private FileEnv $env
     ) {
+    }
+
+    /**
+     * @param Closure(): bool $attivo
+     * @param Closure(int): (string|null) $avvia
+     */
+    public function conIter(Closure $attivo, Closure $avvia): self
+    {
+        $this->iterAttivo = $attivo;
+        $this->avviaIter = $avvia;
+
+        return $this;
+    }
+
+    /** La scheda della lettera nel pannello. */
+    public function urlScheda(int $id): string
+    {
+        return $this->sito->urlBase() . '/admin/tutorato.php?incarico=' . $id;
     }
 
     // ==============================================================================
@@ -460,9 +486,7 @@ final class ServizioIncarichi
         }
         $tok = bin2hex(random_bytes(20));
         $this->incarichi->segnaConfermata($id, (string) json_encode($firma, JSON_UNESCAPED_UNICODE), $tok);
-        if ((string) $i['iter'] === Costanti::ITER_UNITICKET) {
-            $this->creaScafis($i, $firma, $utente);
-        }
+        $this->creaScafis($i, $firma, $utente);
         $this->evento($id, 'confermata', 'Confermata dallo studente con ' . (Costanti::METODI_ACCESSO[$firma['metodo']] ?? $firma['metodo']) . ($firma['livello'] ? ' livello ' . $firma['livello'] : '') . ($firma['spid_code'] ? ' (spidCode ' . $firma['spid_code'] . ')' : ''), trim($i['nome'] . ' ' . $i['cognome']));
         $this->notifiche->inviaModello($i['docente_email'], 'tutorato_docente_da_firmare', $this->datiEmail($i), $this->sito->urlBase() . '/firma_incarico.php?t=' . $tok);
 
@@ -470,8 +494,34 @@ final class ServizioIncarichi
     }
 
     /**
-     * Iter per Uniticket: la dichiarazione individuale (modello SCAFIS) compilata dal tutor si salva in PDF con i dati dell'identità digitale con cui ha accettato.
-     * Se la dichiarazione non c'è (cifratura non configurata) resta solo la lettera.
+     * Il file della dichiarazione individuale firmata (SCAFIS) di una lettera che va a Titulus: quello che c'è oppure, per le lettere confermate quando non
+     * si creava per tutte, uno fatto adesso con i dati dell'identità digitale salvati alla conferma. Null se non si può fare (dichiarazione non compilata,
+     * cifratura non configurata, lettera non confermata).
+     *
+     * @param array<string, mixed> $i
+     */
+    public function dichiarazioneFirmata(array $i, ?int $utenteId = null): ?string
+    {
+        $file = $this->archivio->scafisCorrente($i);
+        if ($file !== null) {
+            return $file;
+        }
+        $firma = json_decode((string) ($i['studente_firma_json'] ?? ''), true);
+        if (!is_array($firma) || $firma === []) {
+            return null;
+        }
+        $pdf = $this->dichiarazione->pdfFirmato($i, $firma, ['id' => (int) $utenteId]);
+        if ($pdf === null) {
+            return null;
+        }
+        $rel = $this->salvaScafis($i, $pdf, 'Dichiarazione individuale (SCAFIS) creata all\'invio, con i dati dell\'identità digitale della conferma');
+
+        return $rel !== null ? $this->archivio->scafisCorrente(['scafis_pdf' => $rel]) : null;
+    }
+
+    /**
+     * La dichiarazione individuale (modello SCAFIS) compilata dal tutor si salva in PDF con i dati dell'identità digitale con cui ha accettato: per ogni
+     * lettera, qualunque sia l'iter. Se la dichiarazione non c'è (cifratura non configurata) resta solo la lettera.
      *
      * @param array<string, mixed> $i
      * @param array<string, mixed> $firma
@@ -485,12 +535,16 @@ final class ServizioIncarichi
 
             return;
         }
-        if ($this->archivio->salvaScafis($i, $pdf) === null) {
-            $this->evento((int) $i['id'], 'scafis', 'Il file della dichiarazione individuale (SCAFIS) non è stato salvato');
+        $this->salvaScafis($i, $pdf, 'Dichiarazione individuale (SCAFIS) salvata con i dati dell\'identità digitale');
+    }
 
-            return;
-        }
-        $this->evento((int) $i['id'], 'scafis', 'Dichiarazione individuale (SCAFIS) salvata con i dati dell\'identità digitale');
+    /** Salva il file e lo scrive nella storia della lettera. Percorso relativo o null. @param array<string, mixed> $i */
+    private function salvaScafis(array $i, string $pdf, string $evento): ?string
+    {
+        $rel = $this->archivio->salvaScafis($i, $pdf);
+        $this->evento((int) $i['id'], 'scafis', $rel !== null ? $evento : 'Il file della dichiarazione individuale (SCAFIS) non è stato salvato');
+
+        return $rel;
     }
 
     /** Lo studente segnala un errore nei dati: l'operatore riceve un'email (la lettera resta da confermare). */
@@ -520,7 +574,8 @@ final class ServizioIncarichi
     {
         $i = $this->incarichi->perId($id);
         $atteso = ['docente' => 'confermata', 'direttore' => 'firmata_docente'][$ruolo] ?? null;
-        if (!$i || !$atteso || $i['stato'] !== $atteso) {
+        // senza il link del Direttore la lettera aspetta l'iter in Titulus: nel portale il Direttore non la firma
+        if (!$i || !$atteso || $i['stato'] !== $atteso || ($ruolo === 'direttore' && (string) $i['token_direttore'] === '')) {
             return 'La lettera non è in attesa di questa firma.';
         }
         $cor = $this->archivio->pdfCorrente($i);
@@ -538,10 +593,15 @@ final class ServizioIncarichi
         }
         $chi = $ruolo === 'docente' ? 'Prof. ' . trim($i['docente_nome'] . ' ' . $i['docente_cognome']) : 'Prof. ' . $i['direttore_nome'];
         if ($ruolo === 'docente') {
-            $tok = bin2hex(random_bytes(20));
+            $conIter = $this->iterAttivo !== null && ($this->iterAttivo)();
+            $tok = $conIter ? null : bin2hex(random_bytes(20));
             $this->incarichi->segnaFirmataDocente($id, $tok);
             $this->evento($id, 'firma_docente', "Firmata in PAdES dal docente ($come)", $chi);
-            $this->notifiche->inviaModello($i['direttore_email'], 'tutorato_direttore_da_firmare', $this->datiEmail($i) + ['docente_chi' => $chi], $this->sito->urlBase() . '/firma_incarico.php?t=' . $tok);
+            if ($tok !== null) {
+                $this->avvisaDirettore($i, $tok, $chi);
+            } elseif ($this->avviaIter !== null) {
+                ($this->avviaIter)($id);
+            }
         } else {
             $this->incarichi->segnaFirmataDirettore($id);
             $this->evento($id, 'firma_direttore', "Firmata in PAdES dal direttore ($come)", $chi);
@@ -552,6 +612,79 @@ final class ServizioIncarichi
         }
 
         return null;
+    }
+
+    /**
+     * La lettera firmata dal docente va al Direttore nel portale: la riserva quando Titulus rifiuta l'iter ($riserva = il suo messaggio), oppure la scelta
+     * dell'ufficio quando la regola non è più in azione «iter». Ritorna un errore o null.
+     */
+    public function passaAlDirettore(int $id, string $riserva = '', string $autore = ''): ?string
+    {
+        $i = $this->incarichi->perId($id);
+        $tok = bin2hex(random_bytes(20));
+        if (!$i || !$this->incarichi->segnaAlDirettore($id, $tok, $riserva)) {
+            return 'La lettera non è in attesa del Direttore: ricarica la pagina.';
+        }
+        $this->evento($id, 'iter', $riserva !== '' ? 'Titulus non ha avviato l\'iter (' . $riserva . '): la lettera passa alla firma del Direttore nel portale' : 'Mandata alla firma del Direttore nel portale', $autore);
+        $this->avvisaDirettore($i, $tok, 'Prof. ' . trim($i['docente_nome'] . ' ' . $i['docente_cognome']));
+
+        return null;
+    }
+
+    /** Respinta in Titulus: torna all'ufficio con il motivo; studente e docente non sono avvisati. */
+    public function respintaInTitulus(int $id, string $motivo): ?string
+    {
+        // se non è (più) in firma in Titulus nella lettera non c'è niente da cambiare
+        if ($this->incarichi->tornaDaInviare($id, $motivo !== '' ? $motivo : 'Respinta in Titulus')) {
+            $this->evento($id, 'respinta', 'Respinta in Titulus: ' . $motivo, '');
+        }
+
+        return null;
+    }
+
+    /** In Titulus la lettera non c'è (esito incerto verificato dall'ufficio): torna da inviare. */
+    public function nonInTitulus(int $id, string $autore = ''): void
+    {
+        if ($this->incarichi->tornaDaInviare($id)) {
+            $this->evento($id, 'iter', 'In Titulus non c\'è: da inviare di nuovo al protocollo', $autore);
+        }
+    }
+
+    /**
+     * Il Direttore ha firmato in Titulus: la lettera diventa quel file, si apre il registro al tutor e si registra il protocollo come sempre (copia allo studente,
+     * avviso all'ufficio). Si può richiamare: una lettera già registrata con lo stesso numero non si tocca e nessuna email riparte.
+     */
+    public function concludiInTitulus(int $id, string $pdf, string $numero, ?string $data, string $repertorio, bool $inviaCopia, string $autore): ?string
+    {
+        $i = $this->incarichi->perId($id);
+        $numero = mb_substr(trim($numero), 0, 100);
+        if (!$i) {
+            return 'Lettera non trovata.';
+        }
+        if ($i['stato'] === 'protocollata' && !empty($i['iter_il']) && (string) $i['protocollo'] === $numero) {
+            return null;
+        }
+        // «ripresa»: la registrazione si era fermata a metà (firmata in Titulus ma non protocollata nel portale)
+        $ripresa = $i['stato'] === 'firmata' && !empty($i['iter_il']) && (string) $i['iter_riserva'] === '';
+        if ($i['stato'] !== 'in_titulus' && !$ripresa) {
+            return 'La lettera non risulta in firma in Titulus: controllala dal pannello del tutorato.';
+        }
+        if ($numero === '') {
+            return 'Scrivi il numero di protocollo.';
+        }
+        if (!$ripresa) {
+            if (!$this->archivio->salvaLettera($i, $pdf, 'titulus')) {
+                return 'Non è stato possibile salvare il PDF firmato in Titulus: riprova tra poco.';
+            }
+            if (!$this->incarichi->segnaFirmataInTitulus($id, $repertorio)) {
+                return 'La lettera è cambiata nel frattempo: ricarica la pagina.';
+            }
+            $this->evento($id, 'firma_direttore', 'Firmata dal Direttore in Titulus' . ($repertorio !== '' ? ', repertorio ' . $repertorio : ''), 'Prof. ' . $i['direttore_nome']);
+            // L'incarico è perfezionato: il tutor può segnare le ore nel registro delle attività
+            $this->notifiche->inviaModello($i['email'], 'tutorato_tutor_registro_aperto', $this->datiEmail($i), $this->sito->urlBase() . '/registro_tutorato.php?id=' . $id);
+        }
+
+        return $this->protocolla($id, $numero, $data, $inviaCopia, $autore);
     }
 
     /** La lettera ha tutte le firme ma il protocollo non è partito da solo: l'operatore la protocolla dal pannello. */
@@ -615,10 +748,19 @@ final class ServizioIncarichi
         if (!$i || in_array($i['stato'], ['protocollata', 'annullata'], true)) {
             return 'La lettera non si può annullare.';
         }
+        if ($i['stato'] === 'in_titulus') {
+            return 'La lettera è in firma in Titulus: aspetta l\'esito, oppure falla respingere lì e premi «Respinto».';
+        }
         $this->incarichi->annulla($id);
         $this->evento($id, 'annullata', 'Annullata' . (trim($motivo) !== '' ? ': ' . mb_substr(trim($motivo), 0, 500) : ''), $autore);
 
         return null;
+    }
+
+    /** @param array<string, mixed> $i */
+    private function avvisaDirettore(array $i, string $token, string $docente): void
+    {
+        $this->notifiche->inviaModello($i['direttore_email'], 'tutorato_direttore_da_firmare', $this->datiEmail($i) + ['docente_chi' => $docente], $this->sito->urlBase() . '/firma_incarico.php?t=' . $token);
     }
 
     /**

@@ -16,7 +16,7 @@ use App\Email\InvioEmail;
 final class ServizioUnioneConvenzioni
 {
     /** Stati da cui non si unisce più: già conclusa o dal Direttore per la firma. */
-    private const NON_UNIBILI = [Costanti::ITER_PROTOCOLLATA, Costanti::ITER_UNITA, Costanti::ITER_DA_FIRMARE, Costanti::ITER_FIRMATA];
+    private const NON_UNIBILI = [Costanti::ITER_PROTOCOLLATA, Costanti::ITER_UNITA, Costanti::ITER_DA_FIRMARE, Costanti::ITER_FIRMATA, Costanti::ITER_IN_TITULUS];
 
     public function __construct(
         private ConvenzioneCompilataRepository $compilate,

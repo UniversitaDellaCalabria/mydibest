@@ -75,7 +75,7 @@ final class MenuModuli
             ['id' => 'tirocini', 'href' => 'tirocini.php', 'icona' => 'fa-briefcase', 'testo' => 'Tirocini', 'permessi' => ['puo_didattica_tutto'], 'pagine' => ['tirocini.php'], 'gruppo' => 'tirocini'],
             ['id' => 'tirocini_motorie', 'href' => 'tirocini_motorie.php', 'icona' => 'fa-person-running', 'testo' => 'Tirocini Scienze motorie', 'permessi' => ['puo_tir_motorie'], 'pagine' => ['tirocini_motorie.php'], 'gruppo' => 'tirocini'],
             ['id' => 'convenzioni_tesi', 'href' => 'convenzioni_tesi.php', 'icona' => 'fa-handshake', 'testo' => 'Convenzioni di tesi', 'permessi' => ['puo_conv_tesi'], 'pagine' => ['convenzioni_tesi.php'], 'gruppo' => 'tirocini',
-                'descr' => 'Convenzioni con enti e aziende per svolgere la tesi: modifiche agli articoli, protocollo in entrata e in uscita, firma del Direttore, archivio ed elenco pubblico'],
+                'descr' => 'Convenzioni con enti e aziende per svolgere la tesi: modifiche agli articoli, protocollo, firma del Direttore, archivio ed elenco pubblico'],
 
             ['id' => 'tutorato', 'href' => 'tutorato.php?vista=cosa', 'icona' => 'fa-user-graduate', 'testo' => 'Tutorato · lettere di incarico', 'permessi' => ['puo_tutorato'], 'pagine' => ['tutorato.php'], 'gruppo' => 'tutorato',
                 'descr' => 'Bandi e lettere dei vincitori: conferma con SPID/CIE, firme PAdES del docente e del direttore, protocollo'],

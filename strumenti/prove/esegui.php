@@ -1362,7 +1362,7 @@ $inc = incarico_tutorato($conn, $it);
 prova($err_div === null && str_contains((string)($info_div['avviso'] ?? ''), 'Altra Persona'), "firma di un certificato diverso da quello del direttore: non blocca, resta in avviso", json_encode([$err_div, $info_div['avviso'] ?? null]));
 $pdf_fin = $firma_pades($pdf_doc, $crea_cert('Otto Ordinario', 'RDNTTO60A01D086Z'));
 $EMAIL = [];
-prova(registra_firma_incarico($conn, $it, 'direttore', $pdf_fin, 'firma remota Aruba') === null && incarico_tutorato($conn, $it)['stato'] === 'firmata' && in_array('carla.car@unical.it', array_column($EMAIL, 'a'), true), "firma del direttore: email all'operatore per il protocollo");
+prova(registra_firma_incarico($conn, $it, 'direttore', $pdf_fin, 'PDF firmato caricato') === null && incarico_tutorato($conn, $it)['stato'] === 'firmata' && in_array('carla.car@unical.it', array_column($EMAIL, 'a'), true), "firma del direttore: email all'operatore per il protocollo");
 prova(in_array('nuovo@unical.it', array_column($EMAIL, 'a'), true) && str_contains(implode(' ', array_column($EMAIL, 'corpo')), 'registro_tutorato.php?id=' . $it), "firma del direttore: il tutor riceve il link al registro delle attività");
 prova(count(firme_pades_pdf((string)file_get_contents(pdf_corrente_incarico(incarico_tutorato($conn, $it))))) === 2, "PDF finale con le due firme PAdES");
 $EMAIL = [];
@@ -1407,7 +1407,8 @@ prova($bsv_e41->salvaDecretoAtti($bt, 'ZZ 2/2030', '2030-03-01') === null && ban
 $bsv_e41->impostaDecretoAtti($bt, '', null);
 $ev_t = array_column($conn->query("SELECT tipo FROM tutorato_eventi WHERE incarico_id = $it ORDER BY id")->fetch_all(MYSQLI_ASSOC), 'tipo');
 // dal commit e51508a, dopo il protocollo, lo storico ha anche la voce «segnatura» (la copia con la stampigliatura di protocollo) prima della copia: tutte le voci di prima, nello stesso ordine, più quella
-prova($ev_t === ['creata', 'inviata', 'errore', 'confermata', 'firma_docente', 'firma_direttore', 'protocollata', 'segnatura', 'copia'], "storico completo della lettera (con la segnatura dopo il protocollo)", json_encode($ev_t));
+// il file SCAFIS si salva alla conferma per ogni lettera (non solo per l'iter Uniticket): la voce «scafis» sta subito prima di «confermata»
+prova($ev_t === ['creata', 'inviata', 'errore', 'scafis', 'confermata', 'firma_docente', 'firma_direttore', 'protocollata', 'segnatura', 'copia'], "storico completo della lettera (con la segnatura dopo il protocollo)", json_encode($ev_t));
 
 sezione("Tutorato: registro delle attività, fine attività firmata dal docente, promemoria e solleciti");
 prova(salva_dati_fine_attivita($conn, $it, ['docente_titolo' => 'Prof.ssa', 'insegnamento_docente' => 'Chimica generale', 'corso_laurea' => 'Scienze Biologiche', 'data_inizio' => date('Y-m-d', strtotime('-30 days')), 'data_fine' => date('Y-m-d', strtotime('+3 days'))]) === null
@@ -1474,7 +1475,6 @@ annulla_incarico($conn, $ns, 'prova'); annulla_incarico($conn, $nt, 'prova');
 
 $nd = duplica_incarico($conn, $it);
 prova($nd > 0 && incarico_tutorato($conn, $nd)['stato'] === 'bozza' && annulla_incarico($conn, $nd, 'prova') === null && incarico_tutorato($conn, $nd)['token_studente'] === null, "copia in bozza e annullamento");
-prova(firma_remota_aruba('%PDF', 'u', 'p', '1')[0] === null, "firma remota non configurata: messaggio, nessun invio");
 // Conservazione: lettere protocollate da più di N mesi senza dati personali, PDF e registro
 $f_fine = pdf_fine_corrente(incarico_tutorato($conn, $it));
 prova(conserva_dati_tutorato($conn, 0) === 0 && conserva_dati_tutorato($conn, 12) === 0, "conservazione: niente da fare con 0 mesi o lettere recenti");
@@ -1527,7 +1527,7 @@ $EMAIL = [];
 prova(registra_firma_verbale($conn, 62, $v1, 'caricato') === null && seduta_didattica($conn, 62)['verbale_stato'] === 'coordinatore' && seduta_didattica($conn, 62)['verbale_token'] !== $s62['verbale_token'] && array_column($EMAIL, 'a') === ['otto.ord@unical.it'], "firma del segretario: il verbale passa al coordinatore (nuovo link)");
 $EMAIL = [];
 $v2 = $firma_pades($v1, $crea_cert('Otto Ordinario', 'RDNTTO60A01D086Z'));
-prova(registra_firma_verbale($conn, 62, $v2, 'firma remota Aruba') === null && seduta_didattica($conn, 62)['verbale_stato'] === 'firmato' && count(email_per('rita.ref@unical.it')) >= 1 && count(email_per('rita.ref@unical.it')[0]['allegati'] ?? []) === 1, "firma del coordinatore: verbale firmato inviato ai referenti con il PDF");
+prova(registra_firma_verbale($conn, 62, $v2, 'PDF firmato caricato') === null && seduta_didattica($conn, 62)['verbale_stato'] === 'firmato' && count(email_per('rita.ref@unical.it')) >= 1 && count(email_per('rita.ref@unical.it')[0]['allegati'] ?? []) === 1, "firma del coordinatore: verbale firmato inviato ai referenti con il PDF");
 prova(is_file(RADICE_SITO . '/' . DIR_VERBALI . '.htaccess') && is_file(RADICE_SITO . '/' . DIR_INCARICHI . '.htaccess'), "cartelle dei verbali e delle lettere protette (.htaccess)");
 prova(count(firme_pades_pdf((string)file_get_contents(percorso_verbale_pdf(seduta_didattica($conn, 62))))) === 2 && registra_firma_verbale($conn, 62, $v2) !== null, "PDF del verbale con le due firme PAdES; non si firma due volte");
 $conn->query("UPDATE didattica_sedute SET verbale_stato = 'segretario', verbale_inviato_il = NOW() - INTERVAL 8 DAY, verbale_solleciti = 0, verbale_sollecito_il = NULL WHERE id = 62");

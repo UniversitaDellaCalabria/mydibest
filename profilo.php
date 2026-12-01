@@ -199,7 +199,7 @@ echo ui_tema_script();
                     <button type="button" class="btn btn-outline-secondary btn-sm" id="pushPersonaProva" hidden>Manda una prova</button>
                 </div>
             </div>
-            <script src="assets/js/assistenza-push.js"></script>
+            <script src="assets/js/assistenza-push.js?v=2"></script>
             <script nonce="<?php echo csp_nonce(); ?>">
             (function () {
                 var btn = document.getElementById('pushPersonaBtn'), prova = document.getElementById('pushPersonaProva'), st = document.getElementById('pushPersonaStato'), P = window.AssistenzaPush;

@@ -1,0 +1,272 @@
+# commit_iter.txt - un commit solo. Le righe che iniziano con # non entrano nel messaggio.
+# NESSUNA attribuzione a strumenti: ne' Co-Authored-By ne' «Generated with».
+#
+# I COMANDI, dalla cartella del portale (PowerShell o Git Bash), uno per volta:
+#
+#   git add -u
+#
+#   git add strumenti/controllo_firme_conservate.php protocollo/php-titulus-utility/src/LettoreXmlTitulus.php strumenti/locale/prova_iter_titulus.php src/Protocollo/AvvioIter.php src/Protocollo/AvvisiIter.php src/Protocollo/GiroIter.php src/Protocollo/SeguitiIter.php src/Protocollo/SeguitoIter.php tests/Integration/Protocollo/IterTitulusTest.php inc/area/convenzioni_docente.php src/Fsl/AvvioIterFsl.php src/Fsl/PecScuola.php src/Fsl/SeguitoFsl.php tests/Integration/Fsl/IterApprovaFirmaFslTest.php src/ConvenzioniTesi/AvvioIterTesi.php src/ConvenzioniTesi/SeguitoTesi.php tests/Integration/ConvenzioniTesi/IterApprovaFirmaTesiTest.php src/Tutorato/AvvioIterLettera.php src/Tutorato/PacchettoTicket.php src/Tutorato/SeguitoLettera.php tests/Integration/Tutorato/IterApprovaFirmaLetteraTest.php documentazione/istruzioni_aggiornamento_iter.txt documentazione/istruzioni_aggiornamento_unico.txt documentazione/commit_iter.txt
+#
+#   git status --short          (restano fuori solo i file vecchi e le schermate elencati sotto)
+#
+#   git commit --cleanup=strip -F documentazione/commit_iter.txt
+#
+# PRIMA di «git add»: su Google Drive git ha letto una volta il testo vecchio di due file appena riscritti (corretto e ricontrollato).
+# Controllo rapido: questo comando deve trovare righe in tutti e due i file.
+#   git grep -n "in azione «iter»\|va al protocollo, il Direttore firma in Titulus" -- admin/protocollo.php admin/convenzioni_tesi.php
+#
+# =====================================================================
+# FILE PER PASSO (ogni file una volta, nel passo principale; molti sono toccati anche da altri). D = cancellato, ?? = nuovo.
+# =====================================================================
+#
+# PRIMA DI I1 - punto 6 di piano_firma_usign.md (U-Sign dal link dell'email); poi ritoccati da I1 e I6 (2)
+#     M   firma_incarico.php
+#     M   src/Email/CatalogoEmail.php
+#
+# PRIMA DI I1 - ALTRO (non e' del punto 6): messaggio delle notifiche push quando il browser non mostra la richiesta (?v=2) (4)
+#     M   admin/assistenza.php
+#     M   assets/js/assistenza-push.js
+#     M   assistenza.php
+#     M   profilo.php
+#
+# PRIMA DI I1 - ALTRO: istruzioni dell'aggiornamento Sicurezza (utente di PHP-FPM al posto di www-data) (1)
+#     M   documentazione/istruzioni_aggiornamento_sicurezza.txt
+#
+# I1 - via la firma remota Aruba (24)
+#     M   .env.example
+#     M   README.md
+#     M   admin/didattica_moduli.php
+#     M   admin/didattica_sedute.php
+#     M   firma_convenzione.php
+#     M   firma_convenzione_tesi.php
+#     M   firma_pratica.php
+#     M   firma_verbale.php
+#     M   firme.php
+#     M   inc/sedute.php
+#     M   inc/tutorato.php
+#     M   src/Didattica/FirmaPratica.php
+#     M   src/Didattica/VerbaleFirmato.php
+#     M   src/Fsl/ServizioFirmaDirettore.php
+#     M   src/Infrastructure/Pdf/Documento.php
+#     D   src/Infrastructure/Storage/FirmeConservate.php
+#     D   src/Tutorato/FirmaRemota.php
+#     D   src/Tutorato/FirmaRemotaAruba.php
+#     ??  strumenti/controllo_firme_conservate.php
+#     M   strumenti/crea_ambiente_prova.sh
+#     M   strumenti/prove/oop/tutorato.php
+#     M   strumenti/prove_server.sh
+#     D   tests/Doppi/FirmaRemotaFinta.php
+#     M   tests/Integration/Didattica/DidatticaBase.php
+#
+# I2 - libreria Titulus: avvio dell'iter e lettura del documento; strumento di prova (6)
+#     M   protocollo/php-titulus-utility/README.md
+#     M   protocollo/php-titulus-utility/src/ClienteSoapTitulus.php
+#     ??  protocollo/php-titulus-utility/src/LettoreXmlTitulus.php
+#     M   protocollo/php-titulus-utility/src/ServizioTitulus.php
+#     M   protocollo/php-titulus-utility/tests/esegui.php
+#     ??  strumenti/locale/prova_iter_titulus.php
+#
+# I3 - giro automatico dell'iter (comune) e riserva (17)
+#     M   cron_background.php
+#     M   inc/parziali/protocollo_stato.php
+#     M   src/Core/Schema/Definizioni.php
+#     M   src/Core/Schema/Migrazioni.php
+#     M   src/Email/CatalogoSistema.php
+#     M   src/Infrastructure/Audit/AuditLog.php
+#     ??  src/Protocollo/AvvioIter.php
+#     ??  src/Protocollo/AvvisiIter.php
+#     ??  src/Protocollo/GiroIter.php
+#     M   src/Protocollo/InvioProtocollo.php
+#     M   src/Protocollo/ProtocolloRepository.php
+#     M   src/Protocollo/RegistroInviiPortale.php
+#     M   src/Protocollo/RichiestaProtocollo.php
+#     ??  src/Protocollo/SeguitiIter.php
+#     ??  src/Protocollo/SeguitoIter.php
+#     M   src/Protocollo/ServizioProtocollo.php
+#     ??  tests/Integration/Protocollo/IterTitulusTest.php
+#
+# I4 - convenzioni FSL (schema 153), PEC alla scuola, docenti di riferimento (47)
+#     ??  inc/area/convenzioni_docente.php
+#     M   src/Anagrafi/ScuolaRepository.php
+#     M   src/Core/Ambiente.php
+#     M   src/Email/CatalogoConvenzioni.php
+#     ??  src/Fsl/AvvioIterFsl.php
+#     M   src/Fsl/Azioni/AzioniIter.php
+#     M   src/Fsl/ConvenzioneCompilataRepository.php
+#     M   src/Fsl/ConvenzioneRepository.php
+#     M   src/Fsl/Costanti.php
+#     M   src/Fsl/ElencoScuoleFsl.php
+#     M   src/Fsl/IterNellaScheda.php
+#     M   src/Fsl/NotificheConvenzioni.php
+#     M   src/Fsl/PassiConvenzione.php
+#     ??  src/Fsl/PecScuola.php
+#     M   src/Fsl/PercorsoScuola.php
+#     M   src/Fsl/ProtocollaDefinitivaFslInTitulus.php
+#     M   src/Fsl/ProtocolloAutomaticoConvenzioneFsl.php
+#     M   src/Fsl/Registrazione.php
+#     M   src/Fsl/SchedaScuolaFsl.php
+#     ??  src/Fsl/SeguitoFsl.php
+#     M   src/Fsl/ServizioConvenzioneFirmata.php
+#     M   src/Fsl/ServizioConvenzioneOnline.php
+#     M   src/Fsl/ServizioDocumentiScuola.php
+#     M   src/Fsl/ServizioUnioneConvenzioni.php
+#     M   src/Fsl/StatoConvenzioneScuola.php
+#     M   src/Infrastructure/Mail/SmtpMailer.php
+#     M   src/Portale/Area/CatalogoRiquadri.php
+#     M   src/Portale/Pagine/AzioniScuolaFsl.php
+#     M   src/Portale/Pagine/PaginaScuoleFsl.php
+#     M   tests/Integration/Fsl/AvvioDalPannelloTest.php
+#     M   tests/Integration/Fsl/CompilazioneSicurezzaTest.php
+#     M   tests/Integration/Fsl/ConvenzioneFirmataTest.php
+#     M   tests/Integration/Fsl/CorrezioniProtocolloTest.php
+#     M   tests/Integration/Fsl/FirmaDirettoreTest.php
+#     M   tests/Integration/Fsl/FslBase.php
+#     ??  tests/Integration/Fsl/IterApprovaFirmaFslTest.php
+#     M   tests/Integration/Fsl/IterConvenzioneFslTest.php
+#     M   tests/Integration/Fsl/RivendicazioneTest.php
+#     M   tests/Integration/Portale/DaFareEdEmailTest.php
+#     M   tests/Integration/Portale/EmailVerificataOttoPuntiTest.php
+#     M   tests/Support/protocolla_definitivo_fsl.php
+#     M   tests/Unit/Email/NessunaEmailScrittaNelCodiceTest.php
+#     M   tests/Unit/Http/VistaTest.php
+#     M   viste/pannello/_fsl_scuole_convenzione.php
+#     M   viste/pannello/_fsl_scuole_iter.php
+#     M   viste/pannello/_fsl_scuole_testata.php
+#     M   viste/pannello/_fsl_scuole_titulus.php
+#
+# I5 - convenzioni di tesi (schema 154) (19)
+#     M   admin/convenzioni_tesi.php
+#     M   assets/css/pannello.css
+#     M   convenzione_online.php
+#     M   convenzione_tesi.php
+#     ??  src/ConvenzioniTesi/AvvioIterTesi.php
+#     M   src/ConvenzioniTesi/ConvenzioneTesiRepository.php
+#     M   src/ConvenzioniTesi/Costanti.php
+#     M   src/ConvenzioniTesi/NotificheConvenzioniTesi.php
+#     M   src/ConvenzioniTesi/PercorsoAzienda.php
+#     M   src/ConvenzioniTesi/ProtocollaConvenzioneTesiInTitulus.php
+#     M   src/ConvenzioniTesi/ProtocollaDefinitivaTesiInTitulus.php
+#     M   src/ConvenzioniTesi/ProtocolloAutomaticoConvenzioneTesi.php
+#     M   src/ConvenzioniTesi/Registrazione.php
+#     ??  src/ConvenzioniTesi/SeguitoTesi.php
+#     M   src/ConvenzioniTesi/ServizioConvenzioniTesi.php
+#     M   tests/Integration/ConvenzioniTesi/ConvenzioniTesiTest.php
+#     ??  tests/Integration/ConvenzioniTesi/IterApprovaFirmaTesiTest.php
+#     M   tests/Integration/ConvenzioniTesi/IterConvenzioneTesiTest.php
+#     M   tests/Support/protocolla_definitivo_tesi.php
+#
+# I6 - lettere di tutorato (schema 155) (17)
+#     M   admin/inizio.php
+#     M   admin/tutorato.php
+#     M   inc/area/_tutorato_tappe.php
+#     M   incarico.php
+#     M   src/Portale/CoseDaFare.php
+#     M   src/Portale/DaFarePersona.php
+#     ??  src/Tutorato/AvvioIterLettera.php
+#     M   src/Tutorato/Costanti.php
+#     M   src/Tutorato/IncaricoRepository.php
+#     ??  src/Tutorato/PacchettoTicket.php
+#     M   src/Tutorato/Registrazione.php
+#     ??  src/Tutorato/SeguitoLettera.php
+#     M   src/Tutorato/ServizioRegistroTutorato.php
+#     M   src/Tutorato/Vista/StatiIncarico.php
+#     ??  tests/Integration/Tutorato/IterApprovaFirmaLetteraTest.php
+#     M   tests/Integration/Tutorato/TutoratoBase.php
+#     M   tests/Unit/Tutorato/TutoratoUnitTest.php
+#
+# I6b - dichiarazione individuale sempre allegata; l'ufficio pagamenti apre il file SCAFIS (10)
+#     M   documento_tutorato.php
+#     M   src/Tutorato/DichiarazioneIndividuale.php
+#     M   src/Tutorato/ProtocollaLetteraInTitulus.php
+#     M   src/Tutorato/ServizioDichiarazione.php
+#     M   src/Tutorato/ServizioIncarichi.php
+#     M   src/Tutorato/ServizioPagamenti.php
+#     M   strumenti/prove/oop/protocolla_tutorato.php
+#     M   tests/Integration/Tutorato/IncarichiTest.php
+#     M   tests/Integration/Tutorato/IterUniticketTest.php
+#     M   tests/Integration/Tutorato/PagamentiTest.php
+#
+# I7 - testi che con l'iter erano falsi, correzioni alle prove, istruzioni e questo messaggio (9)
+#     M   admin/protocollo.php
+#     M   admin/uffici.php
+#     M   direttore_assente.php
+#     ??  documentazione/commit_iter.txt
+#     ??  documentazione/istruzioni_aggiornamento_iter.txt
+#     ??  documentazione/istruzioni_aggiornamento_unico.txt   (ordine unico Sicurezza + U-Sign + iter, scritto da Opus)
+#     M   src/Portale/GuidePerRuolo.php
+#     M   src/Portale/Pannello/MenuModuli.php
+#     M   strumenti/prove/esegui.php
+#     M   strumenti/prove/oop/protocolla_tesi.php
+#
+# FILE NUOVI DA AGGIUNGERE: sono quelli segnati ?? qui sopra (23), gia' tutti nella riga «git add» dei comandi.
+#
+# =====================================================================
+# NON METTERE / DA DECIDERE
+# =====================================================================
+# CLAUDE.md: la nota temporanea su U-Sign e' stata tolta da Opus (U-Sign chiuso, U7 fatto in locale): non c'e' piu' nel commit.
+#
+# File vecchi mai committati, estranei a questo lavoro (non metterli):
+#     documentazione/PASSAGGIO_GATEWAY.txt
+#     documentazione/RIPRENDI_DA_QUI.md
+#     documentazione/istruzioni_email_vere_prova.txt
+#     documentazione/mappa/.htaccess
+#     documentazione/prova_titulus/Domanda_PR-PROVA001_DiplomaSupplement_PDFA2b.pdf
+#     documentazione/schizzo_compila_pubblicazioni.html
+#     documentazione/schizzo_pagina_scuole.html
+#     documentazione/schizzo_sos_docente.html
+#     documentazione/schizzo_sos_interventi.html
+#     strumenti/locale/copia_ambiente.ps1
+#     strumenti/locale/ripristina_ambiente.ps1
+#
+# Schermate (decidi tu; in git non ce n'e' nessuna, consiglio: non metterle; molte hanno il tuo nome nel pie' di pagina):
+#     documentazione/schermate_firma_usign/ (5 file)
+#     documentazione/schermate_iter_I4/ (32 file)
+#     documentazione/schermate_iter_I5/ (48 file)
+#     documentazione/schermate_iter_I6/ (49 file)
+#     documentazione/schermate_iter_I7/ (54 file)
+#     documentazione/schermate_passo8/ (46 file)
+#     documentazione/schermate_passo9/ (28 file)
+#     documentazione/schermate_pubblicazioni_P1/ (2 file)
+#     documentazione/schermate_pubblicazioni_P2/ (1 file)
+#     documentazione/schermate_pubblicazioni_P3/ (2 file)
+#     documentazione/schermate_pubblicazioni_P4/ (5 file)
+#     documentazione/schermate_pubblicazioni_P5/ (6 file)
+#     documentazione/schermate_pubblicazioni_P6/ (30 file)
+#
+# =====================================================================
+# IL MESSAGGIO COMINCIA QUI SOTTO
+# =====================================================================
+
+Iter «approva e firma» in Titulus per convenzioni e lettere; via la firma remota Aruba
+
+Le convenzioni di Formazione Scuola Lavoro, le convenzioni di tesi e le lettere di incarico di tutorato
+possono andare a Titulus una volta sola, in bozza, con l'iter «approva e firma»: il Direttore le firma
+in Titulus, il portale legge numero e repertorio (cron o «Controlla adesso»), riprende il file firmato,
+registra il documento e avvisa. Non si protocolla più in entrata la sola firma della controparte.
+Si accende con la regola del protocollo in azione «iter», una per tipo di documento; finché le regole
+restano in «Protocolla subito» i flussi sono quelli di prima.
+
+Quando qualcosa non va: se Titulus rifiuta l'avvio il documento passa alla firma del Direttore nel
+portale (U-Sign o file ricaricato); se il file che torna non supera il controllo resta «da controllare»
+e l'ufficio carica il documento protocollato; un esito incerto non si riprova da solo; restano il numero
+a mano e «Respinto».
+
+Convenzioni FSL: PEC della scuola obbligatoria per l'invio, PEC alla scuola da Titulus o dalla casella del
+Dipartimento (oppure a mano), riquadro nell'area personale per i docenti di riferimento.
+Convenzioni di tesi: parte da sola al caricamento se i controlli sono a posto; date di validità proposte.
+Tutorato: stati «da inviare al protocollo» e «in firma in Titulus», dichiarazione individuale (SCAFIS)
+allegata a ogni lettera e apribile dall'ufficio pagamenti, «Per il ticket» anche su più lettere.
+
+La firma remota Aruba è tolta da tutte le pagine di firma, insieme alle firme conservate; prima di
+aggiornare il server si lancia strumenti/controllo_firme_conservate.php.
+
+Insieme: «Firma con U-Sign» anche dalla pagina del link email delle lettere di tutorato, messaggio più
+chiaro quando il browser non mostra la richiesta delle notifiche, istruzioni dell'aggiornamento Sicurezza
+corrette per l'utente di PHP-FPM.
+
+Libreria Titulus: avvio dell'iter e lettura di numero, repertorio e file del documento.
+
+Schema da 151 a 155, solo colonne aggiunte (titulus_invii, convenzioni_compilate, convenzioni_tesi,
+tutorato_incarichi). Aggiornamento, insieme a Sicurezza e U-Sign mai caricati:
+documentazione/istruzioni_aggiornamento_unico.txt.
+Le prove vere dell'iter sul Titulus di pre-produzione sono ancora da fare.

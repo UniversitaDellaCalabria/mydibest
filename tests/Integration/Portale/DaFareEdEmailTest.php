@@ -260,7 +260,6 @@ final class DaFareEdEmailTest extends DatabaseDiProva
             }
         }
         $this->c->istanza(Mailer::class, $this->mailer);
-        $this->c->istanza(\App\Tutorato\FirmaRemota::class, new \Tests\Doppi\FirmaRemotaFinta());
         $this->c->istanza(\App\Infrastructure\Pdf\VerificaFirme::class, new \Tests\Doppi\FirmeFinte());
     }
 

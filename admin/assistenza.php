@@ -143,7 +143,7 @@ $dur = fn($m) => \App\Assistenza\StatisticheAssistenza::durata($m);
 
 <script src="../assets/js/assistenza-operatori.js?v=2"></script>
 <?php if ($push_as->attivo()): ?>
-<script src="../assets/js/assistenza-push.js?v=1"></script>
+<script src="../assets/js/assistenza-push.js?v=2"></script>
 <script src="../assets/js/assistenza-push-operatori.js?v=2"></script>
 <?php endif; ?>
 <?php else: // STATISTICHE ?>

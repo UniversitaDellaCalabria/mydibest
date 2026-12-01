@@ -429,7 +429,7 @@ final class Definizioni
             creato_il DATETIME DEFAULT CURRENT_TIMESTAMP, UNIQUE KEY uq_risorsa_persona (risorsa_id, persona_id), INDEX idx_email (email)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         // v58: firme richieste durante l'iter di una pratica: di una persona indicata nel modulo (es. il relatore) o del Direttore (link personale per
-        // email, firma PAdES con Aruba o PDF caricato); stato: attesa | firmata | rifiutata | annullata
+        // email, firma PAdES con U-Sign o PDF scaricato, firmato e ricaricato); stato: attesa | firmata | rifiutata | annullata
         'pratiche_firme' => "CREATE TABLE IF NOT EXISTS pratiche_firme (
             id INT AUTO_INCREMENT PRIMARY KEY, pratica_id INT NOT NULL, passo TINYINT NOT NULL DEFAULT 0, tipo VARCHAR(10) NOT NULL DEFAULT 'persona',
             nome VARCHAR(200) NOT NULL DEFAULT '', email VARCHAR(150) NOT NULL DEFAULT '', token VARCHAR(40) NOT NULL, stato VARCHAR(10) NOT NULL DEFAULT 'attesa',
@@ -496,6 +496,8 @@ final class Definizioni
             oggetto VARCHAR(500) NOT NULL DEFAULT '', tipo_documento VARCHAR(10) NOT NULL DEFAULT '', azione VARCHAR(10) NOT NULL DEFAULT '', esito VARCHAR(10) NOT NULL DEFAULT 'errore',
             nrecord VARCHAR(40) NOT NULL DEFAULT '', num_prot VARCHAR(60) NOT NULL DEFAULT '', url VARCHAR(500) NOT NULL DEFAULT '', errore TEXT DEFAULT NULL,
             file_principale VARCHAR(255) NOT NULL DEFAULT '',
+            file_impronta CHAR(64) NOT NULL DEFAULT '', file_byte INT NOT NULL DEFAULT 0, num_rep VARCHAR(60) NOT NULL DEFAULT '', num_il DATETIME DEFAULT NULL,
+            iter_stato VARCHAR(14) NOT NULL DEFAULT '', iter_preso_il DATETIME DEFAULT NULL, iter_tentativi INT NOT NULL DEFAULT 0, iter_errore VARCHAR(500) NOT NULL DEFAULT '',
             utente_id INT DEFAULT NULL, creato_il DATETIME DEFAULT CURRENT_TIMESTAMP, INDEX idx_rif (rif_tipo, rif_id), INDEX idx_data (creato_il)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         // v143: il file protocollato ripreso da Titulus per le pratiche (domanda, attestato) e le lettere di tutorato. Una riga per documento (rif_tipo = quello del registro
@@ -988,6 +990,13 @@ final class Definizioni
             'scafis_pdf'             => "ADD COLUMN scafis_pdf VARCHAR(255) DEFAULT NULL",
             // v123: copia della lettera firmata con la segnatura di protocollo (l'originale firmato è quello spedito a Titulus e resta com'è)
             'file_segnato'           => "ADD COLUMN file_segnato VARCHAR(255) DEFAULT NULL",
+            // v155: iter «approva e firma» in Titulus dopo la firma del docente: quando è partito, il rifiuto che ha fatto passare al Direttore nel portale,
+            // il motivo della respinta, perché non è partito da solo e il numero di repertorio
+            'iter_il'                => "ADD COLUMN iter_il DATETIME DEFAULT NULL",
+            'iter_riserva'           => "ADD COLUMN iter_riserva VARCHAR(500) NOT NULL DEFAULT ''",
+            'iter_respinto'          => "ADD COLUMN iter_respinto VARCHAR(500) NOT NULL DEFAULT ''",
+            'iter_motivo'            => "ADD COLUMN iter_motivo VARCHAR(500) NOT NULL DEFAULT ''",
+            'repertorio'             => "ADD COLUMN repertorio VARCHAR(60) NOT NULL DEFAULT ''",
             // v53: UNILAV (PDF) con le ore a cui si riferisce, compenso ricalcolato sulle ore approvate, validazione del referente e pagamento
             // (pagamento_stato: '' | in_ufficio | rimandata | pagata)
             'unilav_file'            => "ADD COLUMN unilav_file VARCHAR(255) DEFAULT NULL",
@@ -1098,6 +1107,19 @@ final class Definizioni
             // con l'impronta controllata), originale_stato ''|ok|mancante|impronta, originale_avviso e originale_tentativi/originale_il (il cron riprova una volta al
             // giorno per 7 giorni); file_protocollato = il documento protocollato caricato a mano dall'ufficio (vale più della copia stampigliata);
             // protocollo_errore = perché il protocollo automatico non è andato (si vede solo all'ufficio); esito_registrazione = JSON: prenotazioni coperte e approvate, quali no e perché
+            // v153: iter «approva e firma» delle convenzioni FSL: quando è partito (iter_il; vuoto = giro di prima), perché Titulus lo ha rifiutato (iter_riserva:
+            // firma del Direttore nel portale), il motivo di «Respinto» (iter_respinto), il repertorio, l'avviso ai docenti e la PEC alla scuola
+            // (pec_stato '' | titulus | invio | inviata | da_mandare | mandata)
+            'iter_il'               => "ADD COLUMN iter_il DATETIME DEFAULT NULL",
+            'iter_riserva'          => "ADD COLUMN iter_riserva VARCHAR(500) NOT NULL DEFAULT ''",
+            'iter_respinto'         => "ADD COLUMN iter_respinto VARCHAR(500) NOT NULL DEFAULT ''",
+            'repertorio'            => "ADD COLUMN repertorio VARCHAR(60) NOT NULL DEFAULT ''",
+            'docenti_avvisati_il'   => "ADD COLUMN docenti_avvisati_il DATETIME DEFAULT NULL",
+            'protocollato_da_titulus' => "ADD COLUMN protocollato_da_titulus TINYINT(1) NOT NULL DEFAULT 0",
+            'pec_stato'             => "ADD COLUMN pec_stato VARCHAR(14) NOT NULL DEFAULT ''",
+            'pec_indirizzo'         => "ADD COLUMN pec_indirizzo VARCHAR(255) NOT NULL DEFAULT ''",
+            'pec_il'                => "ADD COLUMN pec_il DATETIME DEFAULT NULL",
+            'pec_nota'              => "ADD COLUMN pec_nota VARCHAR(500) NOT NULL DEFAULT ''",
             'valida_dal'            => "ADD COLUMN valida_dal DATE DEFAULT NULL",
             'valida_al'             => "ADD COLUMN valida_al DATE DEFAULT NULL",
             'docenti_json'          => "ADD COLUMN docenti_json TEXT DEFAULT NULL",
@@ -1137,10 +1159,27 @@ final class Definizioni
             'protocollato_origine'  => "ADD COLUMN protocollato_origine VARCHAR(8) NOT NULL DEFAULT ''",
             'protocollo_errore'     => "ADD COLUMN protocollo_errore VARCHAR(500) NOT NULL DEFAULT ''",
             'esito_registrazione'   => "ADD COLUMN esito_registrazione TEXT DEFAULT NULL",
+            // v154: iter «approva e firma» delle convenzioni di tesi: quando è partito (iter_il; vuoto = giro di prima), perché Titulus lo ha rifiutato (iter_riserva:
+            // firma del Direttore nel portale), il motivo di «Respinto» (iter_respinto), il repertorio e quando l'azienda ha ricevuto l'email con il file
+            'iter_il'               => "ADD COLUMN iter_il DATETIME DEFAULT NULL",
+            'iter_riserva'          => "ADD COLUMN iter_riserva VARCHAR(500) NOT NULL DEFAULT ''",
+            'iter_respinto'         => "ADD COLUMN iter_respinto VARCHAR(500) NOT NULL DEFAULT ''",
+            'repertorio'            => "ADD COLUMN repertorio VARCHAR(60) NOT NULL DEFAULT ''",
+            'azienda_avvisata_il'   => "ADD COLUMN azienda_avvisata_il DATETIME DEFAULT NULL",
         ],
         // v137: il nome del file inviato come principale a Titulus: serve a riconoscerlo tra i file del documento quando si rilegge da Titulus
         'titulus_invii' => [
             'file_principale' => "ADD COLUMN file_principale VARCHAR(255) NOT NULL DEFAULT ''",
+            // v152: iter «approva e firma»: cosa è partito (impronta e byte del file), repertorio, quando è arrivato il numero e il lavoro del giro
+            // (iter_stato: '' aperto, preso, da_controllare, concluso)
+            'file_impronta'   => "ADD COLUMN file_impronta CHAR(64) NOT NULL DEFAULT ''",
+            'file_byte'       => "ADD COLUMN file_byte INT NOT NULL DEFAULT 0",
+            'num_rep'         => "ADD COLUMN num_rep VARCHAR(60) NOT NULL DEFAULT ''",
+            'num_il'          => "ADD COLUMN num_il DATETIME DEFAULT NULL",
+            'iter_stato'      => "ADD COLUMN iter_stato VARCHAR(14) NOT NULL DEFAULT ''",
+            'iter_preso_il'   => "ADD COLUMN iter_preso_il DATETIME DEFAULT NULL",
+            'iter_tentativi'  => "ADD COLUMN iter_tentativi INT NOT NULL DEFAULT 0",
+            'iter_errore'     => "ADD COLUMN iter_errore VARCHAR(500) NOT NULL DEFAULT ''",
         ],
         // v80: chi ha visualizzato o scaricato un verbale con le credenziali di Ateneo (email)
         'verbali_accessi_log' => [

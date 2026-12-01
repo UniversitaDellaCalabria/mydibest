@@ -14,9 +14,7 @@ use App\Core\Schema\Definizioni;
 use App\Core\Sito;
 use App\Infrastructure\Mail\Mailer;
 use App\Infrastructure\Pdf\VerificaFirme;
-use App\Tutorato\FirmaRemota;
 use Tests\Doppi\AnagrafiClientApiFinto;
-use Tests\Doppi\FirmaRemotaFinta;
 use Tests\Doppi\FirmeFinte;
 use Tests\Doppi\MailerFinto;
 use Tests\Doppi\OrologioFisso;
@@ -61,7 +59,6 @@ final class ConvenzioniTesiTest extends DatabaseDiProva
         $c->istanza(Orologio::class, new OrologioFisso('2026-10-19 09:00:00'));
         $c->istanza(Sito::class, new Sito($this->radice, 'https://portale.test/eventi'));
         $c->istanza(VerificaFirme::class, new FirmeFinte());
-        $c->istanza(FirmaRemota::class, new FirmaRemotaFinta());
         $c->istanza(ClientApiAteneo::class, new AnagrafiClientApiFinto());
         $this->c = $c;
         $this->db->esegui('INSERT INTO impostazioni_sistema (id) VALUES (1)');

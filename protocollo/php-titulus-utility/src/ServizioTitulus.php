@@ -73,6 +73,8 @@ final class ServizioTitulus
      */
     public function protocolla(DocumentoDaProtocollare $d, ParametriProtocollo $p): EsitoProtocollo
     {
+        // Da quando Titulus ha salvato il documento un errore (es. del registro) non è più un invio fallito
+        $inTitulus = false;
         try {
             // Documento tra uffici senza mittente indicato: si usa l'ufficio dei parametri (e il suo RPA)
             if ($p->tipo === 'interno' && $d->mittenteInterno === null && trim($p->uo) !== '') {
@@ -121,6 +123,7 @@ final class ServizioTitulus
 
             $cliente = $this->cliente();
             $salvato = $cliente->salvaDocumento($xml, $allegati, $p->inviaEmailRpa);
+            $inTitulus = true;
             if ($bozza && $salvato['nrecord'] === '') {
                 return $this->fallito($d, $p, 'ESITO INCERTO: Titulus ha salvato la bozza ma non ha restituito il numero di record: controllala in Titulus.', true);
             }
@@ -145,6 +148,10 @@ final class ServizioTitulus
         } catch (RispostaPersaTitulus $e) {
             return $this->fallito($d, $p, 'ESITO INCERTO: ' . $e->getMessage() . ' Verifica in Titulus se il documento è stato registrato prima di riprovare.', true);
         } catch (Throwable $e) {
+            if ($inTitulus) {
+                return $this->fallito($d, $p, 'ESITO INCERTO: Titulus ha ricevuto il documento, ma dopo qualcosa non è riuscito: ' . $e->getMessage() . ' Verifica in Titulus prima di riprovare.', true);
+            }
+
             return $this->fallito($d, $p, $e->getMessage());
         }
     }
@@ -195,7 +202,7 @@ final class ServizioTitulus
     /**
      * Un'iter ha dato solo il record: quando in Titulus è concluso, qui si legge il numero di protocollo.
      *
-     * @return array{ok: bool, messaggio: string, num_prot: string, url: string}
+     * @return array{ok: bool, messaggio: string, num_prot: string, url: string, in_corso?: bool} in_corso = Titulus ha risposto ma il numero non c'è ancora
      */
     public function leggiNumero(string $nrecord): array
     {
@@ -209,7 +216,7 @@ final class ServizioTitulus
             $cliente = $this->cliente();
             $num = (string) ($cliente->infoRecord($nrecord)['num_prot'] ?? '');
             if ($num === '') {
-                return ['ok' => false, 'messaggio' => 'L\'iter non è ancora concluso: il documento non ha il numero di protocollo.', 'num_prot' => '', 'url' => ''];
+                return ['ok' => false, 'messaggio' => 'L\'iter non è ancora concluso: il documento non ha il numero di protocollo.', 'num_prot' => '', 'url' => '', 'in_corso' => true];
             }
 
             return ['ok' => true, 'messaggio' => "Protocollo assegnato: $num.", 'num_prot' => $num, 'url' => (string) ($cliente->urlDocumento($num) ?? '')];
@@ -268,6 +275,38 @@ final class ServizioTitulus
         } catch (Throwable $e) {
             return ['ok' => false, 'messaggio' => $this->motivoLettura($e, 'il file'), 'contenuto' => ''];
         }
+    }
+
+    /**
+     * Le risposte complete di Titulus su un documento, in XML (sola lettura): getRecordInfos («record») e loadDocument senza blocco
+     * («documento»). Le due letture sono indipendenti: se una non riesce l'altra c'è lo stesso. Non lancia eccezioni.
+     *
+     * @return array{record: array{ok: bool, messaggio: string, xml: string}, documento: array{ok: bool, messaggio: string, xml: string}}
+     */
+    public function xmlCompleti(string $id): array
+    {
+        $leggi = function (string $quale) use ($id): array {
+            try {
+                if (trim($id) === '') {
+                    throw new RuntimeException('Manca il numero del documento.');
+                }
+                if (($manca = $this->nonPronto()) !== null) {
+                    throw new RuntimeException($manca);
+                }
+                $cliente = $this->cliente();
+                if (!$cliente instanceof LettoreXmlTitulus) {
+                    throw new RuntimeException('Il collegamento in uso non sa leggere le risposte complete di Titulus.');
+                }
+                $xml = $quale === 'record' ? $cliente->xmlRecord($id) : $cliente->xmlDocumento($id);
+
+                return ['ok' => true, 'messaggio' => 'Letto.', 'xml' => $xml];
+            } catch (Throwable $e) {
+                // Il motivo vero resta in coda: chi prova il servizio deve poter leggere che cosa ha detto Titulus
+                return ['ok' => false, 'messaggio' => $this->motivoLettura($e, 'il documento') . ' [' . mb_substr(trim($e->getMessage()), 0, 300) . ']', 'xml' => ''];
+            }
+        };
+
+        return ['record' => $leggi('record'), 'documento' => $leggi('documento')];
     }
 
     /** Il motivo, in italiano e senza dettagli tecnici lunghi, per cui una lettura di Titulus non è riuscita. */

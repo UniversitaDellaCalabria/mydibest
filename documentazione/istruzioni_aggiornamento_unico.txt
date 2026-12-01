@@ -1,0 +1,55 @@
+AGGIORNAMENTO UNICO - Sicurezza + U-Sign + Iter «approva e firma» in UN pacchetto e UN caricamento
+Scritto da Opus il 01/12/2026. Il server non ha ancora nessuno dei tre aggiornamenti (risposta dell'utente).
+====================================================================================================
+Questo foglio dice SOLO L'ORDINE. I comandi stanno nei tre fogli, con il numero del passo:
+  [S] documentazione/istruzioni_aggiornamento_sicurezza.txt   (schema 149)
+  [U] documentazione/istruzioni_aggiornamento_usign.txt       (schema 150-151)
+  [I] documentazione/istruzioni_aggiornamento_iter.txt        (schema 152-155)
+Il pacchetto e' uno solo (aggiornamento_completo.tgz, fatto DOPO il commit dell'iter): porta tutto, schema fino a 155.
+I passi di [S] e [U] che dicono «crea il pacchetto», «estrai», «copia di sicurezza» NON si rifanno: valgono quelli di qui.
+Le regole del protocollo RESTANO in «protocolla»: l'iter si accende un altro giorno ([I], «ACCENDERE L'ITER»).
+
+PREPARAZIONE (dal tuo computer)
+ P0) Commit: documentazione/commit_iter.txt (prima il git grep scritto in testa). Poi:  git push tutti main
+ P1) bash strumenti/crea_pacchetto.sh   -> deve finire con "Commit incluso: ..."
+     Controlli sul pacchetto: [U] P1 (firma/ = 22) e [I] P1 (13 file dell'iter + i due con grep).
+ P2) Copia sul server QUATTRO file (da PowerShell):
+      scp "G:\Il mio Drive\SITI WEB\Eventi DiBEST\sito_claude\aggiornamento_completo.tgz" "G:\Il mio Drive\SITI WEB\Eventi DiBEST\sito_claude\strumenti\crea_ambiente_prova.sh" "G:\Il mio Drive\SITI WEB\Eventi DiBEST\sito_claude\strumenti\controllo_firme_conservate.php" dodaroe@160.97.37.188:~/
+      scp "G:\Il mio Drive\SITI WEB\Eventi DiBEST\sito_claude\uploads\.htaccess" dodaroe@160.97.37.188:~/uploads_htaccess
+ P3) Sul server, una volta sola: moduli headers e rewrite di Apache ([S] 0, ultime righe).
+
+All'inizio di ogni tempo, sul server:  la riga P=...; U=... di [I] (copia di prova o sito vero), poi  DATA=$(date +%Y%m%d_%H%M)
+
+TEMPO 1 - LA COPIA DI PROVA (mydibest_pp)
+  1. [I] K1, K2, K3        copie di sicurezza; firme Aruba conservate = 0 PRIMA del codice nuovo
+  2. [I] Tempo 1 punto 2    sudo bash ~/crea_ambiente_prova.sh aggiorna-codice --pacchetto ~/aggiornamento_completo.tgz
+  3. [I] K4, K5             via i file e le righe di Aruba
+  4. [S] 2, 3, 4            uploads/.htaccess, .htaccess delle cartelle private, riga ANTIVIRUS
+  5. [S] 6                  controllo dei file (TUTTO_OK) e via i vecchi elenchi nella radice
+  6. [I] K7                 apri $U/admin/ e accedi: lo schema va da solo fino a 155 (passa per 149 e 151); controlli di
+                            [I] K7, piu' [U] Tempo 1 punto 2 (3 tabelle firma_remota_*) e punto 3 (firma/ chiusa: 403)
+  7. [U] Tempo 1 punto 4    righe USIGN_* di PRE-PRODUZIONE (indirizzo .pp), permessi del .env
+  8. [I] K8                 modelli email personalizzati che citano Aruba
+  9. PROVE: [S] «Controlli dopo» A, B, C, D;  [U] Tempo 1 punto 5 (firma vera con U-Sign);  [I] Tempo 1 punto 4
+ 10. Verifica dall'esterno:  bash strumenti/verifica_sito.sh https://dibest2.unical.it/mydibest_pp
+
+TEMPO 2 - IL SITO VERO (solo se il tempo 1 e' andato bene in ogni parte)
+  1. [I] K1, K2, K3
+  2. [I] Tempo 2 B e C      estrai il pacchetto, reload di php84-fpm, TUTTO_OK; subito dopo l'estrazione anche la riga
+                            dei permessi di [S] 1 (quella con chmod 644 e SHA256SUMS_pacchetto.txt)
+  3. [I] K4, K5, poi  sudo systemctl reload php84-fpm
+  4. [S] 2, 3, 4, 6, 7      (6: solo la riga che toglie i vecchi elenchi; 7: durata delle sessioni, una volta sola)
+  5. [I] K7 + i controlli di [U] Tempo 1 punti 2 e 3
+  6. [U] Tempo 2 F          righe USIGN_* di PRODUZIONE (indirizzo senza .pp, utenza di produzione di Cineca)
+  7. [I] K8
+  8. [S] 5                  crontab con X-Cron-Key (DOPO il codice nuovo); poi [I] Tempo 2 E (il giro dell'iter usa lo stesso cron)
+  9. PROVE: [S] «Controlli dopo» A, D;  [U] Tempo 2 G (una firma vera con U-Sign; il cron registra entro 15 minuti)
+ 10. Verifica:  bash strumenti/verifica_sito.sh https://dibest2.unical.it/mydibest
+ 11. Il giorno dopo: [S] «Controlli dopo» E (cron recenti nella Salute del sito) e F (SVG/HTML gia' caricati, una volta)
+
+TORNARE INDIETRO
+  Le copie di sicurezza sono quelle di [I] K1 e K2 (database, file, .env): vale [I] «COME TORNARE INDIETRO», punti B e C.
+  Il backup dei file copre tutto il pacchetto, quindi anche Sicurezza e U-Sign. In piu', dopo il ripristino dei file:
+  sudo rm -rf $P/firma, togli le righe USIGN_* e ANTIVIRUS dal .env, rimetti uploads/.htaccess di prima
+  (~/uploads_htaccess_prima_...) e il crontab di prima (~/crontab_prima_sicurezza.txt).
+  Solo U-Sign: [U] «COME SPEGNERLA». Solo l'iter: non serve, le regole restano in «protocolla».

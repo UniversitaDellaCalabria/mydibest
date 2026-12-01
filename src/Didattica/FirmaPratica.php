@@ -6,21 +6,18 @@ namespace App\Didattica;
 
 use App\Auth\Identita;
 use App\Core\Sito;
-use App\Fsl\ServizioFirmaDirettore;
 use App\Portale\SospensionePromemoria;
 use App\Uffici\Direzione;
-use App\Tutorato\FirmaRemota;
 use App\Tutorato\VerificaPdfFirmato;
 
 /**
  * Le firme dell'iter di una pratica: un passo «firma di una persona indicata nel modulo» (es. il relatore della tesi) o «firma del Direttore».
- * La persona riceve un link personale per email, entra con le credenziali di Ateneo e firma in PAdES con la firma remota Aruba (se configurata)
+ * La persona riceve un link personale per email, entra con le credenziali di Ateneo e firma in PAdES con U-Sign (scrivania delle firme)
  * oppure scarica il PDF, lo firma e lo ricarica; può anche rifiutare con un motivo (la pratica torna allo studente come «integrazione»).
  * Il PDF da firmare è la domanda dello studente (relatore) oppure l'ultimo documento caricato dall'ufficio (Direttore, es. attestati e certificati).
  */
 final class FirmaPratica
 {
-    private const RIQUADRO = ['x' => 60, 'y' => 90, 'l' => 230, 'a' => 60];
     private const MAX_SOLLECITI = 3;
 
     public function __construct(
@@ -33,16 +30,10 @@ final class FirmaPratica
         private ServizioUffici $ufficio,
         private Direzione $direzione,
         private SospensionePromemoria $sospensione,
-        private FirmaRemota $firmaRemota,
         private VerificaPdfFirmato $verifica,
         private Sito $sito,
         private AllegatiPratiche $allegati
     ) {
-    }
-
-    public function firmaRemotaDisponibile(): bool
-    {
-        return $this->firmaRemota->disponibile();
     }
 
     /** @return array<string, mixed>|null */
@@ -194,26 +185,6 @@ final class FirmaPratica
     public function pdfDaFirmare(array $f): ?string
     {
         return $this->percorso((string) ($f['file_origine'] ?? ''));
-    }
-
-    /**
-     * Firma con la firma remota Aruba (utente, password e OTP non si salvano). Ritorna il messaggio di errore, null se la firma è registrata.
-     *
-     * @param array<string, mixed> $f
-     */
-    public function firmaConAruba(array $f, string $utente, string $password, string $otp): ?string
-    {
-        if ($f['stato'] !== 'attesa' || ($p = $this->pdfDaFirmare($f)) === null) {
-            return 'Il documento non è più in attesa della tua firma.';
-        }
-        $pdf = (string) file_get_contents($p);
-        $n = ServizioFirmaDirettore::contaPagine($pdf);
-        [$firmato, $err] = $this->firmaRemota->firma($pdf, $utente, $password, $otp, $n > 0 ? ['pagina' => $n] + self::RIQUADRO : null, $f['tipo'] === 'direttore' ? 'Il Direttore del Dipartimento' : 'Il firmatario');
-        if ($firmato === null) {
-            return $err ?: 'Firma non riuscita.';
-        }
-
-        return $this->registra($f, $firmato, 'firma remota Aruba');
     }
 
     /** @param array<string, mixed> $f */

@@ -208,10 +208,83 @@ final class ProtocolloRepository
     /** @param array<string, mixed> $v */
     public function registraInvio(array $v): int
     {
-        return $this->db->inserisci(
+        $id = $this->db->inserisci(
             'INSERT INTO titulus_invii (regola_id, applica_a, rif_tipo, rif_id, oggetto, tipo_documento, azione, esito, nrecord, num_prot, url, errore, file_principale, utente_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             [$v['regola_id'], $v['applica_a'], $v['rif_tipo'], $v['rif_id'], mb_substr((string) $v['oggetto'], 0, 500), $v['tipo_documento'], $v['azione'], $v['esito'], $v['nrecord'], $v['num_prot'], $v['url'], $v['errore'], mb_substr((string) ($v['file_principale'] ?? ''), 0, 255), $v['utente_id']]
         );
+        if (($v['azione'] ?? '') === 'iter' && ($v['file_impronta'] ?? '') !== '') {
+            $this->db->esegui('UPDATE titulus_invii SET file_impronta = ?, file_byte = ? WHERE id = ?', [$v['file_impronta'], (int) $v['file_byte'], $id]);
+        }
+
+        return $id;
+    }
+
+    // ---- iter «approva e firma» (GiroIter) -------------------------------------------------------------------------------------
+
+    /**
+     * Un iter è aperto finché non è concluso e dopo il suo invio il documento (con qualunque file) non ha avuto un altro invio riuscito, un «Respinto»
+     * o un numero scritto a mano.
+     */
+    private const ITER_APERTO = "i.azione = 'iter' AND i.esito = 'ok' AND i.nrecord <> '' AND i.iter_stato <> 'concluso' AND NOT EXISTS (SELECT 1 FROM titulus_invii s
+        WHERE s.rif_id <=> i.rif_id AND s.id > i.id AND s.esito IN ('ok', 'respinto', 'verificato') AND SUBSTRING_INDEX(s.rif_tipo, '~', 1) = SUBSTRING_INDEX(i.rif_tipo, '~', 1))";
+
+    /** Tutti gli iter aperti: prima quelli mai guardati, poi quelli guardati da più tempo. @return list<array<string, mixed>> */
+    public function iterAperti(): array
+    {
+        return $this->db->righe('SELECT i.* FROM titulus_invii i WHERE ' . self::ITER_APERTO . ' ORDER BY i.iter_preso_il, i.id');
+    }
+
+    /** @return array<string, mixed>|null */
+    public function iterApertoDelDocumento(string $rifTipo, int $rifId): ?array
+    {
+        return $this->db->riga('SELECT i.* FROM titulus_invii i WHERE ' . self::ITER_APERTO . " AND SUBSTRING_INDEX(i.rif_tipo, '~', 1) = ? AND i.rif_id = ? ORDER BY i.id DESC LIMIT 1", [self::baseRif($rifTipo), $rifId]);
+    }
+
+    /** Prende la riga per sé se è in uno degli stati $da, o se la prenotazione di un altro è scaduta. @param list<string> $da */
+    public function prenotaIter(int $id, array $da, int $minuti): bool
+    {
+        $posti = implode(', ', array_fill(0, count($da), '?'));
+
+        return $this->db->esegui(
+            "UPDATE titulus_invii SET iter_stato = 'preso', iter_preso_il = NOW() WHERE id = ? AND (iter_stato IN ($posti) OR (iter_stato = 'preso' AND iter_preso_il < NOW() - INTERVAL ? MINUTE))",
+            [$id, ...$da, $minuti]
+        ) === 1;
+    }
+
+    /** Lo stato dell'iter ('' aperto, da_controllare, concluso) e il motivo da mostrare; rilascia la prenotazione. */
+    public function segnaIter(int $id, string $stato, string $motivo): void
+    {
+        $this->db->esegui('UPDATE titulus_invii SET iter_stato = ?, iter_errore = ? WHERE id = ?', [$stato, mb_substr($motivo, 0, 500), $id]);
+    }
+
+    public function erroreIter(int $id, string $stato, string $motivo): void
+    {
+        $this->db->esegui('UPDATE titulus_invii SET iter_stato = ?, iter_errore = ?, iter_tentativi = iter_tentativi + 1 WHERE id = ?', [$stato, mb_substr($motivo, 0, 500), $id]);
+    }
+
+    public function salvaNumeroIter(int $id, string $numProt, string $url): void
+    {
+        $this->db->esegui('UPDATE titulus_invii SET num_prot = ?, num_il = NOW() WHERE id = ?', [$numProt, $id]);
+        if ($url !== '') {
+            $this->salvaUrl($id, $url);
+        }
+    }
+
+    public function salvaRepertorioIter(int $id, string $numero): void
+    {
+        $this->db->esegui('UPDATE titulus_invii SET num_rep = ? WHERE id = ?', [mb_substr($numero, 0, 60), $id]);
+    }
+
+    /** L'ufficio ha registrato a mano il documento: i suoi iter non si guardano più. */
+    public function chiudiIterDelDocumento(string $rifTipo, int $rifId): void
+    {
+        $this->db->esegui("UPDATE titulus_invii SET iter_stato = 'concluso', iter_errore = '' WHERE azione = 'iter' AND esito = 'ok' AND SUBSTRING_INDEX(rif_tipo, '~', 1) = ? AND rif_id = ?", [self::baseRif($rifTipo), $rifId]);
+    }
+
+    /** La data e l'ora di $giorni giorni fa, secondo l'orologio del database (lo stesso di creato_il). */
+    public function primaDi(int $giorni): string
+    {
+        return (string) $this->db->valore('SELECT NOW() - INTERVAL ? DAY', [$giorni]);
     }
 
     // ---- prenotazione dell'invio: mai due protocolli per lo stesso documento ---------------------------------------------------

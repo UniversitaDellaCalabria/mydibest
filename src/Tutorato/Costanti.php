@@ -13,6 +13,9 @@ final class Costanti
         'inviata' => ['Allo studente per la conferma', '#0056B3', 'fa-paper-plane'],
         'confermata' => ['Al docente per la firma', '#7c3aed', 'fa-user-check'],
         'firmata_docente' => ['Al direttore per la firma', '#b45309', 'fa-file-signature'],
+        // iter «approva e firma»: «da_inviare» non è uno stato del database (è «firmata_docente» senza il link del Direttore, vedi Vista\StatiIncarico::chiave)
+        'da_inviare' => ['Firmata dal docente: da inviare al protocollo', '#b45309', 'fa-paper-plane'],
+        'in_titulus' => ['In firma in Titulus', '#7c3aed', 'fa-file-signature'],
         'firmata' => ['Firmata: da protocollare', '#15803d', 'fa-circle-check'],
         'protocollata' => ['Protocollata', '#334155', 'fa-box-archive'],
         'annullata' => ['Annullata', '#b91c1c', 'fa-ban'],

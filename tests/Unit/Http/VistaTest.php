@@ -356,12 +356,17 @@ final class VistaTest extends TestCase
             'fase_titulus' => 'ingresso', 'titulus' => ['stato' => 'libero', 'numero' => '', 'il' => ''], 'titulus_pronto' => true, 'valida_dal' => '2026-09-01', 'valida_al' => '2027-08-31',
             'docenti_iter' => [['nome' => $cattivo, 'email' => 'd@example.org'], ['nome' => 'Senza email', 'email' => '']], 'scuola_nome' => $cattivo, 'dirigente' => $cattivo, 'firmatario' => $cattivo, 'firmatario_direttore' => $cattivo,
             'da_firmare_il' => '', 'avviso_firma' => $cattivo, 'avviso_firma_ingresso' => '', 'protocollo_errore' => $cattivo, 'ha_protocollato' => false, 'dopo_firma' => false,
-            'passi_html' => '<ol class="ui-percorso"><li>Uno</li></ol>', 'firmata_il' => '', 'firmata_direttore_il' => ''];
+            'passi_html' => '<ol class="ui-percorso"><li>Uno</li></ol>', 'firmata_il' => '', 'firmata_direttore_il' => '',
+            'iter_attivo' => true, 'pec_scuola' => $cattivo, 'iter_titulus' => null, 'iter_riserva' => $cattivo, 'iter_respinto' => $cattivo];
+        // la stessa compilazione in firma in Titulus, con il file tornato da controllare
+        $inTitulus = ['id' => 6, 'stato_iter' => 'in_titulus', 'fase_titulus' => 'iter', 'titulus' => ['stato' => 'in_approvazione', 'numero' => '', 'il' => '2026-10-01 10:00:00'],
+            'iter_titulus' => ['stato' => 'da_controllare', 'motivo' => $cattivo, 'numero' => $cattivo, 'il' => '2026-10-01 10:00:00']] + $iter;
         $scheda = ['chiave' => 'CSIS00001A', 'codice' => 'CSIS00001A', 'a_mano' => false, 'in_anagrafe' => true, 'nome' => $cattivo,
             'anagrafe' => ['denominazione' => $cattivo, 'comune' => $cattivo, 'provincia' => 'Cs', 'tipo' => 'Liceo', 'indirizzo' => $cattivo, 'pec' => 'p@pec.example.org', 'email' => 'e@example.org', 'telefono' => '0984 49 00'],
             'sedi' => [['codice' => 'CSIS00001A', 'nome' => $cattivo, 'principale' => true], ['codice' => 'CSPS00001A', 'nome' => 'Sede', 'principale' => false]],
-            'iter_aperti' => [$iter], 'registrate' => [['id' => 7, 'protocollo' => '0003', 'protocollo_data' => '2026-10-02', 'protocollo_ingresso' => '0002', 'protocollo_ingresso_data' => '2026-10-01', 'convenzione_id' => 1, 'scuola_nome' => $cattivo,
+            'iter_aperti' => [$iter, $inTitulus], 'registrate' => [['id' => 7, 'protocollo' => '0003', 'protocollo_data' => '2026-10-02', 'protocollo_ingresso' => '0002', 'protocollo_ingresso_data' => '2026-10-01', 'convenzione_id' => 1, 'scuola_nome' => $cattivo,
                 'files' => $fileConv, 'originale_stato' => 'impronta', 'originale_avviso' => $cattivo, 'originale_tentativi' => 2,
+                'iter_il' => '2026-10-02 10:00:00', 'repertorio' => $cattivo, 'docenti_avvisati_il' => '2026-10-02 11:00:00', 'pec_stato' => 'da_mandare', 'pec_indirizzo' => $cattivo, 'pec_il' => '', 'pec_nota' => $cattivo,
                 'resoconto' => ['coperte' => 2, 'approvate' => 1, 'senza_codice' => 1, 'errore' => $cattivo, 'restano' => [['codice' => 'FS-1', 'motivo' => $cattivo]]]]], 'direttore' => ['nome' => $cattivo, 'email' => 'dir@example.org'], 'cose' => [$cattivo, 'Da confermare'], 'cose_altre' => [$cattivo, 'Messaggi da leggere'], 'tags' => ['scaduta_nessuna_attivita'], 'attesa' => '', 'scrivi' => ['modo' => 'compilazione', 'predefinita' => 5, 'destinatari' => [['id' => 5, 'email' => $cattivo, 'passo' => $cattivo, 'in_corso' => true], ['id' => 4, 'email' => 'x@example.org', 'passo' => 'convenzione registrata', 'in_corso' => false]]],
             'periodo_nuovo' => ['dal' => '2026-09-01', 'al' => '2027-08-31'], 'contatti_indicati' => ['pec' => 'ind@pec.example.org', 'email' => '', 'telefono' => '0984 11 22'],
             'stato' => 'in_scadenza', 'stato_testo' => 'In scadenza', 'scadenza' => '2026-11-30', 'validita' => 'dal 01/09/2025 al 30/11/2026', 'azione' => ['chiave' => 'iter', 'testo' => $cattivo, 'ancora' => 'cv5', 'compilazione' => 5],

@@ -203,7 +203,7 @@ if ($fase === 'azioni') {
             <p class="small text-secondary mb-2">I passi in ordine, dopo l'invio dello studente. Un passo può essere <strong>un ufficio</strong> (protocollo, ufficio del corso di studio, segreteria…), la <strong>firma di una persona scelta dallo studente</strong> (es. il relatore: nel modulo ci vuole una domanda di tipo «Docente») o la <strong>firma del Direttore</strong>. Per ogni passo puoi indicare dopo quanti giorni ricordarlo a chi deve agire (vuoto = i giorni del passo 6). Lo studente vede a che punto è. Nessun passo = un solo passo generico.</p>
             <div id="ddIter"></div>
             <button type="button" class="btn btn-sm btn-outline-secondary fw-bold" id="ddIterAgg"><i class="fa fa-plus me-1" aria-hidden="true"></i>Aggiungi un passo</button>
-            <div class="form-text mt-1">La firma si fa con un link personale per email: la persona entra con le credenziali di Ateneo e firma in PAdES (firma remota Aruba o PDF caricato). Il Direttore è quello indicato in Formazione Scuola Lavoro → Scuole e convenzioni.</div>
+            <div class="form-text mt-1">La firma si fa con un link personale per email: la persona entra con le credenziali di Ateneo e firma in PAdES (U-Sign o scarica, firma e ricarica). Il Direttore è quello indicato in Formazione Scuola Lavoro → Scuole e convenzioni.</div>
         </fieldset>
 
         <?php $d_f = function_exists('config_domanda') ? config_domanda($f) : ['pdf' => false, 'bollo' => false, 'oggetto' => '', 'destinatario' => '', 'chiede' => '']; ?>

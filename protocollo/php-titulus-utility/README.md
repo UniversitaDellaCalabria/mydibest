@@ -151,12 +151,14 @@ $f = $titulus->scaricaFile($r['file'][0]['fileId']);
 - L'utente del web service può non avere il permesso di leggere i file: per questo `provaConnessione()` **non** richiede `loadDocument` e `getAttachment`
   (si controllano con `ClienteSoapTitulus::operazioni()`, che dà i nomi delle operazioni del WSDL).
 - Il file che Titulus restituisce può essere quello inviato o la copia con la stampigliatura: va guardato in pre-produzione prima di fidarsene.
+- Per vedere **tutto** ciò che Titulus dice di un documento c'è `xmlCompleti($nrecord)`: le risposte intere di `getRecordInfos` e di `loadDocument`
+  (senza blocco), come XML, ognuna con il suo esito. Il testo arriva da fuori: chi lo analizza usa le stesse cautele (niente `DOCTYPE`, niente rete).
 
 ## 🧱 Com'è fatto
 
 | Classe | A cosa serve |
 | --- | --- |
-| `ServizioTitulus` | il punto d'ingresso: `protocolla*`, `avviaIter`, `numero`, `leggiNumero`, `fileDelDocumento`, `scaricaFile`, `provaConnessione` |
+| `ServizioTitulus` | il punto d'ingresso: `protocolla*`, `avviaIter`, `numero`, `leggiNumero`, `fileDelDocumento`, `scaricaFile`, `xmlCompleti`, `provaConnessione` |
 | `ConfigTitulus`, `ParametriProtocollo`, `DocumentoDaProtocollare` | i dati: dove collegarsi, come registrare, cosa inviare |
 | `AllegatoTitulus` | un file, con l'estensione giusta ricavata dal contenuto (come il connettore Python) |
 | `GeneratoreXml` | gli XML del documento e della fascicolazione (con DOM: `&`, `<`, apici protetti da soli) |

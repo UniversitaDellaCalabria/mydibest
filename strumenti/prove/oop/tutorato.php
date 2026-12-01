@@ -12,8 +12,8 @@ $c_tut = AppTut::per($conn);
 $s_inc = $c_tut->get(ServizioIncarichi::class);
 $s_reg = $c_tut->get(ServizioRegistroTutorato::class);
 
-prova($s_inc instanceof ServizioIncarichi && $c_tut->get(\App\Tutorato\FirmaRemota::class) instanceof \App\Tutorato\FirmaRemotaAruba && $c_tut->get(\App\Core\IndirizzoClient::class) instanceof \App\Core\IndirizzoClientDaServer,
-    "container: servizi di App\\Tutorato, firma remota Aruba e indirizzo del client");
+prova($s_inc instanceof ServizioIncarichi && $c_tut->get(\App\Core\IndirizzoClient::class) instanceof \App\Core\IndirizzoClientDaServer,
+    "container: servizi di App\\Tutorato e indirizzo del client");
 prova(STATI_INCARICO === \App\Tutorato\Costanti::STATI_INCARICO && STATI_REGISTRO === \App\Tutorato\Costanti::STATI_REGISTRO && STATI_FINE_ATTIVITA === \App\Tutorato\Costanti::STATI_FINE_ATTIVITA && METODI_ACCESSO === \App\Tutorato\Costanti::METODI_ACCESSO,
     "costanti globali di prima, con i valori di App\\Tutorato\\Costanti");
 

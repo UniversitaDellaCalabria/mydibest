@@ -290,9 +290,7 @@ final class ServizioPagamenti
             ['chiave' => 'fine', 'etichetta' => 'Lettera di fine attività', 'dettaglio' => $i['fine_firmata_il'] ? 'firmata dal docente titolare (PAdES) · ' . $d($i['fine_firmata_il']) : '', 'disponibile' => $this->archivio->fineCorrente($i) !== null && in_array((string) $i['fine_stato'], ['firmata', 'protocollata'], true)],
             ['chiave' => 'dichiarazione', 'etichetta' => 'Dichiarazione individuale', 'dettaglio' => $stato['completa'] ? 'compilata online dal tutor' : '', 'disponibile' => $stato['completa']],
         ];
-        if ((string) $i['iter'] === Costanti::ITER_UNITICKET) {
-            $documenti[] = ['chiave' => 'scafis', 'etichetta' => 'Modello SCAFIS (dichiarazione individuale firmata)', 'dettaglio' => (string) $i['iter'] === Costanti::ITER_UNITICKET ? 'con i dati dell\'identità digitale, da allegare su Uniticket' : '', 'disponibile' => (string) $i['iter'] === Costanti::ITER_UNITICKET && $this->archivio->scafisCorrente($i) !== null];
-        }
+        $documenti[] = ['chiave' => 'scafis', 'etichetta' => 'Modello SCAFIS (dichiarazione individuale firmata)', 'dettaglio' => 'con i dati dell\'identità digitale' . ((string) $i['iter'] === Costanti::ITER_UNITICKET ? ', da allegare su Uniticket' : ''), 'disponibile' => $this->archivio->scafisCorrente($i) !== null];
 
         return $documenti;
     }
@@ -325,7 +323,7 @@ final class ServizioPagamenti
     }
 
     /**
-     * Il file SCAFIS (iter per Uniticket) con l'IBAN: ogni apertura si registra come per la dichiarazione.
+     * Il file SCAFIS con l'IBAN: ogni apertura si registra come per la dichiarazione.
      *
      * @param array<string, mixed> $i
      * @param array<string, mixed>|null $utente
@@ -333,7 +331,7 @@ final class ServizioPagamenti
      */
     private function apriScafis(array $i, ?array $utente, callable $path): ?array
     {
-        if ((string) $i['iter'] !== Costanti::ITER_UNITICKET || ($p = $this->archivio->scafisCorrente($i)) === null) {
+        if (($p = $this->archivio->scafisCorrente($i)) === null) {
             return null;
         }
         $this->dichiarazione->registraApertura((int) $i['id'], $utente, 'scafis_file');

@@ -9,15 +9,12 @@ use App\Fsl\Costanti;
 use App\Fsl\ServizioConvenzioneFirmata;
 use App\Fsl\ServizioFirmaDirettore;
 use App\Infrastructure\Pdf\VerificaFirme;
-use App\Tutorato\FirmaRemota;
-use Tests\Doppi\FirmaRemotaFinta;
 use Tests\Doppi\FirmeFinte;
 
-/** Firma del Direttore sulla convenzione: invio del link, firma remota o PDF caricato, controlli sul file e protocollo finale. */
+/** Firma del Direttore sulla convenzione: invio del link, PDF firmato caricato, controlli sul file e protocollo finale. */
 final class FirmaDirettoreTest extends FslBase
 {
     private string $radiceProva;
-    private FirmaRemotaFinta $aruba;
 
     protected function setUp(): void
     {
@@ -26,8 +23,6 @@ final class FirmaDirettoreTest extends FslBase
         mkdir($this->radiceProva . '/uploads/convenzioni_compilate/firmate', 0755, true);
         $this->c->istanza(Sito::class, new Sito($this->radiceProva, 'https://portale.test/eventi'));
         $this->c->istanza(VerificaFirme::class, new FirmeFinte());
-        $this->aruba = new FirmaRemotaFinta();
-        $this->c->istanza(FirmaRemota::class, $this->aruba);
         $this->db->esegui("INSERT INTO impostazioni_sistema (id) VALUES (1)");
         $this->db->esegui("INSERT INTO utenti (id, email, ruolo_id) VALUES (1, 'admin@x.it', 1), (2, 'conv@x.it', 3)");
         $this->db->esegui("INSERT INTO abilitazioni_ambito (utente_id, tipo) VALUES (2, 'fsl_convenzioni')");
@@ -119,22 +114,22 @@ final class FirmaDirettoreTest extends FslBase
         $this->assertNotSame($primo, ($this->riga('convenzioni_compilate', (int) $cc['id']) ?? [])['token_direttore']);
     }
 
-    public function testFirmaRemotaArubaSulPortale(): void
+    /** Il Direttore carica il PDF della scuola con la sua firma in più. @param array<string, mixed> $cc */
+    private function caricaDalDirettore(array $cc): ?string
+    {
+        return $this->firma()->caricaFirmato($cc, (string) file_get_contents($this->radiceProva . '/' . $cc['file_firmato']) . "\n%%FIRMA\n");
+    }
+
+    public function testLaFirmaDelDirettoreArrivaAllUfficio(): void
     {
         $s = $this->firma();
         $cc = $this->inCarico();
-        $this->assertStringContainsString('non è in attesa', (string) $s->firmaConAruba($cc, 'utente', 'pin', '123456'), 'prima va mandata al Direttore');
+        $this->assertStringContainsString('non è in attesa', (string) $this->caricaDalDirettore($cc), 'prima va mandata al Direttore');
         $s->invia((int) $cc['id']);
         $cc = $this->riga('convenzioni_compilate', (int) $cc['id']) ?? [];
         $this->mailer->inviate = [];
 
-        $this->assertStringContainsString('credenziali non valide', (string) $s->firmaConAruba($cc, 'utente', 'sbagliata', '123456'));
-        $this->assertSame('da_firmare', ($this->riga('convenzioni_compilate', (int) $cc['id']) ?? [])['stato_iter'], 'firma non riuscita: niente cambia');
-
-        $this->assertNull($s->firmaConAruba($cc, 'utente', 'pin', '123456'));
-        $ultima = end($this->aruba->richieste);
-        $this->assertSame(3, $ultima['aspetto']['pagina'], 'la firma visibile sta sull\'ultima pagina');
-        $this->assertSame('Il Direttore del Dipartimento', $ultima['motivo']);
+        $this->assertNull($this->caricaDalDirettore($cc));
 
         $r = $this->riga('convenzioni_compilate', (int) $cc['id']) ?? [];
         $this->assertSame('firmata_direttore', $r['stato_iter']);
@@ -146,7 +141,7 @@ final class FirmaDirettoreTest extends FslBase
         $this->assertSame(['admin@x.it', 'conv@x.it', Costanti::EMAIL_UFFICIO], $a, 'l\'ufficio sa che è da protocollare');
         $this->assertStringContainsString('da protocollare', $this->mailer->inviate[0]['oggetto']);
         $this->assertStringContainsString('admin/fsl_scuole.php?cv=' . $cc['id'], $this->mailer->inviate[0]['corpo'], 'il pulsante porta alla scheda di quella scuola');
-        $this->assertStringContainsString('non è in attesa', (string) $s->firmaConAruba($r, 'utente', 'pin', '123456'), 'non si firma due volte');
+        $this->assertStringContainsString('non è in attesa', (string) $this->caricaDalDirettore($r), 'non si firma due volte');
     }
 
     public function testPdfFirmatoCaricatoDalDirettore(): void
@@ -195,7 +190,7 @@ final class FirmaDirettoreTest extends FslBase
         $s = $this->firma();
         $cc = $this->inCarico();
         $s->invia((int) $cc['id']);
-        $s->firmaConAruba($this->riga('convenzioni_compilate', (int) $cc['id']) ?? [], 'utente', 'pin', '123456');
+        $this->caricaDalDirettore($this->riga('convenzioni_compilate', (int) $cc['id']) ?? []);
         $firmata = $this->riga('convenzioni_compilate', (int) $cc['id']) ?? [];
         $inAttesa = $this->pren(100, ['stato' => 'da_approvare', 'convenzione' => 'no', 'email' => 'anna@prova.it']);
         $this->mailer->inviate = [];
@@ -218,7 +213,7 @@ final class FirmaDirettoreTest extends FslBase
         $s = $this->firma();
         $cc = $this->inCarico();
         $s->invia((int) $cc['id']);
-        $s->firmaConAruba($this->riga('convenzioni_compilate', (int) $cc['id']) ?? [], 'utente', 'pin', '123456');
+        $this->caricaDalDirettore($this->riga('convenzioni_compilate', (int) $cc['id']) ?? []);
         $firmata = $this->riga('convenzioni_compilate', (int) $cc['id']) ?? [];
         $dati = ['protocollo' => '556', 'protocollo_data' => '2026-10-12', 'data_stipula' => '2026-10-12', 'scadenza' => '2027-10-11'];
         $servizio = $this->servizio(ServizioConvenzioneFirmata::class);
@@ -252,12 +247,4 @@ final class FirmaDirettoreTest extends FslBase
         $this->assertNotNull($s->fileDaScaricare((int) $cc['id'], 'scuola'));
     }
 
-    public function testConteggioDelleDiPagine(): void
-    {
-        $this->assertSame(7, ServizioFirmaDirettore::contaPagine("<< /Type /Pages /Kids [1 0 R] /Count 7 >>"));
-        $this->assertSame(4, ServizioFirmaDirettore::contaPagine("<< /Count 4 /Kids [] /Type /Pages >>"));
-        $this->assertSame(9, ServizioFirmaDirettore::contaPagine("<< /Type /Pages /Count 2 >> << /Type /Pages /Count 9 >>"), 'il dizionario più grande è la radice');
-        $this->assertSame(0, ServizioFirmaDirettore::contaPagine('%PDF-1.7 flussi compressi'));
-        $this->assertNull($this->firma()->riquadro('%PDF-1.7 flussi compressi'), 'senza pagine: firma invisibile');
-    }
 }

@@ -1,14 +1,19 @@
 <?php
 // firma_incarico.php - Firma digitale PAdES della lettera di incarico di tutorato (link personale dall'email):
 // (anche la dichiarazione di fine attività del docente, token_fine: vedi inc/tutorato_registro.php)
-// prima il docente responsabile dell'attività (presa visione), poi il Direttore. Si firma con la firma remota Aruba
-// direttamente dal portale (utente, password/PIN e OTP; non si salvano) oppure scaricando il PDF, firmandolo in PAdES
-// (es. ArubaSign, Dike, Acrobat) e caricandolo. Il portale accetta solo PDF firmati PAdES che contengono la lettera
+// prima il docente responsabile dell'attività (presa visione), poi il Direttore. Si firma con U-Sign (da questa pagina o dalla
+// scrivania delle firme) oppure scaricando il PDF, firmandolo in PAdES (es. ArubaSign, Dike, Acrobat) e caricandolo. Il portale accetta solo PDF firmati PAdES che contengono la lettera
 // senza modifiche (i .p7m CAdES sono rifiutati). Logica in inc/tutorato.php.
 require_once __DIR__ . '/middleware.php';
 
 $h = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
 $tok = (string)($_GET['t'] ?? '');
+// Firma con U-Sign: se la persona torna qui dopo aver firmato su U-Sign, la firma si registra prima di leggere lo stato della lettera
+$usign_inc = null;
+try {
+    $usign_inc = \App\Core\App::per($conn)->get(\App\Firme\AzioniFirmaRemota::class);
+    if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET' && $usign_inc->apertura((array) ($user_info ?? [])) !== null) da_fare_aggiorna();
+} catch (\Throwable $e_us) { error_log('[Tutorato] U-Sign non disponibile: ' . $e_us->getMessage()); }
 // Ruoli: docente e direttore sulla lettera di incarico; «fine» = docente sulla dichiarazione di fine attività
 $ruolo = 'docente';
 $i = incarico_per_token($conn, 'docente', $tok);
@@ -17,7 +22,7 @@ if (!$i && ($i = incarico_per_token($conn, 'fine', $tok))) $ruolo = 'fine';
 $fine = $ruolo === 'fine';
 $atteso = ['docente' => 'confermata', 'direttore' => 'firmata_docente', 'fine' => 'da_firmare'][$ruolo];
 $stato_ora = $i ? ($fine ? (string)$i['fine_stato'] : $i['stato']) : '';
-$sequenza = $fine ? ['', 'richiesta', 'da_firmare', 'firmata', 'protocollata'] : ['bozza', 'inviata', 'confermata', 'firmata_docente', 'firmata', 'protocollata'];
+$sequenza = $fine ? ['', 'richiesta', 'da_firmare', 'firmata', 'protocollata'] : ['bozza', 'inviata', 'confermata', 'firmata_docente', 'in_titulus', 'firmata', 'protocollata'];
 $io = $i && firmatario_incarico($i, $ruolo === 'direttore' ? 'direttore' : 'docente', $user_info);
 $chi = $i ? ($ruolo === 'direttore' ? 'Prof. ' . $i['direttore_nome'] : ($i['docente_titolo'] ?: 'Prof.') . ' ' . trim($i['docente_nome'] . ' ' . $i['docente_cognome'])) : '';
 $file_corrente = fn($i) => $fine ? pdf_fine_corrente($i) : pdf_corrente_incarico($i);
@@ -40,26 +45,32 @@ if ($i && $io && $fine && isset($_GET['registro']) && ($pdf_registro = \App\Core
 }
 if ($i && $io && $stato_ora === $atteso && $_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_verify($_POST['csrf_token'] ?? '');
-    $err = null;
     $registra = fn(string $pdf, string $come) => $fine ? registra_firma_fine($conn, (int)$i['id'], $pdf, $come) : registra_firma_incarico($conn, (int)$i['id'], $ruolo, $pdf, $come);
-    if (isset($_POST['firma_remota'])) {
-        if (!check_rate_limit($conn, 'firma_remota', 10, 900)) $err = "Troppi tentativi: riprova tra qualche minuto.";
-        else {
-            // Firma visibile nello spazio riservato del documento (stessa impaginazione del PDF)
-            [, $spazi] = $fine ? pdf_fine_attivita($i, registro_incarico($conn, (int)$i['id']), $i['ore_approvate'] !== null ? (float)$i['ore_approvate'] : null)
-                               : pdf_lettera_incarico($i, json_decode((string)$i['studente_firma_json'], true) ?: null);
-            [$firmato, $err] = firma_remota_aruba((string)file_get_contents($file_corrente($i)), (string)($_POST['utente'] ?? ''), (string)($_POST['password'] ?? ''), (string)($_POST['otp'] ?? ''),
-                                                  $spazi[$fine ? 'docente' : $ruolo] ?? null, ['docente' => 'Presa visione del responsabile dell\'attività', 'direttore' => 'Il Direttore', 'fine' => 'Dichiarazione di fine attività'][$ruolo]);
-            if ($firmato) $err = $registra($firmato, 'firma remota Aruba');
-        }
-    } elseif (isset($_POST['carica'])) {
-        $f = $_FILES['pdf_firmato'] ?? null;
-        if (!$f || ($f['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || $f['size'] > 20 * 1024 * 1024) $err = "Scegli il PDF firmato (fino a 20 MB).";
-        else $err = $registra((string)file_get_contents($f['tmp_name']), 'PDF firmato caricato');
-    }
-    unset($_POST['password'], $_POST['otp']);
-    flash_set($err ?? ['docente' => "Firma registrata: la lettera passa al Direttore.", 'direttore' => "Firma registrata: la lettera passa all'Ufficio per il protocollo.", 'fine' => "Firma registrata: l'Ufficio riceve l'avviso di attività completate."][$ruolo], $err ? 'danger' : 'success');
+    $f = isset($_POST['carica']) ? ($_FILES['pdf_firmato'] ?? null) : null;
+    if (!$f || ($f['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || $f['size'] > 20 * 1024 * 1024) $err = "Scegli il PDF firmato (fino a 20 MB).";
+    else $err = $registra((string)file_get_contents($f['tmp_name']), 'PDF firmato caricato');
+    // con l'iter «approva e firma» dopo il docente la lettera non va al Direttore nel portale
+    $dopo = !$err && $ruolo === 'docente' && ($i_dopo = incarico_tutorato($conn, (int)$i['id'])) ? \App\Tutorato\Vista\StatiIncarico::chiave($i_dopo) : '';
+    flash_set($err ?? ['docente' => ['in_titulus' => "Firma registrata: ora la lettera è in firma in Titulus.", 'da_inviare' => "Firma registrata: l'Ufficio la manda al protocollo per la firma del Direttore."][$dopo] ?? "Firma registrata: la lettera passa al Direttore.", 'direttore' => "Firma registrata: la lettera passa all'Ufficio per il protocollo.", 'fine' => "Firma registrata: l'Ufficio riceve l'avviso di attività completate."][$ruolo], $err ? 'danger' : 'success');
     header('Location: firma_incarico.php?t=' . urlencode($tok) . '&r=' . time()); exit;
+}
+
+// Firma con U-Sign: il documento di questa pagina nella scrivania delle firme; l'avvio (e il ritorno) passa da firme.php, che ha le richieste
+$usign_chiave = '';
+$usign_puo = false;
+$usign_in_firma = false;
+if ($usign_inc && $i && $io && $stato_ora === $atteso) {
+    try {
+        $docs_us = \App\Core\App::per($conn)->get(\App\Firme\ScrivaniaFirme::class)->documenti($user_info ?? null);
+        foreach ($docs_us as $d_us) {
+            if ($d_us->linkFirma === 'firma_incarico.php?t=' . urlencode($tok)) {
+                $usign_chiave = $d_us->tipo . ':' . $d_us->id;
+                $usign_in_firma = isset($usign_inc->riquadro((array) ($user_info ?? []), $docs_us)['inFirma'][$usign_chiave]);
+                $usign_puo = !$usign_in_firma && $usign_inc->puoAvviare((array) ($user_info ?? []));
+                break;
+            }
+        }
+    } catch (\Throwable $e_us2) { error_log('[Tutorato] U-Sign: ' . $e_us2->getMessage()); }
 }
 
 $page_cfg['titolo'] = $fine ? 'Firma della dichiarazione di fine attività' : 'Firma della lettera di incarico';
@@ -75,32 +86,36 @@ require_once 'header.php';
         <a class="btn btn-outline-secondary" href="esci.php">Esci</a>
     <?php else: $d = dati_lettera_incarico($i); ?>
         <h1 class="fw-bold h3 mb-1"><?php echo $fine ? 'Fine attività di tutorato di ' : 'Lettera di incarico di '; ?><?php echo $h($d['NOMINATIVO']); ?></h1>
-        <p class="text-secondary mb-3"><?php echo $h($i['bando_titolo']); ?> · <?php echo $fine ? ui_stato_colore(STATI_FINE_ATTIVITA[$stato_ora][1], STATI_FINE_ATTIVITA[$stato_ora][0]) : badge_stato_incarico($i['stato']); ?></p>
+        <p class="text-secondary mb-3"><?php echo $h($i['bando_titolo']); ?> · <?php echo $fine ? ui_stato_colore(STATI_FINE_ATTIVITA[$stato_ora][1], STATI_FINE_ATTIVITA[$stato_ora][0]) : badge_stato_incarico(\App\Tutorato\Vista\StatiIncarico::chiave($i)); ?></p>
         <div class="row g-3">
             <div class="col-lg-5">
                 <?php if ($stato_ora === $atteso): ?>
                     <div class="alert alert-info small"><i class="fa fa-circle-info me-1" aria-hidden="true"></i>Firma richiesta: <strong><?php echo ['docente' => 'presa visione del responsabile dell\'attività', 'direttore' => 'Direttore', 'fine' => 'dichiarazione di fine attività del docente responsabile'][$ruolo]; ?></strong>, in formato <strong>PAdES</strong> (firma dentro il PDF). Il formato CAdES (.p7m) non è accettato.</div>
-                    <?php if (firma_remota_disponibile()): ?>
-                    <form method="POST" class="card border-0 shadow-sm mb-3" style="border-left:5px solid #047857 !important;" autocomplete="off"><div class="card-body">
+                    <?php if ($usign_in_firma): ?>
+                    <div class="card border-0 shadow-sm mb-3"><div class="card-body">
+                        <h2 class="h6 fw-bold"><i class="fa fa-file-signature me-1 text-danger" aria-hidden="true"></i>In firma su U-Sign</h2>
+                        <p class="small mb-2">Hai già chiesto di firmare <?php echo $fine ? 'questa dichiarazione' : 'questa lettera'; ?> con U-Sign. Firma su U-Sign (PIN e OTP), poi torna qui: la firma si registra da sola. Dalla scrivania delle firme puoi riaprire U-Sign o annullare la richiesta.</p>
+                        <a class="btn btn-sm btn-outline-danger fw-bold" href="firme.php?tipo=tutorato"><i class="fa fa-pen-nib me-1" aria-hidden="true"></i>Apri la scrivania delle firme</a>
+                    </div></div>
+                    <?php elseif ($usign_puo): ?>
+                    <form method="POST" action="firme.php?tipo=tutorato" class="card border-0 shadow-sm mb-3"><div class="card-body">
                         <?php csrf_field(); ?>
-                        <h2 class="h6 fw-bold"><i class="fa fa-signature me-1 text-success" aria-hidden="true"></i>Firma remota Aruba</h2>
-                        <p class="small text-secondary">Con le credenziali della firma remota: la firma PAdES viene apposta nello spazio riservato della lettera. Le credenziali non vengono salvate.</p>
-                        <label class="form-label small fw-bold mb-0" for="frU">Utente della firma remota</label><input class="form-control form-control-sm mb-2" id="frU" name="utente" required autocomplete="off">
-                        <label class="form-label small fw-bold mb-0" for="frP">Password / PIN</label><input type="password" class="form-control form-control-sm mb-2" id="frP" name="password" required autocomplete="off">
-                        <label class="form-label small fw-bold mb-0" for="frO">Codice OTP</label><input class="form-control form-control-sm mb-2" id="frO" name="otp" required inputmode="numeric" autocomplete="one-time-code" style="max-width:160px;">
-                        <button type="submit" name="firma_remota" value="1" class="btn btn-success fw-bold"><i class="fa fa-pen-nib me-1" aria-hidden="true"></i>Firma in PAdES</button>
+                        <input type="hidden" name="usign_riga" value="<?php echo $h($usign_chiave); ?>">
+                        <h2 class="h6 fw-bold"><i class="fa fa-file-signature me-1 text-danger" aria-hidden="true"></i>Firma con U-Sign</h2>
+                        <p class="small text-secondary">La firma remota di Ateneo: entri su U-Sign con UNICAL_ID e firmi con PIN e OTP. Il portale non vede le tue credenziali e registra la firma quando torni.</p>
+                        <button type="submit" class="btn btn-danger fw-bold"><i class="fa fa-pen-nib me-1" aria-hidden="true"></i>Firma con U-Sign</button>
                     </div></form>
                     <?php endif; ?>
                     <form method="POST" enctype="multipart/form-data" class="card border-0 shadow-sm"><div class="card-body">
                         <?php csrf_field(); ?>
-                        <h2 class="h6 fw-bold"><i class="fa fa-upload me-1" aria-hidden="true"></i><?php echo firma_remota_disponibile() ? 'Oppure: carica il PDF firmato' : 'Firma e carica il PDF'; ?></h2>
+                        <h2 class="h6 fw-bold"><i class="fa fa-upload me-1" aria-hidden="true"></i><?php echo $usign_puo ? 'Oppure: carica il PDF firmato' : 'Firma e carica il PDF'; ?></h2>
                         <ol class="small ps-3 mb-2"><li><a href="firma_incarico.php?t=<?php echo $h(urlencode($tok)); ?>&amp;pdf=1&amp;scarica=1">Scarica il PDF</a> <?php echo $fine ? 'della dichiarazione' : 'della lettera'; ?><?php echo $fine ? ' (e, se ti serve, il <a href="firma_incarico.php?t=' . $h(urlencode($tok)) . '&amp;registro=1&amp;scarica=1">registro delle presenze</a>)' : ''; ?>.</li>
                             <li>Firmalo con il tuo strumento di firma (es. ArubaSign, Dike, Acrobat) scegliendo <strong>PAdES</strong> (PDF), non CAdES (.p7m).</li><li>Carica qui il PDF firmato, senza modificarlo.</li></ol>
                         <input type="file" name="pdf_firmato" class="form-control form-control-sm mb-2" accept=".pdf,application/pdf" required aria-label="PDF firmato in PAdES" data-pdf-firmato="firmato"><script src="assets/js/controllo-pdf-firmato.js" defer></script>
                         <button type="submit" name="carica" value="1" class="btn btn-primary fw-bold">Carica il PDF firmato</button>
                     </div></form>
                 <?php elseif (array_search($stato_ora, $sequenza, true) > array_search($atteso, $sequenza, true)): ?>
-                    <div class="alert alert-success">Hai già firmato <?php echo $fine ? 'la dichiarazione' : 'la lettera'; ?>: grazie. Ora è «<?php echo $h($fine ? STATI_FINE_ATTIVITA[$stato_ora][0] : (STATI_INCARICO[$i['stato']][0] ?? $i['stato'])); ?>».</div>
+                    <div class="alert alert-success">Hai già firmato <?php echo $fine ? 'la dichiarazione' : 'la lettera'; ?>: grazie. Ora è «<?php echo $h($fine ? STATI_FINE_ATTIVITA[$stato_ora][0] : (STATI_INCARICO[\App\Tutorato\Vista\StatiIncarico::chiave($i)][0] ?? $i['stato'])); ?>».</div>
                 <?php else: ?>
                     <div class="alert alert-secondary"><?php echo $fine ? 'La dichiarazione' : 'La lettera'; ?> non è ancora pronta per la tua firma: riceverai un'email.</div>
                 <?php endif; ?>

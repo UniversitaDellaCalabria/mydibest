@@ -34,7 +34,6 @@ final class AvvioDalPannelloTest extends FslBase
         $this->radiceProva = sys_get_temp_dir() . '/fsl_avvio_' . bin2hex(random_bytes(4));
         mkdir($this->radiceProva . '/uploads/convenzioni_compilate', 0755, true);
         $this->c->istanza(Sito::class, new Sito($this->radiceProva, 'https://portale.test/eventi'));
-        $this->c->istanza(\App\Tutorato\FirmaRemota::class, new \Tests\Doppi\FirmaRemotaFinta());
         // l'istituto ha la sua riga nell'anagrafe (come nei dati del Ministero): senza, la stipula non si avvia
         $this->db->esegui("INSERT INTO scuole (codice, denominazione, istituto_codice, istituto_denominazione, comune, provincia, indirizzo, cap) VALUES
             ('CSIS00001A', 'ISTITUTO GALILEI', 'CSIS00001A', 'ISTITUTO GALILEI', 'COSENZA', 'CS', 'VIA ROMA 1', '87100')");

@@ -9,12 +9,10 @@ use App\Core\File;
 use App\Core\Orologio;
 use App\Core\Sito;
 use App\Fsl\BloccoOccupato;
-use App\Infrastructure\Storage\FirmeConservate;
 use App\Infrastructure\Pdf\MessaggiFirma;
 use App\Infrastructure\Pdf\VerificaFirme;
 use App\Infrastructure\Storage\Upload;
 use App\Protocollo\ProtocolloRepository;
-use App\Tutorato\FirmaRemota;
 use App\Tutorato\VerificaPdfFirmato;
 use App\Uffici\Direzione;
 use App\Uffici\UfficiRepository;
@@ -34,15 +32,17 @@ final class ServizioConvenzioniTesi
     /** Oltre questi giorni dalla creazione i promemoria non si mandano più. */
     public const GIORNI_MAX_PROMEMORIA = 120;
 
-    /** Il Direttore ha firmato con Aruba ma il portale non riesce a registrare adesso: il PDF firmato è conservato e si registra da solo. */
-    public const FIRMA_CONSERVATA = 'La tua firma è stata fatta, ma il portale sta ancora lavorando su questa convenzione e non ha potuto registrarla subito. Il PDF firmato è al sicuro: riapri questa pagina tra un minuto e si registra da solo. NON firmare di nuovo e non servono altri codici.';
-    /** Il PDF caricato a mano non si conserva: si ricarica. */
+    /** Il blocco della convenzione è occupato: la firma non si registra e il PDF si ricarica. */
     public const RICARICALO = 'Il portale sta ancora lavorando su questa convenzione e la tua firma non si è potuta registrare adesso. Non firmare di nuovo con un altro codice: riprova tra un minuto a caricare il PDF firmato o avvisa l\'ufficio.';
-    public const NON_CONSERVATA = 'La firma è stata fatta, ma il portale non è riuscito né a registrarla né a conservare il file. Avvisa l\'ufficio prima di firmare di nuovo.';
 
     /** @var (callable(int): mixed)|null chiamata dopo ogni firma del Direttore registrata: il protocollo automatico (vedi Registrazione) */
     private $dopoLaFirma = null;
-    private ?FirmeConservate $conservateCache = null;
+
+    /** @var (callable(int): mixed)|null chiamata dopo ogni caricamento riuscito dell'azienda: l'avvio dell'iter in Titulus (vedi Registrazione) */
+    private $dopoIlCaricamento = null;
+
+    /** Il PDF firmato dall'azienda può andare per email all'azienda come allegato fino a qui; oltre, c'è il link. */
+    public const MAX_ALLEGATO_EMAIL = 8 * 1024 * 1024;
 
     public function __construct(
         private ConvenzioneTesiRepository $conv,
@@ -50,7 +50,6 @@ final class ServizioConvenzioniTesi
         private NotificheConvenzioniTesi $notifiche,
         private Direzione $direzione,
         private UfficiRepository $uffici,
-        private FirmaRemota $firmaRemota,
         private VerificaPdfFirmato $verifica,
         private VerificaFirme $firme,
         private Upload $upload,
@@ -70,6 +69,18 @@ final class ServizioConvenzioniTesi
     public function conDopoFirma(callable $f): self
     {
         $this->dopoLaFirma = $f;
+
+        return $this;
+    }
+
+    /**
+     * Cosa fare subito dopo il caricamento dell'azienda (l'iter «approva e firma»). Non può mai far fallire il caricamento.
+     *
+     * @param callable(int): mixed $f
+     */
+    public function conDopoCaricamento(callable $f): self
+    {
+        $this->dopoIlCaricamento = $f;
 
         return $this;
     }
@@ -189,10 +200,59 @@ final class ServizioConvenzioniTesi
         return $this->pronta($c) || (string) $c['stato'] === Costanti::PROTOCOLLATA ? $this->modello->word($this->dati($c), $this->concordati($c), $this->direttoreNelTesto()) : null;
     }
 
-    /** Il PDF da firmare. @param array<string, mixed> $c */
+    /**
+     * Il PDF da firmare. Con l'iter in Titulus il file consegnato si conserva: al caricamento si controlla che quello firmato sia proprio questo.
+     *
+     * @param array<string, mixed> $c
+     */
     public function pdf(array $c): ?string
     {
-        return $this->pronta($c) ? $this->modello->pdf($this->dati($c), $this->concordati($c), $this->direttoreNelTesto()) : null;
+        if (!$this->pronta($c)) {
+            return null;
+        }
+        $conIter = AvvioIterTesi::regolaInIter($this->protocollo);
+        if ($conIter && ($consegnato = $this->pdfConsegnato($c)) !== null) {
+            return $consegnato;
+        }
+        $pdf = $this->modello->pdf($this->dati($c), $this->concordati($c), $this->direttoreNelTesto());
+        if ($pdf !== null && $conIter) {
+            $this->conservaPdfConsegnato($c, $pdf);
+        }
+
+        return $pdf;
+    }
+
+    /** Il PDF che il portale ha dato da firmare per i dati di adesso; null se non è stato scaricato o se dopo è cambiato qualcosa nel testo. @param array<string, mixed> $c */
+    public function pdfConsegnato(array $c): ?string
+    {
+        $p = $this->sito->radice() . '/' . $this->nomeConsegnato($c);
+        $x = is_file($p) ? file_get_contents($p) : false;
+
+        return $x === false || $x === '' ? null : $x;
+    }
+
+    /** Il nome porta l'impronta di tutto ciò che sta nel testo: se cambia (dati, articoli, Direttore, modello) il file di prima non vale più. @param array<string, mixed> $c */
+    private function nomeConsegnato(array $c): string
+    {
+        $modello = $this->sito->radice() . '/' . Costanti::MODELLO;
+        $testo = json_encode([$this->dati($c), $this->concordati($c), $this->direttoreNelTesto(), is_file($modello) ? hash_file('sha256', $modello) : '']);
+
+        return Costanti::DIR_FIRMATE . 'da_firmare_' . (int) $c['id'] . '_' . substr(hash('sha256', (string) $testo), 0, 20) . '.pdf';
+    }
+
+    /** @param array<string, mixed> $c */
+    private function conservaPdfConsegnato(array $c, string $pdf): void
+    {
+        $this->togliPdfConsegnati((int) $c['id']);
+        $this->upload->cartellaProtetta($this->sito->radice() . '/' . Costanti::DIR_FIRMATE, 'Convenzioni di tesi firmate dalle aziende: si scaricano solo dal pannello e dalla pagina con il link personale');
+        @file_put_contents($this->sito->radice() . '/' . $this->nomeConsegnato($c), $pdf);
+    }
+
+    private function togliPdfConsegnati(int $id): void
+    {
+        foreach (glob($this->sito->radice() . '/' . Costanti::DIR_FIRMATE . 'da_firmare_' . $id . '_*.pdf') ?: [] as $vecchio) {
+            File::togli($vecchio);
+        }
     }
 
     // ───────────────────────────── Il Direttore nel testo della convenzione ─────────────────────────────
@@ -670,10 +730,20 @@ final class ServizioConvenzioniTesi
     public function carica(array $c, string $pdf): ?string
     {
         try {
-            return $this->conv->sottoBlocco((int) $c['id'], fn (): ?string => $this->caricaSottoBlocco($this->conv->perId((int) $c['id']) ?: $c, $pdf));
+            $errore = $this->conv->sottoBlocco((int) $c['id'], fn (): ?string => $this->caricaSottoBlocco($this->conv->perId((int) $c['id']) ?: $c, $pdf));
         } catch (BloccoOccupato $e) {
             return $e->getMessage();
         }
+        // Il file è salvato e il blocco libero: solo ora, e senza mai far fallire il caricamento, può partire l'iter in Titulus
+        if ($errore === null && $this->dopoIlCaricamento !== null) {
+            try {
+                ($this->dopoIlCaricamento)((int) $c['id']);
+            } catch (\Throwable $e) {
+                error_log('[convenzione di tesi] avvio dell\'iter dopo il caricamento: ' . $e->getMessage());
+            }
+        }
+
+        return $errore;
     }
 
     /** @param array<string, string|null> $c riga appena riletta sotto il blocco */
@@ -721,7 +791,7 @@ final class ServizioConvenzioniTesi
         if ($vecchio !== null) {
             File::togli($vecchio);
         }
-        $this->notifiche->firmataCaricata($this->emailUfficio(), (string) $c['azienda'], $firmatario, $sostituita);
+        $this->notifiche->firmataCaricata($this->emailUfficio(), (string) $c['azienda'], $firmatario, $sostituita, AvvioIterTesi::regolaInIter($this->protocollo));
         $this->notifiche->firmataRicevuta((string) $c['email'], (string) $c['azienda'], (string) $c['token']);
 
         return null;
@@ -871,7 +941,7 @@ final class ServizioConvenzioniTesi
         if (!$this->conv->daFirmare($id, $token)) {
             return 'La convenzione non è più in attesa di andare al Direttore (nel frattempo è stata rifiutata, firmata o registrata): ricarica la pagina.';
         }
-        $this->notifiche->firmaRichiesta($d['email'], $d['nome'], (string) $c['azienda'], $token);
+        $this->notifiche->firmaRichiesta($d['email'], $d['nome'], (string) $c['azienda'], $token, (string) $c['protocollo_ingresso'] !== '');
 
         return null;
     }
@@ -907,12 +977,182 @@ final class ServizioConvenzioniTesi
         return null;
     }
 
-    // ───────────────────────────── Il Direttore firma ─────────────────────────────
+    // ───────────────────────────── Iter «approva e firma» in Titulus ─────────────────────────────
 
-    public function firmaRemotaDisponibile(): bool
+    /** Il PDF firmato dall'azienda. @param array<string, mixed> $c */
+    public function contenutoFirmata(array $c): ?string
     {
-        return $this->firmaRemota->disponibile();
+        return $this->contenutoColonna($c, 'file_firmato', Costanti::DIR_FIRMATE);
     }
+
+    /** Il riferimento dell'iter: in Titulus va il PDF firmato dall'azienda, con il tipo del protocollo definitivo. @param array<string, mixed> $c */
+    public function rifIter(array $c): string
+    {
+        $x = $this->contenutoFirmata($c);
+
+        return $x !== null ? \App\Protocollo\InvioProtocollo::rifPerFile(ProtocollaDefinitivaTesiInTitulus::RIF, $x) : ProtocollaDefinitivaTesiInTitulus::RIF;
+    }
+
+    /** La convenzione si prende PRIMA di spedire (da qui l'azienda non può sostituire il file); false se è cambiata, o il file non è più quello letto. */
+    public function prendiPerTitulus(int $id, string $contenuto, string $autore): bool
+    {
+        return $this->conv->sottoBlocco($id, function () use ($id, $contenuto, $autore): bool {
+            $c = $this->conv->perId($id);
+
+            return $c !== null && $this->contenutoFirmata($c) === $contenuto && $this->conv->inTitulus($id, $autore);
+        });
+    }
+
+    /** L'ufficio ha cercato in Titulus e il documento non c'è: torna da controllare. */
+    public function nonInTitulus(int $id): void
+    {
+        try {
+            $this->conv->sottoBlocco($id, fn (): bool => $this->conv->annullaInTitulus($id));
+        } catch (BloccoOccupato $e) {
+            error_log('[convenzione di tesi] ' . $id . ' resta in firma in Titulus: ' . $e->getMessage());
+        }
+    }
+
+    /** Titulus ha rifiutato l'iter: la convenzione va al Direttore nel portale. Ritorna il motivo se non ci arriva. */
+    public function riservaDaTitulus(int $id, string $motivo): ?string
+    {
+        try {
+            $presa = $this->conv->sottoBlocco($id, fn (): bool => $this->conv->iterRiserva($id, $motivo));
+        } catch (BloccoOccupato $e) {
+            return $e->getMessage();
+        }
+
+        return $presa ? $this->inviaDirettore($id) : 'La convenzione è cambiata nel frattempo: ricarica la pagina.';
+    }
+
+    /** Respinta in Titulus: torna all'ufficio con il motivo; l'azienda non è avvisata. */
+    public function respintaInTitulus(int $id, string $motivo): ?string
+    {
+        $c = $this->conv->perId($id);
+        if (!$c || (string) $c['stato'] !== Costanti::IN_TITULUS) {
+            return null;   // non è (più) in firma in Titulus: nella convenzione non c'è niente da cambiare
+        }
+        try {
+            return $this->conv->sottoBlocco($id, fn (): bool => $this->conv->iterRespinto($id, $motivo)) ? null : 'La convenzione è cambiata nel frattempo: ricarica la pagina.';
+        } catch (BloccoOccupato $e) {
+            return $e->getMessage();
+        }
+    }
+
+    /**
+     * Il Direttore ha firmato in Titulus: il file diventa quello definitivo e la convenzione si registra come stipulata (stesse regole di completa(), con la
+     * validità decisa dall'ufficio o, se manca, quella proposta dalla data del protocollo). Si può richiamare: una convenzione già registrata non si tocca.
+     *
+     * @param array{protocollo: string, repertorio: string, data: string, avviso: string, a_mano?: bool} $numeri
+     */
+    public function concludiDaTitulus(int $id, array $numeri, string $pdf): ?string
+    {
+        $c = $this->conv->perId($id);
+        if (!$c) {
+            return 'Convenzione non trovata.';
+        }
+        $aMano = !empty($numeri['a_mano']);
+        if ((string) $c['stato'] !== Costanti::PROTOCOLLATA) {
+            $ripresa = (string) $c['stato'] === Costanti::FIRMATA && !empty($c['iter_il']) && (string) $c['iter_riserva'] === '';
+            if ((string) $c['stato'] !== Costanti::IN_TITULUS && !$ripresa) {
+                return 'La convenzione non risulta in firma in Titulus: controllala dal pannello delle convenzioni di tesi.';
+            }
+            if (strlen($pdf) > Costanti::MAX_FILE) {
+                return 'Il file firmato supera i ' . (Costanti::MAX_FILE / 1048576) . ' MB: non si può registrare.';
+            }
+            // il repertorio si salva prima: lo legge l'email all'azienda, che parte appena la convenzione è registrata
+            $this->conv->salvaRepertorio($id, (string) $numeri['repertorio']);
+            $errore = $ripresa ? null : $this->firmataInTitulus($id, $pdf, 'Direttore (firma in Titulus)', (string) $numeri['avviso']);
+            if ($errore !== null) {
+                return $errore;
+            }
+            $c = $this->conv->perId($id) ?: $c;
+            $errore = $this->completa($id, [
+                'protocollo' => (string) $numeri['protocollo'], 'protocollo_data' => (string) $numeri['data'],
+                'valida_dal' => (string) ($c['valida_dal'] ?? ''), 'valida_al' => (string) ($c['valida_al'] ?? ''),
+            ], $pdf, null, $aMano ? 'mano' : 'titulus');
+            if ($errore !== null) {
+                return 'La convenzione non si è registrata: ' . $errore;
+            }
+        }
+
+        return $this->conservaFileDiTitulus($id, $pdf, $aMano);
+    }
+
+    /** Il file preso da Titulus è anche l'«originale»; se lo ha confermato l'ufficio, lo si segna e basta. */
+    private function conservaFileDiTitulus(int $id, string $pdf, bool $aMano): ?string
+    {
+        if ($aMano) {
+            $this->conv->segnaOrigineDefinitivo($id, true);
+
+            return null;
+        }
+        $c = $this->conv->perId($id);
+        if (!$c || $this->contenutoColonna($c, 'file_originale', Costanti::DIR_DEFINITIVE) === $pdf) {
+            return null;
+        }
+        $percorso = $this->salvaDefinitivo($pdf);
+        if ($percorso === null) {
+            return 'Non riesco a salvare il file ripreso da Titulus: riprova tra poco.';
+        }
+        $this->conv->salvaOriginale($id, $percorso, 'ok', '');
+
+        return null;
+    }
+
+    private function firmataInTitulus(int $id, string $pdf, string $chi, string $avviso): ?string
+    {
+        try {
+            return $this->conv->sottoBlocco($id, function () use ($id, $pdf, $chi, $avviso): ?string {
+                $percorso = $this->salvaDefinitivo($pdf);
+                if ($percorso === null) {
+                    return 'Non riesco a salvare il file: riprova tra poco.';
+                }
+                if (!$this->conv->firmataInTitulus($id, $percorso, $chi, $avviso)) {
+                    File::togli($this->sito->radice() . '/' . $percorso);
+
+                    return 'La convenzione è cambiata nel frattempo: ricarica la pagina.';
+                }
+
+                return null;
+            });
+        } catch (BloccoOccupato $e) {
+            return $e->getMessage();
+        }
+    }
+
+    /**
+     * «Concludi a mano» una convenzione in firma in Titulus: numero, data, validità e il PDF firmato dal Direttore.
+     *
+     * @param array<string, mixed> $dati protocollo, protocollo_data, valida_dal, valida_al
+     */
+    public function completaFirmataInTitulus(int $id, array $dati, string $pdf): ?string
+    {
+        $c = $this->conv->perId($id);
+        if (!$c || (string) $c['stato'] !== Costanti::IN_TITULUS) {
+            return 'La convenzione non è in firma in Titulus: ricarica la pagina.';
+        }
+        if (trim((string) ($dati['protocollo'] ?? '')) === '') {
+            return 'Indica il numero di protocollo.';
+        }
+        $dataProt = (string) ($dati['protocollo_data'] ?? '');
+        [$dal, $al] = Costanti::validita($dati['valida_dal'] ?? null, $dati['valida_al'] ?? null, preg_match('/^\d{4}-\d{2}-\d{2}$/', $dataProt) ? $dataProt : $this->oggi());
+        if ($al < $dal) {
+            return 'Controlla le date di validità: «valida fino al» non può precedere «valida dal».';
+        }
+        if ($pdf === '' || strlen($pdf) > Costanti::MAX_FILE) {
+            return 'Scegli il PDF firmato dal Direttore (fino a ' . (Costanti::MAX_FILE / 1048576) . ' MB).';
+        }
+        [$errore, $info] = $this->verifica->verifica((string) $this->contenutoFirmata($c), $pdf, $this->direzione->chiFirma()['cf'], false);
+        if ($errore !== null) {
+            return $errore;
+        }
+        $errore = $this->firmataInTitulus($id, $pdf, (($info['nome'] ?? '') ?: 'Direttore') . ' (PDF caricato dall\'ufficio)', (string) $info['avviso']);
+
+        return $errore ?? $this->completa($id, $dati);
+    }
+
+    // ───────────────────────────── Il Direttore firma ─────────────────────────────
 
     /** @return array{nome: string, email: string, cf: string} chi firma ora */
     public function chiFirma(): array
@@ -933,26 +1173,6 @@ final class ServizioConvenzioniTesi
     }
 
     /** @param array<string, string|null> $c */
-    public function firmaConAruba(array $c, string $utente, string $password, string $otp): ?string
-    {
-        if ((string) $c['stato'] !== Costanti::DA_FIRMARE) {
-            return 'La convenzione non è in attesa della tua firma.';
-        }
-        $p = $this->pdfDaFirmare($c);
-        if ($p === null) {
-            return 'Manca il PDF della convenzione.';
-        }
-        $pdf = (string) file_get_contents($p);
-        [$firmato, $err] = $this->firmaRemota->firma($pdf, $utente, $password, $otp, null, 'Il Direttore del Dipartimento');
-        if ($firmato === null) {
-            return $err ?: 'Firma non riuscita.';
-        }
-
-        // la firma Aruba è fatta con un OTP che non si riusa: se il blocco è occupato il PDF firmato si conserva e si registra al tentativo successivo
-        return $this->registraFirmaDirettore($c, $firmato, 'firma remota Aruba', true);
-    }
-
-    /** @param array<string, string|null> $c */
     public function caricaFirmatoDirettore(array $c, string $pdfFirmato): ?string
     {
         if (strlen($pdfFirmato) > Costanti::MAX_FILE * 2) {
@@ -966,47 +1186,25 @@ final class ServizioConvenzioniTesi
 
     /**
      * Controlla il PDF firmato (il resto diventa un avviso per l'ufficio), lo salva e avvisa l'ufficio. Il salvataggio sta sotto il blocco della convenzione, con la
-     * riga riletta: se mentre il Direttore firmava (con Aruba è questione di secondi) l'ufficio ha rifiutato, rimandato il link o registrato a mano il numero, la firma
-     * non scavalca niente. Se il blocco è occupato la firma è già fatta e non si può chiedere un secondo codice: si aspetta più a lungo del solito.
+     * riga riletta: se mentre il Direttore firmava l'ufficio ha rifiutato, rimandato il link o registrato a mano il numero, la firma non scavalca niente. Se il
+     * blocco è occupato la firma è già fatta: si aspetta più a lungo del solito.
      *
      * @param array<string, string|null> $c
      */
-    private function registraFirmaDirettore(array $c, string $firmato, string $come, bool $conservabile = false): ?string
+    private function registraFirmaDirettore(array $c, string $firmato, string $come): ?string
     {
         if ((string) $c['stato'] !== Costanti::DA_FIRMARE) {
             return 'La convenzione non è in attesa della tua firma.';
         }
-        [$esito, $messaggio] = $this->provaRegistraFirma($c, $firmato, $come);
-        if ($esito === 'bloccato') {
-            // PDF caricato a mano: «ricaricalo». Firma Aruba: il file firmato si conserva (cartella chiusa al web) e si registra dopo, senza un secondo OTP
-            if (!$conservabile) {
-                return self::RICARICALO;
-            }
-
-            return $this->conservaFirma($c, $firmato, $come) ? self::FIRMA_CONSERVATA : self::NON_CONSERVATA;
-        }
-
-        return $messaggio;
-    }
-
-    /**
-     * Un tentativo di registrazione. Esito: «ok» (registrata, ufficio avvisato, protocollo automatico partito), «bloccato» (il blocco è occupato: non è stato fatto
-     * niente) o «errore» (la firma non si registra, con il motivo).
-     *
-     * @param array<string, string|null> $c
-     * @return array{0: string, 1: string|null}
-     */
-    private function provaRegistraFirma(array $c, string $firmato, string $come): array
-    {
         try {
             $esito = $this->conv->sottoBlocco((int) $c['id'], fn (): array => $this->registraFirmaSottoBlocco($c, $firmato, $come), $this->conv->attesaLunga());
         } catch (BloccoOccupato) {
             error_log('[convenzione di tesi] firma del Direttore non registrata adesso: blocco occupato (convenzione ' . (int) $c['id'] . ')');
 
-            return ['bloccato', null];
+            return self::RICARICALO;
         }
         if ($esito['errore'] !== null) {
-            return ['errore', $esito['errore']];
+            return $esito['errore'];
         }
         $this->notifiche->firmataDalDirettore($this->emailUfficio(), (string) $c['azienda']);
         // La firma è salvata e l'ufficio avvisato, il blocco è libero: solo ora, e senza mai far fallire la firma, può partire il protocollo automatico
@@ -1018,89 +1216,7 @@ final class ServizioConvenzioniTesi
             }
         }
 
-        return ['ok', null];
-    }
-
-    private function conservate(): FirmeConservate
-    {
-        return $this->conservateCache ??= new FirmeConservate($this->upload, $this->sito);
-    }
-
-    /** Conserva il PDF firmato, legato alla convenzione e all'impronta del file da cui si è partiti. @param array<string, string|null> $c */
-    private function conservaFirma(array $c, string $firmato, string $come): bool
-    {
-        $p = $this->pdfDaFirmare($c);
-        if ($p === null) {
-            return false;
-        }
-        $ok = $this->conservate()->conserva('tesi', (int) $c['id'], (string) $c['stato'], (string) ($c['token_direttore'] ?? ''), (string) ($c['file_firmato'] ?? ''), (string) hash_file('sha256', $p), $firmato, $come, $this->direzione->chiFirma()['nome']);
-        error_log('[convenzione di tesi] firma del Direttore conservata in attesa di registrarla (convenzione ' . (int) $c['id'] . ($ok ? ')' : '): NON conservata'));
-
-        return $ok;
-    }
-
-    /** C'è una firma del Direttore fatta e conservata, non ancora registrata (la pagina non deve chiedere di firmare di nuovo). */
-    public function haFirmaConservata(int $id): bool
-    {
-        return $this->conservate()->ce('tesi', $id);
-    }
-
-    /**
-     * Riprova a registrare la firma conservata di una convenzione (il Direttore riapre la pagina, o il cron). La registra SOLO se stato, link e file di partenza sono
-     * gli stessi di quando si è firmato; altrimenti la scarta e avvisa l'ufficio. Non chiede mai un secondo codice.
-     *
-     * @return array{esito: string, messaggio: string}|null null se non c'è niente di conservato; esito: «registrata» | «in_attesa» | «scartata»
-     */
-    public function riprendiFirmaConservata(int $id): ?array
-    {
-        $s = $this->conservate()->di('tesi', $id);
-        if ($s === null) {
-            return null;
-        }
-        $m = $s['meta'];
-        $ora = $this->conv->perId($id);
-        $motivo = null;
-        if (!$ora) {
-            $motivo = 'la convenzione non esiste più';
-        } elseif ((string) $ora['stato'] !== Costanti::DA_FIRMARE) {
-            $motivo = 'la convenzione non è più in attesa della firma del Direttore (nel frattempo è stata rimandata, firmata o registrata)';
-        } elseif ((string) ($ora['token_direttore'] ?? '') !== (string) $m['token'] || (string) ($ora['file_firmato'] ?? '') !== (string) $m['file_di_partenza']) {
-            $motivo = 'la convenzione è stata rimandata (nuovo link o nuovo PDF) dopo la firma';
-        } else {
-            $p = $this->pdfDaFirmare($ora);
-            if ($p === null || hash_file('sha256', $p) !== (string) $m['impronta_partenza']) {
-                $motivo = 'il PDF da firmare non è più quello su cui il Direttore ha firmato';
-            }
-        }
-        if ($motivo === null) {
-            [$esito, $messaggio] = $this->provaRegistraFirma($ora, $s['pdf'], (string) $m['come'] . ', registrata dopo');
-            if ($esito === 'bloccato') {
-                return ['esito' => 'in_attesa', 'messaggio' => 'La firma è conservata e si registrerà appena il portale ha finito il lavoro su questa convenzione: riapri la pagina tra poco.'];
-            }
-            $this->conservate()->scarta('tesi', $id);
-            if ($esito === 'ok') {
-                return ['esito' => 'registrata', 'messaggio' => 'La firma è stata registrata: la convenzione passa all\'Ufficio per il protocollo. Grazie.'];
-            }
-            $motivo = (string) $messaggio;
-        } else {
-            $this->conservate()->scarta('tesi', $id);
-        }
-        $this->notifiche->firmaNonRegistrata($this->emailUfficio(), (string) ($ora['azienda'] ?? 'Azienda'), $motivo);
-
-        return ['esito' => 'scartata', 'messaggio' => 'La firma conservata non è stata registrata: ' . $motivo . '. L\'ufficio è stato avvisato.'];
-    }
-
-    /** Il cron: riprova tutte le firme conservate. @return int quante registrate */
-    public function riprendiTutteLeFirme(): int
-    {
-        $n = 0;
-        foreach ($this->conservate()->ids('tesi') as $id) {
-            if (($this->riprendiFirmaConservata($id)['esito'] ?? '') === 'registrata') {
-                ++$n;
-            }
-        }
-
-        return $n;
+        return null;
     }
 
     /**
@@ -1158,7 +1274,7 @@ final class ServizioConvenzioniTesi
 
     /**
      * Registra il protocollo definitivo e la validità: la convenzione è stipulata (archivio ed elenco pubblico). $dati: protocollo, protocollo_data, valida_dal, valida_al.
-     * $pdf = il PDF con la segnatura di protocollo ($origine: «mano» se caricato dall'ufficio, «copia» se è la copia stampigliata dal portale); se manca resta quello che
+     * $pdf = il PDF con la segnatura di protocollo ($origine: «mano» se caricato dall'ufficio, «copia» se è la copia stampigliata dal portale, «titulus» se è il file firmato in Titulus); se manca resta quello che
      * c'è e, senza niente, vale il PDF firmato dal Direttore. $improntaInviata (SHA-256) = il PDF firmato che è partito per Titulus: se nel frattempo è cambiato il
      * numero non si registra sul file nuovo. Sotto il blocco della convenzione, con la riga riletta; la registrazione è una sola operazione sul database e
      * ripetibile senza doppioni; gli avvisi (azienda, studenti, relatori) partono dopo e una volta sola per persona (avvisaStipula()).
@@ -1198,9 +1314,9 @@ final class ServizioConvenzioniTesi
             return 'Indica il numero di protocollo.';
         }
         $ok = static fn ($x): ?string => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $x) ? (string) $x : null;
-        $dal = $ok($dati['valida_dal'] ?? null);
-        $al = $ok($dati['valida_al'] ?? null);
-        if (!$dal || !$al || $al < $dal) {
+        // le date che l'ufficio non ha messo si propongono: dalla data del protocollo, per la durata dell'art. 10
+        [$dal, $al] = Costanti::validita($dati['valida_dal'] ?? null, $dati['valida_al'] ?? null, $ok($dati['protocollo_data'] ?? null) ?? $this->oggi());
+        if ($al < $dal) {
             return 'Controlla le date di validità: «valida fino al» non può precedere «valida dal».';
         }
         $errore = $this->erroreFileCambiato($c, 'file_definitivo', Costanti::DIR_DEFINITIVE, $improntaInviata, $protocollo);
@@ -1219,7 +1335,7 @@ final class ServizioConvenzioniTesi
         }
         $vecchio = $percorso !== null && !empty($c['file_protocollato']) ? $this->percorsoSicuro((string) $c['file_protocollato'], Costanti::DIR_DEFINITIVE) : null;
         $registrata = $this->conv->transazione(function () use ($id, $protocollo, $dati, $ok, $dal, $al, $percorso, $origine): bool {
-            if (!$this->conv->segnaProtocollata($id, $protocollo, $ok($dati['protocollo_data'] ?? null), $dal, $al, $percorso, $origine === 'copia' ? 'copia' : 'mano')) {
+            if (!$this->conv->segnaProtocollata($id, $protocollo, $ok($dati['protocollo_data'] ?? null), $dal, $al, $percorso, in_array($origine, ['copia', 'titulus'], true) ? $origine : 'mano')) {
                 return false;
             }
             $this->conv->salvaEsito($id, '{}');   // nessun avviso ancora mandato: li registra avvisaStipula()
@@ -1277,7 +1393,12 @@ final class ServizioConvenzioniTesi
         };
         $dataProt = (string) ($c['protocollo_data'] ?? '');
         if (empty($esito['azienda'])) {
-            if ($this->notifiche->attiva((string) $c['email'], (string) $c['azienda'], (string) $c['token'], (string) $c['protocollo'] . ($dataProt !== '' ? ' del ' . date('d/m/Y', (int) strtotime($dataProt)) : ''), (string) $c['valida_dal'], (string) $c['valida_al'])) {
+            $numero = (string) $c['protocollo'] . ($dataProt !== '' ? ' del ' . date('d/m/Y', (int) strtotime($dataProt)) : '');
+            // Per le convenzioni passate dall'iter l'azienda riceve il file; per le altre l'avviso di sempre
+            $inviata = !empty($c['iter_il'])
+                ? $this->mandaFileAllAzienda($c, $numero)
+                : $this->notifiche->attiva((string) $c['email'], (string) $c['azienda'], (string) $c['token'], $numero, (string) $c['valida_dal'], (string) $c['valida_al']);
+            if ($inviata) {
                 $esito['azienda'] = $adesso;
                 $salva();
                 $nuovi['azienda'] = true;
@@ -1307,6 +1428,38 @@ final class ServizioConvenzioniTesi
         }
 
         return $nuovi;
+    }
+
+    /**
+     * L'email all'azienda con la convenzione firmata e protocollata: allegata fino a MAX_ALLEGATO_EMAIL, altrimenti con il link alla sua pagina. Va al referente
+     * indicato nei dati (se non c'è, all'email della convenzione) e parte una volta sola (azienda_avvisata_il).
+     *
+     * @param array<string, string|null> $c
+     */
+    private function mandaFileAllAzienda(array $c, string $numero): bool
+    {
+        $id = (int) $c['id'];
+        if (!$this->conv->prenotaAvvisoAzienda($id)) {
+            return true;   // già mandata
+        }
+        $referente = strtolower(trim($this->dati($c)['referente_email'] ?? ''));
+        $a = filter_var($referente, FILTER_VALIDATE_EMAIL) !== false ? $referente : (string) $c['email'];
+        $f = $this->fileDaScaricare($id, 'finale');
+        $allegato = $f !== null && (int) filesize($f['percorso']) <= self::MAX_ALLEGATO_EMAIL ? ['path' => $f['percorso'], 'nome' => $f['nome']] : null;
+        if ((string) ($c['repertorio'] ?? '') !== '') {
+            $numero .= ', repertorio ' . $c['repertorio'];
+        }
+        try {
+            $inviata = $this->notifiche->stipulataConFile($a, (string) $c['azienda'], (string) $c['token'], $numero, (string) $c['valida_dal'], (string) $c['valida_al'], $allegato);
+        } catch (\Throwable $e) {
+            error_log('[convenzione di tesi] email con il file: ' . $e->getMessage());
+            $inviata = false;
+        }
+        if (!$inviata) {
+            $this->conv->liberaAvvisoAzienda($id);
+        }
+
+        return $inviata;
     }
 
     /** @return list<string> email degli studenti che hanno invitato l'azienda dalla loro pratica (minuscole, senza doppioni) */
@@ -1495,6 +1648,7 @@ final class ServizioConvenzioniTesi
                 \App\Core\File::togli($p);
             }
         }
+        $this->togliPdfConsegnati($id);
         $this->conv->elimina($id);
     }
 

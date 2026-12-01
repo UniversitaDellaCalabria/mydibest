@@ -72,6 +72,8 @@ final class StatoConvenzioneScuola
         'da_protocollare' => 'Da protocollare',
         'da_registrare' => 'Da registrare',
         'dal_direttore' => 'Dal Direttore',
+        'in_titulus' => 'In firma in Titulus',
+        'pec_da_mandare' => 'PEC da mandare',
         'attivita_da_confermare' => 'Attività da confermare',
         'integrazioni' => 'Allegato A da esaminare',
         'doppie' => 'Compilazioni doppie',
@@ -91,11 +93,12 @@ final class StatoConvenzioneScuola
      * della stessa scuola). Guarda TUTTE le compilazioni in corso dell'istituto, non solo la più avanti, e ogni tag compare una volta sola.
      *
      * Ogni compilazione: id, stato_iter, compilata, da_confermare (quante attività segnalate da altre email), titulus (libero | in_invio | incerto |
-     * in_approvazione | precedente = Titulus ha già dato il numero: vale solo nei passi in cui si protocolla, gli altri non hanno niente da dire).
+     * in_approvazione | precedente = Titulus ha già dato il numero: vale solo nei passi in cui si protocolla, gli altri non hanno niente da dire),
+     * pec_manca (con la firma in Titulus attiva, la scuola non ha una PEC), iter_controllare (il file firmato in Titulus è da controllare).
      *
      * @param list<array<string, mixed>> $compilazioni solo quelle in corso che contano (ConvenzioneCompilataRepository::conta)
-     * @param array{stato: string, scadenza: string, n_messaggi: int, n_integrazioni: int, n_scoperte: int, a_mano: bool, n_elenchi?: int, n_autorizzazioni?: int} $scuola
-     *        n_elenchi e n_autorizzazioni (DocumentiMancanti) sono 0 per chi non gestisce tutta la FSL
+     * @param array{stato: string, scadenza: string, n_messaggi: int, n_integrazioni: int, n_scoperte: int, a_mano: bool, n_elenchi?: int, n_autorizzazioni?: int, n_pec?: int} $scuola
+     *        n_elenchi e n_autorizzazioni (DocumentiMancanti) sono 0 per chi non gestisce tutta la FSL; n_pec = convenzioni registrate con la PEC alla scuola ancora da mandare
      * @return array{tags: list<string>, cosa: list<string>, attesa: string, da_fare: bool, voci: list<array{tag: string, testo: string, principale: bool}>}
      *         voci = le stesse cose una per una; «principale» = quella che l'azione in testata alla scheda già dice (non si ripete sotto)
      */
@@ -117,7 +120,10 @@ final class StatoConvenzioneScuola
         foreach ($ordinate as $i => $c) {
             $p = self::passo($c);
             $primo = $i === 0;
-            $titulus = in_array($p['tag'], ['da_controllare', 'da_protocollare'], true) ? (string) ($c['titulus'] ?? 'libero') : 'libero';
+            $titulus = in_array($p['tag'], ['da_controllare', 'da_protocollare', 'in_titulus'], true) ? (string) ($c['titulus'] ?? 'libero') : 'libero';
+            if ($titulus === 'in_approvazione' && (string) $c['stato_iter'] === Costanti::ITER_IN_TITULUS) {
+                $titulus = 'libero';   // è quello che ci si aspetta: «In firma in Titulus», il numero lo legge il portale
+            }
             if ($titulus === 'incerto') {
                 $aggiungi('esito_incerto', 'Esito incerto in Titulus: cerca il documento', $primo);
             } elseif ($titulus === 'in_approvazione') {
@@ -132,6 +138,9 @@ final class StatoConvenzioneScuola
             if ((int) ($c['da_confermare'] ?? 0) > 0) {
                 $aggiungi('attivita_da_confermare', (int) $c['da_confermare'] === 1 ? '1 attività da confermare' : (int) $c['da_confermare'] . ' attività da confermare');
             }
+        }
+        if (($scuola['n_pec'] ?? 0) > 0) {
+            $aggiungi('pec_da_mandare', $scuola['n_pec'] === 1 ? 'Manda la PEC alla scuola' : 'Manda la PEC alla scuola (' . $scuola['n_pec'] . ' convenzioni)', !$compilazioni);
         }
         if (count($compilazioni) > 1) {
             $aggiungi('doppie', count($compilazioni) . ' compilazioni in corso: unisci le doppie');
@@ -188,7 +197,18 @@ final class StatoConvenzioneScuola
             $incerto = in_array((string) ($iter['titulus']['stato'] ?? ''), ['incerto', 'in_approvazione'], true);
             switch ((string) $iter['stato_iter']) {
                 case Costanti::ITER_CARICATA:
+                    if (!$incerto && !empty($iter['pec_manca'])) {
+                        return ['chiave' => 'iter', 'testo' => 'Scrivi la PEC della scuola', 'ancora' => 'pecScuola', 'compilazione' => $id];
+                    }
+
                     return ['chiave' => 'iter', 'testo' => $incerto ? 'Verifica in Titulus' : 'Controlla la convenzione', 'ancora' => 'cv' . $id, 'compilazione' => $id];
+                case Costanti::ITER_IN_TITULUS:
+                    if (!empty($iter['iter_controllare'])) {
+                        return ['chiave' => 'iter', 'testo' => 'Controlla in Titulus', 'ancora' => 'cv' . $id, 'compilazione' => $id];
+                    }
+                    $incerto = (string) ($iter['titulus']['stato'] ?? '') === 'incerto';
+
+                    return ['chiave' => $incerto ? 'iter' : 'attesa', 'testo' => $incerto ? 'Verifica in Titulus' : 'In firma in Titulus', 'ancora' => 'cv' . $id, 'compilazione' => $id];
                 case Costanti::ITER_IN_CARICO:
                     return ['chiave' => 'iter', 'testo' => 'Manda al Direttore', 'ancora' => 'cv' . $id, 'compilazione' => $id];
                 case Costanti::ITER_DA_FIRMARE:
@@ -260,7 +280,10 @@ final class StatoConvenzioneScuola
         $id = (int) ($x['id'] ?? 0);
 
         return match ((string) ($x['stato_iter'] ?? '')) {
-            Costanti::ITER_CARICATA => ['id' => $id, 'passo' => 'PDF firmato caricato', 'cosa' => 'Da prendere in carico', 'tag' => 'da_controllare', 'peso' => 5],
+            Costanti::ITER_CARICATA => ['id' => $id, 'passo' => 'PDF firmato caricato', 'cosa' => !empty($x['pec_manca']) ? 'Scrivi la PEC della scuola' : 'Da prendere in carico', 'tag' => 'da_controllare', 'peso' => 5],
+            Costanti::ITER_IN_TITULUS => !empty($x['iter_controllare'])
+                ? ['id' => $id, 'passo' => 'In firma in Titulus', 'cosa' => 'Controlla in Titulus il documento firmato', 'tag' => 'da_controllare', 'peso' => 6]
+                : ['id' => $id, 'passo' => 'In firma in Titulus', 'cosa' => 'In firma in Titulus', 'tag' => 'in_titulus', 'peso' => 6],
             Costanti::ITER_IN_CARICO, Costanti::ITER_DA_FIRMARE => ['id' => $id, 'passo' => 'Dal Direttore per la firma', 'cosa' => 'Attendi la firma del Direttore', 'tag' => 'dal_direttore', 'peso' => 6],
             Costanti::ITER_FIRMATA => ['id' => $id, 'passo' => 'Firmata dal Direttore', 'cosa' => 'Da protocollare e registrare', 'tag' => 'da_protocollare', 'peso' => 7],
             Costanti::ITER_RIFIUTATA => ['id' => $id, 'passo' => 'File rifiutato', 'cosa' => 'Attende il nuovo PDF dalla scuola', 'tag' => '', 'peso' => 4],

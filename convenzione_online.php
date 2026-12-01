@@ -249,7 +249,7 @@ require_once 'header.php';
             <li>Apri i file e controlla i dati (nella Convenzione in Word i dati non ancora indicati restano come puntini da completare a mano).</li>
             <li>Il <strong>Dirigente Scolastico</strong> firma i documenti <strong>digitalmente in formato PAdES</strong> (PDF firmato; il formato CAdES .p7m non è accettato).</li>
             <li>La scuola <strong>carica qui sotto la convenzione firmata e l'Allegato A</strong> (la convenzione in PDF PAdES, l'Allegato A in PDF anche senza firma): l'ufficio riceve subito l'avviso. In alternativa si può inviare dalla PEC della scuola a <a href="mailto:<?php echo $h($cfg['pec']); ?>?subject=<?php echo rawurlencode('Convenzione Formazione Scuola Lavoro – ' . ($s['denominazione'] ?? '')); ?>" class="fw-bold"><?php echo $h($cfg['pec']); ?></a>.</li>
-            <li>Il Dipartimento la protocolla in entrata, la fa firmare dal Direttore, la protocolla in via definitiva e <strong>conferma le prenotazioni</strong>: riceverete un'email a ogni passaggio importante.</li>
+            <li>Il Dipartimento la controlla, la fa firmare dal Direttore, la protocolla e <strong>conferma le prenotazioni</strong>: riceverete un'email a ogni passaggio importante.</li>
         </ol>
         <?php endif; ?>
         <?php if ($non_prenotate): ?>
@@ -285,7 +285,7 @@ require_once 'header.php';
         <?php $it_sc = (string)($cc['stato_iter'] ?? ''); ?>
         <?php // Gli stessi passi, con le stesse parole, del pannello dell'ufficio (admin/fsl.php, fasi ①-⑤)
         $pas_corr = \App\Fsl\PassiConvenzione::corrente($it_sc, !empty($cc['file_firmato']));
-        echo ui_passi(\App\Fsl\PassiConvenzione::passi(), $pas_corr, 'normale', 'Dove si trova la convenzione'); ?>
+        echo ui_passi(\App\Fsl\PassiConvenzione::passi($it_sc), $pas_corr, 'normale', 'Dove si trova la convenzione'); ?>
         <?php if ($it_sc === 'rifiutata'): ?>
             <div class="alert alert-warning mb-3" role="alert"><i class="fa fa-triangle-exclamation me-1" aria-hidden="true"></i><strong>Il Dipartimento non ha potuto accettare il file.</strong>
                 <?php if (!empty($cc['nota_ufficio'])): ?><div class="mt-1">Motivo: <?php echo nl2br($h($cc['nota_ufficio'])); ?></div><?php endif; ?>
@@ -298,7 +298,7 @@ require_once 'header.php';
         <?php elseif (!empty($cc['file_firmato'])): ?>
             <div class="alert alert-<?php echo $it_sc !== 'caricata_scuola' ? 'primary' : 'success'; ?> mb-3" role="status"><i class="fa fa-<?php echo $it_sc !== 'caricata_scuola' ? 'hand' : 'circle-check'; ?> me-1" aria-hidden="true"></i>
                 <strong>Convenzione firmata ricevuta</strong> il <?php echo $h(date('d/m/Y \a\l\l\e H:i', strtotime((string)$cc['firmata_il']))); ?><?php echo !empty($cc['firmatario']) ? ' (firma di ' . $h($cc['firmatario']) . ')' : ''; ?>.
-                <?php echo in_array($it_sc, ['in_carico', 'da_firmare', 'firmata_direttore'], true) ? "Il Dipartimento l'ha presa in carico" . (!empty($cc['protocollo_ingresso']) ? ' (protocollo in entrata ' . $h($cc['protocollo_ingresso']) . (!empty($cc['protocollo_ingresso_data']) ? ' del ' . $h(date('d/m/Y', strtotime((string)$cc['protocollo_ingresso_data']))) : '') . ')' : '') . ": la sta facendo firmare dal Direttore e protocollare. Ti scriviamo appena è pronta." : "Il Dipartimento la prenderà in carico a breve."; ?>
+                <?php echo in_array($it_sc, ['in_carico', 'da_firmare', 'firmata_direttore', 'in_titulus'], true) ? "Il Dipartimento l'ha presa in carico" . (!empty($cc['protocollo_ingresso']) ? ' (protocollo in entrata ' . $h($cc['protocollo_ingresso']) . (!empty($cc['protocollo_ingresso_data']) ? ' del ' . $h(date('d/m/Y', strtotime((string)$cc['protocollo_ingresso_data']))) : '') . ')' : '') . ": la sta facendo firmare dal Direttore e protocollare. Ti scriviamo appena è pronta." : "Il Dipartimento la prenderà in carico a breve."; ?>
                 <a class="fw-bold ms-1" href="convenzione_online.php?t=<?php echo $h($cc['token']); ?>&amp;scarica=firmata">Scarica il file caricato</a></div>
         <?php endif; ?>
         <?php if ($cv_caricabile): ?>

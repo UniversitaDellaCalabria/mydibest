@@ -16,7 +16,6 @@ use App\Infrastructure\Sicurezza\Cifratura;
 use App\Protocollo\InvioProtocollo;
 use App\Protocollo\ProtocolloRepository;
 use App\Protocollo\RichiestaProtocollo;
-use App\Tutorato\FirmaRemota;
 use Tests\Doppi\FirmeFinte;
 use Tests\Doppi\TitulusFintoFsl;
 use Unical\Titulus\AllegatoTitulus;
@@ -52,7 +51,6 @@ final class CorrezioniProtocolloTest extends FslBase
         mkdir($this->radiceProva . '/uploads/convenzioni_compilate/firmate', 0755, true);
         $this->c->istanza(Sito::class, new Sito($this->radiceProva, 'https://portale.test/eventi'));
         $this->c->istanza(VerificaFirme::class, new FirmeFinte());
-        $this->c->istanza(FirmaRemota::class, new \Tests\Doppi\FirmaRemotaFinta());
         \App\Protocollo\Registrazione::registra($this->c);
         $this->titulus = new TitulusFintoFsl();
         $this->c->istanza(FabbricaClienteTitulus::class, $this->titulus);
@@ -199,36 +197,11 @@ final class CorrezioniProtocolloTest extends FslBase
         return count(glob($this->radiceProva . '/uploads/convenzioni/*.pdf') ?: []);
     }
 
-    /** Il Direttore firma con Aruba: $durante gira mentre la firma è in corso (senza blocchi in mano, come la rete vera). */
-    private function conAruba(?callable $durante): void
+    /** Il PDF che il Direttore ricarica: quello della scuola con la sua firma in più. */
+    private function pdfDelDirettore(): string
     {
-        $aruba = new class ($durante) implements FirmaRemota {
-            public int $firme = 0;
-
-            public function __construct(private $durante)
-            {
-            }
-
-            public function disponibile(): bool
-            {
-                return true;
-            }
-
-            public function firma(string $pdf, string $utente, string $password, string $otp, ?array $aspetto = null, string $motivo = ''): array
-            {
-                ++$this->firme;
-                if ($this->durante !== null) {
-                    ($this->durante)();
-                }
-
-                return [$pdf . "\n%%FIRMA direttore\n", null];
-            }
-        };
-        $this->c->istanza(FirmaRemota::class, $aruba);
-        $this->aruba = $aruba;
+        return (string) file_get_contents($this->radiceProva . '/' . self::FIRMATA) . "\n%%FIRMA direttore\n";
     }
-
-    private object $aruba;
 
     private function direttore(): ServizioFirmaDirettore
     {
@@ -318,11 +291,11 @@ final class CorrezioniProtocolloTest extends FslBase
     {
         $this->automatico(true);
         $id = $this->daFirmare();
-        $this->conAruba(fn () => $this->iter()->rifiuta($id, 'Manca la pagina 3'));
-        $cc = $this->cc($id);
+        $cc = $this->cc($id);   // la pagina del Direttore aperta prima del rifiuto
         $prima = $this->fileConvenzioni();
+        $this->iter()->rifiuta($id, 'Manca la pagina 3');
 
-        $e = $this->direttore()->firmaConAruba($cc, 'utente', 'pin', '123456');
+        $e = $this->direttore()->caricaFirmato($cc, $this->pdfDelDirettore());
 
         $this->assertIsString($e, 'il Direttore legge che la convenzione non è più in attesa');
         $this->assertStringContainsString('non è più', $e);
@@ -338,14 +311,12 @@ final class CorrezioniProtocolloTest extends FslBase
     {
         $this->automatico(true);
         $id = $this->daFirmare();
-        $this->conAruba(function () use ($id): void {
-            $r = $this->iter()->completa($id, "%PDF-1.7\nfirmato fuori\n%%FIRMA x\n%%EOF", ['protocollo' => 'UCAL-77', 'protocollo_data' => '2026-10-05', 'data_stipula' => '2026-10-10', 'scadenza' => '2027-10-09'], 'admin@x.it');
-            $this->assertNull($r['errore'], (string) $r['errore']);
-        });
-        $cc = $this->cc($id);
+        $cc = $this->cc($id);   // la pagina del Direttore aperta prima della registrazione a mano
         $prima = $this->fileConvenzioni();
+        $mano = $this->iter()->completa($id, "%PDF-1.7\nfirmato fuori\n%%FIRMA x\n%%EOF", ['protocollo' => 'UCAL-77', 'protocollo_data' => '2026-10-05', 'data_stipula' => '2026-10-10', 'scadenza' => '2027-10-09'], 'admin@x.it');
+        $this->assertNull($mano['errore'], (string) $mano['errore']);
 
-        $e = $this->direttore()->firmaConAruba($cc, 'utente', 'pin', '123456');
+        $e = $this->direttore()->caricaFirmato($cc, $this->pdfDelDirettore());
 
         $this->assertIsString($e);
         $r = $this->cc($id);
@@ -360,9 +331,8 @@ final class CorrezioniProtocolloTest extends FslBase
     {
         $this->automatico(true);
         $id = $this->daFirmare();
-        $this->conAruba(null);
         $cc = $this->cc($id);
-        $firmato = (string) file_get_contents($this->radiceProva . '/' . self::FIRMATA) . "\n%%FIRMA direttore\n";
+        $firmato = $this->pdfDelDirettore();
 
         $this->assertNull($this->direttore()->caricaFirmato($cc, $firmato));
         $dopoLaPrima = $this->cc($id);
@@ -380,7 +350,6 @@ final class CorrezioniProtocolloTest extends FslBase
     public function testSeIlBloccoEOccupatoLaFirmaDelDirettoreAspettaENonSiPerde(): void
     {
         $id = $this->daFirmare();
-        $this->conAruba(null);
         $cc = $this->cc($id);
         $chiave = $this->servizio(ConvenzioneCompilataRepository::class)->chiaveDi($cc);
         $nome = ConvenzioneCompilataRepository::nomeBlocco($chiave, $this->nomeDatabase());
@@ -390,7 +359,7 @@ final class CorrezioniProtocolloTest extends FslBase
         $this->assertSame('preso', trim((string) fgets($pipe[1])), 'l\'altro processo ha il blocco');
 
         $t = microtime(true);
-        $e = $this->direttore()->firmaConAruba($cc, 'utente', 'pin', '123456');
+        $e = $this->direttore()->caricaFirmato($cc, $this->pdfDelDirettore());
         $attesa = microtime(true) - $t;
         fclose($pipe[1]);
         fclose($pipe[2]);
@@ -399,14 +368,12 @@ final class CorrezioniProtocolloTest extends FslBase
         $this->assertNull($e, 'la firma non si perde: ' . (string) $e);
         $this->assertGreaterThan(5.0, $attesa, 'ha aspettato il blocco oltre la prima attesa invece di arrendersi');
         $this->assertSame('firmata_direttore', $this->cc($id)['stato_iter']);
-        $this->assertSame(1, $this->aruba->firme, 'Aruba è stata chiamata una volta sola: nessun secondo codice OTP');
     }
 
     public function testIlProtocolloAutomaticoPartePoiCheIlBloccoELibero(): void
     {
         $this->automatico(true);
         $id = $this->daFirmare();
-        $this->conAruba(null);
         $cc = $this->cc($id);
         $chiave = $this->servizio(ConvenzioneCompilataRepository::class)->chiaveDi($cc);
         $nome = ConvenzioneCompilataRepository::nomeBlocco($chiave, $this->nomeDatabase());
@@ -416,7 +383,7 @@ final class CorrezioniProtocolloTest extends FslBase
             $visto['libero'] = (int) ($altra->query("SELECT IS_FREE_LOCK('$nome') AS l")->fetch_assoc()['l'] ?? -1);
         };
 
-        $this->assertNull($this->direttore()->firmaConAruba($cc, 'utente', 'pin', '123456'));
+        $this->assertNull($this->direttore()->caricaFirmato($cc, $this->pdfDelDirettore()));
 
         $this->assertSame(1, $this->titulus->salvataggi, 'il gancio è partito');
         $this->assertSame(1, $visto['libero'] ?? -1, 'quando parte il protocollo automatico il blocco dell\'istituto è già rilasciato');
@@ -599,22 +566,27 @@ final class CorrezioniProtocolloTest extends FslBase
         $this->db->esegui("UPDATE titulus_regole SET azione = 'iter', voce_indice_id = ?", [$voce]);
     }
 
-    public function testUnInvioChePartePerIlIterDiApprovazioneNonSiRipete(): void
+    public function testDopoLaFirmaDelDirettoreIlProtocolloNonAvviaLIterAncheConLaRegolaIter(): void
+    {
+        $this->regolaConIter();
+        $id = $this->firmata();
+
+        $this->assertNull($this->definitivo()->protocolla($id, $this->dati(), '', 'admin@x.it', 1)['errore']);
+
+        $this->assertSame('protocollata', $this->cc($id)['stato_iter']);
+        $this->assertSame('protocolla', (string) $this->db->valore('SELECT azione FROM titulus_invii'), 'invio normale: il Direttore ha già firmato');
+    }
+
+    public function testUnDocumentoGiaInApprovazioneNonSiRipete(): void
     {
         $this->regolaConIter();
         $this->automatico(true);
         $id = $this->firmata();
-        $this->titulus->modo = 'iter';
+        $this->riga_invio($this->rifDef($id), $id, 'ok');   // preso da Titulus senza numero
 
-        $e = (string) $this->definitivo()->protocolla($id, $this->dati(), '', 'admin@x.it', 1)['errore'];
-
-        $this->assertStringContainsString('approvazione', $e);
-        $this->assertSame(1, $this->titulus->salvataggi);
-        $this->assertSame('in_approvazione', $this->invio()->stato($this->rifDef($id), $id, ProtocollaDefinitivaFslInTitulus::RIF)['stato']);
-        // né il pulsante né l'automatico lo rimandano
         $this->assertStringContainsString('approvazione', (string) $this->definitivo()->protocolla($id, $this->dati(), '', 'admin@x.it', 1)['errore']);
         $this->assertNotNull($this->servizio(ProtocolloAutomaticoConvenzioneFsl::class)->dopoFirma($id));
-        $this->assertSame(1, $this->titulus->salvataggi, 'un solo documento in Titulus');
+        $this->assertSame(0, $this->titulus->salvataggi, 'nessun secondo documento in Titulus');
         $this->assertSame('firmata_direttore', $this->cc($id)['stato_iter']);
     }
 
@@ -622,14 +594,13 @@ final class CorrezioniProtocolloTest extends FslBase
     {
         $this->regolaConIter();
         $id = $this->firmata();
-        $this->titulus->modo = 'iter';
-        $this->definitivo()->protocolla($id, $this->dati(), '', 'admin@x.it', 1);
+        $this->riga_invio($this->rifDef($id), $id, 'ok');
 
         $r = $this->definitivo()->completaAMano($id, '', ['protocollo' => 'UCAL-2026-55', 'protocollo_data' => '2026-10-20'] + $this->dati(), 'admin@x.it');
 
         $this->assertNull($r['errore'], (string) $r['errore']);
         $this->assertSame('protocollata', $this->cc($id)['stato_iter']);
-        $this->assertSame(1, $this->titulus->salvataggi);
+        $this->assertSame(0, $this->titulus->salvataggi);
         $this->assertSame('libero', $this->invio()->stato($this->rifDef($id), $id, ProtocollaDefinitivaFslInTitulus::RIF)['stato']);
     }
 
@@ -637,17 +608,14 @@ final class CorrezioniProtocolloTest extends FslBase
     {
         $this->regolaConIter();
         $id = $this->firmata();
-        $this->titulus->modo = 'iter';
-        $this->definitivo()->protocolla($id, $this->dati(), '', 'admin@x.it', 1);
         $rif = $this->rifDef($id);
+        $this->riga_invio($rif, $id, 'ok');
 
         $this->assertNull($this->invio()->respinto($rif, $id, 'Respinto in Titulus dal responsabile', 1));
 
         $this->assertSame('libero', $this->invio()->stato($rif, $id, ProtocollaDefinitivaFslInTitulus::RIF)['stato']);
-        $this->titulus->modo = 'ok';
-        $this->db->esegui("UPDATE titulus_regole SET azione = 'protocolla'");
         $this->assertNull($this->definitivo()->protocolla($id, $this->dati(), '', 'admin@x.it', 1)['errore']);
-        $this->assertSame(2, $this->titulus->salvataggi);
+        $this->assertSame(1, $this->titulus->salvataggi);
     }
 
     public function testRespintoSiRifiutaSeNonEInApprovazione(): void
@@ -712,7 +680,7 @@ final class CorrezioniProtocolloTest extends FslBase
         $this->assertSame('2026-09-20', $n['data'] ?? null);
     }
 
-    // ---- T2: la firma Aruba fatta e non registrata perché il blocco è occupato si conserva e si registra dopo, senza un secondo OTP -----------
+    // ---- T2: blocco occupato oltre l'attesa, o convenzione rimandata: la firma non si registra --------------------------------------------
 
     /** Un altro processo tiene il blocco dell'istituto per $secondi. @return array{0: resource, 1: array<int, resource>} */
     private function altroProcessoTieneIlBlocco(array $cc, int $secondi): array
@@ -734,149 +702,51 @@ final class CorrezioniProtocolloTest extends FslBase
         proc_close($proc);
     }
 
-    /** @return list<string> i file conservati (PDF e descrizioni) */
-    private function conservati(): array
-    {
-        return array_map('basename', glob($this->radiceProva . '/uploads/firme_conservate/{fsl_,tesi_}*', GLOB_BRACE) ?: []);
-    }
-
     private function conAttesaBreve(): void
     {
         $this->servizio(ConvenzioneCompilataRepository::class)->impostaAttesaLunga(1);
     }
 
-    public function testFirmaArubaConBloccoOccupatoSiConservaESiRegistraAlTentativoSuccessivo(): void
-    {
-        $id = $this->daFirmare();
-        $this->conAruba(null);
-        $this->conAttesaBreve();
-        $cc = $this->cc($id);
-        [$proc, $pipe] = $this->altroProcessoTieneIlBlocco($cc, 6);
-
-        $e = $this->direttore()->firmaConAruba($cc, 'utente', 'pin', '123456');
-
-        $this->assertSame(ServizioFirmaDirettore::FIRMA_CONSERVATA, $e, 'il Direttore legge che la firma è al sicuro e che non deve firmare di nuovo');
-        $this->assertSame(1, $this->aruba->firme);
-        $this->assertSame('da_firmare', $this->cc($id)['stato_iter'], 'non è ancora registrata');
-        $this->assertTrue($this->direttore()->haFirmaConservata($id));
-        $this->assertCount(2, $this->conservati(), 'un PDF e la sua descrizione');
-        $this->assertFileExists($this->radiceProva . '/uploads/firme_conservate/.htaccess', 'la cartella è chiusa al web');
-        $this->assertStringContainsString('Require all denied', (string) file_get_contents($this->radiceProva . '/uploads/firme_conservate/.htaccess'));
-        $json = (string) file_get_contents((string) glob($this->radiceProva . '/uploads/firme_conservate/fsl_*.json')[0]);
-        $meta = json_decode($json, true);
-        $this->assertSame($id, $meta['id'], 'legata alla convenzione');
-        $this->assertSame(hash('sha256', (string) file_get_contents($this->radiceProva . '/' . self::FIRMATA)), $meta['impronta_partenza'], 'e all\'impronta del file da cui si è partiti');
-        $this->assertStringNotContainsString('pin', $json, 'niente password salvate');
-        $this->assertStringNotContainsString('123456', $json, 'niente OTP salvato');
-
-        // il blocco è ancora occupato: la firma resta in attesa, senza chiamare Aruba
-        $r = $this->direttore()->riprendiFirmaConservata($id);
-        $this->assertSame('in_attesa', $r['esito']);
-        $this->assertSame('da_firmare', $this->cc($id)['stato_iter']);
-
-        $this->finisci($proc, $pipe);
-
-        $r = $this->direttore()->riprendiFirmaConservata($id);
-        $this->assertSame('registrata', $r['esito'], $r['messaggio']);
-        $dopo = $this->cc($id);
-        $this->assertSame('firmata_direttore', $dopo['stato_iter']);
-        $this->assertStringContainsString('%%FIRMA direttore', (string) file_get_contents($this->radiceProva . '/' . $dopo['file_definitivo']));
-        $this->assertSame(1, $this->aruba->firme, 'Aruba è stata chiamata una volta sola: nessun secondo codice OTP');
-        $this->assertSame([], $this->conservati(), 'la firma registrata non resta in giro');
-        $this->assertNull($this->direttore()->riprendiFirmaConservata($id), 'una terza volta non c\'è più niente');
-        $this->assertStringContainsString('firmato', strtolower(json_encode($this->mailer->inviate) ?: ''), 'l\'ufficio è avvisato della firma');
-    }
-
     /** @return array<string, array{0: string}> */
-    public static function cambiamentiCheScartanoLaFirma(): array
+    public static function rimandi(): array
     {
-        return ['rifiutata dall\'ufficio' => ['rifiuto'], 'nuovo link' => ['link'], 'PDF di partenza cambiato' => ['pdf'], 'registrata a mano' => ['mano']];
+        return ['nuovo link' => ['link'], 'nuovo PDF della scuola' => ['file']];
     }
 
-    /** @dataProvider cambiamentiCheScartanoLaFirma */
-    public function testLaFirmaConservataSiScartaSeLaConvenzioneECambiata(string $cambio): void
+    /** @dataProvider rimandi */
+    public function testSeLaConvenzioneERimandataMentreSiFirmaLaFirmaNonSiRegistra(string $cambio): void
     {
         $id = $this->daFirmare();
-        $this->conAruba(null);
-        $this->conAttesaBreve();
         $cc = $this->cc($id);
-        [$proc, $pipe] = $this->altroProcessoTieneIlBlocco($cc, 4);
-        $this->assertSame(ServizioFirmaDirettore::FIRMA_CONSERVATA, $this->direttore()->firmaConAruba($cc, 'utente', 'pin', '123456'));
-        $this->finisci($proc, $pipe);
+        $firmato = $this->pdfDelDirettore();
+        $prima = $this->fileConvenzioni();
         match ($cambio) {
-            'rifiuto' => $this->iter()->rifiuta($id, 'Manca la pagina 3'),
             'link' => $this->db->esegui("UPDATE convenzioni_compilate SET token_direttore = 'altrolink' WHERE id = ?", [$id]),
-            'pdf' => $this->scrivi(self::FIRMATA, "%PDF-1.7\n<< /Type /Pages /Count 3 /Kids [] >>\n%%FIRMA scuola ma e' un'altra versione\n%%EOF"),
-            'mano' => $this->iter()->completa($id, "%PDF-1.7\nfirmato fuori\n%%FIRMA x\n%%EOF", ['protocollo' => 'UCAL-77', 'protocollo_data' => '2026-10-05', 'data_stipula' => '2026-10-10', 'scadenza' => '2027-10-09'], 'admin@x.it'),
+            'file' => $this->db->esegui("UPDATE convenzioni_compilate SET file_firmato = 'uploads/convenzioni_compilate/firmate/nuovo.pdf' WHERE id = ?", [$id]),
         };
-        $statoPrima = $this->cc($id)['stato_iter'];
-        $file = $this->fileConvenzioni();
-        $mail = count($this->mailer->inviate);
-
-        $r = $this->direttore()->riprendiFirmaConservata($id);
-
-        $this->assertSame('scartata', $r['esito'], $cambio);
-        $this->assertStringContainsString('ufficio', $r['messaggio']);
-        $this->assertSame($statoPrima, $this->cc($id)['stato_iter'], 'la convenzione non cambia per colpa della firma vecchia');
-        $this->assertNull($this->cc($id)['file_definitivo'] ?? null, 'nessun file firmato registrato');
-        $this->assertSame($file, $this->fileConvenzioni(), 'nessun file in più');
-        $this->assertSame([], $this->conservati(), 'il file conservato è scartato');
-        $nuove = array_slice($this->mailer->inviate, $mail);
-        $this->assertNotEmpty($nuove, 'l\'ufficio è avvisato');
-        $this->assertStringContainsString('NON registrata', json_encode($nuove, JSON_UNESCAPED_UNICODE) ?: '');
-        $this->assertSame(1, $this->aruba->firme);
-    }
-
-    public function testIlPdfCaricatoAManoNonSiConservaERestaIlRicaricalo(): void
-    {
-        $id = $this->daFirmare();
-        $this->conAruba(null);
-        $this->conAttesaBreve();
-        $cc = $this->cc($id);
-        [$proc, $pipe] = $this->altroProcessoTieneIlBlocco($cc, 4);
-        $firmato = (string) file_get_contents($this->radiceProva . '/' . self::FIRMATA) . "\n%%FIRMA direttore\n";
 
         $e = $this->direttore()->caricaFirmato($cc, $firmato);
+
+        $this->assertStringContainsString('rimandato la convenzione', (string) $e);
+        $this->assertSame('da_firmare', $this->cc($id)['stato_iter']);
+        $this->assertNull($this->cc($id)['file_definitivo']);
+        $this->assertSame($prima, $this->fileConvenzioni(), 'nessun file in più');
+    }
+
+    public function testSeIlBloccoRestaOccupatoSiChiedeDiRicaricare(): void
+    {
+        $id = $this->daFirmare();
+        $this->conAttesaBreve();
+        $cc = $this->cc($id);
+        [$proc, $pipe] = $this->altroProcessoTieneIlBlocco($cc, 4);
+
+        $e = $this->direttore()->caricaFirmato($cc, $this->pdfDelDirettore());
 
         $this->finisci($proc, $pipe);
         $this->assertSame(ServizioFirmaDirettore::RICARICALO, $e);
         $this->assertStringContainsString('riprova tra un minuto a caricare il PDF firmato', (string) $e);
-        $this->assertSame([], $this->conservati(), 'un PDF caricato a mano non si conserva');
-        $this->assertFalse($this->direttore()->haFirmaConservata($id));
-    }
-
-    public function testIlCronRegistraLeFirmeConservate(): void
-    {
-        $id = $this->daFirmare();
-        $this->conAruba(null);
-        $this->conAttesaBreve();
-        $cc = $this->cc($id);
-        [$proc, $pipe] = $this->altroProcessoTieneIlBlocco($cc, 4);
-        $this->assertSame(ServizioFirmaDirettore::FIRMA_CONSERVATA, $this->direttore()->firmaConAruba($cc, 'utente', 'pin', '123456'));
-        $this->assertSame(0, $this->direttore()->riprendiTutte(), 'con il blocco ancora occupato il cron non registra niente');
-        $this->finisci($proc, $pipe);
-
-        $this->assertSame(1, $this->direttore()->riprendiTutte());
-
-        $this->assertSame('firmata_direttore', $this->cc($id)['stato_iter']);
-        $this->assertSame(0, $this->direttore()->riprendiTutte(), 'una seconda corsa non fa niente');
-        $this->assertSame(1, $this->aruba->firme);
-    }
-
-    public function testUnaFirmaConservataManomessaNonSiRegistra(): void
-    {
-        $id = $this->daFirmare();
-        $this->conAruba(null);
-        $this->conAttesaBreve();
-        $cc = $this->cc($id);
-        [$proc, $pipe] = $this->altroProcessoTieneIlBlocco($cc, 4);
-        $this->assertSame(ServizioFirmaDirettore::FIRMA_CONSERVATA, $this->direttore()->firmaConAruba($cc, 'utente', 'pin', '123456'));
-        $this->finisci($proc, $pipe);
-        file_put_contents((string) glob($this->radiceProva . '/uploads/firme_conservate/fsl_*.pdf')[0], "%PDF-1.7\nun altro file\n%%EOF");
-
-        $this->assertNull($this->direttore()->riprendiFirmaConservata($id), 'un file alterato non vale: scartato');
-
-        $this->assertSame('da_firmare', $this->cc($id)['stato_iter']);
-        $this->assertSame([], $this->conservati());
+        $this->assertSame('da_firmare', $this->cc($id)['stato_iter'], 'non è registrata');
+        $this->assertNull($this->cc($id)['file_definitivo']);
+        $this->assertNull($this->direttore()->caricaFirmato($this->cc($id), $this->pdfDelDirettore()), 'ricaricando a blocco libero si registra');
     }
 }

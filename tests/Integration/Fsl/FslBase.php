@@ -89,6 +89,8 @@ abstract class FslBase extends DatabaseDiProva
         $this->db->comando("SET timestamp = UNIX_TIMESTAMP('2026-10-05 12:00:00')");
         $c->istanza(Sito::class, new Sito($this->radice, 'https://portale.test/eventi'));
         $c->istanza(RegistroOperazioni::class, new IscrizioniRegistroFinto());
+        // Il .env delle prove è vuoto (nel portale lo registra il modulo Tutorato): lo legge la PEC alla scuola, e quello vero non si tocca
+        $c->istanza(\App\Sistema\FileEnv::class, new \App\Sistema\FileEnv(sys_get_temp_dir() . '/nessun_file_env_di_prova'));
         $c->istanza(VerificaFirme::class, new class () implements VerificaFirme {
             public function firmePades(string $pdf): array
             {

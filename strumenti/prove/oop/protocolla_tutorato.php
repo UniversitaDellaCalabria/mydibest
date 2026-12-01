@@ -105,13 +105,13 @@ prova(count($log_pt) === 1 && (int)$log_pt[0]['utente_id'] === 9, "l'invio è ne
 $e_pt = $prot_pt2->protocolla($id_pt('TU-PT1'), false, 'ufficio@example.org');
 prova($e_pt['errore'] !== null && count($fin_pt->salvati) === 1, "una lettera già protocollata non si protocolla di nuovo");
 
-// Iter nel portale: niente SCAFIS; Titulus in errore → la lettera resta com'è
+// Lettera senza dichiarazione (né file né conferma dello studente); Titulus in errore → la lettera resta com'è
 $fin_pt->errore = 'Servizio non raggiungibile';
 $e_pt = $prot_pt2->protocolla($id_pt('TU-PT2'), false, 'ufficio@example.org');
 prova($e_pt['errore'] !== null && str_contains($e_pt['errore'], 'Servizio non raggiungibile') && $riga_pt('TU-PT2')['stato'] === 'firmata' && $riga_pt('TU-PT2')['protocollo'] === '', "Titulus in errore: la lettera resta da protocollare");
 $fin_pt->errore = null;
 $e_pt = $prot_pt2->protocolla($id_pt('TU-PT2'), false, 'ufficio@example.org');
-prova($e_pt['errore'] === null && $riga_pt('TU-PT2')['stato'] === 'protocollata' && count(end($fin_pt->salvati)['allegati']) === 1, "riprovando va a buon fine, con la sola lettera (iter nel portale)");
+prova($e_pt['errore'] === null && $riga_pt('TU-PT2')['stato'] === 'protocollata' && count(end($fin_pt->salvati)['allegati']) === 1, "riprovando va a buon fine, con la sola lettera (la dichiarazione non c'è)");
 
 // Non ancora firmata da tutti
 $e_pt = $prot_pt2->protocolla($id_pt('TU-PT3'), false, 'ufficio@example.org');

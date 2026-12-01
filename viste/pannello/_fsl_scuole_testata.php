@@ -18,6 +18,12 @@ $aMano = (bool) $s->grezzo('a_mano');
         <?php if ($ind->grezzo('telefono') !== ''): ?><span><i class="fa fa-phone me-1" aria-hidden="true"></i><a href="tel:<?php echo \App\Http\DatiVista::escapa(preg_replace('/[^0-9+]/', '', (string) $ind->grezzo('telefono'))); ?>"><?php echo $ind->telefono; ?></a> <small class="text-secondary">indicato da un docente della scuola</small></span><?php endif; ?>
         <?php if ($an->grezzo('pec') === '' && $an->grezzo('email') === '' && $an->grezzo('telefono') === '' && !$haInd): ?><span class="text-secondary">Nessun recapito nell'anagrafe né indicato dalla scuola: i docenti sono qui sotto.</span><?php endif; ?>
     </div>
+    <?php if (!$aMano): $senzaPec = (string) $azione->grezzo('ancora') === 'pecScuola'; ?>
+    <details id="pecScuola" class="mb-2"<?php echo $senzaPec ? ' open' : ''; ?>><summary class="small fw-bold<?php echo $senzaPec ? ' text-danger' : ''; ?>"><?php echo $an->grezzo('pec') === '' ? 'Scrivi la PEC della scuola' : 'Modifica la PEC della scuola'; ?></summary>
+        <form method="POST" class="d-flex flex-wrap gap-2 align-items-end mt-1"><?php echo $d->grezzo('campoCsrf'); ?>
+            <div class="flex-grow-1 sc-campo"><label class="form-label small fw-bold mb-1" for="scPec">PEC della scuola</label><input type="email" class="form-control form-control-sm" id="scPec" name="pec" maxlength="190" required value="<?php echo $an->pec; ?>" placeholder="codice@pec.istruzione.it"></div>
+            <button type="submit" name="pec_scuola" value="1" class="btn btn-sm btn-outline-danger fw-bold">Salva la PEC</button></form></details>
+    <?php endif; ?>
 <?php else: ?>
     <p class="mb-2">Questa scuola è stata scritta a mano nel modulo di prenotazione e non ha un codice meccanografico. <a href="scuole.php">Abbinala all'anagrafe</a> per poterle avviare la convenzione.</p>
 <?php endif; ?>

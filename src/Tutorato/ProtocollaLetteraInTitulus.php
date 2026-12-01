@@ -11,8 +11,8 @@ use App\Protocollo\RichiestaProtocollo;
 use InvalidArgumentException;
 
 /**
- * «Protocolla in Titulus» per la lettera di incarico di tutorato firmata da tutti: il PDF con le firme (e, con l'iter per Uniticket,
- * la dichiarazione SCAFIS) va a Titulus secondo la regola «tutorato_lettera» (o «tutorato», o la generale); il numero ricevuto è il
+ * «Protocolla in Titulus» per la lettera di incarico di tutorato firmata da tutti: il PDF con le firme (con la dichiarazione individuale
+ * firmata, SCAFIS, quando c'è) va a Titulus secondo la regola «tutorato_lettera» (o «tutorato», o la generale); il numero ricevuto è il
  * protocollo della lettera, come se l'operatore l'avesse scritto a mano (stessa copia allo studente, stesso passo nell'iter).
  */
 final class ProtocollaLetteraInTitulus
@@ -43,7 +43,8 @@ final class ProtocollaLetteraInTitulus
         if (!$i || (string) $i['stato'] !== 'firmata') {
             return ['errore' => 'La lettera non è in attesa del protocollo (serve che sia firmata da tutti e non ancora protocollata).', 'numero' => ''];
         }
-        $richiesta = $this->richiesta($i, $utenteId);
+        // la lettera ha già la firma del Direttore: con la regola in azione «iter» si protocolla in modo normale, l'iter non riparte
+        $richiesta = $this->richiesta($i, $utenteId, true);
         if (is_string($richiesta)) {
             return ['errore' => $richiesta, 'numero' => ''];
         }
@@ -76,24 +77,40 @@ final class ProtocollaLetteraInTitulus
      * Il numero scritto a mano dall'operatore: passa dalla prenotazione dell'invio (InvioProtocollo::aMano) e chiude un esito incerto (o «in approvazione»)
      * solo se la registrazione riesce.
      *
+     * @param string $pdf il PDF firmato dal Direttore in Titulus: serve solo per una lettera «in firma in Titulus» (nel portale c'è ancora quella del docente)
      * @return string|null l'errore, null se registrato
      */
-    public function protocolloAMano(int $id, string $numero, ?string $data, bool $inviaCopia, string $autore): ?string
+    public function protocolloAMano(int $id, string $numero, ?string $data, bool $inviaCopia, string $autore, string $pdf = ''): ?string
     {
-        $r = $this->invio->aMano(self::RIF, $id, trim($numero), fn (): array => ['errore' => $this->lettere->protocolla($id, $numero, $data, $inviaCopia, $autore)]);
+        $inTitulus = (string) ($this->incarichi->perId($id)['stato'] ?? '') === 'in_titulus';
+        if ($inTitulus && !str_starts_with($pdf, '%PDF-')) {
+            return 'La lettera è in firma in Titulus: carica anche il PDF firmato dal Direttore.';
+        }
+        $registra = fn (): array => ['errore' => $inTitulus
+            ? $this->lettere->concludiInTitulus($id, $pdf, trim($numero), $data, '', $inviaCopia, $autore)
+            : $this->lettere->protocolla($id, $numero, $data, $inviaCopia, $autore)];
+        $r = $this->invio->aMano(self::RIF, $id, trim($numero), $registra);
 
         $errore = $r['errore'] ?? $r['valore']['errore'];
         if ($errore === null) {
-            $this->file?->programma(self::RIF, $id, trim($numero), 'copia');
+            $this->programmaFile($id, trim($numero));
         }
 
         return $errore;
     }
 
+    /** Il file protocollato si riprende da Titulus con il cron. */
+    public function programmaFile(int $id, string $numero): void
+    {
+        $this->file?->programma(self::RIF, $id, $numero, 'copia');
+    }
+
     /**
+     * Quello che va a Titulus per la lettera: serve sia all'iter (dopo la firma del docente) sia al protocollo dopo le firme ($senzaIter).
+     *
      * @param array<string, mixed> $i lettera con i dati del bando
      */
-    private function richiesta(array $i, ?int $utenteId): RichiestaProtocollo|string
+    public function richiesta(array $i, ?int $utenteId, bool $senzaIter): RichiestaProtocollo|string
     {
         $pdf = $this->archivio->pdfCorrente($i);
         $principale = $pdf !== null ? $this->allegato($pdf, DatiLettera::nomeFile($i, 'firmata')) : null;
@@ -101,8 +118,8 @@ final class ProtocollaLetteraInTitulus
             return 'Il PDF della lettera firmata non si legge: controlla il file o scrivi il protocollo a mano.';
         }
         $allegati = [];
-        // La dichiarazione SCAFIS (con l'IBAN) si protocolla insieme alla lettera solo nell'iter per Uniticket, come nel passo manuale
-        $scafis = (string) $i['iter'] === Costanti::ITER_UNITICKET ? $this->archivio->scafisCorrente($i) : null;
+        // La dichiarazione individuale firmata (SCAFIS, con l'IBAN) va con la lettera sempre; se manca e si può, si crea adesso
+        $scafis = $this->lettere->dichiarazioneFirmata($i, $utenteId);
         if ($scafis !== null && ($a = $this->allegato($scafis, 'SCAFIS_' . DatiLettera::nomeFile($i))) !== null) {
             $allegati[] = $a;
         }
@@ -117,6 +134,7 @@ final class ProtocollaLetteraInTitulus
             rifTipo: self::RIF,
             rifId: (int) $i['id'],
             utenteId: $utenteId,
+            senzaIter: $senzaIter,
         );
     }
 

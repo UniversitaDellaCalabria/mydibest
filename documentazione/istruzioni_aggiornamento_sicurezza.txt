@@ -61,7 +61,9 @@ Con un errore 500 rimetti subito il file di prima:
 
 3. .htaccess DELLE CARTELLE PRIVATE (dopo il pacchetto: serve allegato_prenotazione.php)
 ----------------------------------------------------------------------------------------
-Se "tee" risponde "Permission denied" (cartella collegata al NAS), usa  sudo -u www-data tee  invece di  sudo tee.
+PHP sul server non gira come www-data ma come l'utente di PHP-FPM (di solito daemon). Scoprilo una volta, sul server:
+      W=$(ps -o user= -C php-fpm | grep -v root | sort -u | head -1); echo $W
+Se "tee" risponde "Permission denied" (cartella collegata al NAS), usa  sudo -u $W tee  invece di  sudo tee.
 
 a) Allegati delle prenotazioni. Se la cartella non c'e' ancora, non fare niente: la crea il portale, gia' chiusa, al primo allegato.
       printf '%s\n' 'RewriteEngine On' 'RewriteCond %{REQUEST_URI} ^(.*)/uploads/allegati_prenotazioni/([A-Za-z0-9_.-]+)$' 'RewriteRule ^ %1/allegato_prenotazione.php?f=%2 [R=302,L]' 'RewriteRule ^ - [F]' | sudo tee $P/uploads/allegati_prenotazioni/.htaccess >/dev/null
@@ -81,10 +83,11 @@ b) Le altre cartelle (verbali, firme_conservate, forms, convenzioni_tesi...). Cr
 Una volta sola, sul server (devono rispondere un percorso, "active" e "OK"):
       which clamdscan
       systemctl is-active clamav-daemon
-      sudo -u www-data /usr/bin/clamdscan --no-summary --fdpass /etc/hostname
+      W=$(ps -o user= -C php-fpm | grep -v root | sort -u | head -1); echo $W
+      sudo -u $W /usr/bin/clamdscan --no-summary --fdpass /etc/hostname
 Se l'ultimo da' un errore di permesso su clamd.ctl:
-      sudo usermod -aG clamav www-data
-      sudo systemctl restart apache2 php84-fpm
+      sudo usermod -aG clamav $W
+      sudo systemctl restart php84-fpm
 Per ogni giro: il primo comando deve mostrare una riga vuota (il .env finisce con un a capo), poi si aggiunge la riga.
       sudo tail -c1 $P/.env | xxd -p        (deve rispondere 0a)
       echo 'ANTIVIRUS=/usr/bin/clamdscan' | sudo tee -a $P/.env >/dev/null

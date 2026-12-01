@@ -33,7 +33,23 @@ final class ProtocollaDefinitivaTesiInTitulus
     }
 
     /**
-     * @param array<string, mixed> $dati valida_dal e valida_al; il protocollo lo dà Titulus
+     * L'azienda come mittente del documento, dai dati che ha compilato.
+     *
+     * @param array<string, mixed> $c
+     * @param array<string, string> $d
+     * @return array<string, string>
+     */
+    public static function mittente(array $c, array $d): array
+    {
+        return [
+            'nome' => trim((string) $c['azienda']), 'codice_fiscale' => (string) (($d['cf'] ?? '') ?: ($d['piva'] ?? '')),
+            'email' => (string) (($d['pec'] ?? '') ?: $c['email']), 'telefono' => (string) ($d['telefono'] ?? ''),
+            'indirizzo' => trim(implode(', ', array_filter([trim($d['indirizzo'] ?? ''), trim($d['comune'] ?? '')]))),
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $dati valida_dal e valida_al (vuote: si propongono dalla data del protocollo); il protocollo lo dà Titulus
      * @param string $pdf PDF con la segnatura caricato a mano (facoltativo: se vuoto vale quello firmato dal Direttore)
      * @return array{errore: string|null, numero: string}
      */
@@ -54,7 +70,8 @@ final class ProtocollaDefinitivaTesiInTitulus
         $ok = static fn ($x): ?string => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $x) ? (string) $x : null;
         $dal = $ok($dati['valida_dal'] ?? null);
         $al = $ok($dati['valida_al'] ?? null);
-        if (!$dal || !$al || $al < $dal) {
+        [$daProporre, $aProporre] = Costanti::validita($dal, $al, date('Y-m-d'));
+        if ($aProporre < $daProporre) {
             return $ko('Controlla le date di validità: «valida fino al» non può precedere «valida dal».');
         }
         $f = $this->convenzioni->fileDaScaricare($id, 'direttore');
@@ -68,20 +85,17 @@ final class ProtocollaDefinitivaTesiInTitulus
             return $ko($e->getMessage());
         }
 
-        $d = $this->convenzioni->dati($c);
         $azienda = trim((string) $c['azienda']);
         $richiesta = new RichiestaProtocollo(
             applicaA: self::CONTESTO,
             oggetto: 'Convenzione per lo svolgimento di tesi firmata dal Direttore - ' . ($azienda !== '' ? $azienda : 'azienda'),
             principale: $principale,
-            esterno: [
-                'nome' => $azienda, 'codice_fiscale' => (string) (($d['cf'] ?? '') ?: ($d['piva'] ?? '')),
-                'email' => (string) (($d['pec'] ?? '') ?: $c['email']), 'telefono' => (string) ($d['telefono'] ?? ''),
-                'indirizzo' => trim(implode(', ', array_filter([trim($d['indirizzo'] ?? ''), trim($d['comune'] ?? '')]))),
-            ],
+            esterno: self::mittente($c, $this->convenzioni->dati($c)),
             rifTipo: InvioProtocollo::rifPerFile(self::RIF, $principale->contenuto),
             rifId: $id,
             utenteId: $utenteId,
+            // il PDF è già firmato dal Direttore: con la regola in azione «iter» si protocolla in modo normale, con il suo repertorio e la sua classificazione
+            senzaIter: true,
         );
         $n = $this->invio->numero($richiesta, self::RIF, (string) ($c['firmata_direttore_il'] ?? ''));
         if ($n['errore'] !== null) {
@@ -121,7 +135,9 @@ final class ProtocollaDefinitivaTesiInTitulus
         if (!$c) {
             return ['errore' => 'Convenzione non trovata.'];
         }
-        $r = $this->invio->aMano($this->convenzioni->rifDefinitivo($c), $id, trim((string) ($dati['protocollo'] ?? '')), fn (): array => ['errore' => $this->convenzioni->completa($id, $dati, $pdf)], self::RIF, (string) ($c['firmata_direttore_il'] ?? ''));
+        // In firma in Titulus il PDF è quello firmato dal Direttore (obbligatorio); il riferimento è quello del file partito
+        $inTitulus = (string) $c['stato'] === Costanti::IN_TITULUS;
+        $r = $this->invio->aMano($inTitulus ? $this->convenzioni->rifIter($c) : $this->convenzioni->rifDefinitivo($c), $id, trim((string) ($dati['protocollo'] ?? '')), fn (): array => ['errore' => $inTitulus ? $this->convenzioni->completaFirmataInTitulus($id, $dati, $pdf) : $this->convenzioni->completa($id, $dati, $pdf)], self::RIF, (string) ($c['firmata_direttore_il'] ?? ''));
 
         return $r['errore'] !== null ? ['errore' => $r['errore']] : $r['valore'];
     }

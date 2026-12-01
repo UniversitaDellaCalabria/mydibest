@@ -4,10 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Tutorato;
 
-use App\Sistema\FileEnv;
 use App\Tutorato\Costanti;
 use App\Tutorato\DatiLettera;
-use App\Tutorato\FirmaRemotaAruba;
 use App\Tutorato\ServizioRegistroTutorato;
 use App\Tutorato\VerificaPdfFirmato;
 use App\Tutorato\Vista\StatiIncarico;
@@ -89,7 +87,9 @@ final class TutoratoUnitTest extends TestCase
         $passi = StatiIncarico::passi(['stato' => 'confermata']);
         $this->assertSame([['Preparata', true, false], ['Conferma dello studente (SPID/CIE)', true, false], ['Firma del docente (PAdES)', false, true]], array_slice($passi, 0, 3));
         $this->assertSame([false, false], [StatiIncarico::passi(['stato' => 'annullata'])[0][1], StatiIncarico::passi(['stato' => 'annullata'])[0][2]]);
-        $this->assertCount(7, Costanti::STATI_INCARICO);
+        $this->assertCount(9, Costanti::STATI_INCARICO);
+        $this->assertSame('da_inviare', StatiIncarico::chiave(['stato' => 'firmata_docente', 'token_direttore' => null]));
+        $this->assertSame('firmata_docente', StatiIncarico::chiave(['stato' => 'firmata_docente', 'token_direttore' => 'abc']));
         $this->assertSame('SPID', Costanti::METODI_ACCESSO['spid']);
     }
 
@@ -196,27 +196,4 @@ final class TutoratoUnitTest extends TestCase
         }
     }
 
-    public function testFirmaRemotaNonConfigurataEControlloDelleCredenziali(): void
-    {
-        $file = tempnam(sys_get_temp_dir(), 'env');
-        file_put_contents($file, "ARUBA_ARSS_URL=\n");
-        try {
-            $f = new FirmaRemotaAruba(new FileEnv($file));
-            $this->assertFalse($f->disponibile());
-            $this->assertSame([null, 'La firma remota non è configurata sul portale: scarica il PDF, firmalo in PAdES e caricalo.'], $f->firma('%PDF', 'u', 'p', '1'));
-
-            file_put_contents($file, "ARUBA_ARSS_URL=http://127.0.0.1:1/arss\n");
-            $g = new FirmaRemotaAruba(new FileEnv($file));
-            $this->assertSame(function_exists('curl_init'), $g->disponibile());
-            if (function_exists('curl_init')) {
-                $this->assertSame([null, 'Scrivi utente, password (PIN) e codice OTP della firma remota.'], $g->firma('%PDF', '', 'p', '1'));
-                $this->assertSame([null, 'Scrivi utente, password (PIN) e codice OTP della firma remota.'], $g->firma('%PDF', 'u', 'p', ' '));
-                [$pdf, $msg] = $g->firma('%PDF', 'u', 'p', '12 34', ['x' => 1, 'y' => 2, 'l' => 3, 'a' => 4, 'pagina' => 1], 'Motivo');
-                $this->assertNull($pdf);
-                $this->assertStringStartsWith('Il servizio di firma Aruba non risponde', (string) $msg, 'servizio irraggiungibile');
-            }
-        } finally {
-            @unlink($file);
-        }
-    }
 }

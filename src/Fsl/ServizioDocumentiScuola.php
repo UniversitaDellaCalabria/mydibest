@@ -119,7 +119,7 @@ final class ServizioDocumentiScuola
     public function fileConvenzione(int $utenteId, string $email, string $codice, int $convenzioneId, string $colonna): ?array
     {
         $c = $this->convenzioni->perId($convenzioneId);
-        if (!$c || ($this->scuole->codiceIstituto((string) $c['scuola_codice']) ?: strtoupper((string) $c['scuola_codice'])) !== ($this->scuole->codiceIstituto($codice) ?: strtoupper(trim($codice))) || !$this->collegata($utenteId, $email, $codice)) {
+        if (!$c || ($this->scuole->codiceIstituto((string) $c['scuola_codice']) ?: strtoupper((string) $c['scuola_codice'])) !== ($this->scuole->codiceIstituto($codice) ?: strtoupper(trim($codice))) || !(ConvenzioneRepository::haDocente($c, $email) || $this->collegata($utenteId, $email, $codice))) {
             return null;
         }
 

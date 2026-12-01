@@ -40,12 +40,12 @@ final class PercorsoScuola
 
         // Convenzione: già stipulata (non serve), firmata dal Direttore, ricevuta e in carico, oppure da caricare firmata
         $convFatta = $stipulata || in_array($iter, [Costanti::ITER_FIRMATA, Costanti::ITER_PROTOCOLLATA], true);
-        $convRicevuta = in_array($iter, [Costanti::ITER_CARICATA, Costanti::ITER_IN_CARICO, Costanti::ITER_DA_FIRMARE], true);
+        $convRicevuta = in_array($iter, [Costanti::ITER_CARICATA, Costanti::ITER_IN_CARICO, Costanti::ITER_DA_FIRMARE, Costanti::ITER_IN_TITULUS], true);
         $notaConv = match (true) {
             $stipulata => 'già in vigore',
             $iter === Costanti::ITER_PROTOCOLLATA => 'firmata e protocollata',
             $iter === Costanti::ITER_FIRMATA => 'firmata dal Direttore',
-            $iter === Costanti::ITER_DA_FIRMARE => 'in firma al Direttore',
+            $iter === Costanti::ITER_DA_FIRMARE, $iter === Costanti::ITER_IN_TITULUS => 'in firma al Direttore',
             $convRicevuta => 'ricevuta, il Dipartimento la prende in carico',
             $iter === Costanti::ITER_RIFIUTATA => 'da ricaricare',
             default => 'da caricare firmata',
@@ -92,7 +92,7 @@ final class PercorsoScuola
                 break;
             case 'convenzione':
                 if ($convRicevuta) {
-                    $attesa = $iter === Costanti::ITER_DA_FIRMARE ? 'La convenzione aspetta la firma del Direttore.' : 'Convenzione ricevuta: il Dipartimento la prende in carico (firma e protocollo).';
+                    $attesa = in_array($iter, [Costanti::ITER_DA_FIRMARE, Costanti::ITER_IN_TITULUS], true) ? 'La convenzione aspetta la firma del Direttore.' : 'Convenzione ricevuta: il Dipartimento la prende in carico (firma e protocollo).';
                 } else {
                     $azione = ['testo' => $iter === Costanti::ITER_RIFIUTATA ? 'Carica di nuovo la convenzione firmata' : 'Carica la convenzione firmata', 'link' => $linkConv];
                 }

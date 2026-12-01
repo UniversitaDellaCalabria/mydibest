@@ -19,10 +19,19 @@ final class PassiConvenzione
         'Registrata: convenzione attiva, prenotazioni coperte',
     ];
 
-    /** @return list<array{titolo: string}> i passi nel formato di ui_passi() */
-    public static function passi(): array
+    /**
+     * I passi nel formato di ui_passi(). Con l'iter «approva e firma» il Direttore non firma nel portale: il terzo passo cambia nome.
+     *
+     * @return list<array{titolo: string}>
+     */
+    public static function passi(string $statoIter = ''): array
     {
-        return array_map(static fn (string $t): array => ['titolo' => $t], self::TITOLI);
+        $titoli = self::TITOLI;
+        if ($statoIter === Costanti::ITER_IN_TITULUS) {
+            $titoli[2] = 'In firma in Titulus';
+        }
+
+        return array_map(static fn (string $t): array => ['titolo' => $t], $titoli);
     }
 
     /**
@@ -36,7 +45,7 @@ final class PassiConvenzione
 
         return match ($statoIter) {
             Costanti::ITER_CARICATA, Costanti::ITER_RIFIUTATA => 1,
-            Costanti::ITER_IN_CARICO, Costanti::ITER_DA_FIRMARE => 2,
+            Costanti::ITER_IN_CARICO, Costanti::ITER_DA_FIRMARE, Costanti::ITER_IN_TITULUS => 2,
             Costanti::ITER_FIRMATA => 3,
             Costanti::ITER_PROTOCOLLATA => 5,
             default => 1,

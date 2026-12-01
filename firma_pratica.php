@@ -1,7 +1,7 @@
 <?php
 // firma_pratica.php - Firma digitale PAdES su una pratica degli studenti (link personale dall'email): del relatore indicato nel modulo
-// o del Direttore. Dopo l'accesso con le credenziali di Ateneo (la stessa email a cui è arrivato il link) si firma con la firma remota Aruba,
-// se configurata, oppure si scarica il PDF, si firma in PAdES e si ricarica; si può anche rifiutare con un motivo (la pratica torna allo
+// o del Direttore. Dopo l'accesso con le credenziali di Ateneo (la stessa email a cui è arrivato il link) si firma con U-Sign dalla scrivania
+// delle firme (firme.php) oppure si scarica il PDF, si firma in PAdES e si ricarica; si può anche rifiutare con un motivo (la pratica torna allo
 // studente). Dopo la firma la pratica prosegue nell'iter. Logica in src/Didattica/FirmaPratica.php.
 require_once __DIR__ . '/middleware.php';
 
@@ -31,14 +31,9 @@ if ($f && $io && $in_attesa && $_SERVER['REQUEST_METHOD'] === 'POST') {
         $fatto = "Hai rifiutato la firma: lo studente è stato avvisato.";
         if (!$err) registra_log_audit($conn, "Pratica: firma rifiutata", ["Pratica" => $p['codice'], "Tipo" => $f['tipo']]);
     } else {
-        if (isset($_POST['firma_remota'])) {
-            if (!check_rate_limit($conn, 'firma_remota', 10, 900)) $err = "Troppi tentativi: riprova tra qualche minuto.";
-            else $err = $firma->firmaConAruba($f, (string)($_POST['utente'] ?? ''), (string)($_POST['password'] ?? ''), (string)($_POST['otp'] ?? ''));
-        } elseif (isset($_POST['carica'])) {
-            $up = $_FILES['pdf_firmato'] ?? null;
-            if (!$up || ($up['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || !is_uploaded_file((string)$up['tmp_name']) || $up['size'] > 20 * 1024 * 1024) $err = "Scegli il PDF firmato (fino a 20 MB).";
-            else $err = $firma->caricaFirmato($f, (string)file_get_contents($up['tmp_name']));
-        }
+        $up = isset($_POST['carica']) ? ($_FILES['pdf_firmato'] ?? null) : null;
+        if (!$up || ($up['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || !is_uploaded_file((string)$up['tmp_name']) || $up['size'] > 20 * 1024 * 1024) $err = "Scegli il PDF firmato (fino a 20 MB).";
+        else $err = $firma->caricaFirmato($f, (string)file_get_contents($up['tmp_name']));
         $fatto = "Firma registrata: la pratica prosegue. Grazie.";
         if (!$err) {
             registra_log_audit($conn, "Pratica firmata", ["Pratica" => $p['codice'], "Tipo" => $f['tipo']]);
@@ -47,7 +42,6 @@ if ($f && $io && $in_attesa && $_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($e2) \App\Core\App::per($conn)->get(\App\Didattica\StoricoPratica::class)->evento((int)$p['id'], 'messaggio', 'ufficio', 0, null, 'Dopo la firma: ' . $e2, null, null, true);
         }
     }
-    unset($_POST['password'], $_POST['otp']);
     flash_set($err ?? $fatto, $err ? 'danger' : 'success');
     header('Location: firma_pratica.php?t=' . urlencode($tok) . '&r=' . time()); exit;
 }
@@ -70,20 +64,9 @@ require_once 'header.php';
             <div class="col-lg-5">
                 <?php if ($in_attesa): ?>
                     <div class="alert alert-info small"><i class="fa fa-circle-info me-1" aria-hidden="true"></i>Firma richiesta: <strong>firma digitale PAdES</strong> sul PDF qui a fianco, senza modificarlo.</div>
-                    <?php if ($firma->firmaRemotaDisponibile()): ?>
-                    <form method="POST" class="card border-0 shadow-sm mb-3" style="border-left:5px solid #047857 !important;" autocomplete="off"><div class="card-body">
-                        <?php csrf_field(); ?>
-                        <h2 class="h6 fw-bold"><i class="fa fa-signature me-1 text-success" aria-hidden="true"></i>Firma remota Aruba</h2>
-                        <p class="small text-secondary">Con le credenziali della firma remota. Le credenziali non vengono salvate.</p>
-                        <label class="form-label small fw-bold mb-0" for="frU">Utente della firma remota</label><input class="form-control form-control-sm mb-2" id="frU" name="utente" required autocomplete="off">
-                        <label class="form-label small fw-bold mb-0" for="frP">Password / PIN</label><input type="password" class="form-control form-control-sm mb-2" id="frP" name="password" required autocomplete="off">
-                        <label class="form-label small fw-bold mb-0" for="frO">Codice OTP</label><input class="form-control form-control-sm mb-2" id="frO" name="otp" required inputmode="numeric" autocomplete="one-time-code">
-                        <button type="submit" name="firma_remota" value="1" class="btn btn-success fw-bold"><i class="fa fa-pen-nib me-1" aria-hidden="true"></i>Firma in PAdES</button>
-                    </div></form>
-                    <?php endif; ?>
                     <form method="POST" enctype="multipart/form-data" class="card border-0 shadow-sm mb-3"><div class="card-body">
                         <?php csrf_field(); ?>
-                        <h2 class="h6 fw-bold"><i class="fa fa-upload me-1" aria-hidden="true"></i><?php echo $firma->firmaRemotaDisponibile() ? 'Oppure: carica il PDF firmato' : 'Firma e carica il PDF'; ?></h2>
+                        <h2 class="h6 fw-bold"><i class="fa fa-upload me-1" aria-hidden="true"></i>Firma e carica il PDF</h2>
                         <ol class="small ps-3 mb-2"><li><a href="firma_pratica.php?t=<?php echo $h(urlencode($tok)); ?>&amp;pdf=1&amp;scarica=1">Scarica il PDF</a>.</li>
                             <li>Firmalo con il tuo strumento di firma (es. ArubaSign, Dike, Acrobat) scegliendo <strong>PAdES</strong> (PDF), non CAdES (.p7m).</li><li>Carica qui il PDF firmato, senza modificarlo.</li></ol>
                         <input type="file" name="pdf_firmato" class="form-control form-control-sm mb-2" accept=".pdf,application/pdf" required aria-label="PDF firmato in PAdES" data-pdf-firmato="firmato"><script src="assets/js/controllo-pdf-firmato.js" defer></script>

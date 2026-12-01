@@ -26,6 +26,9 @@ final class RegistroInviiPortale implements RegistroInvii
             'utente_id' => $this->richiesta->utenteId,
             // Il titolo con cui il file principale parte per Titulus: serve a ritrovarlo tra i file del documento
             'file_principale' => $this->richiesta->principale->nomeFile,
+            // Che cosa è partito: al ritorno dall'iter il file firmato deve cominciare con questi stessi byte
+            'file_impronta' => hash('sha256', $this->richiesta->principale->contenuto),
+            'file_byte' => strlen($this->richiesta->principale->contenuto),
         ]);
     }
 

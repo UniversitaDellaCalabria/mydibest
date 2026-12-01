@@ -176,7 +176,7 @@ final class IncarichiTest extends TutoratoBase
         $this->assertSame(['cie', 3, '10.0.0.1', 'RSSLCU00A31D086X', 7], [$firma['metodo'], $firma['livello'], $firma['ip'], $firma['cf'], $firma['utente_id']]);
         $this->assertSame('2026-10-05 12:00:00', $firma['confermata_il']);
         $this->assertMatchesRegularExpression('/^[a-f0-9]{64}$/', $firma['sha256_pdf']);
-        $this->assertStringContainsString('(spidCode SC1)', $s->eventi($id)[4]['testo']);
+        $this->assertStringContainsString('(spidCode SC1)', array_column($s->eventi($id), 'testo', 'tipo')['confermata']);
         $this->assertSame('maria@x.it', $this->mailer->inviate[0]['a']);
         $this->assertStringContainsString('/firma_incarico.php?t=' . $l['token_docente'], $this->mailer->inviate[0]['corpo']);
         $pdf = (string) file_get_contents((string) $this->servizio(ArchivioIncarichi::class)->pdfCorrente($l));
@@ -194,13 +194,13 @@ final class IncarichiTest extends TutoratoBase
         $this->assertSame('firmata_docente', $l['stato']);
         $this->assertSame('direttore@x.it', $this->mailer->inviate[0]['a']);
         $this->assertStringContainsString('/firma_incarico.php?t=' . $l['token_direttore'], $this->mailer->inviate[0]['corpo']);
-        $this->assertStringContainsString('Firmata in PAdES dal docente (caricamento)', $s->eventi($id)[5]['testo']);
+        $this->assertStringContainsString('Firmata in PAdES dal docente (caricamento)', array_column($s->eventi($id), 'testo', 'tipo')['firma_docente']);
 
         // Firma del direttore: avviso al tutor (registro aperto). All'operatore non scrive la firma: lo avvisa il protocollo
         // (lettera protocollata, se parte da solo) o avvisaDaProtocollare() (se il protocollo non parte)
         $pdf2 = (string) file_get_contents((string) $this->servizio(ArchivioIncarichi::class)->pdfCorrente($l));
         $this->mailer->inviate = [];
-        $this->assertNull($s->registraFirma($id, 'direttore', $this->firmato($pdf2), 'firma remota Aruba'));
+        $this->assertNull($s->registraFirma($id, 'direttore', $this->firmato($pdf2), 'PDF firmato caricato'));
         $this->assertSame('firmata', $this->lettera($id)['stato']);
         $this->assertSame(['luca@x.it'], array_column($this->mailer->inviate, 'a'));
         $this->assertSame('Tutorato: lettera di incarico firmata, registro delle attività aperto', $this->mailer->inviate[0]['oggetto']);

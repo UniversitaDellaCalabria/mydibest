@@ -143,7 +143,7 @@ final class IterUniticketTest extends TutoratoBase
         $this->assertStringContainsString('nessun file SCAFIS', $eventi);
     }
 
-    public function testNelPortaleNonCeLoScafis(): void
+    public function testAncheNelPortaleCeLoScafis(): void
     {
         $this->abilitaCifratura();
         $this->bando();
@@ -152,8 +152,14 @@ final class IterUniticketTest extends TutoratoBase
         $this->compilaDichiarazione($id);
         $this->assertNull($this->s()->conferma($id, self::UTENTE, self::SPID));
         $r = $this->lettera($id);
-        $this->assertEmpty($r['scafis_pdf']);
-        $this->assertNull($this->servizio(ServizioPagamenti::class)->documento($r, 'scafis', ['id' => 1]));
+        $this->assertSame('portale', $r['iter']);
+        $this->assertNotEmpty($r['scafis_pdf']);
+        $pag = $this->servizio(ServizioPagamenti::class);
+        $voce = array_column($pag->documenti($r), null, 'chiave')['scafis'];
+        $this->assertTrue($voce['disponibile']);
+        $this->assertStringNotContainsString('Uniticket', $voce['dettaglio']);
+        $this->assertNotNull($pag->documento($r, 'scafis', ['id' => 1, 'email' => 'admin@x.it']));
+        $this->assertSame(1, (int) $this->db->valore("SELECT COUNT(*) FROM tutorato_accessi_dati WHERE incarico_id = ? AND azione = 'scafis_file'", [$id]));
     }
 
     public function testDopoLaFirmaIlPercorsoEQuelloDelPortale(): void

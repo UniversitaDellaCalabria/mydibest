@@ -1,0 +1,186 @@
+AGGIORNAMENTO DEL PORTALE IN DUE TEMPI - prima la COPIA DI PROVA, poi il SITO VERO
+Iter «approva e firma» in Titulus (convenzioni FSL, convenzioni di tesi, lettere di tutorato) - via la firma remota Aruba
+Pacchetto: aggiornamento_completo.tgz (strumenti/crea_pacchetto.sh)  -  commit: ________  -  aggiornato il: ________
+====================================================================================================
+SCHEMA DEL DATABASE: da 151 a 155. Nessun comando SQL: si aggiorna da solo al primo accesso a una pagina del pannello.
+Si AGGIUNGONO solo colonne (nessuna colonna o tabella tolta).
+  v152  8 colonne in titulus_invii (cosa e' partito, numero, repertorio, stato del giro)
+  v153  10 colonne in convenzioni_compilate (iter, repertorio, PEC) + riquadro «convenzioni dei docenti» nell'area personale
+  v154  5 colonne in convenzioni_tesi
+  v155  5 colonne in tutorato_incarichi
+Se il server e' ancora prima della 151 (aggiornamento U-Sign o Sicurezza non caricati), il pacchetto li porta insieme:
+fai ANCHE i passi di documentazione/istruzioni_aggiornamento_sicurezza.txt e istruzioni_aggiornamento_usign.txt.
+
+APPENA CARICATO NON CAMBIA NIENTE NEI FLUSSI: l'iter parte solo per le regole del protocollo in azione «iter».
+LE REGOLE RESTANO IN «PROTOCOLLA» finche' (a) le prove vere di I2 non sono fatte e (b) l'account di Titulus non e'
+abilitato all'iter. Vedi «ACCENDERE L'ITER», in fondo.
+Cambia subito, invece: la firma remota Aruba sparisce da tutte le pagine di firma (restano «scarica, firma e ricarica» e,
+dove c'e', U-Sign). Per questo U-SIGN SI CONFIGURA INSIEME A QUESTO AGGIORNAMENTO (righe USIGN_* nel .env): i testi del
+portale lo nominano, ed e' anche la via di riserva se Titulus rifiuta un iter.
+
+PREPARAZIONE (dal tuo computer, nella cartella del portale)
+ P0) Il commit (lo fai tu): elenco dei file e messaggio in documentazione/commit_iter.txt. Il pacchetto contiene SOLO i file
+     committati: i file nuovi vanno aggiunti con git add, altrimenti sul server mancano.
+ P1) Crea il pacchetto (Git Bash). Deve finire con "Commit incluso: ...":
+      bash strumenti/crea_pacchetto.sh
+     Controllo (devono rispondere 13):
+      tar tzf aggiornamento_completo.tgz | grep -c -E '^(src/Protocollo/(AvvioIter|AvvisiIter|GiroIter|SeguitiIter|SeguitoIter)\.php|src/Fsl/(AvvioIterFsl|PecScuola|SeguitoFsl)\.php|src/ConvenzioniTesi/(AvvioIterTesi|SeguitoTesi)\.php|src/Tutorato/(AvvioIterLettera|PacchettoTicket|SeguitoLettera)\.php)$'
+     e questi due devono esserci:
+      tar tzf aggiornamento_completo.tgz | grep -E 'LettoreXmlTitulus\.php|inc/area/convenzioni_docente\.php'
+ P2) Copia sul server il pacchetto, lo script della copia di prova (e' cambiato) e il controllo delle firme conservate
+     (strumenti/ NON entra nel pacchetto). Da PowerShell:
+      scp "G:\Il mio Drive\SITI WEB\Eventi DiBEST\sito_claude\aggiornamento_completo.tgz" "G:\Il mio Drive\SITI WEB\Eventi DiBEST\sito_claude\strumenti\crea_ambiente_prova.sh" "G:\Il mio Drive\SITI WEB\Eventi DiBEST\sito_claude\strumenti\controllo_firme_conservate.php" dodaroe@160.97.37.188:~/
+
+All'inizio di ogni tempo, sul server, scrivi una di queste due righe:
+      P=/opt/lampp/htdocs/mydibest_pp; U=https://dibest2.unical.it/mydibest_pp     (tempo 1: copia di prova)
+      P=/opt/lampp/htdocs/mydibest;    U=https://dibest2.unical.it/mydibest        (tempo 2: sito vero)
+e poi:
+      DATA=$(date +%Y%m%d_%H%M)
+
+I PASSI COMUNI AI DUE TEMPI (si richiamano sotto)
+ K1) COPIA DI SICUREZZA DEL DATABASE (il nome e' in DB_NAME:  sudo grep '^DB_NAME' $P/.env ):
+      sudo mysqldump --single-transaction --no-tablespaces NOME_DATABASE | gzip > ~/db_prima_iter_$DATA.sql.gz
+      gzip -t ~/db_prima_iter_$DATA.sql.gz && ls -lh ~/db_prima_iter_$DATA.sql.gz
+     (il file deve essere grande, non 0 byte: NON andare avanti senza)
+ K2) COPIA DI SICUREZZA DEI FILE che stai per sostituire o cancellare (l'avviso di tar sui file nuovi e' normale):
+      tar tzf ~/aggiornamento_completo.tgz > ~/elenco_file_$DATA.txt
+      printf '%s\n' src/Tutorato/FirmaRemota.php src/Tutorato/FirmaRemotaAruba.php src/Infrastructure/Storage/FirmeConservate.php >> ~/elenco_file_$DATA.txt
+      (cd $P && sudo tar czf ~/backup_file_prima_$DATA.tgz --ignore-failed-read -T ~/elenco_file_$DATA.txt)
+      sudo cp -p $P/.env ~/env_prima_iter_$DATA && sudo chmod 600 ~/env_prima_iter_$DATA
+ K3) FIRME CONSERVATE (firme del Direttore fatte con Aruba e non ancora registrate), PRIMA di caricare il codice nuovo:
+      sudo /opt/php84/bin/php ~/controllo_firme_conservate.php $P
+     Deve rispondere «Firme conservate non registrate: 0 (si puo' aggiornare)».
+     Se ne trova: NON aggiornare; registrale prima (si carica il PDF dalla pagina di firma di quella convenzione) e rilancia.
+     «NON CONTROLLATO» non vuol dire zero: correggi il problema che indica.
+ K4) DOPO IL CODICE, cancella a mano i file che non ci sono piu' (il pacchetto aggiunge e sostituisce, non cancella):
+      sudo rm -f $P/src/Tutorato/FirmaRemota.php $P/src/Tutorato/FirmaRemotaAruba.php $P/src/Infrastructure/Storage/FirmeConservate.php
+     (ATTENZIONE: src/Firme/FirmaRemota.php e' un ALTRO file, quello di U-Sign: resta.)
+ K5) NEL .env togli le righe di Aruba (guarda prima, poi cancella, poi ricontrolla: deve rispondere 0):
+      sudo grep -c '^ARUBA_ARSS_' $P/.env
+      sudo sed -i '/^ARUBA_ARSS_/d' $P/.env
+      sudo grep -c '^ARUBA_ARSS_' $P/.env
+ K6) U-SIGN: se nel .env mancano le tre righe USIGN_*, mettile come in istruzioni_aggiornamento_usign.txt, tempo 1 punto 4
+     (copia di prova: indirizzo di PRE-PRODUZIONE «.pp») o tempo 2 punto F (sito vero: produzione):
+      sudo grep -c '^USIGN_' $P/.env                 (deve rispondere 3)
+     NON aggiungere righe PEC_* per ora: la PEC alla scuola si decide dopo I2 (vedi in fondo).
+ K7) SCHEMA: apri $U/admin/ e accedi. Controllo:
+      ls $P/cache/schema_v155_*.ok
+      sudo mysql NOME_DATABASE -e "SHOW COLUMNS FROM titulus_invii LIKE 'iter\_%'; SHOW COLUMNS FROM convenzioni_compilate LIKE 'pec\_%'; SHOW COLUMNS FROM tutorato_incarichi LIKE 'iter\_%'"
+ K8) MODELLI EMAIL PERSONALIZZATI dal pannello: quelli scritti da te non si aggiornano da soli. Cerca chi nomina Aruba:
+      sudo mysql NOME_DATABASE -e "SELECT chiave FROM email_modelli WHERE corpo LIKE '%Aruba%' OR oggetto LIKE '%Aruba%' OR bottone LIKE '%Aruba%'"
+     Quelli elencati si ritoccano da Pannello -> Email (o «Ripristina il testo di partenza»). Se li hai personalizzati,
+     guarda anche: «Convenzione firmata caricata dalla scuola» (fsl_firmata_caricata), «Al docente: lettera da firmare» e
+     «Al Direttore: lettera da firmare» (tutorato), che sono cambiati.
+
+TEMPO 1 - LA COPIA DI PROVA (sul server)
+ 1) K1, K2, K3.
+ 2) Aggiorna SOLO il codice della copia:
+      sudo bash ~/crea_ambiente_prova.sh aggiorna-codice --pacchetto ~/aggiornamento_completo.tgz
+    Deve finire con "CODICE DELLA COPIA AGGIORNATO". Se finisce con un ERRORE la copia e' in pausa: NON andare avanti.
+ 3) K4, K5, K6, K7, K8.
+ 4) PROVE (fascia arancione; la copia si apre solo dalla rete di Ateneo o in VPN), con le regole ancora in «protocolla»:
+    a. Pagine di firma (convenzione FSL, tesi, lettera di tutorato, verbale, pratica): nessun riquadro Aruba; con le righe
+       USIGN_* c'e' «Firma con U-Sign» sulla scrivania delle firme.
+    b. Sistema -> Protocollo si apre e le regole sono quelle di prima.
+    c. Scuole e convenzioni, Convenzioni di tesi, Tutorato: si aprono e i flussi sono quelli di sempre.
+    d. Verifica dall'esterno (dal tuo computer, rete di Ateneo o VPN):
+         bash strumenti/verifica_sito.sh https://dibest2.unical.it/mydibest_pp
+
+TEMPO 2 - IL SITO VERO (solo se il tempo 1 e' andato bene in ogni parte)
+ A) K1, K2, K3.
+ B) Estrai il pacchetto, poi OPcache subito:
+      tar xzf ~/aggiornamento_completo.tgz -C $P --no-same-owner
+      sudo systemctl reload php84-fpm
+ C) CONTROLLO DEI FILE (deve finire con TUTTO_OK):
+      cd $P && sha256sum -c --quiet inc/SHA256SUMS_pacchetto.txt && echo TUTTO_OK
+ D) K4, K5, K6, K7, K8. Dopo K4:  sudo systemctl reload php84-fpm
+ E) IL CRON: il giro dell'iter (task 1q di cron_background.php) gira con lo stesso cron di sempre, non serve una riga nuova.
+    Controlla che il cron ci sia e risponda 200:
+      crontab -l | grep cron_background          (se non compare niente: sudo crontab -l)
+    e che nella pagina Sistema del pannello, riquadro «Controllo di salute», la voce dei processi automatici sia verde. Finche' non c'e' nessun iter aperto il
+    giro non scrive niente.
+    Nella copia di prova i cron sono SPENTI: li' si usa «Controlla adesso» nella scheda del documento.
+ F) Verifica:  bash strumenti/verifica_sito.sh https://dibest2.unical.it/mydibest
+
+ACCENDERE L'ITER (un altro giorno, NON insieme all'aggiornamento)
+Condizioni, tutte e due:
+  1. le prove vere di I2 sono fatte e capite (documentazione/piano_iter_approva_firma.md, «I2 - istruzioni per l'utente»):
+     dove sta il repertorio, se il file che torna e' PDF con la firma del Direttore in piu' (non .p7m), come si vede un
+     rifiuto, fascicolo e documento in arrivo, se Titulus spedisce la PEC;
+  2. il centro ICT ha abilitato all'iter l'account del servizio (di pre-produzione per la copia, di produzione per il sito).
+Prima nella copia di prova (che accetta solo il Titulus *.pp.cineca.it), poi nel sito vero.
+
+In Sistema -> Protocollo:
+  - Voci d'indice: aggiungi «Iter Approva e Firma» (scritta esattamente come in Titulus). In Titulus la voce ha come
+    firmatario il Direttore.
+  - Repertori: RCDIBEST («Contratti di lavoro DiBEST») e ConvTSP («Convenzioni per stage e tirocini»).
+  - Le regole si accendono UNA ALLA VOLTA, ciascuna SPECIFICA, con «Cosa fa Titulus» = «Salva in bozza e avvia l'iter di
+    approvazione» (qui sotto «iter») e la voce d'indice; dopo ognuna fai un documento di prova fino in fondo prima di
+    passare alla successiva.
+
+    1) «Tutorato: lettera di incarico firmata» (tutorato_lettera): documento in PARTENZA, repertorio RCDIBEST,
+       classificazione 07/01, ufficio (UOR) 2014, RPA come nelle altre regole.
+    2) «Convenzioni di tesi: protocollo definitivo» (convenzione_tesi_definitivo): documento in ARRIVO (flusso E),
+       repertorio ConvTSP, classificazione 05/06, ufficio 2014.2 (Didattica), RPA.
+    3) «Convenzioni FSL: protocollo definitivo» (convenzione_fsl_definitivo): documento in PARTENZA, nessun repertorio,
+       numero e anno del FASCICOLO e matricola dell'RPA (li scrivi tu), classificazione del fascicolo, ufficio 2014.
+
+  MAI una regola «Tutorato: tutto» o «Qualsiasi richiesta» (generale) in azione «iter» PRIMA delle regole specifiche; la
+  «generale» in «iter» meglio MAI: se per un documento non c'e' la regola specifica, il portale risale a quella del
+  gruppo e poi alla generale, e tutto cio' che non ha una regola sua (comprese le pratiche) partirebbe con l'iter.
+  Controllo: la tabella «Dove si usa» della pagina dice quale configurazione vale per ogni richiesta.
+
+  Per le convenzioni FSL serve anche la PEC della scuola (campo nella scheda della scuola): senza, «Invia al protocollo»
+  non parte.
+
+DOPO L'ACCENSIONE, CHE COSA GUARDARE
+  - Il documento resta «In firma in Titulus» finche' il Direttore non firma; il portale controlla da solo con il cron (o
+    «Controlla adesso»).
+  - Se il file che torna non supera il controllo compare «da controllare»: si carica il «Documento protocollato» nella
+    scheda. Un rifiuto in Titulus oggi NON si legge da solo: si preme «Respinto» con il motivo (o si scrive il numero a mano).
+  - Se Titulus rifiuta l'avvio, il documento passa da solo alla firma del Direttore nel portale (U-Sign o ricarica) e
+    l'ufficio vede il messaggio di Titulus.
+  - Con esito incerto il portale non riprova: controlla in Titulus.
+  - Se scrivi il numero a mano il repertorio resta vuoto (per le lettere di tutorato il file nello zip «Per il ticket»
+    esce senza «_rep_N»): quando puoi, lascia che sia il portale a leggerlo («Controlla adesso» / «Documento protocollato»).
+
+LA PEC ALLA SCUOLA (da decidere dopo I2)
+  - Se Titulus spedisce la PEC al destinatario:       PEC_DA_TITULUS=1   nel .env
+  - Se serve la casella PEC del Dipartimento:         le righe PEC_SMTP_* (vedi .env.example)
+  - Finche' non c'e' ne' l'una ne' le altre, dopo la firma l'ufficio ha la cosa da fare «Manda la PEC alla scuola», la
+    manda a mano e preme «PEC mandata».
+  Scrivi PEC_DA_TITULUS=1 solo se in I2 la PEC e' arrivata davvero: il portale si fida e segna «spedita da Titulus».
+
+COME TORNARE INDIETRO
+
+ A) SOLO L'ITER (senza toccare il codice): rimetti la regola in «Protocolla subito». Vale per i documenti NUOVI.
+    I documenti gia' «In firma in Titulus» NON tornano indietro: restano in Titulus, il portale continua a controllarli
+    (cron e «Controlla adesso») e li registra quando il Direttore firma. Percio':
+      - non spegnere il collegamento Titulus (Sistema -> Protocollo, «Collegamento attivo») finche' ce n'e' uno aperto,
+        altrimenti il giro non li legge piu';
+      - se un documento in Titulus va annullato, annullalo prima in Titulus, poi nella scheda del portale premi «Respinto»
+        con il motivo: torna all'ufficio;
+      - le lettere di tutorato «Da inviare al protocollo» (non partite) mostrano «Manda al Direttore»: tornano al giro
+        di prima da li';
+      - quelli gia' passati al Direttore nel portale per un rifiuto di Titulus finiscono nel portale.
+    Quali sono aperti:
+      sudo mysql NOME_DATABASE -e "SELECT id, rif_tipo, rif_id, num_prot, iter_stato, creato_il FROM titulus_invii WHERE azione='iter' AND esito='ok' AND nrecord<>'' AND iter_stato<>'concluso'"
+    (l'elenco puo' mostrare anche invii vecchi gia' chiusi con il numero a mano o con «Respinto»: conta quello che dice
+    la scheda del documento).
+
+ B) IL CODICE (solo se il problema non e' nell'iter). PRIMA rimetti le regole in «Protocolla subito» e controlla che non
+    ci siano documenti «In firma in Titulus»: il codice vecchio non li sa chiudere (andrebbero registrati a mano).
+      cd $P && sudo tar xzf ~/backup_file_prima_$DATA.tgz && sudo systemctl reload php84-fpm
+    Il backup contiene anche i file di Aruba cancellati. Le righe ARUBA_ARSS_* si riprendono da ~/env_prima_iter_$DATA.
+    I file nuovi che prima non c'erano si vedono con:
+      tar tzf ~/backup_file_prima_$DATA.tgz | sort > ~/gia_presenti_$DATA.txt; sort ~/elenco_file_$DATA.txt | comm -13 ~/gia_presenti_$DATA.txt -
+    (si possono lasciare). Le colonne nuove e i marcatori cache/schema_v15*_*.ok possono restare.
+ C) IL DATABASE solo se serve (CANCELLA tutto quello fatto dopo la copia: chiedimi prima):
+      gunzip -c ~/db_prima_iter_$DATA.sql.gz | sudo mysql NOME_DATABASE
+
+DA SAPERE
+ - La riga della firma conservata (FIRMA_CONSERVATA) e la cartella uploads/firme_conservate non servono piu': la cartella
+   si puo' lasciare (resta chiusa al web).
+ - Codice su GitHub (dal tuo computer):  git push tutti main
+ - Resta da fare per U-Sign: tipologia documentale e utenza di produzione da Cineca; il tuo certificato di firma remota
+   scade il 15/01/2027.

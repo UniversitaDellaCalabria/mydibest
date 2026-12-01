@@ -481,7 +481,7 @@ final class PagamentiTest extends TutoratoBase
         $this->assertNull($p->ruolo(self::UFFICIO, $this->lettera($id), false), "l'ufficio vede solo le pratiche che gli sono state passate");
 
         $d = array_column($p->documenti($i), 'disponibile', 'chiave');
-        $this->assertSame(['decreto_bando' => true, 'decreto_commissione' => true, 'decreto_atti' => true, 'unilav' => true, 'lettera' => true, 'lettera_segnata' => true, 'registro' => true, 'fine' => true, 'dichiarazione' => true], $d);
+        $this->assertSame(['decreto_bando' => true, 'decreto_commissione' => true, 'decreto_atti' => true, 'unilav' => true, 'lettera' => true, 'lettera_segnata' => true, 'registro' => true, 'fine' => true, 'dichiarazione' => true, 'scafis' => true], $d);
 
         foreach (['decreto_bando', 'decreto_atti', 'unilav', 'lettera', 'lettera_segnata', 'fine'] as $chiave) {
             $doc = $p->documento($i, $chiave, self::UFFICIO);
@@ -493,8 +493,8 @@ final class PagamentiTest extends TutoratoBase
         $this->assertNull($p->documento($i, 'sconosciuto', self::UFFICIO));
 
         $dich = $this->servizio(ServizioDichiarazione::class);
-        $this->assertCount(0, $dich->accessi($id));
+        $this->assertSame(['scafis'], array_column($dich->accessi($id), 'azione'), 'solo il file SCAFIS fatto alla conferma');
         $this->assertStringStartsWith('%PDF-', (string) $p->documento($i, 'dichiarazione', self::UFFICIO)['contenuto']);
-        $this->assertCount(1, $dich->accessi($id), 'chi apre la dichiarazione resta registrato');
+        $this->assertCount(2, $dich->accessi($id), 'chi apre la dichiarazione resta registrato');
     }
 }

@@ -16,6 +16,7 @@ use Throwable;
  * con anche EMAIL_PROVA_VERE=1 vanno ai destinatari veri, sempre con [PROVA] (gli indirizzi finti *.invalid restano a EMAIL_PROVA).
  * Con $cartellaLocale (ambiente locale) non invia nulla: salva l'email in quella cartella (visibile da /__email).
  * Impostazioni SMTP dalla tabella impostazioni_sistema (riga 1), come prima. Spostato da inc/base.php (inviaNotificaEmail).
+ * Con $server (casella PEC del .env) spedisce da quel server e con quel mittente, e NON ripiega mai su mail(): una PEC non partita dalla casella certificata non è partita.
  */
 final class SmtpMailer implements Mailer
 {
@@ -26,6 +27,8 @@ final class SmtpMailer implements Mailer
         private ImpaginatoreEmail $impaginatore,
         private ?string $cartellaLocale = null,
         private ?Ambiente $ambiente = null,
+        /** @var array{host: string, porta: string, utente: string, password: string, mittente: string}|null */
+        private ?array $server = null,
     ) {
     }
 
@@ -78,6 +81,13 @@ final class SmtpMailer implements Mailer
         $fromEmail = !empty($sys['smtp_from_email']) ? trim((string) $sys['smtp_from_email']) : 'noreply.eventi@unical.it';
         $fromNome = !empty($sys['smtp_from_name']) ? (string) $sys['smtp_from_name'] : 'MyDiBEST';
         $secure = strtolower((string) ($sys['smtp_secure'] ?? 'tls'));
+        $canale = 'smtp';
+        if ($this->server !== null) {
+            ['host' => $host, 'utente' => $user, 'password' => $pass, 'mittente' => $fromEmail] = $this->server;
+            $port = (int) $this->server['porta'];
+            $secure = $port === 465 ? 'ssl' : 'tls';
+            $canale = 'pec';
+        }
 
         $corpoHtml = $this->impaginatore->impagina($corpoHtml, $fromNome, $colore);
 
@@ -113,6 +123,14 @@ final class SmtpMailer implements Mailer
             return $ok;
         };
 
+        if ($this->server !== null) {
+            $conMail = function (string $motivo) use ($to, $oggetto): bool {
+                $this->ultimoErrore = $motivo;
+                $this->registra($to, $oggetto, false, $motivo, 'pec');
+
+                return false;
+            };
+        }
         if ($host === '') {
             return $conMail('Host SMTP non configurato');
         }
@@ -150,14 +168,14 @@ final class SmtpMailer implements Mailer
             $this->comando($socket, null, [250], 'Messaggio rifiutato');
             @fwrite($socket, "QUIT\r\n");
             @fclose($socket);
-            $this->registra($to, $oggetto, true);
+            $this->registra($to, $oggetto, true, '', $canale);
 
             return true;
         } catch (Throwable $e) {
             @fwrite($socket, "QUIT\r\n");
             @fclose($socket);
             $this->ultimoErrore = $e->getMessage();
-            $this->registra($to, $oggetto, false, $e->getMessage());
+            $this->registra($to, $oggetto, false, $e->getMessage(), $canale);
 
             return false;
         }

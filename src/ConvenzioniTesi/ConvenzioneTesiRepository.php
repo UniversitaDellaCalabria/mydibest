@@ -148,7 +148,7 @@ final class ConvenzioneTesiRepository
      */
     public function salvaFirmata(int $id, string $percorso, string $firmatario, string $avviso = ''): bool
     {
-        return $this->db->esegui('UPDATE convenzioni_tesi SET file_firmato = ?, firmatario = ?, firmata_il = NOW(), stato = ?, nota_ufficio = \'\', avviso_firma_ingresso = ?, avviso_firma = \'\', protocollo_errore = \'\', aggiornata_il = NOW() WHERE id = ? AND stato IN (?, ?, ?)',
+        return $this->db->esegui('UPDATE convenzioni_tesi SET file_firmato = ?, firmatario = ?, firmata_il = NOW(), stato = ?, nota_ufficio = \'\', avviso_firma_ingresso = ?, avviso_firma = \'\', protocollo_errore = \'\', iter_il = NULL, iter_riserva = \'\', iter_respinto = \'\', aggiornata_il = NOW() WHERE id = ? AND stato IN (?, ?, ?)',
             [$percorso, mb_substr($firmatario, 0, 255), Costanti::CARICATA, MessaggiFirma::taglia($avviso), $id, Costanti::COMPILATA, Costanti::CARICATA, Costanti::RIFIUTATA]) === 1;
     }
 
@@ -201,6 +201,66 @@ final class ConvenzioneTesiRepository
     {
         return $this->db->esegui('UPDATE convenzioni_tesi SET stato = ?, protocollo = ?, protocollo_data = ?, valida_dal = ?, valida_al = ?, file_protocollato = COALESCE(?, file_protocollato), protocollato_origine = IF(? IS NULL, protocollato_origine, ?), protocollo_errore = \'\', protocollata_il = NOW(), avviso_scadenza = 0, aggiornata_il = NOW() WHERE id = ? AND stato = ?',
             [Costanti::PROTOCOLLATA, $protocollo, $data, $dal, $al, $fileProtocollato, $fileProtocollato, $origine, $id, Costanti::FIRMATA]) === 1;
+    }
+
+    // ───── iter «approva e firma» in Titulus ─────
+
+    /** La convenzione parte per Titulus: solo da «caricata». Da qui l'azienda non può più sostituire il file. */
+    public function inTitulus(int $id, string $autore): bool
+    {
+        return $this->db->esegui('UPDATE convenzioni_tesi SET stato = ?, in_carico_il = NOW(), in_carico_da = ?, nota_ufficio = \'\', iter_il = NOW(), iter_riserva = \'\', iter_respinto = \'\', protocollo_errore = \'\', aggiornata_il = NOW() WHERE id = ? AND stato = ?',
+            [Costanti::IN_TITULUS, mb_substr($autore, 0, 255), $id, Costanti::CARICATA]) === 1;
+    }
+
+    /** Di certo non è partito niente (o in Titulus non c'è): torna da controllare. */
+    public function annullaInTitulus(int $id): bool
+    {
+        return $this->db->esegui('UPDATE convenzioni_tesi SET stato = ?, in_carico_il = NULL, in_carico_da = \'\', iter_il = NULL, aggiornata_il = NOW() WHERE id = ? AND stato = ?',
+            [Costanti::CARICATA, $id, Costanti::IN_TITULUS]) === 1;
+    }
+
+    /** La riserva: Titulus ha rifiutato l'iter, la convenzione è presa in carico (senza protocollo in entrata) e va al Direttore nel portale. */
+    public function iterRiserva(int $id, string $messaggio): bool
+    {
+        return $this->db->esegui('UPDATE convenzioni_tesi SET stato = ?, in_carico_il = COALESCE(in_carico_il, NOW()), iter_il = COALESCE(iter_il, NOW()), iter_riserva = ?, iter_respinto = \'\', nota_ufficio = \'\', aggiornata_il = NOW() WHERE id = ? AND stato IN (?, ?)',
+            [Costanti::IN_CARICO, mb_substr($messaggio !== '' ? $messaggio : 'nessun messaggio', 0, 500), $id, Costanti::CARICATA, Costanti::IN_TITULUS]) === 1;
+    }
+
+    /** Respinta in Titulus: torna all'ufficio con il motivo. */
+    public function iterRespinto(int $id, string $motivo): bool
+    {
+        return $this->db->esegui('UPDATE convenzioni_tesi SET stato = ?, in_carico_il = NULL, in_carico_da = \'\', iter_il = NULL, iter_respinto = ?, aggiornata_il = NOW() WHERE id = ? AND stato = ?',
+            [Costanti::CARICATA, mb_substr($motivo, 0, 500), $id, Costanti::IN_TITULUS]) === 1;
+    }
+
+    /** Il file firmato dal Direttore in Titulus diventa quello definitivo: da qui si registra come le altre. */
+    public function firmataInTitulus(int $id, string $percorso, string $chi, string $avviso): bool
+    {
+        return $this->db->esegui('UPDATE convenzioni_tesi SET file_definitivo = ?, firmatario_direttore = ?, avviso_firma = ?, firmata_direttore_il = NOW(), stato = ?, aggiornata_il = NOW() WHERE id = ? AND stato = ?',
+            [$percorso, mb_substr($chi, 0, 255), MessaggiFirma::taglia($avviso), Costanti::FIRMATA, $id, Costanti::IN_TITULUS]) === 1;
+    }
+
+    public function salvaRepertorio(int $id, string $repertorio): void
+    {
+        $this->db->esegui('UPDATE convenzioni_tesi SET repertorio = ? WHERE id = ?', [mb_substr($repertorio, 0, 60), $id]);
+    }
+
+    /** L'originale arrivato con l'iter: «ok», o «a_mano» se il file lo ha caricato e confermato l'ufficio. */
+    public function segnaOrigineDefinitivo(int $id, bool $aMano): void
+    {
+        $this->db->esegui('UPDATE convenzioni_tesi SET protocollato_origine = ?, originale_stato = IF(?, \'a_mano\', originale_stato) WHERE id = ?', [$aMano ? 'mano' : 'titulus', $aMano ? 1 : 0, $id]);
+    }
+
+    /** Prenota l'email all'azienda con il file: true per uno solo, quindi parte una volta sola. */
+    public function prenotaAvvisoAzienda(int $id): bool
+    {
+        return $this->db->esegui('UPDATE convenzioni_tesi SET azienda_avvisata_il = NOW() WHERE id = ? AND azienda_avvisata_il IS NULL', [$id]) === 1;
+    }
+
+    /** L'email non è partita: si potrà ritentare. */
+    public function liberaAvvisoAzienda(int $id): void
+    {
+        $this->db->esegui('UPDATE convenzioni_tesi SET azienda_avvisata_il = NULL WHERE id = ?', [$id]);
     }
 
     /** «Controlla la convenzione»: la validità decisa dall'ufficio (date vuote = non decise), salvata sulla convenzione prima della stipula. */

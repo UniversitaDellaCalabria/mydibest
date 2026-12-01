@@ -4,7 +4,7 @@
 #
 #   PROVE_DB_USER=utente_prove PROVE_DB_PASS='…' bash strumenti/prove_server.sh
 #
-# 1. Versione di PHP ed estensioni necessarie (mysqli, openssl, zip, curl, mbstring, soap per la firma remota Aruba).
+# 1. Versione di PHP ed estensioni necessarie (mysqli, openssl, zip, curl, mbstring, soap per il protocollo Titulus).
 # 2. Sintassi di tutti i file .php (php -l): un file caricato a metà o rovinato si vede subito.
 # 3. Cartelle scrivibili (cache/, uploads/) e file riservati presenti (.htaccess, .env).
 # 4. Prove delle funzioni (strumenti/prove/esegui.php) su un database usa e getta: serve un utente MySQL che possa
@@ -27,7 +27,7 @@ echo "== PHP"
 for e in mysqli openssl zip curl mbstring json fileinfo; do
     "$PHP" -r "exit(extension_loaded('$e') ? 0 : 1);" && ok "estensione $e" || ko "manca l'estensione $e"
 done
-"$PHP" -r "exit(extension_loaded('soap') ? 0 : 1);" && ok "estensione soap (firma remota Aruba)" || avv "manca l'estensione soap: la firma remota Aruba non funziona (resta scarica, firma e ricarica)"
+"$PHP" -r "exit(extension_loaded('soap') ? 0 : 1);" && ok "estensione soap (protocollo Titulus)" || avv "manca l'estensione soap: il protocollo con Titulus non funziona"
 
 echo; echo "== Sintassi dei file PHP"
 n=0; err=0
@@ -49,7 +49,6 @@ for d in uploads/incarichi uploads/pratiche uploads/verbali uploads/autorizzazio
 done
 if [ -f .env ]; then
     for k in DB_HOST DB_NAME DB_USER; do grep -q "^$k=" .env && ok ".env: $k" || ko ".env: manca $k"; done
-    grep -q '^ARUBA_ARSS_URL=.\+' .env && ok ".env: firma remota Aruba configurata" || avv ".env: ARUBA_ARSS_URL vuoto, la firma si fa scaricando e ricaricando il PDF"
 fi
 
 echo

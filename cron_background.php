@@ -231,24 +231,6 @@ try {
 }
 
 // =========================================================================
-// TASK 1o: FIRME DEL DIRETTORE CONSERVATE. Se la firma Aruba è stata fatta ma il portale era occupato sulla convenzione, il PDF firmato è in una
-// cartella chiusa al web: qui si riprova a registrarlo (solo se stato, link e file di partenza sono gli stessi, altrimenti si scarta e l'ufficio è avvisato).
-// Mai un secondo codice OTP.
-// =========================================================================
-try {
-    $n_fc = \App\Core\App::get(\App\Fsl\ServizioFirmaDirettore::class)->riprendiTutte();
-    if ($n_fc > 0) echo "- Convenzioni FSL: $n_fc firme del Direttore registrate dopo l'attesa.\n";
-} catch (\Throwable $e) {
-    error_log('Cron, firme del Direttore conservate (FSL): ' . $e->getMessage());
-}
-try {
-    $n_ft = \App\Core\App::get(\App\ConvenzioniTesi\ServizioConvenzioniTesi::class)->riprendiTutteLeFirme();
-    if ($n_ft > 0) echo "- Convenzioni di tesi: $n_ft firme del Direttore registrate dopo l'attesa.\n";
-} catch (\Throwable $e) {
-    error_log('Cron, firme del Direttore conservate (tesi): ' . $e->getMessage());
-}
-
-// =========================================================================
 // TASK 1p: FIRMA REMOTA U-SIGN: per le richieste di firma aperte (al massimo 50 per giro) si chiede lo stato e si registrano i PDF firmati.
 // Senza USIGN_* nel .env non fa nulla.
 // =========================================================================
@@ -259,6 +241,16 @@ try {
     }
 } catch (\Throwable $e) {
     error_log('Cron, firma con U-Sign: ' . $e->getMessage());
+}
+
+// =========================================================================
+// TASK 1q: ITER «APPROVA E FIRMA» IN TITULUS: per i documenti in approvazione si legge se c'è il numero; a iter concluso si riprende il file firmato
+// e il documento va avanti. In Titulus solo letture; i tipi di documento senza seguito non si toccano.
+// =========================================================================
+try {
+    echo \App\Core\App::get(\App\Protocollo\GiroIter::class)->cron();
+} catch (\Throwable $e) {
+    error_log('Cron, iter in Titulus: ' . $e->getMessage());
 }
 
 // =========================================================================

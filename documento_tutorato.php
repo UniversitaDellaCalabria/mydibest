@@ -3,7 +3,8 @@
 //   ?i=ID&f=decreto_bando|decreto_commissione|decreto_atti|unilav|lettera|registro|fine|dichiarazione   documento di una pratica
 //   ?b=ID&f=decreto_bando|decreto_commissione|decreto_atti                                               decreto di un bando (referente)
 // Permessi: referente del tutorato e amministratori (tutto tranne la dichiarazione individuale, che ha l'IBAN), ufficio pagamenti
-// (le pratiche che gli sono state passate), tutor (le sue). La dichiarazione si apre solo da tutor e ufficio, e ogni apertura si registra.
+// (le pratiche che gli sono state passate), tutor (le sue). La dichiarazione si apre solo da tutor e ufficio, il file SCAFIS
+// (con lo stesso IBAN) da tutor, referente e ufficio; ogni apertura si registra.
 require_once __DIR__ . '/middleware.php';
 
 $nega = function (string $msg = 'Documento non disponibile.'): never {
@@ -29,8 +30,8 @@ if (isset($_GET['b'])) {
     if ($ruolo === null) $nega();
     // L'IBAN è solo del tutor e dell'ufficio pagamenti
     if ($f === 'dichiarazione' && !in_array($ruolo, ['tutor', 'ufficio'], true)) $nega();
-    // Il modello SCAFIS (iter per Uniticket, ha l'IBAN) lo apre il tutor e chi lavora al tutorato: ogni apertura si registra
-    if ($f === 'scafis' && !in_array($ruolo, ['tutor', 'referente'], true)) $nega();
+    // Il modello SCAFIS (ha l'IBAN) lo aprono il tutor, chi lavora al tutorato e l'ufficio pagamenti: ogni apertura si registra
+    if ($f === 'scafis' && !in_array($ruolo, ['tutor', 'referente', 'ufficio'], true)) $nega();
     $doc = $pag->documento($i, $f, $user_info);
     if (!$doc) $nega();
 }

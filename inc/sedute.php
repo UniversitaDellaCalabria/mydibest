@@ -3,8 +3,8 @@
 // - convocazione per email (facoltativa): l'operatore o il referente personalizza oggetto e testo, ogni componente riceve il suo
 //   link per giustificare l'assenza (giustifica.php), che diventa «assente giustificato» nelle presenze della seduta;
 // - estratto del verbale per lo studente: PDF con la delibera e il quadro delle convalide, nella pratica quando si applicano gli esiti;
-// - verbale firmato in PAdES: si carica il PDF del verbale, firma il segretario e poi il coordinatore (firma_verbale.php, firma remota
-//   Aruba se configurata, altrimenti scarica, firma e ricarica); solleciti dal cron;
+// - verbale firmato in PAdES: si carica il PDF del verbale, firma il segretario e poi il coordinatore (firma_verbale.php, U-Sign o
+//   scarica, firma e ricarica); solleciti dal cron;
 // - importazione dei componenti da un altro consiglio.
 // La logica sta in src/Didattica/ (ServizioConvocazioni, VerbaleFirmato, EstrattoVerbale, ServizioConsigli): qui restano le facciate.
 // Caricato da functions.php (nell'ordine indicato lì): non includerlo da solo.
