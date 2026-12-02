@@ -3,17 +3,29 @@
 //   guida.php            elenco dei ruoli
 //   guida.php?r=ruolo    la guida del ruolo, con le schermate
 //   guida.php?r=ruolo&stampa=1   versione da stampare (è la fonte dei PDF in documentazione/guide/)
-// Il testo sta in src/Portale/GuidePerRuolo.php. La pagina è pubblica: non mostra dati.
+// Il testo sta in src/Portale/GuidePerRuolo.php. La pagina non mostra dati, ma ogni guida è per un pubblico (src/Portale/VisibilitaGuide.php): lo studente
+// vede quelle degli studenti, il personale tecnico amministrativo quelle del PTA, scuole e aziende (anche senza accesso) le loro. Le altre non compaiono
+// nell'elenco e, aprendo l'indirizzo, danno «riservata» (403). Gli amministratori e i gestori vedono tutto.
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/functions.php';
+sync_sso_user($conn); // accesso automatico dalla sessione SSO di Ateneo, come fa header.php (serve prima di decidere cosa mostrare)
 
 $h = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
 // Il testo delle guide contiene solo qualche <b> e <code> scritti da noi
 $t = fn($s) => preg_replace('~&lt;(/?)(b|code)&gt;~', '<$1$2>', $h($s));
-$guide = \App\Portale\GuidePerRuolo::tutte();
+$app = \App\Core\App::per($conn);
+$utente = !empty($_SESSION['utente_id']) ? $app->get(\App\Auth\UtenteRepository::class)->perId((int)$_SESSION['utente_id']) : null;
+$profili = \App\Auth\Pubblico::profiliUtente($utente, $app->get(\App\Auth\GruppiUtente::class)->nomi($utente));
+$gestore = \App\Portale\VisibilitaGuide::eGestore($utente);
+$tutte = \App\Portale\GuidePerRuolo::tutte();
+$guide = \App\Portale\VisibilitaGuide::visibili($tutte, $profili, $gestore); // solo quelle che chi guarda può vedere
 $r = (string)($_GET['r'] ?? '');
 $g = $guide[$r] ?? null;
+$riservata = !$g && isset($tutte[$r]); // la guida c'è, ma non è per chi guarda
 $stampa = $g && !empty($_GET['stampa']);
+if ($riservata) {
+    http_response_code(403);
+}
 
 if ($stampa):
 ?><!doctype html>
@@ -47,7 +59,7 @@ code { font-family: Consolas, monospace; font-size: 9.5pt; background: #f1f5f9; 
     exit;
 endif;
 
-$page_cfg['titolo'] = $g ? 'Guida · ' . $g['titolo'] : 'Come si fa';
+$page_cfg['titolo'] = $g ? 'Guida · ' . $g['titolo'] : ($riservata ? 'Guida riservata' : 'Come si fa');
 require_once 'header.php';
 ?>
 <style>
@@ -57,14 +69,33 @@ require_once 'header.php';
 .gd-fig img { max-width: 100%; border: 1px solid #e2e8f0; border-radius: 8px; box-shadow: 0 1px 6px rgba(15,23,42,.1); }
 </style>
 <div class="container my-4" style="max-width: 1000px;">
-<?php if (!$g): ?>
+<?php if ($riservata):
+    $url_guida = 'guida.php?r=' . $r;
+    $senza_accesso = $utente === null; ?>
+    <nav aria-label="Percorso" class="mb-3 small"><a href="guida.php">Come si fa</a> <span class="text-secondary mx-1">/</span> <span class="text-secondary">Guida riservata</span></nav>
+    <div class="alert alert-warning" role="alert">
+        <h1 class="h5 fw-bold"><i class="fa fa-lock me-2" aria-hidden="true"></i>Questa guida non è per il tuo profilo</h1>
+        <p class="mb-2">«<?php echo $h($tutte[$r]['titolo']); ?>» è per: <strong><?php echo $h(\App\Portale\VisibilitaGuide::perChi($r)); ?></strong>.</p>
+        <?php if ($senza_accesso): ?>
+            <p class="mb-2">Se sei una di queste persone, accedi: il portale ti mostra le guide che ti riguardano.</p>
+            <a class="btn btn-sm btn-primary fw-bold" href="saml_login.php?redirect=<?php echo urlencode($url_guida); ?>"><i class="fa fa-key me-1" aria-hidden="true"></i>Accedi</a>
+        <?php endif; ?>
+        <a class="btn btn-sm btn-outline-secondary" href="guida.php"><i class="fa fa-arrow-left me-1" aria-hidden="true"></i>Le guide per te</a>
+    </div>
+<?php elseif (!$g): ?>
     <h1 class="fw-bold h3"><i class="fa fa-circle-question me-2" aria-hidden="true"></i>Come si fa</h1>
-    <p class="text-secondary">Una guida breve per ogni ruolo, con le schermate. Scegli quella che ti serve.</p>
+    <p class="text-secondary">Una guida breve per ogni ruolo, con le schermate. <?php echo $gestore ? 'Come amministratore le vedi tutte.' : 'Qui trovi quelle che riguardano te.'; ?></p>
+    <?php if ($utente === null): ?>
+        <div class="alert alert-light border small d-flex flex-wrap gap-2 align-items-center">
+            <span>Senza accesso vedi solo le guide per scuole e aziende. Le altre sono per studenti, docenti e personale: accedi per vedere quelle del tuo profilo.</span>
+            <a class="btn btn-sm btn-primary fw-bold ms-auto" href="saml_login.php?redirect=<?php echo urlencode('guida.php'); ?>"><i class="fa fa-key me-1" aria-hidden="true"></i>Accedi</a>
+        </div>
+    <?php endif; ?>
     <div class="row g-3">
     <?php foreach ($guide as $k => $x): ?>
         <div class="col-md-6"><a class="card gd-card h-100 text-decoration-none text-dark" href="guida.php?r=<?php echo $h($k); ?>" style="border-left: 5px solid <?php echo $h($x['colore']); ?> !important;"><div class="card-body d-flex gap-3">
             <i class="fa <?php echo $h($x['icona']); ?> fs-3" style="color:<?php echo $h($x['colore']); ?>;" aria-hidden="true"></i>
-            <div><div class="fw-bold"><?php echo $h($x['titolo']); ?></div><div class="small text-secondary"><?php echo $h($x['a_chi']); ?></div></div>
+            <div><div class="fw-bold"><?php echo $h($x['titolo']); ?></div><div class="small text-secondary"><?php echo $h($x['a_chi']); ?></div><?php if ($gestore): ?><div class="small mt-1"><span class="badge text-bg-light border fw-normal">Per: <?php echo $h(\App\Portale\VisibilitaGuide::perChi($k)); ?></span></div><?php endif; ?></div>
         </div></a></div>
     <?php endforeach; ?>
     </div>

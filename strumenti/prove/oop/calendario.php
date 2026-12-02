@@ -142,8 +142,16 @@ prova($chiavi_ric === ['notizie'] && count($g_ric[0]['voci']) === 1 && $g_ric[0]
 prova(RicercaGlobale::totale($g_ric) === 1 && RicercaGlobale::totale([]) === 0, "ricerca: il totale somma i gruppi");
 $g_ev = $ric->cerca('Open day Calendario 99', false);
 prova(in_array('eventi', array_column($g_ev, 'chiave'), true) && str_contains($g_ev[0]['voci'][0]['link'], '?evento=99610'), "ricerca: gli eventi hanno il collegamento alla loro pagina");
-$g_gu = $ric->cerca('marca da bollo', false);
+$g_gu = $ric->cerca('marca da bollo', false, ['id' => 99610, 'ruolo_id' => 3]); // uno studente
 prova(in_array('guide', array_column($g_gu, 'chiave'), true) && str_contains(array_values(array_filter($g_gu, fn($g) => $g['chiave'] === 'guide'))[0]['voci'][0]['link'], 'guida.php?r=studente#s'), "ricerca: le guide «Come si fa» portano alla sezione giusta");
+// le guide sono per un pubblico: chi non ha fatto l'accesso non trova quelle degli studenti e del PTA, lo studente non trova quelle del PTA
+$link_guide = fn(array $g): array => array_column(array_values(array_filter($g, fn($x) => $x['chiave'] === 'guide'))[0]['voci'] ?? [], 'link');
+$anonimo_gu = $link_guide($ric->cerca('marca da bollo', false));
+prova($anonimo_gu === [], "ricerca: chi non ha fatto l'accesso non trova le guide per studenti e PTA", json_encode($anonimo_gu));
+$studente_gu = $link_guide($g_gu);
+prova($studente_gu !== [] && !array_filter($studente_gu, fn($l) => !str_contains($l, 'guida.php?r=studente#s')), "ricerca: lo studente trova solo le guide degli studenti", json_encode($studente_gu));
+$gestore_gu = $link_guide($ric->cerca('marca da bollo', false, ['id' => 99611, 'ruolo_id' => 1]));
+prova(count(array_unique(array_map(fn($l) => explode('#', $l)[0], $gestore_gu))) >= 3, "ricerca: l'amministratore trova le guide di tutti", json_encode($gestore_gu));
 prova(RicercaGlobale::contiene('<b>Ciao</b> mondo bello', 'MONDO ciao') && !RicercaGlobale::contiene('Ciao mondo', 'ciao luna') && RicercaGlobale::estratto('<p>' . str_repeat('x ', 100) . 'ago ' . str_repeat('y ', 100) . '</p>', 'ago', 60) !== '' && mb_strlen(RicercaGlobale::estratto(str_repeat('abc ', 200), 'abc', 60)) <= 62, "ricerca: tutte le parole devono comparire; l'estratto è corto");
 $q("DELETE FROM didacticus_voci WHERE titolo = 'Voce prova ricerca 99'");
 $q("INSERT INTO didacticus_voci (argomento, titolo, domande, parole_chiave, risposta, solo_login, attiva) VALUES ('altro', 'Voce prova ricerca 99', 'come si usa il tucano', 'tucano', 'Il tucano si usa così', 1, 1)");

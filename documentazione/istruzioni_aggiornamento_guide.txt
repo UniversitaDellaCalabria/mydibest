@@ -1,0 +1,95 @@
+GUIDE «COME SI FA» PER PUBBLICO + GUIDA ALLE RICHIESTE DI PUBBLICAZIONE - comandi per il server
+Guide riservate a chi sono destinate (studenti, docenti, PTA, scuole/aziende/esterni), ricerca filtrata, e la guida HTML pubblica.
+====================================================================================================================
+NIENTE PACCHETTO, NIENTE DATABASE, NIENTE RIAVVII: sono 3 file PHP da copiare a mano + 1 file HTML in una cartella nuova.
+Perche' a mano e non col pacchetto: nel pacchetto (crea_pacchetto.sh) entrerebbe tutto l'ultimo commit, compreso l'aggiornamento
+unico (Sicurezza + U-Sign + iter) che ha i suoi comandi in comandi_server_unico.txt. Cosi' i due lavori restano separati.
+
+ATTENZIONE ALL'ORDINE: se sul server stai ancora facendo l'aggiornamento unico, FINISCI QUELLO PRIMA di questi passi.
+Quel pacchetto e' stato fatto prima di questo lavoro: estrarlo DOPO riporterebbe guida.php e RicercaGlobale.php alla versione
+vecchia (le guide tornerebbero tutte pubbliche, senza nessun errore). Se succede, ripeti i passi 2-4 di qui sotto.
+Un pacchetto futuro, fatto dopo il commit di questo lavoro, li portera' gia' giusti.
+
+COSA CAMBIA PER CHI USA IL SITO
+ - Senza accesso: guida.php mostra solo le guide per scuole e aziende; le altre danno «Questa guida non e' per il tuo profilo» (403).
+ - Studente: Studente, Tutor, SOS studente. Docente: le sue + quelle comuni al personale. PTA: le sue + quelle comuni al personale.
+ - Esterni (accesso fatto, non di Ateneo), scuole e aziende: le tre guide per gli esterni.
+ - Amministratori e gestori (ruolo 1 o 2): tutte, con l'etichetta «Per: ...».
+ - La ricerca del sito (ricerca.php) mostra solo i brani delle guide che chi cerca puo' vedere.
+ - I link alle guide dentro email e PDF (guida.php?r=scuola) continuano a funzionare: sono guide per gli esterni.
+
+0) PRIMA, dal tuo computer: il commit (lo fai tu). Solo questi file: nell'albero ci sono altre modifiche (Tutorato, schema)
+   che NON c'entrano e non devono entrare in questo commit. Git Bash, nella cartella del portale:
+      git add guida.php src/Portale/VisibilitaGuide.php src/Portale/RicercaGlobale.php tests/Unit/Portale/VisibilitaGuideTest.php strumenti/prove/esegui.php strumenti/prove/oop/calendario.php documentazione/inventario_accessi_pubblico_X1.md documentazione/guide/Guida_Richieste_pubblicazione.html documentazione/istruzioni_aggiornamento_guide.txt
+      git status --short | grep '^[AM]'      (devono esserci solo questi 9 file)
+      git commit -m "Guide «Come si fa» riservate a chi sono destinate" -m "Ogni guida ha un pubblico (VisibilitaGuide, profili di Pubblico): studenti, docenti, PTA, personale, scuole/aziende/esterni anche senza accesso. Le altre non compaiono nell'elenco, nella ricerca e nella versione da stampare, e aprendo l'indirizzo danno 403. Amministratori e gestori vedono tutto. In piu' la guida HTML alle richieste di pubblicazione."
+   Poi, se vuoi, il push:  git push tutti main
+
+1) Dal tuo computer, PowerShell: copia i 3 file PHP e la guida HTML nella tua cartella sul server
+      scp "G:\Il mio Drive\SITI WEB\Eventi DiBEST\sito_claude\guida.php" "G:\Il mio Drive\SITI WEB\Eventi DiBEST\sito_claude\src\Portale\VisibilitaGuide.php" "G:\Il mio Drive\SITI WEB\Eventi DiBEST\sito_claude\src\Portale\RicercaGlobale.php" "G:\Il mio Drive\SITI WEB\Eventi DiBEST\sito_claude\documentazione\guide\Guida_Richieste_pubblicazione.html" dodaroe@160.97.37.188:~/
+
+   Prima di partire, controllo che i file letti dal disco siano quelli giusti (Drive a volte legge versioni vecchie): dalla cartella del portale, Git Bash
+      grep -c "VisibilitaGuide" guida.php src/Portale/RicercaGlobale.php          (devono dire 1 o piu' per tutti e due, non 0)
+
+2) Sul server (ssh dodaroe@160.97.37.188). Da qui in avanti un blocco alla volta, guardando la risposta.
+   Copia di sicurezza dei due file che stai per sostituire (guida.php e RicercaGlobale.php esistono gia'; VisibilitaGuide.php e' nuovo)
+      S=/opt/lampp/htdocs/mydibest; DATA=$(date +%Y%m%d_%H%M)
+      sudo tar czf ~/backup_guide_prima_$DATA.tgz -C $S guida.php src/Portale/RicercaGlobale.php && ls -lh ~/backup_guide_prima_$DATA.tgz
+
+3) Metti i file a posto, con lo stesso proprietario degli altri file del portale
+      sudo cp ~/guida.php $S/guida.php
+      sudo cp ~/VisibilitaGuide.php $S/src/Portale/VisibilitaGuide.php
+      sudo cp ~/RicercaGlobale.php $S/src/Portale/RicercaGlobale.php
+      sudo chown --reference=$S/index.php $S/guida.php $S/src/Portale/VisibilitaGuide.php $S/src/Portale/RicercaGlobale.php
+      sudo chmod 644 $S/guida.php $S/src/Portale/VisibilitaGuide.php $S/src/Portale/RicercaGlobale.php
+
+4) Controllo della sintassi con il PHP del server (nessuna riga di errore: devono dire solo «No syntax errors») e OPcache subito
+      for f in guida.php src/Portale/VisibilitaGuide.php src/Portale/RicercaGlobale.php; do /opt/php84/bin/php -l $S/$f; done
+      sudo systemctl reload php84-fpm
+
+5) La guida HTML alle richieste di pubblicazione: cartella nuova, pubblica (tutti la aprono, anche da fuori Ateneo)
+      sudo mkdir -p $S/guide_operative
+      sudo cp ~/Guida_Richieste_pubblicazione.html $S/guide_operative/
+      sudo chown -R --reference=$S/index.php $S/guide_operative
+      sudo chmod 755 $S/guide_operative && sudo chmod 644 $S/guide_operative/Guida_Richieste_pubblicazione.html
+   (la cartella si chiama guide_operative e non «guide» perche' /mydibest/guide potrebbe coincidere con una pagina creata dal pannello.
+    Nessun .htaccess: l'elenco dei file e' gia' vietato da quello della radice.)
+
+6) Pulizia della tua cartella
+      rm ~/guida.php ~/VisibilitaGuide.php ~/RicercaGlobale.php ~/Guida_Richieste_pubblicazione.html
+
+7) Controlli, dal tuo computer (PowerShell). Senza accesso: l'elenco si apre (200) ma senza le guide riservate
+      curl.exe -s -o NUL -w "elenco %{http_code}`n" https://dibest2.unical.it/mydibest/guida.php
+      curl.exe -s -o NUL -w "studente (deve essere 403): %{http_code}`n" "https://dibest2.unical.it/mydibest/guida.php?r=studente"
+      curl.exe -s -o NUL -w "protocollo stampa (deve essere 403): %{http_code}`n" "https://dibest2.unical.it/mydibest/guida.php?r=protocollo&stampa=1"
+      curl.exe -s -o NUL -w "azienda (deve essere 200): %{http_code}`n" "https://dibest2.unical.it/mydibest/guida.php?r=azienda"
+      curl.exe -s -o NUL -w "scuola (deve essere 200): %{http_code}`n" "https://dibest2.unical.it/mydibest/guida.php?r=scuola"
+      curl.exe -s https://dibest2.unical.it/mydibest/guida.php | findstr /C:"Ufficio protocollo" /C:"Per chi presenta una pratica"
+         (l'ultimo comando NON deve stampare niente)
+      curl.exe -sI https://dibest2.unical.it/mydibest/guide_operative/Guida_Richieste_pubblicazione.html
+         (deve rispondere 200, Content-Type text/html; da telefono con i dati mobili deve aprirsi lo stesso)
+      curl.exe -sI https://dibest2.unical.it/mydibest/guide_operative/
+         (l'elenco della cartella deve dare 403)
+   Poi, nel browser, con le persone vere (ognuno dal suo account):
+      - uno studente: guida.php mostra 3 guide; guida.php?r=protocollo dice «Questa guida non e' per il tuo profilo»
+      - un docente e una persona del PTA: ognuno vede le sue guide e non quelle dell'altro
+      - tu, come amministratore: tutte, con «Per: ...» sotto ogni guida
+      - la casella di ricerca in alto, con «marca da bollo»: lo studente trova solo la guida Studente
+   Se un docente o una persona del PTA non vede una guida che gli serve: non e' un guasto, e' una scelta da cambiare in
+   src/Portale/VisibilitaGuide.php (costante PROFILI, una riga per guida): dimmelo.
+
+COME TORNARE INDIETRO (se qualcosa non va: le guide tornano tutte pubbliche com'erano)
+      S=/opt/lampp/htdocs/mydibest
+      sudo tar xzf ~/backup_guide_prima_<la data del passo 2>.tgz -C $S
+      sudo rm $S/src/Portale/VisibilitaGuide.php
+      sudo systemctl reload php84-fpm
+   La guida HTML si toglie a parte:  sudo rm -r $S/guide_operative
+
+PER AGGIORNARE IN FUTURO LA GUIDA HTML: ripeti i passi 1 (solo l'ultimo file), 5 e 6. Cambia anche la data in fondo alla pagina.
+
+DA SAPERE
+ - Il profilo «scuole» lo sceglie la persona stessa (sono_una_scuola.php): anche uno studente che si dichiara scuola vede le guide
+   per le scuole. Sono guide senza segreti, ma non e' un controllo di sicurezza.
+ - Le schermate delle guide (assets/guide/*.png) restano raggiungibili da chi conosce l'indirizzo preciso: sono schermate di prova.
+ - Il link «Guida» di MyForms (admin/forms.php) porta a guida.php?r=myforms, per docenti e PTA: una persona con il permesso MyForms
+   che non e' ne' docente ne' PTA (per esempio un esterno abilitato a mano) trova «non e' per il tuo profilo».

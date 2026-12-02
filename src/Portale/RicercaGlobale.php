@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Portale;
 
 use App\Assistenza\Didacticus\VociRepository;
+use App\Auth\GruppiUtente;
+use App\Auth\Pubblico;
 use App\Core\Database;
 use App\Eventi\EventoRepository;
 use App\Forms\ServizioForms;
@@ -12,7 +14,7 @@ use App\Forms\ServizioForms;
 /**
  * La ricerca unica del sito (ricerca.php, dalla casella in alto): una domanda sola e i risultati raggruppati per genere — eventi e progetti, notizie e pagine
  * informative, guide «Come si fa», docenti, risposte di Didacticus. Ogni parola scritta deve comparire nel testo. Solo ciò che è pubblico: le risposte di
- * Didacticus riservate a chi accede si vedono solo dopo l'accesso. I moduli di MyForms compaiono solo se sono aperti ora e rivolti a chi cerca
+ * Didacticus riservate a chi accede si vedono solo dopo l'accesso, e le guide solo quelle per chi cerca. I moduli di MyForms compaiono solo se sono aperti ora e rivolti a chi cerca
  * (ServizioForms::apertiPer, che usa App\Auth\Pubblico): un modulo riservato ad altri non si vede nemmeno nei risultati.
  */
 final class RicercaGlobale
@@ -44,7 +46,7 @@ final class RicercaGlobale
             ['eventi', 'Eventi e progetti', 'fa-calendar-check', '#0d6efd', $this->eventi($q)],
             ['moduli', 'Moduli da compilare', 'fa-list-check', '#be123c', $this->moduli($q, $utente)],
             ['notizie', 'Notizie e pagine', 'fa-newspaper', '#b91c1c', $this->notizie($q)],
-            ['guide', 'Come si fa', 'fa-circle-question', '#475569', $this->guide($q)],
+            ['guide', 'Come si fa', 'fa-circle-question', '#475569', $this->guide($q, $utente)],
             ['docenti', 'Docenti', 'fa-chalkboard-user', '#7c3aed', $this->docenti($q)],
             ['didacticus', 'Risposte di Didacticus', 'fa-comments', '#0891b2', $this->didacticus($q, $conLogin)],
         ];
@@ -144,11 +146,17 @@ final class RicercaGlobale
         return $out;
     }
 
-    /** @return list<array{titolo: string, testo: string, link: string, meta: string, risposta: string}> */
-    private function guide(string $q): array
+    /**
+     * Solo le guide per chi cerca (VisibilitaGuide): il brano di una guida riservata ad altri non si vede nemmeno nei risultati.
+     *
+     * @param array<string, mixed>|null $utente chi cerca (riga di utenti)
+     * @return list<array{titolo: string, testo: string, link: string, meta: string, risposta: string}>
+     */
+    private function guide(string $q, ?array $utente): array
     {
         $out = [];
-        foreach (GuidePerRuolo::tutte() as $chiave => $g) {
+        $profili = Pubblico::profiliUtente($utente, (new GruppiUtente($this->db))->nomi($utente));
+        foreach (VisibilitaGuide::visibili(GuidePerRuolo::tutte(), $profili, VisibilitaGuide::eGestore($utente)) as $chiave => $g) {
             foreach ($g['sezioni'] as $i => $s) {
                 if (self::contiene($s['titolo'] . ' ' . implode(' ', $s['passi']) . ' ' . ($s['nota'] ?? ''), $q)) {
                     $out[] = ['titolo' => (string) $s['titolo'], 'testo' => self::estratto(implode(' ', $s['passi']), $q), 'link' => 'guida.php?r=' . $chiave . '#s' . ($i + 1), 'meta' => 'Guida: ' . $g['titolo'], 'risposta' => ''];
