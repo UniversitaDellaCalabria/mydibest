@@ -281,10 +281,4 @@ final class AreaPersonaleRepository
             [$utenteId, $utenteId]
         ));
     }
-
-    /** Voci del registro di tutorato già inviate dal tutor all'incarico. */
-    public function registriTutoratoInviati(int $incaricoId): int
-    {
-        return (int) $this->db->valore("SELECT COUNT(*) FROM tutorato_registro WHERE incarico_id = ? AND stato = 'inviata'", [$incaricoId]);
-    }
 }

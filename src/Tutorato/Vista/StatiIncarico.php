@@ -34,6 +34,7 @@ final class StatiIncarico
 
     /**
      * Passi della lettera per le pagine: [nome, fatto?, attuale?]. Con l'iter «approva e firma» il Direttore firma in Titulus e la lettera esce già repertoriata.
+     * Con più docenti ($i['docenti'], come da IncaricoRepository::perId) il passo è la «Firma dei docenti».
      *
      * @param array<string, mixed> $i
      * @return list<array{0: string, 1: bool, 2: bool}>
@@ -42,13 +43,14 @@ final class StatiIncarico
     {
         $chiave = self::chiave($i);
         $iter = $chiave === 'da_inviare' || $chiave === 'in_titulus' || (!empty($i['iter_il']) && (string) ($i['iter_riserva'] ?? '') === '');
+        $docente = count((array) ($i['docenti'] ?? [])) > 1 ? 'Firma dei docenti (PAdES)' : 'Firma del docente (PAdES)';
         if ($iter) {
             $ordine = ['bozza', 'inviata', 'confermata', 'in_titulus', 'protocollata'];
-            $nomi = ['Preparata', 'Conferma dello studente (SPID/CIE)', 'Firma del docente (PAdES)', $chiave === 'da_inviare' ? 'Da inviare al protocollo' : 'In firma in Titulus', 'Firmata e repertoriata'];
+            $nomi = ['Preparata', 'Conferma dello studente (SPID/CIE)', $docente,$chiave === 'da_inviare' ? 'Da inviare al protocollo' : 'In firma in Titulus', 'Firmata e repertoriata'];
             $pos = array_search(['da_inviare' => 'in_titulus', 'firmata' => 'protocollata'][$chiave] ?? $chiave, $ordine, true);
         } else {
             $ordine = ['bozza', 'inviata', 'confermata', 'firmata_docente', 'firmata', 'protocollata'];
-            $nomi = ['Preparata', 'Conferma dello studente (SPID/CIE)', 'Firma del docente (PAdES)', 'Firma del direttore (PAdES)', 'Protocollo', 'Protocollata'];
+            $nomi = ['Preparata', 'Conferma dello studente (SPID/CIE)', $docente, 'Firma del direttore (PAdES)', 'Protocollo', 'Protocollata'];
             $pos = array_search($chiave, $ordine, true);
         }
         $out = [];

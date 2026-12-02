@@ -68,18 +68,35 @@ final class RiepilogoRegistroPdf
             'info' => ['Title' => 'Riepilogo del registro di tutorato – ' . $nome_mese, 'Author' => 'Dipartimento di Biologia, Ecologia e Scienze della Terra'],
         ]);
         $pdf->fascia('RIEPILOGO MENSILE DEL REGISTRO DELLE ATTIVITÀ DI TUTORATO', ['al' => 'centro', 'sz' => 11.5, 'dopo' => 8, 'prima' => 4]);
+        // con più docenti si dicono tutti; con uno solo il PDF è quello di sempre
+        $docenti = ServizioIncarichi::docentiDellaLettera($i);
+        $nomeDocente = static fn (string $titolo, string $nome, string $cognome): string => trim($titolo . ' ' . $nome . ' ' . $cognome);
+        $responsabile = count($docenti) > 1
+            ? ['Docenti', implode(', ', array_map(static fn (array $d): string => $nomeDocente((string) $d['titolo'], (string) $d['nome'], (string) $d['cognome']), $docenti))]
+            : ['Docente responsabile', $nomeDocente((string) ($i['docente_titolo'] ?? ''), (string) ($i['docente_nome'] ?? ''), (string) ($i['docente_cognome'] ?? ''))];
         $pdf->tabella([], [
             ['Tutor', $tutor], ['Incarico', (string) $i['codice']], ['Bando', (string) ($i['bando_titolo'] ?? '')], ['Mese', ucfirst($nome_mese)],
-            ['Docente responsabile', trim((string) ($i['docente_titolo'] ?? '') . ' ' . (string) ($i['docente_nome'] ?? '') . ' ' . (string) ($i['docente_cognome'] ?? ''))],
+            $responsabile,
         ], ['larghezze' => [1.2, 3.8], 'col0' => '0.96 0.96 0.97', 'dopo' => 8]);
         if (!$del_mese) {
             $pdf->paragrafo('Nel mese non ci sono attività segnate.', ['dopo' => 6, 'al' => 'sinistra']);
         } else {
+            // con più insegnamenti ogni riga dice il suo; con uno solo il PDF è quello di sempre
+            $piu = DatiLettera::piuRighe($i);
+            $nomi = [];
+            foreach ($piu ? ServizioRegistroTutorato::insegnamentiDellaLettera($i) : [] as $x) {
+                $nomi[(int) $x['id']] = trim((string) $x['insegnamento']) . (trim((string) $x['corso_laurea']) !== '' ? ' (' . trim((string) $x['corso_laurea']) . ')' : '');
+            }
             $tab = [];
             foreach ($del_mese as $r) {
-                $tab[] = [date('d/m/Y', (int) strtotime((string) $r['data'])), DatiLettera::oreTesto($r['ore']), (string) $r['attivita'], Costanti::STATI_REGISTRO[$r['stato']][0] ?? (string) $r['stato']];
+                $riga = [date('d/m/Y', (int) strtotime((string) $r['data'])), DatiLettera::oreTesto($r['ore']), (string) $r['attivita'], Costanti::STATI_REGISTRO[$r['stato']][0] ?? (string) $r['stato']];
+                if ($piu) {
+                    array_splice($riga, 2, 0, [$nomi[ServizioRegistroTutorato::rigaDelRegistro($i, $r)] ?? '']);
+                }
+                $tab[] = $riga;
             }
-            $pdf->tabella(['Giorno', 'Ore', 'Attività svolta', 'Stato'], $tab, ['larghezze' => [1.1, 0.7, 4.0, 1.2], 'dopo' => 8]);
+            $pdf->tabella($piu ? ['Giorno', 'Ore', 'Insegnamento', 'Attività svolta', 'Stato'] : ['Giorno', 'Ore', 'Attività svolta', 'Stato'], $tab,
+                ['larghezze' => $piu ? [1.1, 0.6, 1.8, 2.4, 1.1] : [1.1, 0.7, 4.0, 1.2], 'dopo' => 8]);
         }
         $pdf->paragrafo('**Ore del mese:** ' . DatiLettera::oreTesto($t['totale']) . ' (di cui approvate dal docente: ' . DatiLettera::oreTesto($t['approvata']) . '; da approvare: ' . DatiLettera::oreTesto($t['inviata']) . ').', ['dopo' => 4, 'al' => 'sinistra']);
         $tutte = self::totali($righe);

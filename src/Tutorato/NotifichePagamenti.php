@@ -63,9 +63,9 @@ final class NotifichePagamenti
     }
 
     /** Al docente titolare: il referente non ha validato la fine attività e la rimanda con il motivo. @param array<string, mixed> $i */
-    public function rimandataAlDocente(array $i, string $motivo): void
+    public function rimandataAlDocente(array $i, string $motivo, ?array $docente = null): void
     {
-        $this->notifiche->inviaModello((string) $i['docente_email'], 'tutorato_fine_da_rivedere', ServizioIncarichi::datiEmail($i) + ['motivo' => $motivo], $this->sito->urlBase() . '/registro_tutorato.php?id=' . (int) $i['id']);
+        $this->notifiche->inviaModello((string) ($docente['email'] ?? $i['docente_email']), 'tutorato_fine_da_rivedere', ServizioIncarichi::datiEmail($i, $docente) + ['motivo' => $motivo], $this->sito->urlBase() . '/registro_tutorato.php?id=' . (int) $i['id']);
     }
 
     /** Al tutor: pagamento disposto, a conclusione della pratica. @param array<string, mixed> $i */

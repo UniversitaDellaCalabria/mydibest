@@ -192,9 +192,10 @@ if (!function_exists('duplica_incarico')) {
 }
 
 if (!function_exists('firmatario_incarico')) {
-    // Chi deve firmare con il link: il docente o il direttore riconosciuti dall'accesso (email, codice fiscale o scheda dell'anagrafe)
-    function firmatario_incarico(array $i, string $ruolo, ?array $u): bool {
-        return \App\Core\App::get(\App\Tutorato\ServizioIncarichi::class)->firmatario($i, $ruolo, $u);
+    // Chi deve firmare con il link: il docente o il direttore riconosciuti dall'accesso (email, codice fiscale o scheda dell'anagrafe).
+    // $docente = il docente del link di firma della lettera (riga di tutorato_docenti): «questa persona è quel docente»
+    function firmatario_incarico(array $i, string $ruolo, ?array $u, ?array $docente = null): bool {
+        return \App\Core\App::get(\App\Tutorato\ServizioIncarichi::class)->firmatario($i, $ruolo, $u, $docente);
     }
 }
 

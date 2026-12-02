@@ -76,5 +76,7 @@
     });
 
     function tutti() { document.querySelectorAll('.ricerca-personale').forEach(attiva); }
+    // Per i pannelli aggiunti alla pagina dopo il caricamento (es. le righe ripetibili delle lettere di tutorato): attiva solo quelli non ancora pronti
+    window.attivaRicerchePersonali = tutti;
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', tutti); else tutti();
 })();

@@ -28,7 +28,7 @@ final class DaFareEdEmailTest extends DatabaseDiProva
     private string $envFile;
 
     /** Tabelle con lo schema vero (colonne aggiunte comprese). */
-    private const REALI = ['pratiche', 'pratiche_conferme', 'pratiche_firme', 'didattica_moduli', 'tutorato_incarichi', 'tutorato_registro', 'risorse', 'risorse_responsabili', 'prenotazioni_risorse',
+    private const REALI = ['pratiche', 'pratiche_conferme', 'pratiche_firme', 'didattica_moduli', 'tutorato_incarichi', 'tutorato_registro', 'tutorato_docenti', 'risorse', 'risorse_responsabili', 'prenotazioni_risorse',
                            'didattica_sedute', 'didattica_consigli_persone', 'uffici_persone', 'riepilogo_persone', 'valutazioni_fsl', 'partecipanti_prenotazione', 'progetti_dettagli', 'risorse_scadenze', 'convenzioni_tesi', 'operatori_sostituzioni', 'tutorato_bandi'];
 
     protected function tabelle(): array

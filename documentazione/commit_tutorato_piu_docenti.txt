@@ -1,0 +1,70 @@
+# commit_tutorato_piu_docenti.txt - un commit solo. Le righe che iniziano con # non entrano nel messaggio.
+# NESSUNA attribuzione a strumenti: ne' Co-Authored-By ne' «Generated with».
+#
+# ATTENZIONE - nella cartella c'e' anche il lavoro U-Sign «Firma qui», NON finito: non va in questo commit.
+# Due file sono misti (src/Core/Schema/Definizioni.php e Migrazioni.php: v156 di questo lavoro + v157 di U-Sign).
+# Per loro NON si usa git add: la patch commit_tutorato_piu_docenti_schema.patch mette nell'indice solo la v156
+# (i file sul disco restano come sono, con la v157).
+#
+# I COMANDI, dalla cartella del portale (PowerShell o Git Bash), uno per volta:
+#
+#   git diff --cached --name-only          (deve essere vuoto: nessun file gia' preparato)
+#
+#   git add --pathspec-from-file=documentazione/commit_tutorato_piu_docenti_file.txt
+#
+#   git apply --cached documentazione/commit_tutorato_piu_docenti_schema.patch
+#
+#   git diff --cached --stat               (55 file)
+#
+#   git grep --cached -c "VERSIONE = 156" -- src/Core/Schema/Migrazioni.php        (deve rispondere ...:1)
+#
+#   git grep --cached -c "'qui'" -- src/Core/Schema/Definizioni.php                (non deve rispondere niente)
+#
+#   git commit --cleanup=strip -F documentazione/commit_tutorato_piu_docenti.txt
+#
+# MAI «git add -u», «git add .» o «git commit -a»: porterebbero dentro U-Sign a meta'.
+# NON usare «git apply» senza --cached e non rifare la patch dopo aver toccato la v157.
+# Se prima di questo commit viene committato U-Sign «Firma qui», la patch non serve piu' (e non si applica): si
+# aggiungono i due file di schema con git add.
+#
+# RESTANO FUORI (git status li mostra ancora):
+#   U-Sign «Firma qui»: .env.example, config.php, inc/csp.php, firme.php, assets/css/portale-ui.css,
+#     assets/js/firma-qui.js, inc/firma_qui_vista.php, src/Firme/{AzioniFirmaRemota,FirmaRemota,FirmaRemotaRepository}.php,
+#     firma/php-usign/src/{ClienteFintoUSign,ProcessoAvviato,ServizioFirmaAsincrona}.php, tests/Integration/Firme/*,
+#     tests/Unit/Sicurezza/{SorgentiSicureTest,CspIntestazioneTest}.php, e la v157 dei due file di schema
+#   Prova U8a dell'SDK: firma/php-usign/src/RichiestaProcesso.php, firma/php-usign/tests/esegui.php, strumenti/locale/router.php,
+#     strumenti/locale/prova_sdk_usign.php
+#   Altro non tracciato: strumenti/locale/*.ps1, documentazione/ (PASSAGGIO_GATEWAY, RIPRENDI_DA_QUI, schizzi, schermate_*)
+#   Le schermate di questo lavoro (documentazione/schermate_tutorato_T2, _T3, _F) restano fuori come le altre schermate;
+#   per tenerle nel repository:  git add documentazione/schermate_tutorato_T2 documentazione/schermate_tutorato_T3 documentazione/schermate_tutorato_F
+#
+Tutorato: lettere di incarico con più insegnamenti e più docenti
+
+Una lettera di incarico può avere più insegnamenti, ognuno con il suo docente titolare, le sue ore,
+il periodo e il compenso, con il totale in fondo alla tabella. Con un solo insegnamento la lettera,
+il PDF e i messaggi restano quelli di prima.
+
+Firme: i docenti firmano la lettera uno dopo l'altro, nell'ordine degli insegnamenti; a ognuno arriva
+il suo link quando tocca a lui o a lei. Dopo l'ultimo la lettera va al Direttore o all'iter di Titulus
+come prima.
+
+Registro e fine attività: il tutor dice a quale insegnamento appartiene ogni attività, le ore previste
+sono per insegnamento e ogni docente vede e approva solo le sue. Ogni docente conferma e firma la sua
+dichiarazione di fine attività; l'avviso all'Ufficio parte quando le hanno firmate tutti.
+
+Import della graduatoria: le righe dello stesso vincitore diventano una lettera sola; se ha già una
+bozza nel bando i nuovi insegnamenti si aggiungono a quella, se la lettera è già inviata se ne
+prepara una nuova.
+
+Elenchi «Cosa devo fare», area personale, email, promemoria, storico delle firme e guide tengono conto
+di più docenti. Il riepilogo mensile del registro dice l'insegnamento e tutti i docenti.
+
+Schema v156: tabelle tutorato_docenti e tutorato_insegnamenti, colonna insegnamento_riga_id del
+registro. Le lettere di prima ricevono un docente e una riga copiati dalle loro colonne, con gli stessi
+link già spediti per email. Le colonne della lettera restano come riassunto.
+
+La copia di prova anonimizzata rende finti anche nomi, email e codici fiscali dei docenti della
+tabella nuova.
+
+Corretto anche il controllo delle email scelte a mano: la fonte «docente o Direttore di un incarico di
+tutorato» cercava il Direttore nella tabella sbagliata e non trovava mai niente.

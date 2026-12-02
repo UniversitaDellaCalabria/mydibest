@@ -1,0 +1,117 @@
+AGGIORNAMENTO DEL PORTALE IN DUE TEMPI - prima la COPIA DI PROVA, poi il SITO VERO
+Tutorato: lettere di incarico con piu' insegnamenti e piu' docenti
+Pacchetto: aggiornamento_completo.tgz (strumenti/crea_pacchetto.sh)  -  commit: ________  -  aggiornato il: ________
+====================================================================================================
+SCHEMA DEL DATABASE: v156. Nessun comando SQL: si aggiorna da solo alla prima richiesta di una pagina.
+Si AGGIUNGE soltanto (nessuna colonna o tabella tolta):
+  tabelle nuove tutorato_docenti e tutorato_insegnamenti; colonna insegnamento_riga_id di tutorato_registro.
+Le lettere di prima ricevono un docente e una riga copiati dalle loro colonne, con GLI STESSI LINK gia' spediti.
+Se il server e' indietro con aggiornamenti precedenti (iter, guide), questo pacchetto li porta insieme: fai ANCHE i
+passi dei loro fogli.
+
+ATTENZIONE - IL PACCHETTO NON SI CREA DALLA CARTELLA DI LAVORO
+ crea_pacchetto.sh prende i file COSI' COME SONO SUL DISCO, non quelli del commit (il suo avviso «non entrano nel
+ pacchetto» e' sbagliato: i file modificati entrano). Oggi nella cartella c'e' U-Sign «Firma qui» non finito: firme.php
+ richiede inc/firma_qui_vista.php, che non e' nel repository, quindi sul server la scrivania delle firme si
+ romperebbe. Si crea da una copia pulita del commit, fuori da Drive (passo P1).
+
+PREPARAZIONE (dal tuo computer)
+ P0) Il commit (lo fai tu): comandi e messaggio in documentazione/commit_tutorato_piu_docenti.txt.
+ P1) Copia pulita del commit e pacchetto. Da PowerShell, nella cartella del portale:
+      git worktree add --detach C:\Temp\mydibest_pacchetto HEAD
+     poi da Git Bash (deve finire con "Commit incluso: ..." e NON avvisare di modifiche non committate):
+      bash /c/Temp/mydibest_pacchetto/strumenti/crea_pacchetto.sh
+     Controlli (Git Bash):
+      cd /c/Temp/mydibest_pacchetto
+      tar tzf aggiornamento_completo.tgz | grep -c 'src/Tutorato/PartiIncaricoRepository.php'        (1)
+      tar tzf aggiornamento_completo.tgz | grep -c -i 'firma.qui'                                    (0)
+      tar xzOf aggiornamento_completo.tgz src/Core/Schema/Migrazioni.php | grep 'VERSIONE = '        (156)
+     Se nel frattempo hai committato anche U-Sign «Firma qui», i due ultimi risultati cambiano (c'e' firma-qui, 157):
+     in quel caso valgono anche le sue istruzioni.
+ P2) Copia sul server (PowerShell):
+      scp C:\Temp\mydibest_pacchetto\aggiornamento_completo.tgz "G:\Il mio Drive\SITI WEB\Eventi DiBEST\sito_claude\strumenti\crea_ambiente_prova.sh" dodaroe@160.97.37.188:~/
+     Poi puoi togliere la copia (dalla cartella del portale):
+      git worktree remove --force C:\Temp\mydibest_pacchetto
+
+All'inizio di ogni tempo, sul server, scrivi:
+      P=/opt/lampp/htdocs/mydibest_pp; U=https://dibest2.unical.it/mydibest_pp     (tempo 1: copia di prova)
+      P=/opt/lampp/htdocs/mydibest;    U=https://dibest2.unical.it/mydibest        (tempo 2: sito vero)
+e poi:
+      DATA=$(date +%Y%m%d_%H%M)
+      DB=$(sudo grep -m1 '^DB_NAME=' $P/.env | cut -d= -f2- | tr -d "\"'"); echo "database: $DB"
+
+I PASSI COMUNI AI DUE TEMPI
+ K1) COPIA DI SICUREZZA DEL DATABASE (il file deve essere grande, non 0 byte: senza NON andare avanti):
+      sudo mysqldump --single-transaction --no-tablespaces $DB | gzip > ~/db_prima_tutorato_$DATA.sql.gz
+      gzip -t ~/db_prima_tutorato_$DATA.sql.gz && ls -lh ~/db_prima_tutorato_$DATA.sql.gz
+ K2) COPIA DEI FILE che stai per sostituire (l'avviso di tar sui file nuovi e' normale):
+      tar tzf ~/aggiornamento_completo.tgz > ~/elenco_file_$DATA.txt
+      (cd $P && sudo tar czf ~/backup_file_prima_$DATA.tgz --ignore-failed-read -T ~/elenco_file_$DATA.txt)
+ K3) QUANTE LETTERE CI SONO PRIMA (segna il numero) e nessun link doppio (la seconda non deve dare righe):
+      sudo mysql $DB -e "SELECT COUNT(*) AS lettere FROM tutorato_incarichi"
+      sudo mysql $DB -e "SELECT token_docente, COUNT(*) FROM tutorato_incarichi WHERE token_docente <> '' GROUP BY token_docente HAVING COUNT(*) > 1; SELECT token_fine, COUNT(*) FROM tutorato_incarichi WHERE token_fine <> '' GROUP BY token_fine HAVING COUNT(*) > 1"
+ K4) DOPO IL CODICE: apri $U/ nel browser, poi controlla lo schema e la copia dei dati:
+      ls $P/cache/schema_v156_*.ok
+      sudo mysql $DB -e "SELECT (SELECT COUNT(*) FROM tutorato_incarichi) AS lettere, (SELECT COUNT(*) FROM tutorato_docenti WHERE ordine = 1) AS con_docente, (SELECT COUNT(DISTINCT incarico_id) FROM tutorato_insegnamenti) AS con_righe"
+     I TRE NUMERI DEVONO ESSERE UGUALI (a quello di K3, se nessuno ha creato lettere nel frattempo).
+     Se non lo sono: cerca «v156» nel log degli errori di PHP; la copia si rifa' da sola (non duplica) togliendo il
+     marcatore e riaprendo una pagina:  sudo rm $P/cache/schema_v156_*.ok
+     Se anche cosi' non coincidono, FERMATI e torna indietro.
+
+TEMPO 1 - LA COPIA DI PROVA (sul server)
+ 1) K1, K2, K3.
+ 2) Aggiorna SOLO il codice della copia. Deve finire con "CODICE DELLA COPIA AGGIORNATO" (con un ERRORE: fermati):
+      sudo bash ~/crea_ambiente_prova.sh aggiorna-codice --pacchetto ~/aggiornamento_completo.tgz
+ 3) K4.
+ 4) UNA LETTERA DI PRIMA: Pannello -> Tutorato, apri una lettera gia' esistente. Anteprima del PDF: tabella e firme
+    come sempre. Se e' in attesa della firma del docente, la scheda dice il suo nome come prima.
+ 5) UNA LETTERA CON 2 DOCENTI (le email della copia arrivano tutte all'indirizzo di prova, i cron sono spenti).
+    Servono: un tutor che possa confermare con SPID/CIE (codice fiscale e email suoi), un docente 1 e un docente 2
+    che possano accedere (tu e un collega). Due righe con la STESSA email diventano un solo docente.
+    a. Nuova lettera: due insegnamenti con due docenti. Salva; anteprima del PDF: due righe, TOTALE, uno spazio di
+       firma per ogni docente, poi tutor e Direttore. Apri anche «Word» e controlla che si legga bene.
+    b. Invia allo studente; il tutor conferma. L'email «lettera da firmare» e' solo per il docente 1.
+    c. Il docente 1 firma. La lettera resta «in firma dai docenti»; l'email va al docente 2. Prima di questo momento
+       il link del docente 2 non deve esistere; nell'area del tutor la tappa dice «Firma dei docenti, 1 di 2».
+    d. Il docente 2 scarica il PDF (con la firma del primo), lo firma e lo ricarica: la lettera va al Direttore
+       (o all'iter di Titulus se la regola e' accesa nella copia).
+    e. Firmata la lettera: nel registro il tutor sceglie l'insegnamento e vede le ore di ognuno; ogni docente vede e
+       approva SOLO le sue righe. «Riepilogo del mese» in PDF: colonna Insegnamento e «Docenti» con i due nomi.
+    f. Il tutor dichiara concluse le attivita': email a tutti e due. Ognuno conferma e firma la SUA dichiarazione.
+       Dopo la prima l'Ufficio NON riceve niente; dopo la seconda arriva l'avviso con tutte le dichiarazioni.
+ 6) IMPORT: Tutorato -> bando -> «Importa dalla graduatoria» con un Word che ha lo stesso vincitore su due righe:
+    l'anteprima dice «Una lettera con 2 insegnamenti» e nasce una bozza sola.
+ 7) Dal tuo computer (rete di Ateneo o VPN):   bash strumenti/verifica_sito.sh https://dibest2.unical.it/mydibest_pp
+
+TEMPO 2 - IL SITO VERO (solo se il tempo 1 e' andato bene in ogni parte)
+ A) K1, K2, K3.
+ B) Estrai il pacchetto, poi OPcache subito:
+      tar xzf ~/aggiornamento_completo.tgz -C $P --no-same-owner
+      sudo systemctl reload php84-fpm
+ C) CONTROLLO DEI FILE (deve finire con TUTTO_OK):
+      cd $P && sha256sum -c --quiet inc/SHA256SUMS_pacchetto.txt && echo TUTTO_OK
+ D) K4.
+ E) Nel pannello: Tutorato si apre, una lettera in corso mostra lo stesso stato di prima.
+    Chi ha un link di firma gia' ricevuto puo' usarlo: aprine uno di prova se ne hai.
+ F) Verifica:  bash strumenti/verifica_sito.sh https://dibest2.unical.it/mydibest
+
+COME TORNARE INDIETRO
+ Il codice di prima non legge le tabelle nuove ma le colonne della lettera, che restano il riassunto.
+ PRIMA di tornare indietro controlla se ci sono lettere con piu' docenti o insegnamenti:
+      sudo mysql $DB -e "SELECT incarico_id, COUNT(*) FROM tutorato_insegnamenti GROUP BY incarico_id HAVING COUNT(*) > 1"
+ Se ce ne sono, il codice vecchio mostrerebbe solo il primo docente e salvandole le rovinerebbe: non tornare indietro
+ senza deciderlo.
+ Il codice:   cd $P && sudo tar xzf ~/backup_file_prima_$DATA.tgz && sudo systemctl reload php84-fpm
+ Le tabelle e la colonna nuove possono restare. Dopo essere tornato indietro NON rimettere l'aggiornamento senza
+ controllare: la copia dei dati salta le lettere che hanno gia' le righe, anche se nel frattempo sono cambiate.
+ Il database solo se serve (CANCELLA tutto quello fatto dopo la copia):
+      gunzip -c ~/db_prima_tutorato_$DATA.sql.gz | sudo mysql $DB
+
+DA SAPERE
+ - Con U-Sign, finche' e' aperta la richiesta di un docente per la dichiarazione di fine attivita', l'altro docente
+   della stessa lettera non puo' avviarne una sua: puo' caricare il PDF firmato. Si sistema dopo «Firma qui».
+ - I modelli email del tutorato personalizzati dal pannello non cambiano da soli: quelli di partenza ora hanno i
+   segnaposto {{del_docente}} e {{poi_a}} per dire «dei docenti» quando sono piu' di uno. Guardali in
+   Pannello -> Email se li avevi riscritti.
+ - Con piu' insegnamenti, dopo l'invio le date e i dati della dichiarazione non si cambiano piu' dal pannello.
+ - Codice su GitHub (dal tuo computer):  git push tutti main

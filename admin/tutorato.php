@@ -60,16 +60,20 @@ if (isset($_GET['file'], $_GET['incarico'])) {
         header('Content-Length: ' . filesize($f)); header('X-Content-Type-Options: nosniff');
         readfile($f); exit;
     }
-    if ($_GET['file'] === 'fine' && ($f = pdf_fine_corrente($i))) {
+    // Con più docenti la dichiarazione di fine attività è di uno di loro (&docente=ID, senza: il primo)
+    $dc_f = \App\Tutorato\ServizioRegistroTutorato::docenteDellaFine($i, isset($_GET['docente']) ? (int)$_GET['docente'] : null) ?? \App\Tutorato\ServizioIncarichi::docentiDellaLettera($i)[0];
+    if ($_GET['file'] === 'fine' && ($f = pdf_fine_corrente($i, $dc_f))) {
+        $suff_f = count(\App\Tutorato\ServizioIncarichi::docentiDellaLettera($i)) > 1 ? 'docente_' . (int)$dc_f['ordine'] : '';
         header('Content-Type: application/pdf');
-        header('Content-Disposition: ' . (isset($_GET['scarica']) ? 'attachment' : 'inline') . '; filename="FINE_ATTIVITA_' . str_replace('LETTERA_INCARICO_', '', nome_file_incarico($i)) . '"');
+        header('Content-Disposition: ' . (isset($_GET['scarica']) ? 'attachment' : 'inline') . '; filename="FINE_ATTIVITA_' . str_replace('LETTERA_INCARICO_', '', nome_file_incarico($i, $suff_f)) . '"');
         header('Content-Length: ' . filesize($f)); header('X-Content-Type-Options: nosniff');
         readfile($f); exit;
     }
     if ($_GET['file'] === 'fine_anteprima') {
         // Anteprima della dichiarazione di fine attività con i dati attuali (ore approvate finora)
         $reg = registro_incarico($conn, (int)$i['id']);
-        [$pdf] = pdf_fine_attivita($i, $reg, $i['ore_approvate'] !== null ? (float)$i['ore_approvate'] : (ore_registro($reg)['approvata'] ?: null));
+        [$reg_f] = \App\Tutorato\ServizioRegistroTutorato::parteDelDocente($i, $reg, $dc_f);
+        [$pdf] = pdf_fine_attivita($i, $reg, $dc_f['ore_approvate'] !== null ? (float)$dc_f['ore_approvate'] : (ore_registro($reg_f)['approvata'] ?: null), $dc_f);
         header('Content-Type: application/pdf'); header('Content-Disposition: inline; filename="anteprima_fine_attivita.pdf"');
         header('X-Content-Type-Options: nosniff');
         echo $pdf; exit;
@@ -148,7 +152,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     // Il referente rimanda la fine attività al docente con il motivo
     if (isset($_POST['rimanda_docente'])) {
-        $err = \App\Core\App::per($conn)->get(\App\Tutorato\ServizioPagamenti::class)->rimandaAlDocente((int)($_POST['incarico_id'] ?? 0), (string)($_POST['motivo'] ?? ''), $autore);
+        // con più docenti la scelta è «id lettera:id docente»
+        [$rim_id, $rim_doc] = array_pad(explode(':', (string)($_POST['incarico_id'] ?? ''), 2), 2, null);
+        $err = \App\Core\App::per($conn)->get(\App\Tutorato\ServizioPagamenti::class)->rimandaAlDocente((int)$rim_id, (string)($_POST['motivo'] ?? ''), $autore, $rim_doc !== null ? (int)$rim_doc : null);
         if (!$err) registra_log_audit($conn, "Tutorato: fine attività rimandata al docente", ["Lettera" => (int)($_POST['incarico_id'] ?? 0)]);
         flash_set($err ?? "Rimandata al docente: ha ricevuto l'email con il motivo.", $err ? 'danger' : 'warning');
         admin_redirect("$base&vista=validare");
@@ -162,11 +168,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif (isset($_POST['importa_graduatoria'])) {
         $bid_g = (int)($_POST['bando_id'] ?? 0);
         $es_g = \App\Core\App::per($conn)->get(\App\Tutorato\ServizioImportBando::class)->importa($bid_g, (array)($_POST['r'] ?? []));
-        if ($es_g['creati']) registra_log_audit($conn, "Tutorato: vincitori importati dalla graduatoria", ["Bando" => $bid_g, "Lettere" => $es_g['creati']]);
-        $msg_g = $es_g['creati'] . ($es_g['creati'] === 1 ? ' lettera creata' : ' lettere create') . ' in bozza' . ($es_g['saltati'] ? ", {$es_g['saltati']} già presenti saltate" : '') . '.'
-               . ($es_g['creati'] ? ' Completa codice fiscale ed email dei vincitori (le lettere con «dati da completare» non si possono ancora inviare).' : '')
+        $fatte_g = $es_g['creati'] + $es_g['aggiornati'];
+        if ($fatte_g) registra_log_audit($conn, "Tutorato: vincitori importati dalla graduatoria", ["Bando" => $bid_g, "Lettere" => $es_g['creati'], "Bozze aggiornate" => $es_g['aggiornati']]);
+        $msg_g = $es_g['creati'] . ($es_g['creati'] === 1 ? ' lettera creata' : ' lettere create') . ' in bozza'
+               . ($es_g['aggiornati'] ? ', ' . $es_g['aggiornati'] . ($es_g['aggiornati'] === 1 ? ' bozza che c\'era già completata' : ' bozze che c\'erano già completate') . ' con i nuovi insegnamenti' : '')
+               . ($es_g['saltati'] ? ", {$es_g['saltati']} " . ($es_g['saltati'] === 1 ? 'insegnamento già presente saltato' : 'insegnamenti già presenti saltati') : '') . '.'
+               . ($fatte_g ? ' Completa codice fiscale ed email dei vincitori (le lettere con «dati da completare» non si possono ancora inviare).' : '')
                . ($es_g['errori'] ? ' ' . implode(' ', $es_g['errori']) : '');
-        flash_set($msg_g, $es_g['errori'] ? ($es_g['creati'] ? 'warning' : 'danger') : 'success');
+        flash_set($msg_g, $es_g['errori'] ? ($fatte_g ? 'warning' : 'danger') : 'success');
         admin_redirect("$base&bando=$bid_g");
     }
     if (isset($_POST['elimina_bando'])) {
@@ -186,7 +195,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (isset($_POST['salva_incarico'])) {
         [$iid, $err] = salva_incarico_tutorato($conn, $_POST + ['id' => (int)($_POST['incarico_id'] ?? 0)]);
         if (!$err) registra_log_audit($conn, "Tutorato: lettera di incarico salvata", ["Vincitore" => trim(($_POST['cognome'] ?? '') . ' ' . ($_POST['nome'] ?? ''))]);
-        if (!$err) salva_dati_fine_attivita($conn, (int)$iid, $_POST);
+        // Insegnamento, corso, titolo e date del periodo stanno ora nelle righe della lettera: le salva già salva_incarico_tutorato()
         if ($err) { $_SESSION['incarico_post'] = $_POST; flash_set($err, 'danger'); admin_redirect("$base&" . ($iid ? "incarico=$iid" : "nuovo_incarico=1&bando=" . (int)($_POST['bando_id'] ?? 0))); }
         flash_set("Lettera salvata: controlla l'anteprima e inviala allo studente.");
         admin_redirect("$base&incarico=$iid");
@@ -217,7 +226,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         admin_redirect("$base&incarico=$iid#fine");
     }
     if (isset($_POST['invia_fine_docente'])) {
-        $err = \App\Core\App::per($conn)->get(\App\Tutorato\ServizioRegistroTutorato::class)->inviaFineAlDocente($iid, $autore);
+        // con più docenti il pulsante dice di chi è («d» + id del docente)
+        $v_fine = (string)$_POST['invia_fine_docente'];
+        $err = \App\Core\App::per($conn)->get(\App\Tutorato\ServizioRegistroTutorato::class)->inviaFineAlDocente($iid, $autore, str_starts_with($v_fine, 'd') ? (int)substr($v_fine, 1) : null);
         if (!$err) registra_log_audit($conn, "Tutorato: fine attività inviata al docente per la firma", ["Lettera" => $iid]);
         flash_set($err ?? "Dichiarazione di fine attività inviata al docente per la firma.", $err ? 'danger' : 'success');
         admin_redirect("$base&incarico=$iid#fine");
@@ -313,7 +324,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (isset($_POST['carica_fine_firmata'])) {
         // Dichiarazione di fine attività firmata dal docente fuori dal portale
         $f = $_FILES['pdf_firmato'] ?? null;
-        $err = (!$f || ($f['error'] ?? 1) !== UPLOAD_ERR_OK || $f['size'] > 20 * 1024 * 1024) ? "Scegli il PDF firmato (fino a 20 MB)." : registra_firma_fine($conn, $iid, (string)file_get_contents($f['tmp_name']), 'caricata dall\'Ufficio: ' . $autore);
+        $err = (!$f || ($f['error'] ?? 1) !== UPLOAD_ERR_OK || $f['size'] > 20 * 1024 * 1024) ? "Scegli il PDF firmato (fino a 20 MB)." : registra_firma_fine($conn, $iid, (string)file_get_contents($f['tmp_name']), 'caricata dall\'Ufficio: ' . $autore, !empty($_POST['fine_docente']) ? (int)$_POST['fine_docente'] : null);
         if (!$err) registra_log_audit($conn, "Tutorato: fine attività firmata caricata dall'ufficio", ["Lettera" => $iid]);
         flash_set($err ?? "Firma della dichiarazione di fine attività registrata.", $err ? 'danger' : 'success');
         admin_redirect("$base&incarico=$iid#fine");
@@ -429,7 +440,7 @@ $da_controllare_t = array_values(array_filter(\App\Core\App::per($conn)->get(\Ap
     <script nonce="<?php echo csp_nonce(); ?>">document.getElementById('selTutte').addEventListener('change', function (e) { document.querySelectorAll('.pratica-pronta:not(:disabled)').forEach(function (c) { c.checked = e.target.checked; }); });</script>
     <details class="mt-3"><summary class="fw-bold small">Rimandare una pratica al docente (fine attività da rivedere)</summary>
         <form method="POST" class="row g-2 mt-1"><?php csrf_field(); ?>
-            <div class="col-md-4"><select name="incarico_id" class="form-select form-select-sm" required aria-label="Pratica"><option value="">Scegli la pratica…</option><?php foreach ($da_validare as $x): ?><option value="<?php echo (int)$x['id']; ?>"><?php echo $h(trim($x['cognome'] . ' ' . $x['nome'])); ?></option><?php endforeach; ?></select></div>
+            <div class="col-md-4"><select name="incarico_id" class="form-select form-select-sm" required aria-label="Pratica"><option value="">Scegli la pratica…</option><?php foreach ($da_validare as $x): $dc_r = \App\Tutorato\ServizioIncarichi::docentiDellaLettera(incarico_tutorato($conn, (int)$x['id']) ?? $x); ?><?php if (count($dc_r) > 1): foreach ($dc_r as $d_r): ?><option value="<?php echo (int)$x['id'] . ':' . (int)$d_r['id']; ?>"><?php echo $h(trim($x['cognome'] . ' ' . $x['nome']) . ' · dichiarazione di Prof. ' . trim($d_r['nome'] . ' ' . $d_r['cognome'])); ?></option><?php endforeach; else: ?><option value="<?php echo (int)$x['id']; ?>"><?php echo $h(trim($x['cognome'] . ' ' . $x['nome'])); ?></option><?php endif; ?><?php endforeach; ?></select></div>
             <div class="col-md-6"><input class="form-control form-control-sm" name="motivo" maxlength="500" required placeholder="Perché la rimandi (il docente lo riceve per email)" aria-label="Motivo"></div>
             <div class="col-md-2"><button type="submit" name="rimanda_docente" value="1" class="btn btn-sm btn-outline-danger w-100">Rimanda al docente</button></div></form></details>
     <?php endif; ?>
@@ -482,7 +493,14 @@ $da_controllare_t = array_values(array_filter(\App\Core\App::per($conn)->get(\Ap
     $i = $inc_sel ?: ['id' => 0, 'bando_id' => (int)($_GET['bando'] ?? 0), 'genere' => 'M', 'cognome' => '', 'nome' => '', 'luogo_nascita' => '', 'data_nascita' => '', 'comune_residenza' => '', 'indirizzo' => '', 'civico' => '',
                       'codice_fiscale' => '', 'email' => '', 'telefono' => '', 'attivita' => '', 'ore' => '', 'periodo' => '', 'compenso' => '', 'docente_persona_id' => '', 'docente_nome' => '', 'docente_cognome' => '', 'docente_email' => '', 'docente_cf' => '', 'data_lettera' => date('Y-m-d'),
                       'docente_titolo' => 'Prof.', 'insegnamento_docente' => '', 'corso_laurea' => '', 'data_inizio' => '', 'data_fine' => ''];
-    if (!empty($_SESSION['incarico_post'])) { foreach ($_SESSION['incarico_post'] as $k => $v) if (array_key_exists($k, $i) && $k !== 'id') $i[$k] = $v; unset($_SESSION['incarico_post']); }
+    $post_righe = null;
+    if (!empty($_SESSION['incarico_post'])) {
+        $post_righe = is_array($_SESSION['incarico_post']['righe'] ?? null) ? array_values(array_filter($_SESSION['incarico_post']['righe'], 'is_array')) : null;
+        foreach ($_SESSION['incarico_post'] as $k => $v) if (array_key_exists($k, $i) && $k !== 'id') $i[$k] = $v; unset($_SESSION['incarico_post']);
+    }
+    // Le righe del modulo: quanto era stato scritto prima di un errore, altrimenti quelle salvate nella bozza, altrimenti una riga vuota
+    $righe_form = $post_righe ?: ($inc_sel ? \App\Tutorato\ServizioIncarichi::righeDellaLettera($inc_sel) : []);
+    if (!$righe_form) $righe_form = [[]];
     $b = bando_tutorato($conn, (int)$i['bando_id']);
     if (!$b): ?><div class="alert alert-warning">Scegli prima il bando.</div><?php else: ?>
     <nav class="small mb-2"><a href="<?php echo $base; ?>&amp;bando=<?php echo (int)$b['id']; ?>" class="text-decoration-none"><i class="fa fa-arrow-left me-1" aria-hidden="true"></i><?php echo $h($b['titolo']); ?></a></nav>
@@ -504,40 +522,103 @@ $da_controllare_t = array_values(array_filter(\App\Core\App::per($conn)->get(\Ap
             <div class="col-md-1"><label class="form-label small fw-bold" for="iCiv">N°</label><input class="form-control" id="iCiv" name="civico" value="<?php echo $h($i['civico']); ?>" maxlength="20"></div>
             <div class="col-md-2"><label class="form-label small fw-bold" for="iTel">Telefono</label><input class="form-control" id="iTel" name="telefono" value="<?php echo $h($i['telefono']); ?>" maxlength="40"></div>
         </div>
-        <h6 class="fw-bold mt-3">Incarico</h6>
-        <div class="row g-2">
-            <div class="col-md-6"><label class="form-label small fw-bold" for="iAtt">Attività da svolgere <span class="text-danger">*</span></label><textarea class="form-control" id="iAtt" name="attivita" rows="3" required maxlength="3000" placeholder="es. Tutorato di Chimica generale per gli studenti del primo anno del CdL in Biologia"><?php echo $h($i['attivita']); ?></textarea></div>
-            <div class="col-md-2"><label class="form-label small fw-bold" for="iOre">N. ore <span class="text-danger">*</span></label><input class="form-control" id="iOre" name="ore" value="<?php echo $h($i['ore'] !== '' && $i['ore'] !== null ? rtrim(rtrim((string)$i['ore'], '0'), '.') : ''); ?>" required inputmode="decimal"></div>
-            <div class="col-md-4"><label class="form-label small fw-bold" for="iPer">Periodo <span class="text-danger">*</span></label><input class="form-control" id="iPer" name="periodo" value="<?php echo $h($i['periodo']); ?>" required maxlength="255" placeholder="es. dal 01/11/2026 al 28/02/2027"></div>
-            <div class="col-md-3"><label class="form-label small fw-bold" for="iComp">Compenso (€, al netto degli oneri dell'Ente) <span class="text-danger">*</span></label><input class="form-control" id="iComp" name="compenso" value="<?php echo $h($i['compenso'] !== '' && $i['compenso'] !== null && is_numeric($i['compenso']) ? number_format((float)$i['compenso'], 2, ',', '.') : $i['compenso']); ?>" required inputmode="decimal" placeholder="es. 1.200,00"></div>
-            <div class="col-md-3"><label class="form-label small fw-bold" for="iDl">Data della lettera</label><input type="date" class="form-control" id="iDl" name="data_lettera" value="<?php echo $h($i['data_lettera']); ?>"></div>
-            <div class="col-md-3"><label class="form-label small fw-bold" for="iDi">Inizio delle attività</label><input type="date" class="form-control" id="iDi" name="data_inizio" value="<?php echo $h($i['data_inizio']); ?>"></div>
-            <div class="col-md-3"><label class="form-label small fw-bold" for="iDf">Fine delle attività</label><input type="date" class="form-control" id="iDf" name="data_fine" value="<?php echo $h($i['data_fine']); ?>"><div class="form-text">Serve per il registro e per i promemoria al tutor verso la fine.</div></div>
+        <h6 class="fw-bold mt-3">Insegnamenti <span class="small fw-normal text-secondary">(una riga per insegnamento, con il suo docente titolare: firma la presa visione in PAdES)</span></h6>
+        <?php
+        // Il pannello di ricerca nell'anagrafe si genera una volta sola: ogni riga ne riceve una copia con gli id suoi (le etichette puntano ai campi giusti)
+        $box_base = html_ricerca_personale($conn, 'Responsabile');
+        $box_id = preg_match('/id="(rp_[0-9a-f]+)g"/', $box_base, $m_box) ? $m_box[1] : '';
+        $box_riga = fn(string $n): string => $box_id !== '' ? str_replace($box_id, 'rp_t' . $n . '_', $box_base) : $box_base;
+        $riga_html = function (string $n, array $r) use ($h, $box_riga): string {
+            $v = fn(string $k): string => $h($r[$k] ?? '');
+            $ore_r = (string)($r['ore'] ?? '');
+            if (str_contains($ore_r, '.')) $ore_r = rtrim(rtrim($ore_r, '0'), '.');
+            $comp_r = (string)($r['compenso'] ?? '');
+            if ($comp_r !== '' && is_numeric($comp_r)) $comp_r = number_format((float)$comp_r, 2, ',', '.');
+            $titolo_r = ($r['docente_titolo'] ?? '') ?: 'Prof.';
+            $p = "righe[$n]";
+            ob_start(); ?>
+        <div class="border rounded p-2 mb-3 t-riga" data-n="<?php echo $h($n); ?>">
+            <div class="d-flex align-items-center mb-2 t-riga-testa d-none"><span class="fw-bold small">Insegnamento <span class="t-riga-n"></span></span>
+                <button type="button" class="btn btn-sm btn-outline-danger ms-auto" data-on-click="tutTogliRiga" data-args='["@this"]'><i class="fa fa-trash me-1" aria-hidden="true"></i>Togli</button></div>
+            <input type="hidden" name="<?php echo $p; ?>[insegnamento_id]" value="<?php echo $v('insegnamento_id'); ?>"><input type="hidden" name="<?php echo $p; ?>[insegnamento_codice]" value="<?php echo $v('insegnamento_codice'); ?>"><input type="hidden" name="<?php echo $p; ?>[ambito]" value="<?php echo $v('ambito'); ?>">
+            <div class="row g-2">
+                <div class="col-md-6"><label class="form-label small fw-bold" for="t<?php echo $h($n); ?>ins">Insegnamento di cui il docente è titolare</label><input class="form-control form-control-sm" id="t<?php echo $h($n); ?>ins" name="<?php echo $p; ?>[insegnamento]" value="<?php echo $v('insegnamento'); ?>" maxlength="255" placeholder="es. Chimica generale"></div>
+                <div class="col-md-6"><label class="form-label small fw-bold" for="t<?php echo $h($n); ?>cdl">Corso di laurea</label><input class="form-control form-control-sm" id="t<?php echo $h($n); ?>cdl" name="<?php echo $p; ?>[corso_laurea]" value="<?php echo $v('corso_laurea'); ?>" maxlength="255" placeholder="es. Scienze Biologiche"><div class="form-text">Per la dichiarazione di fine attività, che si compila da sola.</div></div>
+                <div class="col-md-6"><label class="form-label small fw-bold" for="t<?php echo $h($n); ?>att">Attività da svolgere <span class="text-danger">*</span></label><textarea class="form-control" id="t<?php echo $h($n); ?>att" name="<?php echo $p; ?>[attivita]" rows="3" required maxlength="3000" placeholder="es. Tutorato di Chimica generale per gli studenti del primo anno del CdL in Biologia"><?php echo $v('attivita'); ?></textarea></div>
+                <div class="col-md-2"><label class="form-label small fw-bold" for="t<?php echo $h($n); ?>ore">N. ore <span class="text-danger">*</span></label><input class="form-control" id="t<?php echo $h($n); ?>ore" name="<?php echo $p; ?>[ore]" value="<?php echo $h($ore_r); ?>" required inputmode="decimal"></div>
+                <div class="col-md-4"><label class="form-label small fw-bold" for="t<?php echo $h($n); ?>per">Periodo <span class="text-danger">*</span></label><input class="form-control" id="t<?php echo $h($n); ?>per" name="<?php echo $p; ?>[periodo]" value="<?php echo $v('periodo'); ?>" required maxlength="255" placeholder="es. dal 01/11/2026 al 28/02/2027"></div>
+                <div class="col-md-3"><label class="form-label small fw-bold" for="t<?php echo $h($n); ?>comp">Compenso (€, al netto degli oneri dell'Ente) <span class="text-danger">*</span></label><input class="form-control" id="t<?php echo $h($n); ?>comp" name="<?php echo $p; ?>[compenso]" value="<?php echo $h($comp_r); ?>" required inputmode="decimal" placeholder="es. 1.200,00"></div>
+                <div class="col-md-3"><label class="form-label small fw-bold" for="t<?php echo $h($n); ?>di">Inizio delle attività</label><input type="date" class="form-control" id="t<?php echo $h($n); ?>di" name="<?php echo $p; ?>[data_inizio]" value="<?php echo $v('data_inizio'); ?>"></div>
+                <div class="col-md-3"><label class="form-label small fw-bold" for="t<?php echo $h($n); ?>df">Fine delle attività</label><input type="date" class="form-control" id="t<?php echo $h($n); ?>df" name="<?php echo $p; ?>[data_fine]" value="<?php echo $v('data_fine'); ?>"><div class="form-text">Serve per il registro e per i promemoria al tutor verso la fine.</div></div>
+            </div>
+            <div class="fw-bold small mt-3 mb-1">Docente titolare <span class="fw-normal text-secondary">(firma la presa visione in PAdES)</span></div>
+            <?php echo $box_riga($n); ?>
+            <input type="hidden" class="d-pid" name="<?php echo $p; ?>[docente_persona_id]" value="<?php echo $v('docente_persona_id'); ?>">
+            <div class="small mb-1 d-anag"<?php echo ($r['docente_persona_id'] ?? '') !== '' ? '' : ' hidden'; ?>><span class="badge bg-success"><i class="fa fa-address-book me-1" aria-hidden="true"></i>dall'anagrafe</span></div>
+            <div class="row g-2">
+                <div class="col-md-2"><label class="form-label small fw-bold" for="t<?php echo $h($n); ?>dt">Titolo</label><select class="form-select form-select-sm" id="t<?php echo $h($n); ?>dt" name="<?php echo $p; ?>[docente_titolo]"><?php foreach (\App\Tutorato\Costanti::TITOLI_DOCENTE as $t): ?><option<?php echo $titolo_r === $t ? ' selected' : ''; ?>><?php echo $t; ?></option><?php endforeach; ?></select></div>
+                <div class="col-md-3"><label class="form-label small fw-bold" for="t<?php echo $h($n); ?>dn">Nome</label><input class="form-control form-control-sm i-doc d-nom" id="t<?php echo $h($n); ?>dn" name="<?php echo $p; ?>[docente_nome]" value="<?php echo $v('docente_nome'); ?>" maxlength="100"></div>
+                <div class="col-md-3"><label class="form-label small fw-bold" for="t<?php echo $h($n); ?>dc">Cognome</label><input class="form-control form-control-sm i-doc d-cog" id="t<?php echo $h($n); ?>dc" name="<?php echo $p; ?>[docente_cognome]" value="<?php echo $v('docente_cognome'); ?>" maxlength="100"></div>
+                <div class="col-md-4"><label class="form-label small fw-bold" for="t<?php echo $h($n); ?>de">Email</label><input type="email" class="form-control form-control-sm i-doc d-ema" id="t<?php echo $h($n); ?>de" name="<?php echo $p; ?>[docente_email]" value="<?php echo $v('docente_email'); ?>" maxlength="150"></div>
+                <div class="col-md-4"><label class="form-label small fw-bold" for="t<?php echo $h($n); ?>dcf">Codice fiscale</label><input class="form-control form-control-sm text-uppercase i-doc" id="t<?php echo $h($n); ?>dcf" name="<?php echo $p; ?>[docente_cf]" value="<?php echo $v('docente_cf'); ?>" maxlength="16"><div class="form-text">Se non è nell'anagrafe: serve per riconoscerlo all'accesso e nella firma.</div></div>
+            </div>
         </div>
-        <h6 class="fw-bold mt-3">Docente responsabile dell'attività <span class="small fw-normal text-secondary">(firma la presa visione in PAdES)</span></h6>
-        <?php echo html_ricerca_personale($conn, 'Responsabile'); ?>
-        <input type="hidden" name="docente_persona_id" id="iDocPid" value="<?php echo $h($i['docente_persona_id']); ?>">
-        <div class="small mb-1" id="iDocAn"<?php echo $i['docente_persona_id'] ? '' : ' hidden'; ?>><span class="badge bg-success"><i class="fa fa-address-book me-1" aria-hidden="true"></i>dall'anagrafe</span></div>
+            <?php return (string)ob_get_clean();
+        };
+        ?>
+        <div id="tRighe" data-prossimo="<?php echo count($righe_form); ?>">
+            <?php foreach ($righe_form as $n_r => $r_f) echo $riga_html((string)$n_r, (array)$r_f); ?>
+        </div>
+        <template id="tRigaModello"><?php echo $riga_html('__N__', []); ?></template>
+        <p class="mb-2"><button type="button" class="btn btn-sm btn-outline-primary fw-bold" data-on-click="tutAggiungiRiga"><i class="fa fa-plus me-1" aria-hidden="true"></i>Aggiungi un insegnamento</button>
+            <span class="small text-secondary ms-2">Con più insegnamenti la lettera ha una riga per ognuno e il totale; i docenti firmano uno dopo l'altro.</span></p>
         <div class="row g-2">
-            <div class="col-md-2"><label class="form-label small fw-bold" for="iDtit">Titolo</label><select class="form-select form-select-sm" id="iDtit" name="docente_titolo"><?php foreach (['Prof.', 'Prof.ssa', 'Dott.', 'Dott.ssa'] as $t): ?><option<?php echo ($i['docente_titolo'] ?: 'Prof.') === $t ? ' selected' : ''; ?>><?php echo $t; ?></option><?php endforeach; ?></select></div>
-            <div class="col-md-5"><label class="form-label small fw-bold" for="iIns">Insegnamento di cui è titolare</label><input class="form-control form-control-sm" id="iIns" name="insegnamento_docente" value="<?php echo $h($i['insegnamento_docente']); ?>" maxlength="255" placeholder="es. Chimica generale"></div>
-            <div class="col-md-5"><label class="form-label small fw-bold" for="iCdl">Corso di laurea</label><input class="form-control form-control-sm" id="iCdl" name="corso_laurea" value="<?php echo $h($i['corso_laurea']); ?>" maxlength="255" placeholder="es. Scienze Biologiche"><div class="form-text">Per la dichiarazione di fine attività, che si compila da sola.</div></div>
-            <div class="col-md-3"><label class="form-label small fw-bold" for="iDn2">Nome</label><input class="form-control form-control-sm i-doc" id="iDn2" name="docente_nome" value="<?php echo $h($i['docente_nome']); ?>" maxlength="100"></div>
-            <div class="col-md-3"><label class="form-label small fw-bold" for="iDc">Cognome</label><input class="form-control form-control-sm i-doc" id="iDc" name="docente_cognome" value="<?php echo $h($i['docente_cognome']); ?>" maxlength="100"></div>
-            <div class="col-md-3"><label class="form-label small fw-bold" for="iDe">Email</label><input type="email" class="form-control form-control-sm i-doc" id="iDe" name="docente_email" value="<?php echo $h($i['docente_email']); ?>" maxlength="150"></div>
-            <div class="col-md-3"><label class="form-label small fw-bold" for="iDcf">Codice fiscale</label><input class="form-control form-control-sm text-uppercase i-doc" id="iDcf" name="docente_cf" value="<?php echo $h($i['docente_cf']); ?>" maxlength="16"><div class="form-text">Se non è nell'anagrafe: serve per riconoscerlo all'accesso e nella firma.</div></div>
+            <div class="col-md-3"><label class="form-label small fw-bold" for="iDl">Data della lettera</label><input type="date" class="form-control" id="iDl" name="data_lettera" value="<?php echo $h($i['data_lettera']); ?>"></div>
         </div>
         <div class="mt-3 d-flex gap-2"><button type="submit" name="salva_incarico" value="1" class="btn btn-primary fw-bold"><i class="fa fa-save me-1" aria-hidden="true"></i>Salva</button>
             <a href="<?php echo $base; ?>&amp;bando=<?php echo (int)$b['id']; ?>" class="btn btn-outline-secondary">Annulla</a></div>
     </div></form>
     <script nonce="<?php echo csp_nonce(); ?>">
-    document.getElementById('formInc').addEventListener('persona-scelta', function (e) {
-        var p = e.detail;
-        document.getElementById('iDocPid').value = p.id; document.getElementById('iDocAn').hidden = false;
-        document.getElementById('iDc').value = p.cognome || ''; document.getElementById('iDn2').value = (p.nome || '').replace(new RegExp('\\s*' + (p.cognome || '') + '$', 'i'), '').trim();
-        document.getElementById('iDe').value = p.email || '';
-    });
-    document.querySelectorAll('.i-doc').forEach(function (x) { x.addEventListener('input', function () { document.getElementById('iDocPid').value = ''; document.getElementById('iDocAn').hidden = true; }); });
+    (function () {
+        var form = document.getElementById('formInc'), cont = document.getElementById('tRighe'), modello = document.getElementById('tRigaModello');
+        // Numero e «Togli» delle righe: l'intestazione di ogni riga si vede solo quando le righe sono più di una
+        function aggiorna() {
+            var righe = cont.querySelectorAll('.t-riga');
+            righe.forEach(function (r, k) {
+                r.querySelector('.t-riga-n').textContent = k + 1;
+                r.querySelector('.t-riga-testa').classList.toggle('d-none', righe.length < 2);
+            });
+        }
+        window.tutAggiungiRiga = function () {
+            var n = parseInt(cont.dataset.prossimo, 10) || 0, nuova = document.createElement('div');
+            cont.dataset.prossimo = n + 1;
+            nuova.innerHTML = modello.innerHTML.split('__N__').join(n);
+            var riga = nuova.firstElementChild;
+            cont.appendChild(riga);
+            if (window.attivaRicerchePersonali) window.attivaRicerchePersonali();
+            aggiorna();
+            var primo = riga.querySelector('input:not([type=hidden])'); if (primo) primo.focus();
+        };
+        window.tutTogliRiga = function (el) {
+            var riga = el.closest('.t-riga');
+            if (riga && cont.querySelectorAll('.t-riga').length > 1) { riga.remove(); aggiorna(); }
+        };
+        // La persona scelta nell'anagrafe riempie il docente della SUA riga
+        form.addEventListener('persona-scelta', function (e) {
+            var r = e.target.closest ? e.target.closest('.t-riga') : null; if (!r) return;
+            var p = e.detail;
+            r.querySelector('.d-pid').value = p.id; r.querySelector('.d-anag').hidden = false;
+            r.querySelector('.d-cog').value = p.cognome || ''; r.querySelector('.d-nom').value = (p.nome || '').replace(new RegExp('\\s*' + (p.cognome || '') + '$', 'i'), '').trim();
+            r.querySelector('.d-ema').value = p.email || '';
+        });
+        // Scritto a mano: non è più la persona dell'anagrafe
+        form.addEventListener('input', function (e) {
+            if (!e.target.classList || !e.target.classList.contains('i-doc')) return;
+            var r = e.target.closest('.t-riga'); if (!r) return;
+            r.querySelector('.d-pid').value = ''; r.querySelector('.d-anag').hidden = true;
+        });
+        aggiorna();
+    })();
     </script>
     <?php endif; ?>
     <?php if ($inc_sel): $iter_sel = \App\Tutorato\Costanti::iterValido($inc_sel['iter'] ?? ''); $presa_ok = !empty($inc_sel['presa_servizio_il']); ?>
@@ -589,7 +670,23 @@ $da_controllare_t = array_values(array_filter(\App\Core\App::per($conn)->get(\Ap
                     <dt class="col-sm-4">Attività</dt><dd class="col-sm-8"><?php echo nl2br($h($d['ATTIVITA'])); ?></dd>
                     <dt class="col-sm-4">Ore · periodo · compenso</dt><dd class="col-sm-8"><?php echo $h($d['ORE'] . ' ore · ' . $d['PERIODO'] . ' · ' . $d['COMPENSO']); ?></dd>
                     <dt class="col-sm-4">Decreti</dt><dd class="col-sm-8">Bando D.D. n. <?php echo $h($d['DECRETO_BANDO']); ?> · atti D.D. n. <?php echo $h($d['DECRETO_COMMISSIONE']); ?></dd>
-                    <dt class="col-sm-4">Responsabile dell'attività</dt><dd class="col-sm-8"><?php echo $h($d['FIRMA_DOCENTE']); ?> · <?php echo $h($i['docente_email']); ?><?php echo $i['docente_persona_id'] ? ' <span class="badge bg-light text-dark border">anagrafe</span>' : ''; ?></dd>
+                    <?php $ins_s = (array)($i['insegnamenti'] ?? []); $doc_s = (array)($i['docenti'] ?? []);
+                    if (count($ins_s) > 1): $doc_per_id = []; foreach ($doc_s as $dc_s) $doc_per_id[(string)$dc_s['id']] = $dc_s; ?>
+                        <dt class="col-sm-4">Insegnamenti</dt><dd class="col-sm-8"><?php foreach ($ins_s as $k_s => $r_s): $dc_r = $doc_per_id[(string)$r_s['docente_id']] ?? []; ?>
+                            <div><?php echo ($k_s + 1) . '. ' . $h(trim($r_s['insegnamento'] . ($r_s['corso_laurea'] !== '' ? ' (' . $r_s['corso_laurea'] . ')' : '')) ?: 'Insegnamento non indicato'); ?> – <?php echo $h(trim(($dc_r['titolo'] ?? '') . ' ' . ($dc_r['nome'] ?? '') . ' ' . ($dc_r['cognome'] ?? ''))); ?> · <?php echo $h(\App\Tutorato\DatiLettera::oreTesto($r_s['ore'])); ?> ore<?php echo $r_s['periodo'] !== '' ? ' · ' . $h($r_s['periodo']) : ''; ?></div>
+                        <?php endforeach; ?></dd>
+                    <?php endif; ?>
+                    <?php // Docenti con il loro stato di firma: «firmato il …» (tutorato_docenti.firmata_il), «tocca a lui/lei» (il primo che non ha firmato), «dopo»
+                    $in_firma_docenti = $i['stato'] === 'confermata'; $tocca_trovato = false; ?>
+                    <dt class="col-sm-4"><?php echo count($doc_s) > 1 ? 'Docenti responsabili' : "Responsabile dell'attività"; ?></dt><dd class="col-sm-8">
+                    <?php if (!$doc_s): ?><?php echo $h($d['FIRMA_DOCENTE']); ?> · <?php echo $h($i['docente_email']); ?><?php echo $i['docente_persona_id'] ? ' <span class="badge bg-light text-dark border">anagrafe</span>' : ''; ?>
+                    <?php else: foreach ($doc_s as $k_d => $dc_s):
+                        $firmato_il = (string)($dc_s['firmata_il'] ?? '');
+                        $stato_d = $firmato_il !== '' ? 'firmato il ' . date('d/m/Y H:i', strtotime($firmato_il)) : ($in_firma_docenti && !$tocca_trovato ? 'tocca a lui/lei' : (in_array($i['stato'], ['bozza', 'inviata', 'confermata'], true) ? 'dopo' : ''));
+                        if ($firmato_il === '' && $in_firma_docenti && !$tocca_trovato) $tocca_trovato = true; ?>
+                        <div><?php echo $h(trim(($dc_s['titolo'] ?? '') . ' ' . $dc_s['nome'] . ' ' . $dc_s['cognome'])); ?> · <?php echo $h($dc_s['email']); ?><?php echo (string)$dc_s['persona_id'] !== '' ? ' <span class="badge bg-light text-dark border">anagrafe</span>' : ''; ?>
+                            <?php if ($stato_d !== '' && (count($doc_s) > 1 || $firmato_il !== '' || $in_firma_docenti)): ?><span class="badge <?php echo $firmato_il !== '' ? 'bg-success' : ($stato_d === 'dopo' ? 'bg-secondary' : 'bg-warning text-dark'); ?>"><?php echo $h($stato_d); ?></span><?php endif; ?></div>
+                    <?php endforeach; endif; ?></dd>
                     <dt class="col-sm-4">Direttore</dt><dd class="col-sm-8"><?php echo $h($d['FIRMA_DIRETTORE']); ?> · <?php echo $h($i['direttore_email']); ?></dd>
                     <?php if ($firma_s): ?><dt class="col-sm-4">Accettazione</dt><dd class="col-sm-8">con <?php echo $h(METODI_ACCESSO[$firma_s['metodo']] ?? $firma_s['metodo']); ?><?php echo $firma_s['livello'] ? ' livello ' . (int)$firma_s['livello'] : ''; ?> il <?php echo date('d/m/Y H:i', strtotime($firma_s['confermata_il'])); ?><?php echo $firma_s['spid_code'] ? ' · spidCode ' . $h($firma_s['spid_code']) : ''; ?></dd><?php endif; ?>
                     <?php if ($i['protocollo'] !== ''): ?><dt class="col-sm-4">Protocollo</dt><dd class="col-sm-8"><?php echo $h($i['protocollo'] . ' del ' . date('d/m/Y', strtotime($i['protocollo_data'])) . ((string)($i['repertorio'] ?? '') !== '' ? ' · repertorio ' . $i['repertorio'] : '')); ?></dd><?php endif; ?>
@@ -668,14 +765,18 @@ $da_controllare_t = array_values(array_filter(\App\Core\App::per($conn)->get(\Ap
                             <button type="submit" name="protocolla" value="1" class="btn btn-sm btn-success fw-bold mt-1">Registra il protocollo</button></form></details>
                 </div></div>
             <?php endif; ?>
-            <?php if (in_array($chiave_i, ['confermata', 'firmata_docente'], true)): $chi = $i['stato'] === 'confermata' ? 'del docente' : 'del direttore'; ?>
+            <?php if (in_array($chiave_i, ['confermata', 'firmata_docente'], true)):
+                // I docenti firmano uno dopo l'altro: il pulsante e il PDF caricato valgono per il docente di turno (con più docenti si dice chi è)
+                $turno_p = $i['stato'] === 'confermata' ? \App\Tutorato\ServizioIncarichi::docenteDiTurno($i) : null;
+                $n_doc_p = count(\App\Tutorato\ServizioIncarichi::docentiDellaLettera($i));
+                $chi = $i['stato'] === 'confermata' ? ($turno_p && $n_doc_p > 1 ? 'del docente ' . trim(($turno_p['titolo'] ?: 'Prof.') . ' ' . $turno_p['nome'] . ' ' . $turno_p['cognome']) . ' (' . (int)$turno_p['ordine'] . ' di ' . $n_doc_p . ')' : 'del docente') : 'del direttore'; ?>
                 <form method="POST" enctype="multipart/form-data" class="card border-0 shadow-sm mb-3"><div class="card-body"><?php csrf_field(); ?><input type="hidden" name="incarico_id" value="<?php echo (int)$i['id']; ?>">
                     <h6 class="fw-bold">In attesa della firma <?php echo $chi; ?></h6>
                     <p class="small text-secondary">Ha ricevuto l'email con il link per firmare. Se ti invia il PDF firmato (PAdES), caricalo qui: deve essere la lettera scaricata dal portale con la sua firma aggiunta.</p>
                     <input type="file" name="pdf_firmato" class="form-control form-control-sm mb-2" accept=".pdf,application/pdf" required aria-label="PDF firmato">
                     <button type="submit" name="carica_firmato" value="1" class="btn btn-sm btn-primary fw-bold"><i class="fa fa-upload me-1" aria-hidden="true"></i>Carica la firma <?php echo $chi; ?></button>
                     <div class="border-top mt-3 pt-2">
-                        <?php $dal_firma = $i['stato'] === 'confermata' ? $i['confermata_il'] : $i['firmata_docente_il']; ?>
+                        <?php $dal_firma = $i['stato'] === 'confermata' ? (($turno_p['attesa_dal'] ?? '') ?: $i['confermata_il']) : $i['firmata_docente_il']; ?>
                         <div class="small text-secondary mb-1">In attesa da <?php echo $dal_firma ? max(0, (int)floor((time() - strtotime($dal_firma)) / 86400)) . ' giorni (dal ' . date('d/m/Y', strtotime($dal_firma)) . ')' : 'poco'; ?><?php echo $i['sollecito_il'] ? ' · ultimo sollecito il ' . date('d/m/Y H:i', strtotime($i['sollecito_il'])) : ''; ?></div>
                         <button type="submit" name="sollecita_firma" value="1" class="btn btn-sm btn-outline-warning fw-bold" formnovalidate data-confirm="Rimandare subito l'email per la firma <?php echo $chi; ?>?"><i class="fa fa-bell me-1" aria-hidden="true"></i>Sollecita <?php echo $i['stato'] === 'confermata' ? 'il docente' : 'il direttore'; ?></button>
                     </div>
@@ -729,6 +830,18 @@ $da_controllare_t = array_values(array_filter(\App\Core\App::per($conn)->get(\Ap
                                 <td><span class="badge" style="background:<?php echo STATI_REGISTRO[$r['stato']][1]; ?>;"><?php echo $h(STATI_REGISTRO[$r['stato']][0]); ?></span></td></tr><?php endforeach; ?>
                             </tbody></table></details>
                     <?php else: ?><p class="small text-secondary">Il tutor non ha ancora segnato attività nel registro.</p><?php endif; ?>
+                    <?php $docenti_f = \App\Tutorato\ServizioIncarichi::docentiDellaLettera($i); $piu_f = count($docenti_f) > 1;
+                    $nome_f = static fn ($d) => trim(($d['titolo'] ?: 'Prof.') . ' ' . $d['nome'] . ' ' . $d['cognome']); ?>
+                    <?php if ($piu_f): // una dichiarazione per docente ?>
+                    <ul class="list-unstyled small mb-2">
+                        <?php foreach ($docenti_f as $d_f): $st_f = (string)$d_f['fine_stato']; $pronto_f = in_array($st_f, ['da_firmare', 'firmata', 'protocollata'], true);
+                            [$reg_df] = \App\Tutorato\ServizioRegistroTutorato::parteDelDocente($i, $reg, $d_f); $o_f = ore_registro($reg_df); ?>
+                        <li class="border-top py-1"><strong><?php echo $h($nome_f($d_f)); ?></strong> · <?php echo ore_testo($o_f['approvata']); ?> ore approvate<?php echo $o_f['inviata'] > 0 ? ', ' . ore_testo($o_f['inviata']) . ' da approvare' : ''; ?> ·
+                            <?php echo ['' => 'in corso', 'richiesta' => 'deve confermare', 'da_firmare' => 'deve firmare', 'firmata' => 'firmata', 'protocollata' => 'firmata'][$st_f] ?? ''; ?> ·
+                            <a href="<?php echo $base; ?>&amp;incarico=<?php echo (int)$i['id']; ?>&amp;docente=<?php echo (int)$d_f['id']; ?>&amp;file=<?php echo $pronto_f ? 'fine&amp;scarica=1' : 'fine_anteprima'; ?>"<?php echo $pronto_f ? '' : ' target="_blank" rel="noopener"'; ?>><?php echo $pronto_f ? 'dichiarazione' . ($st_f === 'da_firmare' ? ' (da firmare)' : ' firmata') : 'anteprima'; ?></a></li>
+                        <?php endforeach; ?>
+                    </ul>
+                    <?php else: ?>
                     <div class="d-flex flex-wrap gap-2 mb-2">
                         <?php if (in_array($fs, ['da_firmare', 'firmata', 'protocollata'], true)): ?>
                             <a class="btn btn-sm btn-primary fw-bold" href="<?php echo $base; ?>&amp;incarico=<?php echo (int)$i['id']; ?>&amp;file=fine&amp;scarica=1"><i class="fa fa-download me-1" aria-hidden="true"></i>Dichiarazione di fine attività<?php echo $fs === 'da_firmare' ? ' (da firmare)' : ' firmata'; ?></a>
@@ -736,6 +849,7 @@ $da_controllare_t = array_values(array_filter(\App\Core\App::per($conn)->get(\Ap
                             <a class="btn btn-sm btn-outline-secondary" href="<?php echo $base; ?>&amp;incarico=<?php echo (int)$i['id']; ?>&amp;file=fine_anteprima" target="_blank" rel="noopener"><i class="fa fa-file-pdf me-1" aria-hidden="true"></i>Anteprima della dichiarazione</a>
                         <?php endif; ?>
                     </div>
+                    <?php endif; ?>
                     <?php if (in_array($fs, ['', 'richiesta', 'da_firmare'], true)):
                         $ultimo_ev = [];
                         foreach (\App\Core\App::per($conn)->get(\App\Tutorato\ServizioIncarichi::class)->eventi((int)$i['id']) as $ev_p) {
@@ -748,7 +862,11 @@ $da_controllare_t = array_values(array_filter(\App\Core\App::per($conn)->get(\Ap
                                 <?php if ($fs === ''): ?>
                                     <button type="submit" name="invita_registro" value="1" class="btn btn-sm btn-outline-primary"><i class="fa fa-bell me-1" aria-hidden="true"></i>Invita a compilare il registro</button>
                                 <?php endif; ?>
-                                <?php if ($fs === 'da_firmare'): ?>
+                                <?php if ($piu_f): foreach ($docenti_f as $d_f): $st_f = (string)$d_f['fine_stato'];
+                                    if (in_array($st_f, ['firmata', 'protocollata'], true)) continue;
+                                    [$reg_df] = \App\Tutorato\ServizioRegistroTutorato::parteDelDocente($i, $reg, $d_f); $o_f = ore_registro($reg_df); $pronta_f = $o_f['inviata'] <= 0 && $o_f['approvata'] > 0; ?>
+                                    <button type="submit" name="invia_fine_docente" value="d<?php echo (int)$d_f['id']; ?>" class="btn btn-sm btn-outline-primary"<?php echo $st_f === 'da_firmare' ? '' : ($pronta_f ? ' data-confirm="Il portale prepara la dichiarazione di fine attività con le ore approvate di questo docente e la manda per la firma. Procedere?"' : ' disabled title="Servono sue ore approvate e nessuna da approvare"'); ?>><i class="fa fa-file-signature me-1" aria-hidden="true"></i><?php echo $h(($st_f === 'da_firmare' ? 'Rimanda l\'email per la firma a ' : 'Invia la fine attività a ') . $nome_f($d_f)); ?></button>
+                                <?php endforeach; elseif ($fs === 'da_firmare'): ?>
                                     <button type="submit" name="invia_fine_docente" value="1" class="btn btn-sm btn-outline-primary"><i class="fa fa-paper-plane me-1" aria-hidden="true"></i>Rimanda al docente l'email per la firma</button>
                                 <?php else: ?>
                                     <button type="submit" name="invia_fine_docente" value="1" class="btn btn-sm btn-outline-primary"<?php echo $fine_pronta ? ' data-confirm="Il portale prepara la dichiarazione di fine attività con le ore approvate e la manda al docente per la firma. Procedere?"' : ' disabled title="Servono ore approvate e nessuna ora ancora da approvare"'; ?>><i class="fa fa-file-signature me-1" aria-hidden="true"></i>Invia al docente la fine attività da firmare</button>
@@ -756,10 +874,12 @@ $da_controllare_t = array_values(array_filter(\App\Core\App::per($conn)->get(\Ap
                             </div>
                             <?php if (isset($ultimo_ev['invito_registro']) && $fs === ''): ?><div class="form-text">Ultimo invito al tutor: <?php echo date('d/m/Y H:i', strtotime($ultimo_ev['invito_registro'])); ?></div><?php endif; ?>
                             <?php if (isset($ultimo_ev['fine_al_docente'])): ?><div class="form-text">Ultimo invio al docente: <?php echo date('d/m/Y H:i', strtotime($ultimo_ev['fine_al_docente'])); ?></div><?php endif; ?>
-                            <?php if ($fs !== 'da_firmare' && !$fine_pronta): ?><div class="form-text">Il pulsante per il docente si attiva quando le ore del registro sono tutte approvate.</div><?php endif; ?>
+                            <?php if (!$piu_f && $fs !== 'da_firmare' && !$fine_pronta): ?><div class="form-text">Il pulsante per il docente si attiva quando le ore del registro sono tutte approvate.</div><?php endif; ?>
                         </form>
                     <?php endif; ?>
-                    <?php if (in_array($fs, ['', 'richiesta'], true)): ?>
+                    <?php if (in_array($fs, ['', 'richiesta'], true) && ($piu_f || \App\Tutorato\DatiLettera::piuRighe($i))): ?>
+                        <p class="small text-secondary border-top pt-2 mb-0">La dichiarazione si compila da sola con gli insegnamenti della lettera<?php echo $piu_f ? ', una per docente' : ''; ?>.</p>
+                    <?php elseif (in_array($fs, ['', 'richiesta'], true)): ?>
                         <form method="POST" class="border-top pt-2"><?php csrf_field(); ?><input type="hidden" name="incarico_id" value="<?php echo (int)$i['id']; ?>">
                             <div class="small fw-bold mb-1">Dati per la dichiarazione (si compila da sola)</div>
                             <div class="row g-1">
@@ -774,6 +894,8 @@ $da_controllare_t = array_values(array_filter(\App\Core\App::per($conn)->get(\Ap
                     <?php elseif ($fs === 'da_firmare'): ?>
                         <form method="POST" enctype="multipart/form-data" class="border-top pt-2"><?php csrf_field(); ?><input type="hidden" name="incarico_id" value="<?php echo (int)$i['id']; ?>">
                             <p class="small text-secondary mb-1">Il docente ha il link per firmare. Se ti manda il PDF firmato in PAdES, caricalo qui.</p>
+                            <?php if ($piu_f): ?><select name="fine_docente" class="form-select form-select-sm mb-2" required aria-label="Di quale docente è la dichiarazione"><option value="">Di quale docente?</option>
+                                <?php foreach ($docenti_f as $d_f): if ((string)$d_f['fine_stato'] !== 'da_firmare') continue; ?><option value="<?php echo (int)$d_f['id']; ?>"><?php echo $h($nome_f($d_f)); ?></option><?php endforeach; ?></select><?php endif; ?>
                             <input type="file" name="pdf_firmato" class="form-control form-control-sm mb-2" accept=".pdf,application/pdf" required aria-label="Dichiarazione firmata">
                             <button type="submit" name="carica_fine_firmata" value="1" class="btn btn-sm btn-primary fw-bold"><i class="fa fa-upload me-1" aria-hidden="true"></i>Carica la dichiarazione firmata</button>
                         </form>
@@ -834,7 +956,7 @@ $da_controllare_t = array_values(array_filter(\App\Core\App::per($conn)->get(\Ap
     <nav class="small mb-2"><a href="<?php echo $base; ?>&amp;bando=<?php echo (int)$b['id']; ?>" class="text-decoration-none"><i class="fa fa-arrow-left me-1" aria-hidden="true"></i><?php echo $h($b['titolo']); ?></a></nav>
     <div class="card border-0 shadow-sm mb-3"><div class="card-body">
         <h5 class="fw-bold">Importa i vincitori dal decreto di approvazione atti</h5>
-        <p class="small text-secondary mb-2">Carica il Word (.docx) del decreto: il portale legge la tabella dei vincitori dell'<strong>ART. 2</strong> (cognome, nome, corso di laurea, insegnamento, ore, periodo, compenso), abbina ogni riga a un <strong>insegnamento dell'anagrafe di Ateneo</strong> (con codice, corso e <strong>docente titolare</strong>) e crea le lettere in <strong>bozza</strong>. Nel decreto non ci sono codice fiscale ed email: si completano qui sotto o dopo, nella lettera.</p>
+        <p class="small text-secondary mb-2">Carica il Word (.docx) del decreto: il portale legge la tabella dei vincitori dell'<strong>ART. 2</strong> (cognome, nome, corso di laurea, insegnamento, ore, periodo, compenso), abbina ogni riga a un <strong>insegnamento dell'anagrafe di Ateneo</strong> (con codice, corso e <strong>docente titolare</strong>) e crea le lettere in <strong>bozza</strong>: <strong>una per vincitore</strong>, con un insegnamento per riga. Nel decreto non ci sono codice fiscale ed email: si completano qui sotto o dopo, nella lettera.</p>
         <form method="POST" enctype="multipart/form-data" class="d-flex flex-wrap gap-2 align-items-end"><?php csrf_field(); ?><input type="hidden" name="bando_id" value="<?php echo (int)$b['id']; ?>">
             <div><label class="form-label small fw-bold mb-0" for="gradFile">Decreto in Word (.docx)</label><input type="file" class="form-control form-control-sm" id="gradFile" name="graduatoria" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" required></div>
             <button type="submit" name="anteprima_graduatoria" value="1" class="btn btn-primary fw-bold"><i class="fa fa-magnifying-glass me-1" aria-hidden="true"></i>Leggi e mostra l'anteprima</button></form>
@@ -843,16 +965,23 @@ $da_controllare_t = array_values(array_filter(\App\Core\App::per($conn)->get(\Ap
     <?php elseif ($an && $an['righe']): ?>
         <?php if ($an['decreti']): ?><p class="small text-secondary">Dal decreto: bando D.D. n. <?php echo $h($an['decreti']['bando'] ?? ''); ?><?php echo !empty($an['decreti']['commissione']) ? ' · commissione D.D. n. ' . $h($an['decreti']['commissione']) : ''; ?> (nel bando: D.D. n. <?php echo $h($b['decreto_bando']); ?>).</p><?php endif; ?>
         <form method="POST"><?php csrf_field(); ?><input type="hidden" name="bando_id" value="<?php echo (int)$b['id']; ?>">
-        <div class="alert alert-info small py-2"><?php echo count($an['righe']); ?> vincitori letti. Controlla l'<strong>insegnamento</strong> abbinato (cambiandolo cambia anche il docente titolare, che puoi correggere), il genere (M/F) e completa codice fiscale ed email se li hai.</div>
+        <?php $vincitori_g = count(array_unique(array_column($an['righe'], 'capogruppo'))); ?>
+        <div class="alert alert-info small py-2"><?php echo $vincitori_g; ?> vincitori letti<?php echo $vincitori_g < count($an['righe']) ? ' (' . count($an['righe']) . ' insegnamenti: chi è su più righe ha una lettera sola)' : ''; ?>. Controlla l'<strong>insegnamento</strong> abbinato (cambiandolo cambia anche il docente titolare, che puoi correggere), il genere (M/F) e completa codice fiscale ed email se li hai.</div>
         <div class="card border-0 shadow-sm"><div class="table-responsive"><table class="table table-sm align-middle small mb-0 ui-minw-1250">
             <thead class="table-light"><tr><th></th><th>Vincitore</th><th>Corso e insegnamento (anagrafe di Ateneo)</th><th>Ore · periodo · compenso</th><th>Docente titolare</th></tr></thead><tbody>
-            <?php foreach ($an['righe'] as $n => $r): $p = "r[$n]"; ?>
+            <?php foreach ($an['righe'] as $n => $r): $p = "r[$n]"; $segue = $r['capogruppo'] !== $n; ?>
                 <tr<?php echo $r['duplicato'] ? ' class="table-secondary"' : ''; ?>>
-                    <td><input type="checkbox" class="form-check-input" name="<?php echo $p; ?>[includi]" value="1"<?php echo $r['duplicato'] ? '' : ' checked'; ?> aria-label="Importa la riga <?php echo $n + 1; ?>"><?php echo $r['duplicato'] ? '<div class="text-secondary">già presente</div>' : ''; ?></td>
-                    <td class="ui-minw-260"><div class="d-flex gap-1 mb-1"><input class="form-control form-control-sm" name="<?php echo $p; ?>[cognome]" value="<?php echo $h($r['cognome']); ?>" placeholder="Cognome" aria-label="Cognome" maxlength="100"><input class="form-control form-control-sm" name="<?php echo $p; ?>[nome]" value="<?php echo $h($r['nome']); ?>" placeholder="Nome" aria-label="Nome" maxlength="100">
+                    <td><input type="checkbox" class="form-check-input" name="<?php echo $p; ?>[includi]" value="1"<?php echo $r['duplicato'] ? '' : ' checked'; ?> aria-label="Importa la riga <?php echo $n + 1; ?>"><?php echo $r['duplicato'] ? '<div class="text-secondary">già presente</div>' : ''; ?>
+                        <?php if ($segue): ?><input type="hidden" name="<?php echo $p; ?>[stessa_di]" value="<?php echo (int)$r['capogruppo']; ?>"><?php endif; ?></td>
+                    <?php if (!$segue): // i dati del vincitore una volta sola, accanto a tutti i suoi insegnamenti ?>
+                    <td class="ui-minw-260" rowspan="<?php echo (int)$r['nel_gruppo']; ?>"><div class="d-flex gap-1 mb-1"><input class="form-control form-control-sm" name="<?php echo $p; ?>[cognome]" value="<?php echo $h($r['cognome']); ?>" placeholder="Cognome" aria-label="Cognome" maxlength="100"><input class="form-control form-control-sm" name="<?php echo $p; ?>[nome]" value="<?php echo $h($r['nome']); ?>" placeholder="Nome" aria-label="Nome" maxlength="100">
                             <select class="form-select form-select-sm ui-w-68" name="<?php echo $p; ?>[genere]" aria-label="Genere"><option>M</option><option>F</option></select></div>
                         <div class="d-flex gap-1"><input class="form-control form-control-sm text-uppercase" name="<?php echo $p; ?>[codice_fiscale]" placeholder="Codice fiscale" aria-label="Codice fiscale" maxlength="16"><input type="email" class="form-control form-control-sm" name="<?php echo $p; ?>[email]" placeholder="Email" aria-label="Email"></div>
-                        <div class="text-secondary mt-1"><?php echo $h($r['ambito']); ?></div></td>
+                        <div class="text-secondary mt-1"><?php echo $h(implode(' · ', array_unique(array_column(array_slice($an['righe'], $n, $r['nel_gruppo']), 'ambito')))); ?></div>
+                        <?php if ($r['nuovi'] && $r['bozza'] !== ''): ?><div class="text-primary-emphasis fw-bold mt-1"><i class="fa fa-layer-group me-1" aria-hidden="true"></i>Ha già una lettera in bozza (<?php echo $h($r['bozza']); ?>): gli insegnamenti spuntati si aggiungono a quella.</div>
+                        <?php elseif ($r['nuovi'] && $r['inviata'] !== ''): ?><div class="text-warning-emphasis fw-bold mt-1"><i class="fa fa-triangle-exclamation me-1" aria-hidden="true"></i>La sua lettera <?php echo $h($r['inviata']); ?> è già stata inviata: se ne prepara una nuova.</div>
+                        <?php elseif ($r['nuovi'] > 1): ?><div class="fw-bold mt-1"><i class="fa fa-layer-group me-1" aria-hidden="true"></i>Una lettera con <?php echo (int)$r['nuovi']; ?> insegnamenti.</div><?php endif; ?></td>
+                    <?php endif; ?>
                     <td class="ui-minw-330"><div class="text-secondary mb-1">Nel decreto: <?php echo $h($r['corso'] . ' – ' . $r['insegnamento']); ?></div>
                         <input type="hidden" name="<?php echo $p; ?>[ambito]" value="<?php echo $h($r['ambito']); ?>"><input type="hidden" name="<?php echo $p; ?>[corso]" value="<?php echo $h($r['corso']); ?>"><input type="hidden" name="<?php echo $p; ?>[insegnamento]" value="<?php echo $h($r['insegnamento']); ?>">
                         <select class="form-select form-select-sm ins-sel" name="<?php echo $p; ?>[insegnamento_id]" aria-label="Insegnamento dell'anagrafe">

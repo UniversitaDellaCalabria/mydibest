@@ -16,7 +16,7 @@ use Tests\Integration\DatabaseDiProva;
  */
 final class EmailNonVerificataTest extends DatabaseDiProva
 {
-    private const REALI = ['uffici', 'uffici_persone', 'didattica_consigli_persone', 'pratiche_conferme', 'pratiche_firme', 'risorse_responsabili', 'tutorato_incarichi', 'convenzioni_compilate', 'convenzioni_tesi'];
+    private const REALI = ['uffici', 'uffici_persone', 'didattica_consigli_persone', 'pratiche_conferme', 'pratiche_firme', 'risorse_responsabili', 'tutorato_incarichi', 'tutorato_docenti', 'convenzioni_compilate', 'convenzioni_tesi'];
 
     protected function tabelle(): array
     {

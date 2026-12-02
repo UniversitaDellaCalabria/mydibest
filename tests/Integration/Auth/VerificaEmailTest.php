@@ -25,7 +25,8 @@ final class VerificaEmailTest extends DatabaseDiProva
                 ruolo_id INT DEFAULT 5, ruoli_secondari VARCHAR(100) DEFAULT '', email_personalizzata TINYINT DEFAULT 0, email_verificata_il DATETIME NULL, persona_id VARCHAR(80) NULL)",
             'verifiche_email' => 'CREATE TABLE verifiche_email (utente_id INT NOT NULL PRIMARY KEY, email VARCHAR(150) NOT NULL, codice_hash CHAR(64) NOT NULL, scade_il DATETIME NOT NULL,
                 tentativi TINYINT NOT NULL DEFAULT 0, invii TINYINT NOT NULL DEFAULT 1, creata_il DATETIME NOT NULL)',
-            'tutorato_incarichi' => "CREATE TABLE tutorato_incarichi (id INT AUTO_INCREMENT PRIMARY KEY, docente_email VARCHAR(150) DEFAULT '', direttore_email VARCHAR(150) DEFAULT '')",
+            'tutorato_incarichi' => "CREATE TABLE tutorato_incarichi (id INT AUTO_INCREMENT PRIMARY KEY, bando_id INT NOT NULL, docente_email VARCHAR(150) DEFAULT '')",
+            'tutorato_bandi' => "CREATE TABLE tutorato_bandi (id INT AUTO_INCREMENT PRIMARY KEY, direttore_email VARCHAR(150) DEFAULT '')",
             'pratiche_conferme' => "CREATE TABLE pratiche_conferme (id INT AUTO_INCREMENT PRIMARY KEY, email VARCHAR(150) DEFAULT '')",
             'personale_ateneo' => "CREATE TABLE personale_ateneo (id VARCHAR(80) PRIMARY KEY, email VARCHAR(150) DEFAULT '')",
         ];
@@ -218,14 +219,16 @@ final class VerificaEmailTest extends DatabaseDiProva
     {
         $this->db->esegui("INSERT INTO utenti (id, nome, cognome, email, email_personalizzata, email_verificata_il, persona_id) VALUES
             (10, 'Furbo', 'Uno', 'prof@unical.it', 1, NULL, NULL), (11, 'Onesto', 'Due', 'mio@gmail.com', 1, NULL, NULL),
-            (12, 'Verificato', 'Tre', 'prof2@unical.it', 1, '2026-10-30 09:00:00', NULL), (13, 'Prof', 'Quattro', 'p4@unical.it', 1, NULL, 'P4')");
-        $this->db->esegui("INSERT INTO tutorato_incarichi (docente_email) VALUES ('Prof@unical.it'), ('prof2@unical.it')");
+            (12, 'Verificato', 'Tre', 'prof2@unical.it', 1, '2026-10-30 09:00:00', NULL), (13, 'Prof', 'Quattro', 'p4@unical.it', 1, NULL, 'P4'), (14, 'Vice', 'Cinque', 'dire@unical.it', 1, NULL, NULL)");
+        $this->db->esegui("INSERT INTO tutorato_bandi (id, direttore_email) VALUES (1, 'Dire@unical.it')");
+        $this->db->esegui("INSERT INTO tutorato_incarichi (bando_id, docente_email) VALUES (1, 'Prof@unical.it'), (1, 'prof2@unical.it')");
         $this->db->esegui("INSERT INTO personale_ateneo (id, email) VALUES ('P4', 'p4@unical.it')");
         $c = new ControlloEmailPersonalizzate($this->db);
         $sospette = $c->elenco();
-        self::assertSame([10], array_column($sospette, 'id'), 'solo chi ha l\'email di un docente senza averla verificata (non la propria scheda di anagrafe)');
-        self::assertSame(['docente o Direttore di un incarico di tutorato'], $sospette[0]['dove']);
-        self::assertSame([11, 13, 10], array_column($c->elenco(false), 'id'), 'con --tutte anche le altre non verificate, in ordine di cognome');
+        self::assertSame([14, 10], array_column($sospette, 'id'), 'solo chi ha l\'email di un docente o del Direttore del bando senza averla verificata (non la propria scheda di anagrafe)');
+        self::assertSame(['docente o Direttore di un incarico di tutorato'], $sospette[0]['dove'], 'il Direttore sta nel bando, non nella lettera');
+        self::assertSame(['docente o Direttore di un incarico di tutorato'], $sospette[1]['dove']);
+        self::assertSame([14, 11, 13, 10], array_column($c->elenco(false), 'id'), 'con --tutte anche le altre non verificate, in ordine di cognome');
         self::assertSame(1, $c->azzera([10, 12]), 'si azzera solo chi non ha verificato');
         self::assertSame([null, 0], array_values(array_map(fn ($v) => is_numeric($v) ? (int) $v : $v, $this->db->riga('SELECT email, email_personalizzata FROM utenti WHERE id = 10'))));
         self::assertSame('prof2@unical.it', $this->db->valore('SELECT email FROM utenti WHERE id = 12'));

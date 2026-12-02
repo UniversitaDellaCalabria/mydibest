@@ -6,7 +6,6 @@ namespace App\Portale;
 
 use App\Didattica\ConfermeInBlocco;
 use App\Firme\ScrivaniaFirme;
-use App\Iscrizioni\AreaPersonaleRepository;
 use App\Tutorato\ServizioRegistroTutorato;
 
 /**
@@ -20,8 +19,7 @@ final class ApprovazioniDocente
     public function __construct(
         private ScrivaniaFirme $firme,
         private ConfermeInBlocco $conferme,
-        private ServizioRegistroTutorato $registri,
-        private AreaPersonaleRepository $area
+        private ServizioRegistroTutorato $registri
     ) {
     }
 
@@ -55,7 +53,7 @@ final class ApprovazioniDocente
         }
         try {
             foreach ($this->registri->incarichiRegistro($utente) as $i) {
-                if ($i['_ruolo'] === 'docente' && ($i['fine_stato'] === 'richiesta' || $this->area->registriTutoratoInviati((int) $i['id']) > 0)) {
+                if ($this->registri->daControllare($i)) {
                     ++$out['registri'];
                 }
             }

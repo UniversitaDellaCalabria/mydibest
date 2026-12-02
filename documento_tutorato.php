@@ -1,6 +1,6 @@
 <?php
 // documento_tutorato.php - Scarica un documento del tutorato (serve l'accesso). I file stanno in cartelle bloccate al web.
-//   ?i=ID&f=decreto_bando|decreto_commissione|decreto_atti|unilav|lettera|registro|fine|dichiarazione   documento di una pratica
+//   ?i=ID&f=decreto_bando|decreto_commissione|decreto_atti|unilav|lettera|registro|fine|dichiarazione   documento di una pratica (con più docenti anche fine_2, fine_3)
 //   ?b=ID&f=decreto_bando|decreto_commissione|decreto_atti                                               decreto di un bando (referente)
 // Permessi: referente del tutorato e amministratori (tutto tranne la dichiarazione individuale, che ha l'IBAN), ufficio pagamenti
 // (le pratiche che gli sono state passate), tutor (le sue). La dichiarazione si apre solo da tutor e ufficio, il file SCAFIS
@@ -12,7 +12,7 @@ $nega = function (string $msg = 'Documento non disponibile.'): never {
     http_response_code(404);
     exit($msg);
 };
-$f = preg_replace('/[^a-z_]/', '', (string)($_GET['f'] ?? ''));
+$f = preg_replace('/[^a-z0-9_]/', '', (string)($_GET['f'] ?? ''));
 $referente = $is_full_admin || ha_modulo($conn, (int)$u_id, 'didattica') || utente_operatore_ufficio($conn, $user_info, 'bandi');
 $pag = \App\Core\App::per($conn)->get(\App\Tutorato\ServizioPagamenti::class);
 

@@ -131,19 +131,25 @@ final class StoricoFirme
         $out = [];
         foreach ($this->db->righe(
             "SELECT i.*, b.direttore_persona_id, b.direttore_nome, b.direttore_email, b.direttore_cf FROM tutorato_incarichi i JOIN tutorato_bandi b ON b.id = i.bando_id
-             WHERE i.firmata_docente_il >= ? OR i.firmata_direttore_il >= ? OR i.fine_firmata_il >= ?",
-            [$dal, $dal, $dal]
+             WHERE i.firmata_docente_il >= ? OR i.firmata_direttore_il >= ? OR i.fine_firmata_il >= ?
+                OR EXISTS (SELECT 1 FROM tutorato_docenti d WHERE d.incarico_id = i.id AND (d.firmata_il >= ? OR d.fine_firmata_il >= ?))",
+            [$dal, $dal, $dal, $dal, $dal]
         ) as $i) {
             $tutor = trim((string) $i['cognome'] . ' ' . (string) $i['nome']);
-            $parti = [
-                ['firmata_docente_il', 'docente', 'Lettera di incarico · tutor ' . $tutor, 'incarico ' . $i['codice'] . ' · firmata dal docente responsabile'],
-                ['firmata_direttore_il', 'direttore', 'Lettera di incarico · tutor ' . $tutor, 'incarico ' . $i['codice'] . ' · firmata dal Direttore'],
-                ['fine_firmata_il', 'docente', 'Fine attività · tutor ' . $tutor, 'incarico ' . $i['codice'] . ' · dichiarazione firmata dal docente'],
-            ];
-            foreach ($parti as [$colonna, $ruolo, $titolo, $dettaglio]) {
-                if (!empty($i[$colonna]) && (string) $i[$colonna] >= $dal && $this->lettere->firmatario($i, $ruolo, $u)) {
-                    $out[] = ['tipo' => 'tutorato', 'titolo' => $titolo, 'dettaglio' => $dettaglio, 'quando' => (string) $i[$colonna]];
+            // Una voce per docente che ha firmato la lettera (firmano uno dopo l'altro, in giorni diversi)
+            $docenti = ServizioIncarichi::docentiDellaLettera($i + ['docenti' => $this->db->righe('SELECT * FROM tutorato_docenti WHERE incarico_id = ? ORDER BY ordine, id', [(int) $i['id']])]);
+            foreach ($docenti as $dc) {
+                if ((string) ($dc['firmata_il'] ?? '') >= $dal && !empty($dc['firmata_il']) && $this->lettere->firmatario($i, 'docente', $u, $dc)) {
+                    $out[] = ['tipo' => 'tutorato', 'titolo' => 'Lettera di incarico · tutor ' . $tutor,
+                              'dettaglio' => 'incarico ' . $i['codice'] . ' · firmata dal docente responsabile' . (count($docenti) > 1 ? ' (docente ' . (int) $dc['ordine'] . ' di ' . count($docenti) . ')' : ''), 'quando' => (string) $dc['firmata_il']];
                 }
+                // e una per docente che ha firmato la sua dichiarazione di fine attività
+                if (!empty($dc['fine_firmata_il']) && (string) $dc['fine_firmata_il'] >= $dal && $this->lettere->firmatario($i, 'docente', $u, $dc)) {
+                    $out[] = ['tipo' => 'tutorato', 'titolo' => 'Fine attività · tutor ' . $tutor, 'dettaglio' => 'incarico ' . $i['codice'] . ' · dichiarazione firmata dal docente', 'quando' => (string) $dc['fine_firmata_il']];
+                }
+            }
+            if (!empty($i['firmata_direttore_il']) && (string) $i['firmata_direttore_il'] >= $dal && $this->lettere->firmatario($i, 'direttore', $u)) {
+                $out[] = ['tipo' => 'tutorato', 'titolo' => 'Lettera di incarico · tutor ' . $tutor, 'dettaglio' => 'incarico ' . $i['codice'] . ' · firmata dal Direttore', 'quando' => (string) $i['firmata_direttore_il']];
             }
         }
 

@@ -15,29 +15,46 @@ final class IncaricoRepository
                     b.decreto_atti, b.decreto_atti_data, b.decreto_bando_file, b.decreto_commissione_file, b.decreto_atti_file, b.ufficio_ateneo_id,
                     b.direttore_persona_id, b.direttore_nome, b.direttore_email, b.direttore_cf, b.operatore_id, b.luogo';
 
-    public function __construct(private Database $db)
+    public function __construct(private Database $db, private PartiIncaricoRepository $parti)
     {
     }
 
     /**
-     * Lettera con i dati del bando (decreti, direttore, operatore); valori come testo, come li dava $conn->query().
+     * Lettera con i dati del bando (decreti, direttore, operatore); valori come testo, come li dava $conn->query(). In più 'docenti' e 'insegnamenti':
+     * le liste di PartiIncaricoRepository (nell'ordine di firma e della tabella della lettera).
      *
-     * @return array<string, string|null>|null
+     * @return array<string, mixed>|null
      */
     public function perId(int $id): ?array
     {
-        return Righe::riga($this->db->riga(
+        $i = Righe::riga($this->db->riga(
             'SELECT i.*, ' . self::DATI_BANDO . '
              FROM tutorato_incarichi i JOIN tutorato_bandi b ON b.id = i.bando_id WHERE i.id = ?',
             [$id]
         ));
+        if ($i === null) {
+            return null;
+        }
+        $i['docenti'] = $this->parti->docenti($id);
+        $i['insegnamenti'] = $this->parti->insegnamenti($id);
+
+        return $i;
     }
 
-    /** Id della lettera con quel link personale ($ruolo: studente | docente | direttore | fine), 0 se non c'è. */
+    /**
+     * Id della lettera con quel link personale ($ruolo: studente | docente | direttore | fine), 0 se non c'è. I link del docente (firma della lettera e
+     * fine attività) si cercano prima tra i docenti della lettera (tutorato_docenti), poi nelle colonne di prima.
+     */
     public function idPerToken(string $ruolo, string $token): int
     {
         if (!in_array($ruolo, Costanti::RUOLI_TOKEN, true)) {
             return 0;
+        }
+        if ($ruolo === 'docente' || $ruolo === 'fine') {
+            $d = $this->parti->docentePerToken($ruolo === 'docente' ? 'firma' : 'fine', $token);
+            if ($d !== null) {
+                return (int) $d['incarico_id'];
+            }
         }
 
         return (int) $this->db->valore("SELECT id FROM tutorato_incarichi WHERE token_$ruolo = ? LIMIT 1", [$token]);
@@ -55,9 +72,10 @@ final class IncaricoRepository
 
     /**
      * Le lettere firmate o protocollate che riguardano una persona (come tutor: codice fiscale; come docente responsabile: email, codice fiscale o scheda
-     * dell'anagrafe), con i dati del bando, dalla più recente. Una sola lettura, qualunque sia il numero di lettere dell'archivio.
+     * dell'anagrafe: uno qualunque dei docenti della lettera), con i dati del bando, dalla più recente. Una sola lettura delle lettere, qualunque sia il numero
+     * di lettere dell'archivio; a ognuna delle lettere trovate si aggiungono 'docenti' e 'insegnamenti' (come perId()).
      *
-     * @return list<array<string, string|null>>
+     * @return list<array<string, mixed>>
      */
     public function firmateDi(string $codiceFiscale, string $email, string $personaId): array
     {
@@ -65,18 +83,22 @@ final class IncaricoRepository
         $email = strtolower(trim($email));
         $condizioni = [];
         $par = [];
+        $docenteDellaLettera = static fn (string $c): string => "EXISTS (SELECT 1 FROM tutorato_docenti d WHERE d.incarico_id = i.id AND $c)";
         if ($cf !== '') {
             $condizioni[] = 'UPPER(i.codice_fiscale) = ?';
             $condizioni[] = 'UPPER(i.docente_cf) = ?';
-            array_push($par, $cf, $cf);
+            $condizioni[] = $docenteDellaLettera('UPPER(d.cf) = ?');
+            array_push($par, $cf, $cf, $cf);
         }
         if ($email !== '') {
             $condizioni[] = 'LOWER(i.docente_email) = ?';
-            $par[] = $email;
+            $condizioni[] = $docenteDellaLettera('LOWER(d.email) = ?');
+            array_push($par, $email, $email);
         }
         if ($personaId !== '') {
             $condizioni[] = 'i.docente_persona_id = ?';
-            $par[] = $personaId;
+            $condizioni[] = $docenteDellaLettera('d.persona_id = ?');
+            array_push($par, $personaId, $personaId);
         }
         if (!$condizioni) {
             return [];
@@ -90,7 +112,13 @@ final class IncaricoRepository
             $par
         );
 
-        return array_map(static fn (array $r): array => (array) Righe::riga($r), $righe);
+        return array_map(function (array $r): array {
+            $r = (array) Righe::riga($r);
+            $r['docenti'] = $this->parti->docenti((int) $r['id']);
+            $r['insegnamenti'] = $this->parti->insegnamenti((int) $r['id']);
+
+            return $r;
+        }, $righe);
     }
 
     /**
@@ -100,11 +128,20 @@ final class IncaricoRepository
      */
     public function inFirma(): array
     {
-        return $this->db->righe(
+        $righe = $this->db->righe(
             "SELECT i.*, " . self::DATI_BANDO . ", DATEDIFF(NOW(), COALESCE(i.aggiornata_il, i.creata_il)) AS gg
              FROM tutorato_incarichi i JOIN tutorato_bandi b ON b.id = i.bando_id
              WHERE i.anonimizzata = 0 AND (i.stato IN ('confermata', 'firmata_docente') OR i.fine_stato = 'da_firmare') ORDER BY COALESCE(i.aggiornata_il, i.creata_il)"
         );
+        // Chi firma la lettera adesso lo dice l'ordine dei docenti, e le dichiarazioni di fine attività sono una per docente: queste lettere li portano con sé
+        foreach ($righe as &$r) {
+            if ((string) $r['stato'] === 'confermata' || (string) $r['fine_stato'] === 'da_firmare') {
+                $r['docenti'] = $this->parti->docenti((int) $r['id']);
+            }
+        }
+        unset($r);
+
+        return $righe;
     }
 
     /**
@@ -155,11 +192,12 @@ final class IncaricoRepository
     }
 
     /**
-     * Lettera nuova in bozza.
+     * Lettera nuova in bozza, con le sue righe (PartiIncaricoRepository::sostituisci(); null = una riga fatta dalle colonne).
      *
      * @param list<mixed> $v bando, codice, genere, cognome, nome, luogo e data di nascita, residenza (comune, indirizzo, civico), codice fiscale, email, telefono, attività, ore, periodo, compenso, docente (persona, nome, cognome, email, cf), data lettera
+     * @param list<array<string, mixed>>|null $righe
      */
-    public function inserisci(array $v): int
+    public function inserisci(array $v, ?array $righe = null): int
     {
         $id = $this->db->inserisci(
             'INSERT INTO tutorato_incarichi (bando_id, codice, genere, cognome, nome, luogo_nascita, data_nascita, comune_residenza, indirizzo, civico, codice_fiscale, email, telefono, attivita, ore, periodo, compenso,
@@ -168,34 +206,115 @@ final class IncaricoRepository
         );
         if ($id) {
             $this->db->esegui('UPDATE tutorato_incarichi i JOIN tutorato_bandi b ON b.id = i.bando_id SET i.iter = b.iter WHERE i.id = ?', [$id]);
+            $this->salvaRighe($id, $righe);
         }
 
         return $id;
     }
 
-    /** @param list<mixed> $v come inserisci() senza bando e codice */
-    public function aggiornaBozza(int $id, array $v): void
+    /**
+     * @param list<mixed> $v come inserisci() senza bando e codice
+     * @param list<array<string, mixed>>|null $righe come inserisci()
+     */
+    public function aggiornaBozza(int $id, array $v, ?array $righe = null): void
     {
         $this->db->esegui(
             'UPDATE tutorato_incarichi SET genere=?, cognome=?, nome=?, luogo_nascita=?, data_nascita=?, comune_residenza=?, indirizzo=?, civico=?, codice_fiscale=?, email=?, telefono=?, attivita=?, ore=?, periodo=?, compenso=?,
                                   docente_persona_id=?, docente_nome=?, docente_cognome=?, docente_email=?, docente_cf=?, data_lettera=?, aggiornata_il=NOW() WHERE id=?',
             [...$v, $id]
         );
+        $this->salvaRighe($id, $righe);
     }
 
-    /** Dati che arrivano dall'import della graduatoria: insegnamento dell'anagrafe (id, codice, nome), corso di laurea, ambito e fine del periodo. */
-    public function impostaGraduatoria(int $id, ?int $insegnamentoId, string $codice, string $insegnamento, string $corso, string $ambito, ?string $dataFine): void
+    /**
+     * Docenti e righe della lettera in bozza e il riassunto nelle colonne. Senza righe (finché il pannello non le scrive) una riga fatta dalle colonne.
+     *
+     * @param list<array<string, mixed>>|null $righe
+     */
+    private function salvaRighe(int $id, ?array $righe): void
     {
-        $this->db->esegui('UPDATE tutorato_incarichi SET insegnamento_id = ?, insegnamento_codice = ?, insegnamento_docente = ?, corso_laurea = ?, ambito = ?, data_fine = ? WHERE id = ?',
-            [$insegnamentoId, mb_substr($codice, 0, 30), mb_substr($insegnamento, 0, 255), mb_substr($corso, 0, 255), mb_substr($ambito, 0, 150), $dataFine, $id]);
+        $righe ??= array_filter([$this->parti->rigaDallaLettera($id)]);
+        if ($righe && !$this->parti->sostituisci($id, array_values($righe))) {
+            error_log("[tutorato] lettera $id: docenti e insegnamenti non salvati");
+        }
     }
 
-    /** Esiste già una lettera (non annullata) del bando con lo stesso nome e insegnamento (per non importare due volte). */
-    public function esisteNelBando(int $bandoId, string $cognome, string $nome, string $insegnamento): bool
+    /**
+     * Import della graduatoria: nuovi insegnamenti in una lettera in bozza ($righe = TUTTE, quelle di prima e le nuove, come per inserisci()). Codice fiscale
+     * ed email del vincitore scritti nell'anteprima completano solo quelli che mancano. false se la lettera non è in bozza o le righe non si salvano.
+     *
+     * @param list<array<string, mixed>> $righe
+     */
+    public function riscriviRighe(int $id, array $righe, string $codiceFiscale, string $email): bool
     {
-        return (int) $this->db->valore("SELECT COUNT(*) FROM tutorato_incarichi WHERE bando_id = ? AND stato <> 'annullata' AND LOWER(cognome) = ? AND LOWER(nome) = ? AND LOWER(insegnamento_docente) = ?",
-            [$bandoId, mb_strtolower($cognome), mb_strtolower($nome), mb_strtolower($insegnamento)]) > 0;
+        if (!$this->parti->sostituisci($id, $righe)) {
+            return false;
+        }
+        $this->db->esegui("UPDATE tutorato_incarichi SET codice_fiscale = IF(codice_fiscale = '', ?, codice_fiscale), email = IF(email = '', ?, email), aggiornata_il = NOW() WHERE id = ?",
+            [$codiceFiscale, $email, $id]);
+
+        return true;
     }
+
+    /** Cognome e nome come si confrontano (maiuscole, spazi e apostrofi del Word non contano); '' se ne manca uno. */
+    public static function chiaveVincitore(string $cognome, string $nome): string
+    {
+        $cognome = self::normalizza($cognome);
+        $nome = self::normalizza($nome);
+
+        return $cognome === '' || $nome === '' ? '' : $cognome . '|' . $nome;
+    }
+
+    /** Stesso insegnamento: stesso nome e, se tutti e due lo dicono, stesso corso di laurea. */
+    public static function stessoInsegnamento(string $insegnamento, string $corso, string $altro, string $altroCorso): bool
+    {
+        [$a, $b] = [self::normalizza($corso), self::normalizza($altroCorso)];
+
+        return self::normalizza($insegnamento) === self::normalizza($altro) && ($a === '' || $b === '' || $a === $b);
+    }
+
+    private static function normalizza(string $s): string
+    {
+        return mb_strtolower(trim((string) preg_replace('/\s+/u', ' ', str_replace(['’', '‘', '`', '´'], "'", $s))));
+    }
+
+    /**
+     * Le lettere (non annullate) del bando intestate a quella persona, dalla più vecchia: stesso cognome e nome e, se il codice fiscale c'è da tutte e due
+     * le parti, lo stesso (due omonimi con codici diversi non sono la stessa persona).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function lettereDelVincitore(int $bandoId, string $cognome, string $nome, string $codiceFiscale = ''): array
+    {
+        $chiave = self::chiaveVincitore($cognome, $nome);
+        if ($chiave === '') {
+            return [];
+        }
+        $cf = strtoupper($codiceFiscale);
+        $lettere = $this->db->righe("SELECT id, codice, stato, cognome, nome, codice_fiscale, insegnamento_docente, corso_laurea FROM tutorato_incarichi WHERE bando_id = ? AND stato <> 'annullata' ORDER BY id", [$bandoId]);
+
+        return array_values(array_filter($lettere, static function (array $i) use ($chiave, $cf): bool {
+            $suo = strtoupper((string) $i['codice_fiscale']);
+
+            return self::chiaveVincitore((string) $i['cognome'], (string) $i['nome']) === $chiave && ($cf === '' || $suo === '' || $suo === $cf);
+        }));
+    }
+
+    /** L'insegnamento è già in una lettera (non annullata) del bando intestata a quella persona, in una riga qualunque (per non importare due volte). */
+    public function esisteNelBando(int $bandoId, string $cognome, string $nome, string $insegnamento, string $corso = ''): bool
+    {
+        foreach ($this->lettereDelVincitore($bandoId, $cognome, $nome) as $i) {
+            $righe = $this->parti->insegnamenti((int) $i['id']) ?: [['insegnamento' => $i['insegnamento_docente'], 'corso_laurea' => $i['corso_laurea']]];
+            foreach ($righe as $r) {
+                if (self::stessoInsegnamento($insegnamento, $corso, (string) $r['insegnamento'], (string) $r['corso_laurea'])) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     /** Nel bando c'è già una lettera (non annullata) con questo codice fiscale intestata a un'altra persona (cognome e nome diversi)? */
     public function codiceFiscaleDiAltraPersona(int $bandoId, string $codiceFiscale, string $cognome, string $nome): bool
     {
@@ -229,10 +348,20 @@ final class IncaricoRepository
             [$data, mb_substr($riferimento, 0, 100), mb_substr($da, 0, 255), $id]);
     }
 
-    /** Il referente rimanda la fine attività al docente: deve rivederla e firmarla di nuovo. */
-    public function riapriFine(int $id): void
+    /**
+     * Il referente rimanda la fine attività al docente: deve rivederla e firmarla di nuovo.
+     *
+     * @param array<string, mixed> $docente come impostaTokenFirma()
+     */
+    public function riapriFine(int $id, array $docente): void
     {
-        $this->db->esegui("UPDATE tutorato_incarichi SET fine_stato = 'richiesta', fine_firmata_il = NULL, token_fine = NULL, aggiornata_il = NOW() WHERE id = ?", [$id]);
+        if ((int) $docente['id'] === 0) {
+            $this->db->esegui("UPDATE tutorato_incarichi SET fine_stato = 'richiesta', fine_firmata_il = NULL, token_fine = NULL, aggiornata_il = NOW() WHERE id = ?", [$id]);
+
+            return;
+        }
+        $this->parti->riapriFine((int) $docente['id']);
+        $this->riassumiFine($id);
     }
 
     /**
@@ -323,9 +452,39 @@ final class IncaricoRepository
         $this->db->esegui("UPDATE tutorato_incarichi SET stato = 'inviata', token_studente = ?, inviata_il = NOW(), data_lettera = ? WHERE id = ?", [$tokenStudente, $dataLettera, $id]);
     }
 
-    public function segnaConfermata(int $id, string $firmaJson, string $tokenDocente): void
+    /** Lo studente ha confermato: la lettera è «in firma dai docenti». Il link va al docente di turno con impostaTokenFirma(). */
+    public function segnaConfermata(int $id, string $firmaJson): void
     {
-        $this->db->esegui("UPDATE tutorato_incarichi SET stato = 'confermata', studente_firma_json = ?, confermata_il = NOW(), token_docente = ? WHERE id = ?", [$firmaJson, $tokenDocente, $id]);
+        $this->db->esegui("UPDATE tutorato_incarichi SET stato = 'confermata', studente_firma_json = ?, confermata_il = NOW() WHERE id = ?", [$firmaJson, $id]);
+    }
+
+    /**
+     * Il link con cui un docente firma la lettera. Il riassunto nella lettera (token_docente) segue il docente con ordine 1, come le altre colonne docente_*:
+     * le pagine e i rapporti che leggono ancora la colonna non cambiano. $docente = una riga di tutorato_docenti (id 0 = docente fatto dalle colonne: solo la colonna).
+     *
+     * @param array<string, mixed> $docente
+     */
+    public function impostaTokenFirma(int $id, array $docente, string $token): void
+    {
+        if ((int) $docente['id'] > 0) {
+            $this->parti->impostaTokenFirma((int) $docente['id'], $token);
+        }
+        if ((int) $docente['ordine'] === 1) {
+            $this->db->esegui('UPDATE tutorato_incarichi SET token_docente = ? WHERE id = ?', [$token, $id]);
+        }
+    }
+
+    /**
+     * Un docente ha firmato la lettera: segnato nella sua riga; il conteggio dei solleciti riparte per chi firma dopo di lui.
+     *
+     * @param array<string, mixed> $docente come impostaTokenFirma()
+     */
+    public function segnaDocenteFirmato(int $id, array $docente): void
+    {
+        if ((int) $docente['id'] > 0) {
+            $this->parti->segnaFirmato((int) $docente['id']);
+        }
+        $this->db->esegui('UPDATE tutorato_incarichi SET solleciti = 0, sollecito_il = NULL, aggiornata_il = NOW() WHERE id = ?', [$id]);
     }
 
     public function impostaNotaStudente(int $id, string $testo): void
@@ -396,30 +555,104 @@ final class IncaricoRepository
     public function annulla(int $id): void
     {
         $this->db->esegui("UPDATE tutorato_incarichi SET stato = 'annullata', token_studente = NULL, token_docente = NULL, token_direttore = NULL, token_fine = NULL WHERE id = ?", [$id]);
+        $this->parti->togliToken($id);
     }
 
     /** Insegnamento, corso, titolo e periodo del docente (servono alla fine attività e ai promemoria). */
     public function salvaDatiFine(int $id, string $insegnamento, string $corso, string $titolo, ?string $inizio, ?string $fine): void
     {
         $this->db->esegui('UPDATE tutorato_incarichi SET insegnamento_docente = ?, corso_laurea = ?, docente_titolo = ?, data_inizio = ?, data_fine = ?, aggiornata_il = NOW() WHERE id = ?', [$insegnamento, $corso, $titolo, $inizio, $fine, $id]);
+        $this->parti->riprendiDallaLettera($id);
     }
 
+    /** Il tutor dichiara concluse le attività: la lettera e i docenti che non avevano ancora niente di avviato. */
     public function segnaFineRichiesta(int $id): void
     {
-        $this->db->esegui("UPDATE tutorato_incarichi SET fine_stato = 'richiesta', fine_richiesta_il = NOW(), aggiornata_il = NOW() WHERE id = ?", [$id]);
+        $this->db->esegui("UPDATE tutorato_incarichi SET fine_stato = IF(fine_stato = '', 'richiesta', fine_stato), fine_richiesta_il = NOW(), aggiornata_il = NOW() WHERE id = ?", [$id]);
+        $this->parti->segnaFineRichiesta($id);
     }
 
-    public function segnaFineDaFirmare(int $id, string $percorsoPdf, string $tokenFine, float $oreApprovate): void
+    /**
+     * La dichiarazione di un docente è pronta da firmare. Nella lettera le colonne sono il riassunto (riassumiFine()).
+     *
+     * @param array<string, mixed> $docente come impostaTokenFirma() (id 0 = docente fatto dalle colonne: solo le colonne)
+     */
+    public function segnaFineDaFirmare(int $id, array $docente, string $percorsoPdf, string $tokenFine, float $oreApprovate): void
     {
+        if ((int) $docente['id'] === 0) {
+            $this->db->esegui(
+                "UPDATE tutorato_incarichi SET fine_stato = 'da_firmare', fine_pdf = ?, token_fine = ?, ore_approvate = ?, fine_richiesta_il = COALESCE(fine_richiesta_il, NOW()), solleciti = 0, sollecito_il = NULL, aggiornata_il = NOW() WHERE id = ?",
+                [$percorsoPdf, $tokenFine, $oreApprovate, $id]
+            );
+
+            return;
+        }
+        $this->parti->segnaFineDaFirmare((int) $docente['id'], $percorsoPdf, $tokenFine, $oreApprovate);
+        $this->db->esegui('UPDATE tutorato_incarichi SET fine_richiesta_il = COALESCE(fine_richiesta_il, NOW()) WHERE id = ?', [$id]);
+        $this->riassumiFine($id);
+    }
+
+    /**
+     * Un docente ha firmato la sua dichiarazione. true se con questa firma le hanno firmate tutti i docenti (succede una volta sola, anche con due firme
+     * nello stesso momento: la riga della lettera si blocca per il tempo della scrittura).
+     *
+     * @param array<string, mixed> $docente come impostaTokenFirma()
+     */
+    public function segnaFineFirmata(int $id, array $docente, string $percorsoPdf): bool
+    {
+        if ((int) $docente['id'] === 0) {
+            $this->db->esegui("UPDATE tutorato_incarichi SET fine_stato = 'firmata', fine_pdf = ?, fine_firmata_il = NOW(), solleciti = 0, sollecito_il = NULL, aggiornata_il = NOW() WHERE id = ?", [$percorsoPdf, $id]);
+
+            return true;
+        }
+
+        return (bool) $this->db->transazione(function () use ($id, $docente, $percorsoPdf): bool {
+            $this->db->valore('SELECT id FROM tutorato_incarichi WHERE id = ? FOR UPDATE', [$id]);
+            $this->parti->segnaFineFirmata((int) $docente['id'], $percorsoPdf);
+
+            return $this->riassumiFine($id);
+        });
+    }
+
+    /**
+     * La fine attività nelle colonne della lettera, dal riassunto dei docenti: «firmata» quando hanno firmato tutti; «da_firmare» se almeno una dichiarazione è
+     * pronta o firmata; «richiesta» se almeno un docente è avvisato. ore_approvate = somma delle dichiarazioni preparate; file e link = quelli del docente 1.
+     * true se la lettera diventa «firmata» adesso.
+     */
+    private function riassumiFine(int $id): bool
+    {
+        $docenti = $this->parti->docenti($id);
+        if (!$docenti) {
+            return false;
+        }
+        $stati = array_map(static fn (array $d): string => (string) $d['fine_stato'], $docenti);
+        $firmati = array_filter($stati, static fn (string $s): bool => in_array($s, ['firmata', 'protocollata'], true));
+        $tutti = count($firmati) === count($stati);
+        $stato = $tutti ? 'firmata' : ($firmati || in_array('da_firmare', $stati, true) ? 'da_firmare' : (in_array('richiesta', $stati, true) ? 'richiesta' : ''));
+        $ore = array_filter(array_column($docenti, 'ore_approvate'), static fn ($x): bool => $x !== null);
+        $adesso = $tutti && (string) $this->db->valore('SELECT fine_stato FROM tutorato_incarichi WHERE id = ?', [$id]) !== 'firmata';
         $this->db->esegui(
-            "UPDATE tutorato_incarichi SET fine_stato = 'da_firmare', fine_pdf = ?, token_fine = ?, ore_approvate = ?, fine_richiesta_il = COALESCE(fine_richiesta_il, NOW()), solleciti = 0, sollecito_il = NULL, aggiornata_il = NOW() WHERE id = ?",
-            [$percorsoPdf, $tokenFine, $oreApprovate, $id]
+            'UPDATE tutorato_incarichi SET fine_stato = ?, ore_approvate = ?, fine_pdf = ?, token_fine = ?, fine_firmata_il = ?, solleciti = 0, sollecito_il = NULL, aggiornata_il = NOW() WHERE id = ?',
+            [$stato, $ore ? array_sum(array_map('floatval', $ore)) : null, $docenti[0]['fine_pdf'], $docenti[0]['token_fine'], $tutti ? max(array_column($docenti, 'fine_firmata_il')) : null, $id]
         );
+
+        return $adesso;
     }
 
-    public function segnaFineFirmata(int $id, string $percorsoPdf): void
+    /**
+     * Sollecito della firma della dichiarazione di fine attività: si conta sul docente (senza riga in tutorato_docenti, sulla lettera).
+     *
+     * @param array<string, mixed> $docente come impostaTokenFirma()
+     */
+    public function segnaSollecitoFine(int $id, array $docente, bool $automatico): void
     {
-        $this->db->esegui("UPDATE tutorato_incarichi SET fine_stato = 'firmata', fine_pdf = ?, fine_firmata_il = NOW(), solleciti = 0, sollecito_il = NULL, aggiornata_il = NOW() WHERE id = ?", [$percorsoPdf, $id]);
+        if ((int) $docente['id'] > 0) {
+            $this->parti->segnaSollecito((int) $docente['id'], $automatico);
+        } elseif ($automatico) {
+            $this->segnaSollecito($id);
+        } else {
+            $this->segnaSollecitoManuale($id);
+        }
     }
 
     public function segnaFineProtocollata(int $id, string $protocollo): void
@@ -456,5 +689,6 @@ final class IncaricoRepository
                               studente_firma_json = NULL, nota_studente = NULL, file_pdf = NULL, file_segnato = NULL, fine_pdf = NULL, token_studente = NULL, token_docente = NULL, token_direttore = NULL, token_fine = NULL, iter_motivo = '', iter_respinto = '', iter_riserva = '', anonimizzata = 1 WHERE id = ?",
             [$id]
         );
+        $this->parti->togliToken($id);
     }
 }

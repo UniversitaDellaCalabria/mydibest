@@ -67,9 +67,9 @@ if (!function_exists('togli_registro')) {
 }
 
 if (!function_exists('decidi_registro')) {
-    // Il docente approva o respinge righe del registro ($righe = id; vuoto = tutte quelle da approvare)
-    function decidi_registro($conn, int $id, string $esito, array $righe = [], string $nota = ''): int {
-        return \App\Core\App::per($conn)->get(\App\Tutorato\ServizioRegistroTutorato::class)->decidi($id, $esito, $righe, $nota);
+    // Il docente approva o respinge righe del registro ($righe = id; vuoto = tutte quelle da approvare); con $docenteId solo quelle dei suoi insegnamenti
+    function decidi_registro($conn, int $id, string $esito, array $righe = [], string $nota = '', ?int $docenteId = null): int {
+        return \App\Core\App::per($conn)->get(\App\Tutorato\ServizioRegistroTutorato::class)->decidi($id, $esito, $righe, $nota, $docenteId);
     }
 }
 
@@ -89,28 +89,28 @@ if (!function_exists('dati_fine_attivita')) {
 
 if (!function_exists('pdf_fine_attivita')) {
     // Dichiarazione di fine attività in PDF (con il riepilogo del registro). Ritorna [contenuto PDF, segnaposti della firma].
-    function pdf_fine_attivita(array $i, array $registro, ?float $ore = null): array {
-        return \App\Core\App::get(\App\Tutorato\DocumentiIncarico::class)->pdfFine($i, $registro, $ore);
+    function pdf_fine_attivita(array $i, array $registro, ?float $ore = null, ?array $docente = null): array {
+        return \App\Core\App::get(\App\Tutorato\DocumentiIncarico::class)->pdfFine($i, $registro, $ore, $docente);
     }
 }
 
 if (!function_exists('conferma_fine_attivita')) {
-    // Il docente conferma la fine: ore approvate, dichiarazione in PDF da firmare (link firma_incarico.php?t=token_fine)
-    function conferma_fine_attivita($conn, int $id, string $autore = ''): array {
-        return \App\Core\App::per($conn)->get(\App\Tutorato\ServizioRegistroTutorato::class)->confermaFine($id, $autore);
+    // Il docente conferma la fine: le sue ore approvate, la sua dichiarazione in PDF da firmare (link firma_incarico.php?t=token_fine)
+    function conferma_fine_attivita($conn, int $id, string $autore = '', ?int $docenteId = null): array {
+        return \App\Core\App::per($conn)->get(\App\Tutorato\ServizioRegistroTutorato::class)->confermaFine($id, $autore, $docenteId);
     }
 }
 
 if (!function_exists('pdf_fine_corrente')) {
-    function pdf_fine_corrente(array $i): ?string {
-        return \App\Core\App::get(\App\Tutorato\ArchivioIncarichi::class)->fineCorrente($i);
+    function pdf_fine_corrente(array $i, ?array $docente = null): ?string {
+        return \App\Core\App::get(\App\Tutorato\ArchivioIncarichi::class)->fineCorrente($i, $docente);
     }
 }
 
 if (!function_exists('registra_firma_fine')) {
     // Firma PAdES del docente sulla dichiarazione di fine attività: avviso «attività completate» all'operatore (con il PDF) e al tutor
-    function registra_firma_fine($conn, int $id, string $pdf, string $come = 'caricamento'): ?string {
-        return \App\Core\App::per($conn)->get(\App\Tutorato\ServizioRegistroTutorato::class)->registraFirmaFine($id, $pdf, $come);
+    function registra_firma_fine($conn, int $id, string $pdf, string $come = 'caricamento', ?int $docenteId = null): ?string {
+        return \App\Core\App::per($conn)->get(\App\Tutorato\ServizioRegistroTutorato::class)->registraFirmaFine($id, $pdf, $come, $docenteId);
     }
 }
 

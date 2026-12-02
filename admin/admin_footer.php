@@ -11,7 +11,7 @@
 <script src="<?php echo url_vendor('jsdelivr/npm/select2@4.1.0-rc.0/dist/js/select2.min.js'); ?>" integrity="sha384-d3UHjPdzJkZuk5H3qKYMLRyWLAQBJbby2yr2Q58hXXtAGF8RSNO9jpLDlKKPv5v3" crossorigin="anonymous"></script>
 <script src="<?php echo url_vendor('tinymce/8.10.2/tinymce.min.js'); ?>"></script>
 <script src="../assets/js/campo-scuola.js?v=3"></script>
-<script src="../assets/js/ricerca-personale.js?v=1"></script>
+<script src="../assets/js/ricerca-personale.js?v=<?php echo (int)\App\Core\File::modificato(__DIR__ . '/../assets/js/ricerca-personale.js'); ?>"></script>
 <script src="../assets/js/conferma.js?v=<?php echo (int)\App\Core\File::modificato(__DIR__ . '/../assets/js/conferma.js'); ?>"></script>
 <script src="../assets/js/azioni.js?v=<?php echo (int)\App\Core\File::modificato(__DIR__ . '/../assets/js/azioni.js'); ?>"></script>
 <script src="../assets/js/pannello.js?v=<?php echo (int)\App\Core\File::modificato(__DIR__ . '/../assets/js/pannello.js'); ?>"></script>

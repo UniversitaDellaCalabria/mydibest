@@ -23,15 +23,16 @@ final class RegistroRepository
         return $this->db->righe('SELECT * FROM tutorato_registro WHERE incarico_id = ? ORDER BY data, id', [$incaricoId]);
     }
 
-    public function aggiungi(int $incaricoId, string $data, float $ore, string $attivita): void
+    /** $insegnamentoRigaId = la riga della lettera (tutorato_insegnamenti) a cui appartengono le ore; null = la prima riga (lettere con un insegnamento solo). */
+    public function aggiungi(int $incaricoId, string $data, float $ore, string $attivita, ?int $insegnamentoRigaId = null): void
     {
-        $this->db->esegui('INSERT INTO tutorato_registro (incarico_id, data, ore, attivita) VALUES (?, ?, ?, ?)', [$incaricoId, $data, $ore, $attivita]);
+        $this->db->esegui('INSERT INTO tutorato_registro (incarico_id, data, ore, attivita, insegnamento_riga_id) VALUES (?, ?, ?, ?, ?)', [$incaricoId, $data, $ore, $attivita, $insegnamentoRigaId]);
     }
 
     /** Corregge una riga non ancora approvata (da approvare o respinta): torna «da approvare», senza la nota del docente. True se l'ha cambiata. */
-    public function correggiSeNonApprovata(int $incaricoId, int $riga, string $data, float $ore, string $attivita): bool
+    public function correggiSeNonApprovata(int $incaricoId, int $riga, string $data, float $ore, string $attivita, ?int $insegnamentoRigaId = null): bool
     {
-        return $this->db->esegui("UPDATE tutorato_registro SET data = ?, ore = ?, attivita = ?, stato = 'inviata', nota_docente = '', decisa_il = NULL WHERE id = ? AND incarico_id = ? AND stato <> 'approvata'", [$data, $ore, $attivita, $riga, $incaricoId]) > 0;
+        return $this->db->esegui("UPDATE tutorato_registro SET data = ?, ore = ?, attivita = ?, insegnamento_riga_id = ?, stato = 'inviata', nota_docente = '', decisa_il = NULL WHERE id = ? AND incarico_id = ? AND stato <> 'approvata'", [$data, $ore, $attivita, $insegnamentoRigaId, $riga, $incaricoId]) > 0;
     }
 
     /** Toglie una riga non ancora decisa; true se l'ha tolta. */
@@ -44,12 +45,6 @@ final class RegistroRepository
     public function decidi(int $riga, string $esito, string $nota): int
     {
         return max(0, $this->db->esegui('UPDATE tutorato_registro SET stato = ?, nota_docente = ?, decisa_il = NOW() WHERE id = ?', [$esito, $nota, $riga]));
-    }
-
-    /** Righe da approvare da più di 7 giorni. */
-    public function contaDaApprovareVecchie(int $incaricoId): int
-    {
-        return (int) $this->db->valore("SELECT COUNT(*) FROM tutorato_registro WHERE incarico_id = ? AND stato = 'inviata' AND creata_il < NOW() - INTERVAL 7 DAY", [$incaricoId]);
     }
 
     public function eliminaDellaLettera(int $incaricoId): void

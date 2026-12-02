@@ -43,7 +43,8 @@ final class EmailNonVerificata
             'SELECT COUNT(*) FROM risorse_responsabili WHERE LOWER(email) = ?',
             'confermare l\'email'],
         'tutorato' => ['Docente di un incarico di tutorato (conferme e firme in corso)',
-            "SELECT COUNT(*) FROM tutorato_incarichi WHERE LOWER(docente_email) = ? AND stato NOT IN ('bozza', 'protocollata', 'annullata')",
+            "SELECT COUNT(*) FROM tutorato_incarichi i WHERE (LOWER(i.docente_email) = ? OR EXISTS (SELECT 1 FROM tutorato_docenti d WHERE d.incarico_id = i.id AND LOWER(d.email) = ?))
+                AND i.stato NOT IN ('bozza', 'protocollata', 'annullata')",
             'confermare l\'email'],
         'convenzioni_fsl' => ['Scuola con una convenzione FSL in corso: il link per compilarla e seguirla',
             "SELECT COUNT(*) FROM convenzioni_compilate WHERE COALESCE(stato_iter, '') NOT IN ('protocollata', 'unita') AND COALESCE(dati_json, '') NOT IN ('', 'null', '[]', '{}')

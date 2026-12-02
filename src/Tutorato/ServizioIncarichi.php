@@ -16,7 +16,8 @@ use Closure;
  *   1. l'operatore invia la lettera allo studente → email con il link (incarico.php);
  *   2. lo studente entra con SPID o CIE, controlla i dati e conferma: nel PDF finiscono i dati dell'autenticazione
  *      (metodo, livello, IdP, spidCode, codice fiscale, data e ora, impronta dei dati) → email al docente;
- *   3. il docente firma digitalmente in PAdES (U-Sign, oppure scarica, firma e ricarica) → email al direttore;
+ *   3. i docenti firmano digitalmente in PAdES uno dopo l'altro, nell'ordine degli insegnamenti (U-Sign, oppure scarica, firma e ricarica): ogni firma si aggiunge
+ *      al file della firma prima, quindi l'email con il link va solo al docente di turno; dopo l'ultimo → email al direttore;
  *   4. il direttore firma in PAdES allo stesso modo → email all'operatore, che scarica il PDF con tutte le firme e lo protocolla.
  * Con la regola «tutorato_lettera» in azione «iter» i passi 3-4 cambiano: dopo il docente la lettera va a Titulus (stato «in_titulus», vedi AvvioIterLettera),
  * il Direttore firma lì e la lettera torna già protocollata e repertoriata (SeguitoLettera); il Direttore nel portale resta solo come riserva.
@@ -193,9 +194,14 @@ final class ServizioIncarichi
         return [$id, null];
     }
 
+    /** I campi di una riga del modulo (insegnamento e docente titolare): gli stessi nomi nel form, in `righe[N][…]`, e nelle righe che ritornano da righeDellaLettera(). */
+    private const CAMPI_RIGA_MODULO = ['insegnamento_id', 'insegnamento_codice', 'insegnamento', 'corso_laurea', 'ambito', 'attivita', 'ore', 'periodo', 'compenso', 'data_inizio', 'data_fine',
+        'docente_persona_id', 'docente_titolo', 'docente_nome', 'docente_cognome', 'docente_email', 'docente_cf'];
+
     /**
-     * Lettera di un vincitore (solo in bozza: dopo l'invio i dati non cambiano). Docente dall'anagrafe ($d['docente_persona_id'])
-     * o scritto a mano (nome, cognome, email, codice fiscale). Ritorna [id, errore].
+     * Lettera di un vincitore (solo in bozza: dopo l'invio i dati non cambiano). Gli insegnamenti arrivano in $d['righe'] (una riga per insegnamento, con il suo
+     * docente titolare dall'anagrafe — 'docente_persona_id' — o scritto a mano: nome, cognome, email, codice fiscale); senza 'righe' i campi piatti di prima
+     * (attivita, ore, periodo, compenso, docente_*) fanno una riga sola. Righe con lo stesso docente = un docente solo (ordine di prima comparsa). Ritorna [id, errore].
      *
      * @param array<string, mixed> $d
      * @return array{0: int, 1: string|null}
@@ -212,34 +218,14 @@ final class ServizioIncarichi
             return [0, 'Bando non trovato.'];
         }
         $f = [];
-        foreach (['cognome' => 100, 'nome' => 100, 'luogo_nascita' => 150, 'comune_residenza' => 150, 'indirizzo' => 255, 'civico' => 20, 'codice_fiscale' => 16, 'email' => 255, 'telefono' => 40,
-                  'attivita' => 3000, 'periodo' => 255, 'docente_nome' => 100, 'docente_cognome' => 100, 'docente_email' => 150, 'docente_cf' => 16] as $k => $max) {
+        foreach (['cognome' => 100, 'nome' => 100, 'luogo_nascita' => 150, 'comune_residenza' => 150, 'indirizzo' => 255, 'civico' => 20, 'codice_fiscale' => 16, 'email' => 255, 'telefono' => 40] as $k => $max) {
             $f[$k] = mb_substr(trim((string) preg_replace('/\s+/u', ' ', (string) ($d[$k] ?? ''))), 0, $max);
         }
-        $f['attivita'] = mb_substr(trim((string) ($d['attivita'] ?? '')), 0, 3000);
         $f['codice_fiscale'] = strtoupper(str_replace(' ', '', $f['codice_fiscale']));
-        $f['docente_cf'] = strtoupper(str_replace(' ', '', $f['docente_cf']));
         $f['email'] = strtolower($f['email']);
-        $f['docente_email'] = strtolower($f['docente_email']);
         $genere = ($d['genere'] ?? 'M') === 'F' ? 'F' : 'M';
         $nascita = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($d['data_nascita'] ?? '')) ? $d['data_nascita'] : null;
         $dataL = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($d['data_lettera'] ?? '')) ? $d['data_lettera'] : null;
-        $ore = DatiLettera::numeroItaliano($d['ore'] ?? '');
-        $compenso = DatiLettera::numeroItaliano($d['compenso'] ?? '');
-        // Compenso lasciato vuoto: si calcola dalle ore (25 € lordi all'ora; in lettera il lordo diviso per 1,24)
-        if ($compenso === null && $ore !== null && $ore > 0) {
-            $compenso = Compenso::lettera($ore);
-        }
-        $docPid = trim((string) ($d['docente_persona_id'] ?? '')) ?: null;
-        if ($docPid && ($p = $this->persone->persona($docPid))) {
-            $f['docente_nome'] = $p['nome'];
-            $f['docente_cognome'] = $p['cognome'];
-            if (filter_var($p['email'], FILTER_VALIDATE_EMAIL)) {
-                $f['docente_email'] = strtolower($p['email']);
-            }
-        } elseif ($docPid) {
-            $docPid = null;
-        }
         $err = [];
         if ($f['cognome'] === '' || $f['nome'] === '') {
             $err[] = 'cognome e nome del vincitore';
@@ -250,48 +236,188 @@ final class ServizioIncarichi
         if (!filter_var($f['email'], FILTER_VALIDATE_EMAIL)) {
             $err[] = 'email del vincitore';
         }
-        if ($f['attivita'] === '') {
-            $err[] = 'attività da svolgere';
+        // Le righe, ognuna con i suoi controlli (con più righe il messaggio dice quale: «riga 2: ore»); lo stesso docente in due righe è un docente solo
+        $modulo = self::righeDalModulo($d, $vecchio);
+        $righe = [];
+        $errRighe = [];
+        $perEmail = [];
+        foreach ($modulo as $n => $r) {
+            [$riga, $e] = $this->controllaRiga($r);
+            $email = mb_strtolower($riga['docente']['email']);
+            if ($email !== '') {
+                $riga['docente'] = $perEmail[$email] ??= $riga['docente'];
+            }
+            $righe[] = $riga;
+            if ($e) {
+                $errRighe[] = count($modulo) > 1 ? 'riga ' . ($n + 1) . ': ' . implode(', ', $e) : implode(', ', $e);
+            }
         }
-        if ($ore === null || $ore <= 0) {
-            $err[] = 'numero di ore';
+        if (count($modulo) > 1) {
+            $messaggio = implode(', ', $err) . ($err && $errRighe ? '; ' : '') . implode('; ', $errRighe);
+        } else {
+            $messaggio = implode(', ', [...$err, ...$errRighe]);
         }
-        if ($f['periodo'] === '') {
-            $err[] = 'periodo';
+        if ($messaggio !== '') {
+            return [$id, 'Controlla: ' . $messaggio . '.'];
         }
-        if ($compenso === null || $compenso < 0) {
-            $err[] = 'compenso';
-        }
-        if ($f['docente_cognome'] === '' || !filter_var($f['docente_email'], FILTER_VALIDATE_EMAIL)) {
-            $err[] = "docente responsabile (dall'anagrafe o con nome, cognome ed email)";
-        }
-        if (!$docPid && $f['docente_cf'] !== '' && !preg_match('/^[A-Z0-9]{16}$/', $f['docente_cf'])) {
-            $err[] = 'codice fiscale del docente';
-        }
-        if ($err) {
-            return [$id, 'Controlla: ' . implode(', ', $err) . '.'];
-        }
-        $v = [$genere, $f['cognome'], $f['nome'], $f['luogo_nascita'], $nascita, $f['comune_residenza'], $f['indirizzo'], $f['civico'], $f['codice_fiscale'], $f['email'], $f['telefono'], $f['attivita'], $ore, $f['periodo'], $compenso,
-            $docPid, $f['docente_nome'], $f['docente_cognome'], $f['docente_email'], $f['docente_cf'], $dataL];
+        // Le colonne della lettera ricevono la prima riga; il riassunto (somme, docente 1) lo riscrive il repository insieme alle righe
+        $p = $righe[0];
+        $v = [$genere, $f['cognome'], $f['nome'], $f['luogo_nascita'], $nascita, $f['comune_residenza'], $f['indirizzo'], $f['civico'], $f['codice_fiscale'], $f['email'], $f['telefono'], $p['attivita'], $p['ore'], $p['periodo'], $p['compenso'],
+            $p['docente']['persona_id'], $p['docente']['nome'], $p['docente']['cognome'], $p['docente']['email'], $p['docente']['cf'], $dataL];
         if ($id) {
-            $this->incarichi->aggiornaBozza($id, $v);
+            $this->incarichi->aggiornaBozza($id, $v, $righe);
         } else {
             $codice = 'TU-' . strtoupper(bin2hex(random_bytes(4)));
-            $id = $this->incarichi->inserisci([$bando, $codice, ...$v]);
+            $id = $this->incarichi->inserisci([$bando, $codice, ...$v], $righe);
             $this->evento($id, 'creata', 'Lettera preparata');
         }
 
         return [$id, null];
     }
 
-    /** Copia di una lettera (es. dopo un errore segnalato): nuova bozza con gli stessi dati. */
+    /**
+     * Le righe del modulo: quelle di $d['righe'] (le righe del tutto vuote si scartano, ne resta una se sono tutte vuote), altrimenti una riga fatta dai campi
+     * piatti di prima (con i valori della lettera in bozza dove mancano).
+     *
+     * @param array<string, mixed> $d
+     * @param array<string, mixed>|null $vecchio
+     * @return list<array<string, string>>
+     */
+    private static function righeDalModulo(array $d, ?array $vecchio): array
+    {
+        $testo = static fn (mixed $x): string => is_scalar($x) ? (string) $x : '';
+        if (isset($d['righe']) && is_array($d['righe'])) {
+            $righe = [];
+            foreach ($d['righe'] as $r) {
+                if (is_array($r)) {
+                    $riga = [];
+                    foreach (self::CAMPI_RIGA_MODULO as $k) {
+                        $riga[$k] = $testo($r[$k] ?? '');
+                    }
+                    $righe[] = $riga;
+                }
+            }
+            $pieni = array_values(array_filter($righe, static function (array $r): bool {
+                foreach ($r as $k => $x) {
+                    if (!in_array($k, ['insegnamento_id', 'insegnamento_codice', 'ambito', 'docente_titolo'], true) && trim($x) !== '') {
+                        return true;
+                    }
+                }
+
+                return false;
+            }));
+
+            return $pieni ?: [$righe[0] ?? array_fill_keys(self::CAMPI_RIGA_MODULO, '')];
+        }
+        $s = $d + ($vecchio ?? []);
+
+        return [[
+            'insegnamento_id' => $testo($s['insegnamento_id'] ?? ''), 'insegnamento_codice' => $testo($s['insegnamento_codice'] ?? ''), 'insegnamento' => $testo($s['insegnamento_docente'] ?? ''),
+            'corso_laurea' => $testo($s['corso_laurea'] ?? ''), 'ambito' => $testo($s['ambito'] ?? ''), 'attivita' => $testo($s['attivita'] ?? ''), 'ore' => $testo($s['ore'] ?? ''),
+            'periodo' => $testo($s['periodo'] ?? ''), 'compenso' => $testo($s['compenso'] ?? ''), 'data_inizio' => $testo($s['data_inizio'] ?? ''), 'data_fine' => $testo($s['data_fine'] ?? ''),
+            'docente_persona_id' => $testo($s['docente_persona_id'] ?? ''), 'docente_titolo' => $testo($s['docente_titolo'] ?? ''), 'docente_nome' => $testo($s['docente_nome'] ?? ''),
+            'docente_cognome' => $testo($s['docente_cognome'] ?? ''), 'docente_email' => $testo($s['docente_email'] ?? ''), 'docente_cf' => $testo($s['docente_cf'] ?? ''),
+        ]];
+    }
+
+    /**
+     * Una riga del modulo: valori puliti nel formato di PartiIncaricoRepository::sostituisci() e i controlli di oggi (attività, ore, periodo, compenso, docente).
+     * Compenso vuoto = calcolato dalle ore (25 € lordi all'ora; in lettera il lordo diviso per 1,24). Docente dall'anagrafe o scritto a mano.
+     *
+     * @param array<string, string> $r
+     * @return array{0: array<string, mixed>, 1: list<string>}
+     */
+    private function controllaRiga(array $r): array
+    {
+        $pulito = static fn (string $k, int $max): string => mb_substr(trim((string) preg_replace('/\s+/u', ' ', $r[$k] ?? '')), 0, $max);
+        $data = static fn (string $k): ?string => preg_match('/^\d{4}-\d{2}-\d{2}$/', $r[$k] ?? '') && \App\Core\DataIso::valida($r[$k]) ? $r[$k] : null;
+        $attivita = mb_substr(trim($r['attivita'] ?? ''), 0, 3000);
+        $periodo = $pulito('periodo', 255);
+        $ore = DatiLettera::numeroItaliano($r['ore'] ?? '');
+        $compenso = DatiLettera::numeroItaliano($r['compenso'] ?? '');
+        if ($compenso === null && $ore !== null && $ore > 0) {
+            $compenso = Compenso::lettera($ore);
+        }
+        $docente = ['persona_id' => trim($r['docente_persona_id'] ?? '') ?: null, 'titolo' => trim($r['docente_titolo'] ?? ''), 'nome' => $pulito('docente_nome', 100), 'cognome' => $pulito('docente_cognome', 100),
+            'email' => strtolower($pulito('docente_email', 150)), 'cf' => strtoupper(str_replace(' ', '', $pulito('docente_cf', 16)))];
+        if ($docente['persona_id'] && ($p = $this->persone->persona($docente['persona_id']))) {
+            $docente['nome'] = $p['nome'];
+            $docente['cognome'] = $p['cognome'];
+            if (filter_var($p['email'], FILTER_VALIDATE_EMAIL)) {
+                $docente['email'] = strtolower($p['email']);
+            }
+        } elseif ($docente['persona_id']) {
+            $docente['persona_id'] = null;
+        }
+        $inizio = $data('data_inizio');
+        $fine = $data('data_fine');
+        $err = [];
+        if ($attivita === '') {
+            $err[] = 'attività da svolgere';
+        }
+        if ($ore === null || $ore <= 0) {
+            $err[] = 'numero di ore';
+        }
+        if ($periodo === '') {
+            $err[] = 'periodo';
+        }
+        if ($compenso === null || $compenso < 0) {
+            $err[] = 'compenso';
+        }
+        if ($inizio !== null && $fine !== null && $fine < $inizio) {
+            $err[] = "fine delle attività prima dell'inizio";
+        }
+        if ($docente['cognome'] === '' || !filter_var($docente['email'], FILTER_VALIDATE_EMAIL)) {
+            $err[] = "docente responsabile (dall'anagrafe o con nome, cognome ed email)";
+        }
+        if (!$docente['persona_id'] && $docente['cf'] !== '' && !preg_match('/^[A-Z0-9]{16}$/', $docente['cf'])) {
+            $err[] = 'codice fiscale del docente';
+        }
+        $idIns = (int) ($r['insegnamento_id'] ?? 0);
+
+        return [[
+            'insegnamento_id' => $idIns > 0 ? $idIns : null, 'insegnamento_codice' => $pulito('insegnamento_codice', 30), 'insegnamento' => $pulito('insegnamento', 255), 'corso_laurea' => $pulito('corso_laurea', 255),
+            'ambito' => $pulito('ambito', 150), 'attivita' => $attivita, 'ore' => $ore, 'periodo' => $periodo, 'compenso' => $compenso, 'data_inizio' => $inizio, 'data_fine' => $fine, 'docente' => $docente,
+        ], $err];
+    }
+
+    /**
+     * Le righe di una lettera (insegnamenti con il loro docente) coi nomi dei campi del modulo: per ripresentare la bozza e per duplicarla. Una lettera senza
+     * righe (dati non ancora copiati) dà una riga fatta dalle colonne.
+     *
+     * @param array<string, mixed> $i lettera di IncaricoRepository::perId
+     * @return list<array<string, string>>
+     */
+    public static function righeDellaLettera(array $i): array
+    {
+        $docenti = [];
+        foreach ((array) ($i['docenti'] ?? []) as $dc) {
+            $docenti[(string) $dc['id']] = $dc;
+        }
+        $testo = static fn (mixed $x): string => (string) ($x ?? '');
+        $out = [];
+        foreach ((array) ($i['insegnamenti'] ?? []) as $r) {
+            $dc = $docenti[(string) $r['docente_id']] ?? [];
+            $out[] = [
+                'insegnamento_id' => $testo($r['insegnamento_id']), 'insegnamento_codice' => $testo($r['insegnamento_codice']), 'insegnamento' => $testo($r['insegnamento']),
+                'corso_laurea' => $testo($r['corso_laurea']), 'ambito' => $testo($r['ambito']), 'attivita' => $testo($r['attivita']), 'ore' => $testo($r['ore']), 'periodo' => $testo($r['periodo']),
+                'compenso' => $testo($r['compenso']), 'data_inizio' => $testo($r['data_inizio']), 'data_fine' => $testo($r['data_fine']),
+                'docente_persona_id' => $testo($dc['persona_id'] ?? ''), 'docente_titolo' => $testo($dc['titolo'] ?? ''), 'docente_nome' => $testo($dc['nome'] ?? ''),
+                'docente_cognome' => $testo($dc['cognome'] ?? ''), 'docente_email' => $testo($dc['email'] ?? ''), 'docente_cf' => $testo($dc['cf'] ?? ''),
+            ];
+        }
+
+        return $out ?: self::righeDalModulo([], $i);
+    }
+
+    /** Copia di una lettera (es. dopo un errore segnalato): nuova bozza con gli stessi dati e le stesse righe. */
     public function duplica(int $id): int
     {
         $i = $this->incarichi->perId($id);
         if (!$i) {
             return 0;
         }
-        [$nuovo] = $this->salva(array_merge($i, ['id' => 0]));
+        [$nuovo] = $this->salva(array_merge($i, ['id' => 0, 'righe' => self::righeDellaLettera($i)]));
         if ($nuovo) {
             $this->incarichi->impostaIter((int) $nuovo, (string) ($i['iter'] ?? Costanti::ITER_PORTALE));
         }
@@ -321,11 +447,28 @@ final class ServizioIncarichi
         if (!filter_var((string) $i['email'], FILTER_VALIDATE_EMAIL)) {
             $m[] = 'email del vincitore';
         }
-        if (trim((string) $i['attivita']) === '' || (float) $i['ore'] <= 0 || trim((string) $i['periodo']) === '') {
-            $m[] = 'attività, ore e periodo';
+        $righe = array_values((array) ($i['insegnamenti'] ?? []));
+        if (!$righe) {
+            // Senza le righe (elenco dei bandi): il riassunto nelle colonne della lettera
+            if (trim((string) $i['attivita']) === '' || (float) $i['ore'] <= 0 || trim((string) $i['periodo']) === '') {
+                $m[] = 'attività, ore e periodo';
+            }
+            if (trim((string) $i['docente_cognome']) === '' || !filter_var((string) $i['docente_email'], FILTER_VALIDATE_EMAIL)) {
+                $m[] = 'docente responsabile (nome ed email)';
+            }
+
+            return $m;
         }
-        if (trim((string) $i['docente_cognome']) === '' || !filter_var((string) $i['docente_email'], FILTER_VALIDATE_EMAIL)) {
-            $m[] = 'docente responsabile (nome ed email)';
+        foreach ($righe as $n => $r) {
+            if (trim((string) $r['attivita']) === '' || (float) $r['ore'] <= 0 || trim((string) $r['periodo']) === '') {
+                $m[] = (count($righe) > 1 ? 'riga ' . ($n + 1) . ': ' : '') . 'attività, ore e periodo';
+            }
+        }
+        $docenti = array_values((array) ($i['docenti'] ?? []));
+        foreach ($docenti ?: [[]] as $n => $dc) {
+            if (trim((string) ($dc['cognome'] ?? '')) === '' || !filter_var((string) ($dc['email'] ?? ''), FILTER_VALIDATE_EMAIL)) {
+                $m[] = count($docenti) > 1 ? 'docente ' . ($n + 1) . ' (nome ed email)' : 'docente responsabile (nome ed email)';
+            }
         }
 
         return $m;
@@ -375,21 +518,27 @@ final class ServizioIncarichi
     }
 
     /**
-     * Dati della lettera per i segnaposto delle email (i valori si «ripuliscono» da soli quando entrano nel testo).
+     * Dati della lettera per i segnaposto delle email (i valori si «ripuliscono» da soli quando entrano nel testo). $docente = il docente a cui è
+     * indirizzata l'email, se non è il primo (riga di tutorato_docenti): senza, «docente» è il docente 1 (le colonne della lettera).
+     * «del_docente» e «poi_a» sono le parole che cambiano quando i docenti sono più di uno.
      *
      * @param array<string, mixed> $i
+     * @param array<string, mixed>|null $docente
      * @return array<string, string>
      */
-    public static function datiEmail(array $i): array
+    public static function datiEmail(array $i, ?array $docente = null): array
     {
-        $docente = trim((string) ($i['docente_nome'] ?? '') . ' ' . (string) ($i['docente_cognome'] ?? ''));
+        $nome = trim((string) ($docente['nome'] ?? $i['docente_nome'] ?? '') . ' ' . (string) ($docente['cognome'] ?? $i['docente_cognome'] ?? ''));
+        $quanti = count(self::docentiDellaLettera($i));
 
         return [
+            'del_docente' => $quanti > 1 ? 'dei docenti responsabili' : 'del docente responsabile',
+            'poi_a' => $docente !== null && (int) $docente['ordine'] < $quanti ? 'al docente successivo' : 'al Direttore',
             'tutor' => trim($i['nome'] . ' ' . $i['cognome']),
             'tutor_cn' => trim($i['cognome'] . ' ' . $i['nome']),
             'bando' => (string) ($i['bando_titolo'] ?? ''),
-            'docente' => $docente,
-            'docente_con_titolo' => trim((string) ($i['docente_titolo'] ?? '') . ' ' . $docente),
+            'docente' => $nome,
+            'docente_con_titolo' => trim((string) ($docente['titolo'] ?? $i['docente_titolo'] ?? '') . ' ' . $nome),
             'codice' => (string) ($i['codice'] ?? ''),
         ];
     }
@@ -484,13 +633,101 @@ final class ServizioIncarichi
         if (!$this->archivio->salvaLettera($i, $pdf, 'confermata')) {
             return 'Non è stato possibile salvare la lettera: riprova.';
         }
-        $tok = bin2hex(random_bytes(20));
-        $this->incarichi->segnaConfermata($id, (string) json_encode($firma, JSON_UNESCAPED_UNICODE), $tok);
+        $this->incarichi->segnaConfermata($id, (string) json_encode($firma, JSON_UNESCAPED_UNICODE));
         $this->creaScafis($i, $firma, $utente);
         $this->evento($id, 'confermata', 'Confermata dallo studente con ' . (Costanti::METODI_ACCESSO[$firma['metodo']] ?? $firma['metodo']) . ($firma['livello'] ? ' livello ' . $firma['livello'] : '') . ($firma['spid_code'] ? ' (spidCode ' . $firma['spid_code'] . ')' : ''), trim($i['nome'] . ' ' . $i['cognome']));
-        $this->notifiche->inviaModello($i['docente_email'], 'tutorato_docente_da_firmare', $this->datiEmail($i), $this->sito->urlBase() . '/firma_incarico.php?t=' . $tok);
+        // Firmano uno dopo l'altro: il link e l'email vanno solo al primo docente
+        $this->chiamaDocente($i, self::docentiDellaLettera($i)[0]);
 
         return null;
+    }
+
+    // ---- i docenti in fila: ogni firma PAdES si aggiunge al file della firma prima, quindi due docenti non possono firmare insieme la stessa versione --------
+
+    /**
+     * I docenti della lettera nell'ordine di firma, ognuno con la sua firma (firmata_il) e il suo link (token_firma). Una lettera senza righe in
+     * tutorato_docenti (dati non ancora copiati) ha il docente delle colonne. Ognuno ha anche la sua fine attività (fine_stato, token_fine, fine_pdf,
+     * ore_approvate…).
+     *
+     * @param array<string, mixed> $i lettera di IncaricoRepository::perId
+     * @return list<array<string, mixed>>
+     */
+    public static function docentiDellaLettera(array $i): array
+    {
+        $docenti = array_values((array) ($i['docenti'] ?? []));
+        if ($docenti) {
+            return $docenti;
+        }
+
+        return [['id' => '0', 'incarico_id' => (string) ($i['id'] ?? '0'), 'ordine' => '1', 'persona_id' => $i['docente_persona_id'] ?? null, 'titolo' => (string) ($i['docente_titolo'] ?? ''),
+            'nome' => (string) ($i['docente_nome'] ?? ''), 'cognome' => (string) ($i['docente_cognome'] ?? ''), 'email' => (string) ($i['docente_email'] ?? ''), 'cf' => (string) ($i['docente_cf'] ?? ''),
+            'token_firma' => $i['token_docente'] ?? null, 'firmata_il' => $i['firmata_docente_il'] ?? null,
+            'fine_stato' => (string) ($i['fine_stato'] ?? ''), 'fine_pdf' => $i['fine_pdf'] ?? null, 'token_fine' => $i['token_fine'] ?? null, 'fine_richiesta_il' => $i['fine_richiesta_il'] ?? null,
+            'fine_firmata_il' => $i['fine_firmata_il'] ?? null, 'ore_approvate' => $i['ore_approvate'] ?? null, 'sollecito_il' => $i['sollecito_il'] ?? null, 'solleciti' => $i['solleciti'] ?? 0]];
+    }
+
+    /**
+     * A chi tocca firmare la lettera «confermata»: il primo docente, nell'ordine, che non ha ancora firmato (null = hanno firmato tutti). In più la chiave
+     * 'attesa_dal': da quando aspetta (la conferma dello studente, o la firma del docente prima di lui).
+     *
+     * @param array<string, mixed> $i
+     * @return array<string, mixed>|null
+     */
+    public static function docenteDiTurno(array $i): ?array
+    {
+        $dal = (string) ($i['confermata_il'] ?? '');
+        foreach (self::docentiDellaLettera($i) as $dc) {
+            if ((string) ($dc['firmata_il'] ?? '') === '') {
+                return $dc + ['attesa_dal' => $dal];
+            }
+            $dal = (string) $dc['firmata_il'];
+        }
+
+        return null;
+    }
+
+    /**
+     * Il docente a cui appartiene il link (null = nessuno): della firma della lettera (token_firma) o, con $colonna = 'token_fine', della sua dichiarazione di
+     * fine attività.
+     *
+     * @param array<string, mixed> $i
+     * @return array<string, mixed>|null
+     */
+    public static function docenteDelLink(array $i, string $token, string $colonna = 'token_firma'): ?array
+    {
+        foreach (self::docentiDellaLettera($i) as $dc) {
+            if ($token !== '' && (string) ($dc[$colonna] ?? '') !== '' && hash_equals((string) $dc[$colonna], $token)) {
+                return $dc;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Tocca a questo docente: nuovo link personale e l'email con il link, solo a lui.
+     *
+     * @param array<string, mixed> $i
+     * @param array<string, mixed> $docente
+     */
+    private function chiamaDocente(array $i, array $docente): void
+    {
+        $tok = bin2hex(random_bytes(20));
+        $this->incarichi->impostaTokenFirma((int) $i['id'], $docente, $tok);
+        $this->notifiche->inviaModello((string) $docente['email'], 'tutorato_docente_da_firmare', $this->datiEmail($i, $docente), $this->sito->urlBase() . '/firma_incarico.php?t=' . $tok);
+    }
+
+    /**
+     * Titolo, nome e cognome di tutti i docenti della lettera, per il testo («Prof. A» · «Prof. A e Prof. B» · «Prof. A, Prof. B e Prof. C»).
+     *
+     * @param array<string, mixed> $i
+     */
+    private function chiDocenti(array $i): string
+    {
+        $nomi = $this->dati->nomiDocenti($i);
+        $ultimo = array_pop($nomi);
+
+        return $nomi ? implode(', ', $nomi) . ' e ' . $ultimo : (string) $ultimo;
     }
 
     /**
@@ -568,37 +805,56 @@ final class ServizioIncarichi
     }
 
     /**
-     * Passo 3 o 4: firma PAdES del docente (stato «confermata») o del direttore (stato «firmata_docente»). $pdf = file firmato.
+     * Passo 3 o 4: firma PAdES del docente (stato «confermata»: quello di turno, gli altri hanno già firmato o firmano dopo) o del direttore (stato
+     * «firmata_docente»). $pdf = file firmato. Dopo l'ultimo docente la lettera fa quello che faceva con uno solo: Direttore nel portale oppure Titulus.
      */
     public function registraFirma(int $id, string $ruolo, string $pdf, string $come = 'caricamento'): ?string
     {
         $i = $this->incarichi->perId($id);
         $atteso = ['docente' => 'confermata', 'direttore' => 'firmata_docente'][$ruolo] ?? null;
+        $docente = $i && $ruolo === 'docente' ? self::docenteDiTurno($i) : null;
         // senza il link del Direttore la lettera aspetta l'iter in Titulus: nel portale il Direttore non la firma
-        if (!$i || !$atteso || $i['stato'] !== $atteso || ($ruolo === 'direttore' && (string) $i['token_direttore'] === '')) {
+        if (!$i || !$atteso || $i['stato'] !== $atteso || ($ruolo === 'direttore' && (string) $i['token_direttore'] === '') || ($ruolo === 'docente' && $docente === null)) {
             return 'La lettera non è in attesa di questa firma.';
         }
         $cor = $this->archivio->pdfCorrente($i);
         if (!$cor) {
             return 'Manca il PDF della lettera.';
         }
-        [$err, $info] = $this->verifica->verifica((string) file_get_contents($cor), $pdf, $ruolo === 'docente' ? (string) $i['docente_cf'] : (string) $i['direttore_cf']);
+        // Il certificato deve essere di chi firma adesso: il docente di turno
+        [$err, $info] = $this->verifica->verifica((string) file_get_contents($cor), $pdf, $ruolo === 'docente' ? (string) $docente['cf'] : (string) $i['direttore_cf']);
         if ($err) {
             return $err;
         }
         $come .= ($info['nome'] !== '' ? ', certificato di ' . $info['nome'] . ($info['cf'] !== '' ? ' (' . $info['cf'] . ')' : '') . ($info['emittente'] !== '' ? ' rilasciato da ' . $info['emittente'] : '') : '')
                . ($info['integra'] === true ? ', firma integra' : '');
-        if (!$this->archivio->salvaLettera($i, $pdf, 'firmata_' . $ruolo)) {
+        $docenti = self::docentiDellaLettera($i);
+        $posto = 0;
+        foreach ($docenti as $n => $dc) {
+            if ($docente !== null && (string) $dc['id'] === (string) $docente['id']) {
+                $posto = $n;
+            }
+        }
+        if (!$this->archivio->salvaLettera($i, $pdf, $ruolo === 'docente' ? 'firmata_docente_' . ($posto + 1) : 'firmata_' . $ruolo)) {
             return 'Non è stato possibile salvare il PDF firmato.';
         }
-        $chi = $ruolo === 'docente' ? 'Prof. ' . trim($i['docente_nome'] . ' ' . $i['docente_cognome']) : 'Prof. ' . $i['direttore_nome'];
+        $chi = $ruolo === 'docente' ? 'Prof. ' . trim($docente['nome'] . ' ' . $docente['cognome']) : 'Prof. ' . $i['direttore_nome'];
         if ($ruolo === 'docente') {
+            $this->incarichi->segnaDocenteFirmato($id, $docente);
+            $testo = count($docenti) > 1 ? 'Firmata in PAdES dal docente ' . ($posto + 1) . ' di ' . count($docenti) . " ($come)" : "Firmata in PAdES dal docente ($come)";
+            if (isset($docenti[$posto + 1])) {
+                // Tocca al docente dopo: la lettera resta «in firma dai docenti» e l'email con il link va a lui
+                $this->evento($id, 'firma_docente', $testo, $chi);
+                $this->chiamaDocente($i, $docenti[$posto + 1]);
+
+                return null;
+            }
             $conIter = $this->iterAttivo !== null && ($this->iterAttivo)();
             $tok = $conIter ? null : bin2hex(random_bytes(20));
             $this->incarichi->segnaFirmataDocente($id, $tok);
-            $this->evento($id, 'firma_docente', "Firmata in PAdES dal docente ($come)", $chi);
+            $this->evento($id, 'firma_docente', $testo, $chi);
             if ($tok !== null) {
-                $this->avvisaDirettore($i, $tok, $chi);
+                $this->avvisaDirettore($i, $tok, $this->chiDocenti($i));
             } elseif ($this->avviaIter !== null) {
                 ($this->avviaIter)($id);
             }
@@ -626,7 +882,7 @@ final class ServizioIncarichi
             return 'La lettera non è in attesa del Direttore: ricarica la pagina.';
         }
         $this->evento($id, 'iter', $riserva !== '' ? 'Titulus non ha avviato l\'iter (' . $riserva . '): la lettera passa alla firma del Direttore nel portale' : 'Mandata alla firma del Direttore nel portale', $autore);
-        $this->avvisaDirettore($i, $tok, 'Prof. ' . trim($i['docente_nome'] . ' ' . $i['docente_cognome']));
+        $this->avvisaDirettore($i, $tok, $this->chiDocenti($i));
 
         return null;
     }
@@ -764,12 +1020,15 @@ final class ServizioIncarichi
     }
 
     /**
-     * Chi deve firmare con il link: il docente o il direttore riconosciuti dall'accesso (email, codice fiscale o scheda dell'anagrafe).
+     * Chi deve firmare con il link: il docente o il direttore riconosciuti dall'accesso (email, codice fiscale o scheda dell'anagrafe). Per la firma della
+     * lettera si passa il docente del link ($docente, riga di tutorato_docenti): «questa persona è quel docente»; senza, vale il docente 1 delle colonne
+     * della lettera (dichiarazione di fine attività, elenchi).
      *
      * @param array<string, mixed> $i
      * @param array<string, mixed>|null $u
+     * @param array<string, mixed>|null $docente
      */
-    public function firmatario(array $i, string $ruolo, ?array $u): bool
+    public function firmatario(array $i, string $ruolo, ?array $u, ?array $docente = null): bool
     {
         if (!$u || empty($u['id'])) {
             return false;
@@ -777,7 +1036,11 @@ final class ServizioIncarichi
         $email = (string) \App\Auth\UtenteRepository::emailVerificata($u);   // un'email scelta a mano e non confermata non vale (il codice fiscale e la scheda sì)
         $cf = strtoupper(trim((string) ($u['codice_fiscale'] ?? '')));
         $pid = (string) ($u['persona_id'] ?? '');
-        [$e, $c, $p] = $ruolo === 'docente' ? [$i['docente_email'], $i['docente_cf'], $i['docente_persona_id']] : [$i['direttore_email'], $i['direttore_cf'], $i['direttore_persona_id']];
+        [$e, $c, $p] = match (true) {
+            $ruolo === 'docente' && $docente !== null => [$docente['email'], $docente['cf'], $docente['persona_id']],
+            $ruolo === 'docente' => [$i['docente_email'], $i['docente_cf'], $i['docente_persona_id']],
+            default => [$i['direttore_email'], $i['direttore_cf'], $i['direttore_persona_id']],
+        };
 
         return ($email !== '' && $email === strtolower((string) $e)) || ($cf !== '' && $cf === strtoupper((string) $c)) || ($pid !== '' && $pid === (string) $p);
     }

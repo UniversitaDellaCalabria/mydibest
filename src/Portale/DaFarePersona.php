@@ -12,6 +12,9 @@ use App\Core\Orologio;
 use App\Didattica\SostituzioniInCorso;
 use App\Fsl\DocumentiClasse;
 use App\Fsl\DocumentiClasseRepository;
+use App\Tutorato\PartiIncaricoRepository;
+use App\Tutorato\ServizioIncarichi;
+use App\Tutorato\ServizioRegistroTutorato;
 use App\Uffici\Direzione;
 
 /**
@@ -44,7 +47,7 @@ final class DaFarePersona
         'documentiClasse', 'sondaggi'];
 
     public function __construct(private Database $db, private Direzione $direzione, private SostituzioniInCorso $sostituzioni, private ConvenzioneTesiRepository $convTesi, private Orologio $orologio,
-        private DocumentiClasseRepository $docClasse, private DocumentiClasse $regoleDoc)
+        private DocumentiClasseRepository $docClasse, private DocumentiClasse $regoleDoc, private PartiIncaricoRepository $parti)
     {
     }
 
@@ -114,6 +117,7 @@ final class DaFarePersona
             "SELECT email FROM pratiche_conferme WHERE stato = 'attesa'",
             "SELECT email FROM pratiche_firme WHERE stato = 'attesa'",
             "SELECT docente_email FROM tutorato_incarichi WHERE stato IN ('confermata', 'protocollata') AND docente_email <> ''",
+            "SELECT d.email FROM tutorato_docenti d JOIN tutorato_incarichi i ON i.id = d.incarico_id WHERE i.stato IN ('confermata', 'firmata', 'protocollata') AND d.email <> ''",
             "SELECT b.direttore_email FROM tutorato_incarichi i JOIN tutorato_bandi b ON b.id = i.bando_id WHERE i.stato = 'firmata_docente' AND i.token_direttore <> '' AND b.direttore_email <> ''",
             "SELECT email FROM prenotazioni WHERE valutazione_inviata IS NOT NULL AND valutazione_inviata >= NOW() - INTERVAL 90 DAY",
             "SELECT pr.email FROM prenotazioni pr JOIN turni t ON t.id = pr.turno_id JOIN progetti_dettagli pd ON pd.evento_id = t.evento_id WHERE pd.attestati = 1 AND pr.email <> ''",
@@ -349,16 +353,25 @@ final class DaFarePersona
         ]);
     }
 
-    /** Lettere di incarico dei tutor di cui sei il docente responsabile, arrivate alla tua firma. */
+    /**
+     * Lettere di incarico dei tutor che aspettano la TUA firma adesso. I docenti firmano uno dopo l'altro: tocca solo al docente di turno (il primo, nell'ordine,
+     * che non ha firmato), con il suo link; aspetta dalla conferma dello studente o dalla firma di chi lo precede. Una lettera senza righe in tutorato_docenti ha
+     * il docente delle colonne.
+     */
     private function tutoratoLettere(string $email): array
     {
-        $dove = "stato = 'confermata' AND LOWER(docente_email) = ? AND token_docente IS NOT NULL AND token_docente <> ''";
-        $n = (int) $this->db->valore("SELECT COUNT(*) FROM tutorato_incarichi WHERE $dove", [$email]);
-        $r = $this->db->righe("SELECT codice, nome, cognome, attivita, token_docente, DATEDIFF(NOW(), COALESCE(confermata_il, aggiornata_il, creata_il)) AS gg FROM tutorato_incarichi WHERE $dove ORDER BY confermata_il LIMIT " . $this->limite, [$email]);
+        $da = 'FROM tutorato_incarichi i LEFT JOIN tutorato_docenti d ON d.incarico_id = i.id
+            AND d.ordine = (SELECT MIN(x.ordine) FROM tutorato_docenti x WHERE x.incarico_id = i.id AND x.firmata_il IS NULL)';
+        $dove = "i.stato = 'confermata' AND ((LOWER(d.email) = ? AND d.token_firma <> '')
+            OR (LOWER(i.docente_email) = ? AND i.token_docente <> '' AND NOT EXISTS (SELECT 1 FROM tutorato_docenti y WHERE y.incarico_id = i.id)))";
+        $n = (int) $this->db->valore("SELECT COUNT(*) $da WHERE $dove", [$email, $email]);
+        $r = $this->db->righe("SELECT i.codice, i.nome, i.cognome, i.attivita, COALESCE(d.token_firma, i.token_docente) AS token,
+                DATEDIFF(NOW(), COALESCE((SELECT MAX(p.firmata_il) FROM tutorato_docenti p WHERE p.incarico_id = i.id), i.confermata_il, i.aggiornata_il, i.creata_il)) AS gg
+            $da WHERE $dove ORDER BY i.confermata_il LIMIT " . $this->limite, [$email, $email]);
 
         return $this->gruppo('tutorato_lettere', 'Lettere di incarico da firmare (tutorato)', 'fa-user-graduate', '#b45309', $n, $r, fn (array $x): array => [
             'testo' => 'Tutor ' . self::nome($x), 'dettaglio' => 'incarico ' . $x['codice'] . ($x['attivita'] ? ': ' . mb_substr((string) $x['attivita'], 0, 80) : ''),
-            'link' => 'firma_incarico.php?t=' . urlencode((string) $x['token_docente']), 'giorni' => max(0, (int) $x['gg']),
+            'link' => 'firma_incarico.php?t=' . urlencode((string) $x['token']), 'giorni' => max(0, (int) $x['gg']),
         ]);
     }
 
@@ -368,11 +381,12 @@ final class DaFarePersona
         $dove = "i.stato = 'firmata_docente' AND LOWER(b.direttore_email) = ? AND i.token_direttore IS NOT NULL AND i.token_direttore <> ''";
         $da = 'FROM tutorato_incarichi i JOIN tutorato_bandi b ON b.id = i.bando_id';
         $n = (int) $this->db->valore("SELECT COUNT(*) $da WHERE $dove", [$email]);
-        $r = $this->db->righe("SELECT i.codice, i.nome, i.cognome, i.attivita, i.token_direttore, DATEDIFF(NOW(), COALESCE(i.firmata_docente_il, i.aggiornata_il, i.creata_il)) AS gg
+        $r = $this->db->righe("SELECT i.codice, i.nome, i.cognome, i.attivita, i.token_direttore, DATEDIFF(NOW(), COALESCE(i.firmata_docente_il, i.aggiornata_il, i.creata_il)) AS gg,
+                (SELECT COUNT(*) FROM tutorato_docenti d WHERE d.incarico_id = i.id) AS docenti
             $da WHERE $dove ORDER BY i.firmata_docente_il LIMIT " . $this->limite, [$email]);
 
         return $this->gruppo('tutorato_lettere_direttore', 'Lettere di incarico da firmare (tutorato, Direttore)', 'fa-file-signature', '#b45309', $n, $r, fn (array $x): array => [
-            'testo' => 'Tutor ' . self::nome($x), 'dettaglio' => 'incarico ' . $x['codice'] . ': firmata dal docente responsabile, aspetta la tua firma',
+            'testo' => 'Tutor ' . self::nome($x), 'dettaglio' => 'incarico ' . $x['codice'] . ': firmata ' . ((int) $x['docenti'] > 1 ? 'dai docenti responsabili' : 'dal docente responsabile') . ', aspetta la tua firma',
             'link' => 'firma_incarico.php?t=' . urlencode((string) $x['token_direttore']), 'giorni' => max(0, (int) $x['gg']),
         ]);
     }
@@ -390,17 +404,47 @@ final class DaFarePersona
         ]);
     }
 
-    /** Registri del tutorato con attività da approvare e dichiarazioni di fine attività da confermare o firmare, per i tuoi tutor. */
+    /**
+     * Registri del tutorato con attività da approvare e dichiarazioni di fine attività da confermare o firmare, per i tuoi tutor. Ogni docente della lettera ha
+     * le righe dei SUOI insegnamenti e la SUA fine attività, con le stesse regole del registro (ServizioRegistroTutorato); senza righe in tutorato_docenti vale
+     * il docente delle colonne.
+     */
     private function tutoratoRegistri(string $email): array
     {
-        $dove = "LOWER(i.docente_email) = ? AND (i.fine_stato IN ('richiesta', 'da_firmare') OR EXISTS (SELECT 1 FROM tutorato_registro r WHERE r.incarico_id = i.id AND r.stato = 'inviata'))";
-        $n = (int) $this->db->valore("SELECT COUNT(*) FROM tutorato_incarichi i WHERE $dove", [$email]);
-        $r = $this->db->righe("SELECT i.id, i.codice, i.nome, i.cognome, i.fine_stato,
-                (SELECT COUNT(*) FROM tutorato_registro r WHERE r.incarico_id = i.id AND r.stato = 'inviata') AS da_approvare,
-                COALESCE((SELECT DATEDIFF(NOW(), MIN(r.creata_il)) FROM tutorato_registro r WHERE r.incarico_id = i.id AND r.stato = 'inviata'), 0) AS gg
-            FROM tutorato_incarichi i WHERE $dove ORDER BY i.id LIMIT " . $this->limite, [$email]);
+        $candidate = $this->db->righe("SELECT i.* FROM tutorato_incarichi i
+            WHERE (EXISTS (SELECT 1 FROM tutorato_docenti d WHERE d.incarico_id = i.id AND LOWER(d.email) = ?)
+                    OR (LOWER(i.docente_email) = ? AND NOT EXISTS (SELECT 1 FROM tutorato_docenti d WHERE d.incarico_id = i.id)))
+              AND (i.fine_stato IN ('richiesta', 'da_firmare')
+                    OR EXISTS (SELECT 1 FROM tutorato_docenti d WHERE d.incarico_id = i.id AND d.fine_stato IN ('richiesta', 'da_firmare'))
+                    OR EXISTS (SELECT 1 FROM tutorato_registro r WHERE r.incarico_id = i.id AND r.stato = 'inviata'))
+            ORDER BY i.id", [$email, $email]);
+        $voci = [];
+        foreach ($candidate as $i) {
+            $id = (int) $i['id'];
+            $i['docenti'] = $this->parti->docenti($id);
+            $i['insegnamenti'] = $this->parti->insegnamenti($id);
+            $registro = $this->db->righe('SELECT *, DATEDIFF(NOW(), creata_il) AS gg FROM tutorato_registro WHERE incarico_id = ?', [$id]);
+            $daApprovare = [];
+            $fine = [];
+            foreach (ServizioIncarichi::docentiDellaLettera($i) as $dc) {
+                if (mb_strtolower((string) $dc['email']) !== $email) {
+                    continue;
+                }
+                foreach (ServizioRegistroTutorato::righeDelDocente($i, $registro, (int) $dc['id']) as $riga) {
+                    if ($riga['stato'] === 'inviata') {
+                        $daApprovare[] = (int) $riga['gg'];
+                    }
+                }
+                $fine[] = (string) $dc['fine_stato'];
+            }
+            $fineStato = in_array('richiesta', $fine, true) ? 'richiesta' : (in_array('da_firmare', $fine, true) ? 'da_firmare' : '');
+            if ($daApprovare || $fineStato !== '') {
+                $voci[] = ['id' => $id, 'codice' => $i['codice'], 'nome' => $i['nome'], 'cognome' => $i['cognome'], 'fine_stato' => $fineStato,
+                           'da_approvare' => count($daApprovare), 'gg' => $daApprovare ? max($daApprovare) : 0];
+            }
+        }
 
-        return $this->gruppo('tutorato_registri', 'Registri del tutorato da approvare', 'fa-book', '#b45309', $n, $r, function (array $x): array {
+        return $this->gruppo('tutorato_registri', 'Registri del tutorato da approvare', 'fa-book', '#b45309', count($voci), array_slice($voci, 0, $this->limite), function (array $x): array {
             $cose = [];
             if ((int) $x['da_approvare'] > 0) {
                 $cose[] = (int) $x['da_approvare'] === 1 ? '1 attività da approvare' : $x['da_approvare'] . ' attività da approvare';

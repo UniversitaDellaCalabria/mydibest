@@ -106,13 +106,17 @@ final class ArchivioIncarichi
     }
 
     /**
-     * Percorso reale della dichiarazione di fine attività corrente, null se non c'è.
+     * Percorso reale della dichiarazione di fine attività corrente, null se non c'è. Con più docenti ognuno ha la sua: si passa il docente
+     * (una voce di ServizioIncarichi::docentiDellaLettera()); con un docente solo vale la colonna della lettera.
      *
      * @param array<string, mixed> $i
+     * @param array<string, mixed>|null $docente
      */
-    public function fineCorrente(array $i): ?string
+    public function fineCorrente(array $i, ?array $docente = null): ?string
     {
-        return $this->percorso($i['fine_pdf'] ?? null);
+        $suo = $docente !== null && count((array) ($i['docenti'] ?? [])) > 1;
+
+        return $this->percorso($suo ? ($docente['fine_pdf'] ?? null) : ($i['fine_pdf'] ?? null));
     }
 
     /**

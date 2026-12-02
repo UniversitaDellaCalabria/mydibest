@@ -15,8 +15,9 @@ final class ControlloEmailPersonalizzate
 {
     /** Dove un'email dà compiti o permessi: etichetta => query che conta le righe con quell'email (parametro 1: email; 2: persona_id dell'utente). */
     private const FONTI = [
-        'docente o Direttore di un incarico di tutorato' => 'SELECT COUNT(*) FROM tutorato_incarichi WHERE LOWER(docente_email) = ? OR LOWER(direttore_email) = ?',
-        'conferma di un attestato (docente)' => 'SELECT COUNT(*) FROM pratiche_conferme WHERE LOWER(email) = ?',
+        'docente o Direttore di un incarico di tutorato' => 'SELECT COUNT(*) FROM tutorato_incarichi i JOIN tutorato_bandi b ON b.id = i.bando_id WHERE LOWER(i.docente_email) = ? OR LOWER(b.direttore_email) = ?',
+        'docente di un insegnamento di tutorato' => 'SELECT COUNT(*) FROM tutorato_docenti WHERE LOWER(email) = ?',
+        'conferma di un attestato (docente)' =>'SELECT COUNT(*) FROM pratiche_conferme WHERE LOWER(email) = ?',
         'firma di una pratica (relatore o Direttore)' => 'SELECT COUNT(*) FROM pratiche_firme WHERE LOWER(email) = ?',
         'segretario o coordinatore di un consiglio' => "SELECT COUNT(*) FROM didattica_consigli_persone WHERE LOWER(email) = ? AND ruolo IN ('segretario', 'coordinatore')",
         'persona di un ufficio' => 'SELECT COUNT(*) FROM uffici_persone WHERE LOWER(email) = ?',

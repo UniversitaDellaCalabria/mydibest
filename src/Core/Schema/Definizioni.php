@@ -601,6 +601,27 @@ final class Definizioni
             stato VARCHAR(12) NOT NULL DEFAULT 'inviata', nota_docente VARCHAR(500) DEFAULT '', creata_il DATETIME DEFAULT CURRENT_TIMESTAMP, decisa_il DATETIME DEFAULT NULL,
             INDEX idx_incarico (incarico_id, data)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        // v156: i docenti di una lettera di tutorato (uno per persona, anche con più insegnamenti; ordine = ordine di firma), ognuno con la sua firma della lettera
+        // e la sua fine attività. Le colonne docente_* di tutorato_incarichi restano come riassunto (docente con ordine 1), scritte solo da PartiIncaricoRepository
+        'tutorato_docenti' => "CREATE TABLE IF NOT EXISTS tutorato_docenti (
+            id INT AUTO_INCREMENT PRIMARY KEY, incarico_id INT NOT NULL, ordine INT NOT NULL DEFAULT 1,
+            persona_id VARCHAR(80) DEFAULT NULL, titolo VARCHAR(10) NOT NULL DEFAULT 'Prof.', nome VARCHAR(100) NOT NULL DEFAULT '', cognome VARCHAR(100) NOT NULL DEFAULT '',
+            email VARCHAR(150) NOT NULL DEFAULT '', cf VARCHAR(16) NOT NULL DEFAULT '',
+            token_firma VARCHAR(40) DEFAULT NULL, firmata_il DATETIME DEFAULT NULL,
+            fine_stato VARCHAR(20) NOT NULL DEFAULT '', fine_pdf VARCHAR(255) DEFAULT NULL, token_fine VARCHAR(40) DEFAULT NULL, fine_richiesta_il DATETIME DEFAULT NULL,
+            fine_firmata_il DATETIME DEFAULT NULL, ore_approvate DECIMAL(6,1) DEFAULT NULL,
+            sollecito_il DATETIME DEFAULT NULL, solleciti TINYINT NOT NULL DEFAULT 0, promemoria_il DATETIME DEFAULT NULL,
+            UNIQUE KEY uq_incarico_ordine (incarico_id, ordine), UNIQUE KEY uq_token_firma (token_firma), UNIQUE KEY uq_token_fine (token_fine), INDEX idx_email (email)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        // v156: una riga della tabella della lettera di tutorato (un insegnamento con il suo docente titolare). Le colonne di tutorato_incarichi restano come riassunto
+        // (prima riga; ore e compenso = somme)
+        'tutorato_insegnamenti' => "CREATE TABLE IF NOT EXISTS tutorato_insegnamenti (
+            id INT AUTO_INCREMENT PRIMARY KEY, incarico_id INT NOT NULL, ordine INT NOT NULL DEFAULT 1, docente_id INT DEFAULT NULL,
+            insegnamento_id INT DEFAULT NULL, insegnamento_codice VARCHAR(30) NOT NULL DEFAULT '', insegnamento VARCHAR(255) NOT NULL DEFAULT '',
+            corso_laurea VARCHAR(255) NOT NULL DEFAULT '', ambito VARCHAR(150) NOT NULL DEFAULT '', attivita TEXT DEFAULT NULL, ore DECIMAL(6,1) DEFAULT NULL,
+            periodo VARCHAR(255) NOT NULL DEFAULT '', compenso DECIMAL(10,2) DEFAULT NULL, data_inizio DATE DEFAULT NULL, data_fine DATE DEFAULT NULL,
+            INDEX idx_incarico (incarico_id, ordine), INDEX idx_docente (docente_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         // v39: convocazioni delle sedute inviate ai componenti, con il link personale per giustificare l'assenza
         // v41: avvisi per email dei nuovi eventi per ambito (iscrizione con conferma, link per cancellarsi)
         'avvisi_iscrizioni' => "CREATE TABLE IF NOT EXISTS avvisi_iscrizioni (
@@ -970,6 +991,10 @@ final class Definizioni
             'cartella_firma'        => "ADD COLUMN cartella_firma VARCHAR(40) NOT NULL DEFAULT ''",
             // v79: allegati del verbale (file nella cartella del verbale: Excel, Word, PDF…), elenco JSON [{p: percorso, n: nome, d: dimensione}]
             'allegati_json'         => "ADD COLUMN allegati_json TEXT DEFAULT NULL",
+        ],
+        'tutorato_registro' => [
+            // v156: la riga della lettera (tutorato_insegnamenti.id) a cui si riferisce l'attività; NULL = la prima riga della lettera (tutte le righe di prima)
+            'insegnamento_riga_id' => "ADD COLUMN insegnamento_riga_id INT DEFAULT NULL",
         ],
         'tutorato_bandi' => [
             // v81: iter delle lettere del bando: «portale» (tutto nel portale, con i pagamenti) o «uniticket» (presa di servizio verificata su Uniticket, due file da allegare lì)

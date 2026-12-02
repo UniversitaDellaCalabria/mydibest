@@ -19,8 +19,11 @@ final class ServizioRegistroTutorato
     /** Giorni senza attività nel registro (o dalla firma del Direttore) dopo i quali il tutor riceve il promemoria automatico. */
     public const GIORNI_REGISTRO_FERMO = 7;
 
+    private const CHIUSO = 'Il docente di questo insegnamento ha già confermato la fine delle attività: il suo registro è chiuso.';
+
     public function __construct(
         private IncaricoRepository $incarichi,
+        private PartiIncaricoRepository $parti,
         private RegistroRepository $registro,
         private ServizioIncarichi $lettere,
         private DocumentiIncarico $documenti,
@@ -61,17 +64,223 @@ final class ServizioRegistroTutorato
     }
 
     /**
-     * Il registro si compila dopo la firma del direttore e finché il docente non conferma la fine delle attività.
+     * Il registro si compila dopo la firma del direttore e finché il docente non conferma la fine delle attività. Con più docenti resta aperto finché almeno
+     * uno non ha confermato (per quali insegnamenti: apertoPerDocente()).
      *
      * @param array<string, mixed> $i
      */
     public static function aperto(array $i): bool
     {
-        return in_array($i['stato'], ['firmata', 'protocollata'], true) && in_array((string) $i['fine_stato'], ['', 'richiesta'], true);
+        if (!in_array($i['stato'], ['firmata', 'protocollata'], true)) {
+            return false;
+        }
+        if (in_array((string) $i['fine_stato'], ['', 'richiesta'], true)) {
+            return true;
+        }
+        $docenti = (array) ($i['docenti'] ?? []);
+
+        return (string) $i['fine_stato'] === 'da_firmare' && count($docenti) > 1
+            && array_filter($docenti, static fn (array $dc): bool => in_array((string) ($dc['fine_stato'] ?? ''), ['', 'richiesta'], true)) !== [];
     }
 
     /**
-     * Incarichi visibili nel registro: come tutor (codice fiscale dell'accesso) o come docente responsabile.
+     * Il registro degli insegnamenti di un docente è aperto: con un docente solo vale la lettera, con più docenti anche la sua conferma.
+     *
+     * @param array<string, mixed> $i
+     * @param array<string, mixed> $docente una voce di ServizioIncarichi::docentiDellaLettera()
+     */
+    public static function apertoPerDocente(array $i, array $docente): bool
+    {
+        return self::aperto($i) && (count(ServizioIncarichi::docentiDellaLettera($i)) < 2 || in_array((string) ($docente['fine_stato'] ?? ''), ['', 'richiesta'], true));
+    }
+
+    /**
+     * Il docente di cui si parla nella fine attività: quello con quell'id (tutorato_docenti; 0 = docente delle colonne); senza id il docente, solo se è uno.
+     *
+     * @param array<string, mixed> $i
+     * @return array<string, mixed>|null
+     */
+    public static function docenteDellaFine(array $i, ?int $docenteId): ?array
+    {
+        $docenti = ServizioIncarichi::docentiDellaLettera($i);
+        if ($docenteId === null) {
+            return count($docenti) === 1 ? $docenti[0] : null;
+        }
+        foreach ($docenti as $dc) {
+            if ((int) $dc['id'] === $docenteId) {
+                return $dc;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * I docenti a cui il tutor può ancora dire che le attività sono concluse (non avvisati e senza una dichiarazione avviata).
+     *
+     * @param array<string, mixed> $i
+     * @return list<array<string, mixed>>
+     */
+    public static function daAvvisareDellaFine(array $i): array
+    {
+        $docenti = ServizioIncarichi::docentiDellaLettera($i);
+        if (count($docenti) < 2) {
+            return (string) $i['fine_stato'] === '' ? $docenti : [];
+        }
+
+        return array_values(array_filter($docenti, static fn (array $dc): bool => (string) ($dc['fine_stato'] ?? '') === ''));
+    }
+
+    /**
+     * L'insegnamento (riga della lettera) è chiuso perché il suo docente ha già la dichiarazione di fine attività.
+     *
+     * @param array<string, mixed> $i
+     */
+    public static function insegnamentoChiuso(array $i, int $insegnamentoRigaId): bool
+    {
+        foreach (self::insegnamentiDellaLettera($i) as $x) {
+            if ((int) $x['id'] === $insegnamentoRigaId) {
+                $dc = self::docenteDellaFine($i, (int) ($x['docente_id'] ?? 0));
+
+                return $dc !== null && !self::apertoPerDocente($i, $dc);
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Le righe del registro e le ore previste che riguardano un docente: con un docente solo tutto il registro e le ore della lettera.
+     *
+     * @param array<string, mixed> $i
+     * @param list<array<string, mixed>> $registro
+     * @param array<string, mixed> $docente
+     * @return array{0: list<array<string, mixed>>, 1: mixed}
+     */
+    public static function parteDelDocente(array $i, array $registro, array $docente): array
+    {
+        if (count(ServizioIncarichi::docentiDellaLettera($i)) < 2) {
+            return [$registro, $i['ore']];
+        }
+
+        return [self::righeDelDocente($i, $registro, (int) $docente['id']), self::previste($i, (int) $docente['id'])];
+    }
+
+    /**
+     * Le righe della tabella della lettera (una per insegnamento). Una lettera senza righe in tutorato_insegnamenti (dati non ancora copiati, o inserita a mano
+     * nelle prove) ha una riga fatta dalle sue colonne, con id 0 e docente 0 (il docente delle colonne, come in ServizioIncarichi::docentiDellaLettera()).
+     *
+     * @param array<string, mixed> $i lettera di IncaricoRepository::perId (o firmateDi)
+     * @return list<array<string, mixed>>
+     */
+    public static function insegnamentiDellaLettera(array $i): array
+    {
+        $righe = array_values((array) ($i['insegnamenti'] ?? []));
+        if ($righe) {
+            return $righe;
+        }
+
+        return [['id' => '0', 'incarico_id' => (string) ($i['id'] ?? '0'), 'ordine' => '1', 'docente_id' => '0', 'insegnamento' => (string) ($i['insegnamento_docente'] ?? ''),
+            'corso_laurea' => (string) ($i['corso_laurea'] ?? ''), 'attivita' => $i['attivita'] ?? null, 'ore' => $i['ore'] ?? null, 'periodo' => (string) ($i['periodo'] ?? '')]];
+    }
+
+    /**
+     * Id della riga della lettera a cui appartiene una riga del registro: quella segnata dal tutor o, se non c'è (righe di prima, lettere con un insegnamento
+     * solo), la prima.
+     *
+     * @param array<string, mixed> $i
+     * @param array<string, mixed> $r riga del registro
+     */
+    public static function rigaDelRegistro(array $i, array $r): int
+    {
+        $righe = self::insegnamentiDellaLettera($i);
+        $id = (int) ($r['insegnamento_riga_id'] ?? 0);
+        foreach ($righe as $x) {
+            if ($id > 0 && (int) $x['id'] === $id) {
+                return $id;
+            }
+        }
+
+        return (int) $righe[0]['id'];
+    }
+
+    /**
+     * Le righe del registro che riguardano gli insegnamenti di un docente (id di tutorato_docenti; 0 = il docente delle colonne).
+     *
+     * @param array<string, mixed> $i
+     * @param list<array<string, mixed>> $registro
+     * @return list<array<string, mixed>>
+     */
+    public static function righeDelDocente(array $i, array $registro, int $docenteId): array
+    {
+        $suoi = [];
+        foreach (self::insegnamentiDellaLettera($i) as $x) {
+            if ((int) ($x['docente_id'] ?? 0) === $docenteId) {
+                $suoi[(int) $x['id']] = true;
+            }
+        }
+
+        return array_values(array_filter($registro, static fn (array $r): bool => isset($suoi[self::rigaDelRegistro($i, $r)])));
+    }
+
+    /**
+     * Ore segnate e previste per insegnamento: una voce per riga della lettera, con 'riga', 'ore' (come ore()) e 'previste' (null = nessun limite). Con
+     * $docenteId solo gli insegnamenti di quel docente.
+     *
+     * @param array<string, mixed> $i
+     * @param list<array<string, mixed>> $registro tutte le righe del registro della lettera
+     * @return list<array{riga: array<string, mixed>, ore: array<string, float>, previste: float|null}>
+     */
+    public static function orePerInsegnamento(array $i, array $registro, ?int $docenteId = null): array
+    {
+        $out = [];
+        foreach (self::insegnamentiDellaLettera($i) as $x) {
+            if ($docenteId !== null && (int) ($x['docente_id'] ?? 0) !== $docenteId) {
+                continue;
+            }
+            $sue = array_filter($registro, static fn (array $r): bool => self::rigaDelRegistro($i, $r) === (int) $x['id']);
+            $out[] = ['riga' => $x, 'ore' => self::ore($sue), 'previste' => $x['ore'] === null || $x['ore'] === '' ? null : (float) $x['ore']];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Ore previste dagli insegnamenti di un docente (somma delle sue righe; null se nessuna ha le ore).
+     *
+     * @param array<string, mixed> $i
+     */
+    public static function previste(array $i, int $docenteId): ?float
+    {
+        $somma = null;
+        foreach (self::insegnamentiDellaLettera($i) as $x) {
+            if ((int) ($x['docente_id'] ?? 0) === $docenteId && $x['ore'] !== null && $x['ore'] !== '') {
+                $somma = ($somma ?? 0.0) + (float) $x['ore'];
+            }
+        }
+
+        return $somma;
+    }
+
+    /**
+     * Le righe del registro che questa persona vede: il tutor tutte, il docente solo quelle dei suoi insegnamenti.
+     *
+     * @param array<string, mixed> $i lettera di incarichiRegistro() (con '_ruolo' e, per il docente, '_docente_id')
+     * @return list<array<string, mixed>>
+     */
+    public function righePer(array $i): array
+    {
+        $righe = $this->registro->righe((int) $i['id']);
+        if (($i['_ruolo'] ?? '') === 'docente' && isset($i['_docente_id'])) {
+            return self::righeDelDocente($i, $righe, (int) $i['_docente_id']);
+        }
+
+        return $righe;
+    }
+
+    /**
+     * Incarichi visibili nel registro: come tutor (codice fiscale dell'accesso) o come docente di uno degli insegnamenti (ognuno dei docenti della lettera;
+     * '_docente_id' dice quale).
      *
      * @param array<string, mixed>|null $u
      * @return list<array<string, mixed>>
@@ -87,17 +296,42 @@ final class ServizioRegistroTutorato
         foreach ($candidate as $i) {
             if ($cf !== '' && $cf === strtoupper((string) $i['codice_fiscale'])) {
                 $out[] = $i + ['_ruolo' => 'tutor'];
-            } elseif ($this->lettere->firmatario($i, 'docente', $u)) {
-                $out[] = $i + ['_ruolo' => 'docente'];
+            } else {
+                foreach (ServizioIncarichi::docentiDellaLettera($i) as $dc) {
+                    if ($this->lettere->firmatario($i, 'docente', $u, $dc)) {
+                        $out[] = $i + ['_ruolo' => 'docente', '_docente_id' => (int) $dc['id']];
+                        break;
+                    }
+                }
             }
         }
         return $out;
     }
 
-    /** Il tutor segna un giorno di attività. Ritorna un errore o null. */
-    public function aggiungi(int $id, string $data, mixed $ore, string $attivita): ?string
+    /**
+     * Il docente ha qualcosa da controllare su una lettera di incarichiRegistro(): attività da approvare nei SUOI insegnamenti, oppure la SUA fine attività da
+     * confermare. Per il tutor è sempre false.
+     *
+     * @param array<string, mixed> $i
+     */
+    public function daControllare(array $i): bool
     {
-        return $this->aggiungiDate($id, [$data], $ore, $attivita);
+        if (($i['_ruolo'] ?? '') !== 'docente') {
+            return false;
+        }
+        $dc = self::docenteDellaFine($i, (int) $i['_docente_id']);
+
+        return ($dc !== null && (string) $dc['fine_stato'] === 'richiesta')
+            || array_filter($this->righePer($i), static fn (array $r): bool => $r['stato'] === 'inviata') !== [];
+    }
+
+    /**
+     * Il tutor segna un giorno di attività. $insegnamentoRigaId = l'insegnamento (riga della lettera): obbligatorio se la lettera ne ha più d'uno, altrimenti
+     * è la prima riga. Ritorna un errore o null.
+     */
+    public function aggiungi(int $id, string $data, mixed $ore, string $attivita, ?int $insegnamentoRigaId = null): ?string
+    {
+        return $this->aggiungiDate($id, [$data], $ore, $attivita, $insegnamentoRigaId);
     }
 
     /**
@@ -105,18 +339,18 @@ final class ServizioRegistroTutorato
      *
      * @param list<string> $date
      */
-    public function aggiungiDate(int $id, array $date, mixed $ore, string $attivita): ?string
+    public function aggiungiDate(int $id, array $date, mixed $ore, string $attivita, ?int $insegnamentoRigaId = null): ?string
     {
         $date = array_values(array_unique(array_filter(array_map('trim', $date), static fn ($d) => $d !== '')));
         if (!$date) {
             return "Indica la data (non nel futuro).";
         }
-        [$errore, $ore, $attivita] = $this->controllaRiga($this->incarichi->perId($id), $date, $ore, $attivita, 0.0);
+        [$errore, $ore, $attivita, $riga] = $this->controllaRiga($this->incarichi->perId($id), $date, $ore, $attivita, null, $insegnamentoRigaId);
         if ($errore !== null) {
             return $errore;
         }
         foreach ($date as $d) {
-            $this->registro->aggiungi($id, $d, $ore, $attivita);
+            $this->registro->aggiungi($id, $d, $ore, $attivita, $riga);
         }
 
         return null;
@@ -131,11 +365,11 @@ final class ServizioRegistroTutorato
         }
         $u = $righe[count($righe) - 1];
 
-        return $this->aggiungi($id, $this->orologio->adesso()->format('Y-m-d'), (string) $u['ore'], (string) $u['attivita']);
+        return $this->aggiungi($id, $this->orologio->adesso()->format('Y-m-d'), (string) $u['ore'], (string) $u['attivita'], (int) ($u['insegnamento_riga_id'] ?? 0) ?: null);
     }
 
-    /** Il tutor corregge una riga non ancora approvata (con gli stessi controlli di aggiungi()): torna da approvare. */
-    public function modifica(int $id, int $riga, string $data, mixed $ore, string $attivita): ?string
+    /** Il tutor corregge una riga non ancora approvata (con gli stessi controlli di aggiungi()): torna da approvare. Senza $insegnamentoRigaId resta il suo insegnamento. */
+    public function modifica(int $id, int $riga, string $data, mixed $ore, string $attivita, ?int $insegnamentoRigaId = null): ?string
     {
         $attuale = null;
         foreach ($this->registro->righe($id) as $r) {
@@ -146,12 +380,19 @@ final class ServizioRegistroTutorato
         if ($attuale === null || $attuale['stato'] === 'approvata') {
             return "Si possono correggere solo le righe non ancora approvate.";
         }
-        [$errore, $ore, $attivita] = $this->controllaRiga($this->incarichi->perId($id), [$data], $ore, $attivita, (float) $attuale['ore']);
+        $i = $this->incarichi->perId($id);
+        if ($i && self::aperto($i) && self::insegnamentoChiuso($i, self::rigaDelRegistro($i, $attuale))) {
+            return self::CHIUSO;
+        }
+        if ($insegnamentoRigaId === null && $i && count(self::insegnamentiDellaLettera($i)) > 1) {
+            $insegnamentoRigaId = self::rigaDelRegistro($i, $attuale);
+        }
+        [$errore, $ore, $attivita, $rigaDellaLettera] = $this->controllaRiga($i, [$data], $ore, $attivita, $riga, $insegnamentoRigaId);
         if ($errore !== null) {
             return $errore;
         }
 
-        return $this->registro->correggiSeNonApprovata($id, $riga, $data, $ore, $attivita) ? null : "Non è stato possibile correggere la riga.";
+        return $this->registro->correggiSeNonApprovata($id, $riga, $data, $ore, $attivita, $rigaDellaLettera) ? null : "Non è stato possibile correggere la riga.";
     }
 
     /**
@@ -159,14 +400,35 @@ final class ServizioRegistroTutorato
      *
      * @param array<string, mixed>|null $i
      * @param list<string> $date
-     * @param float $oreTolte ore della riga che si sta correggendo (non contano nel totale)
-     * @return array{0: ?string, 1: float, 2: string} errore, ore, attività
+     * @param int|null $esclusa id della riga del registro che si sta correggendo (le sue ore non contano nel totale)
+     * @param int|null $insegnamentoRigaId la riga della lettera scelta dal tutor (obbligatoria se sono più di una)
+     * @return array{0: ?string, 1: float, 2: string, 3: ?int} errore, ore, attività, riga da salvare (null = lettera con un insegnamento solo)
      */
-    private function controllaRiga(?array $i, array $date, mixed $ore, string $attivita, float $oreTolte): array
+    private function controllaRiga(?array $i, array $date, mixed $ore, string $attivita, ?int $esclusa, ?int $insegnamentoRigaId): array
     {
-        $no = static fn (string $m): array => [$m, 0.0, ''];
+        $no = static fn (string $m): array => [$m, 0.0, '', null];
         if (!$i || !self::aperto($i)) {
             return $no("Il registro non è aperto per questo incarico.");
+        }
+        $righeLettera = self::insegnamentiDellaLettera($i);
+        $molte = count($righeLettera) > 1;
+        $scelta = $righeLettera[0];
+        if ($molte) {
+            if (!$insegnamentoRigaId) {
+                return $no("Scegli l'insegnamento.");
+            }
+            $scelta = null;
+            foreach ($righeLettera as $x) {
+                if ((int) $x['id'] === $insegnamentoRigaId) {
+                    $scelta = $x;
+                }
+            }
+            if ($scelta === null) {
+                return $no("L'insegnamento scelto non è di questo incarico.");
+            }
+        }
+        if (self::insegnamentoChiuso($i, (int) $scelta['id'])) {
+            return $no(self::CHIUSO);
         }
         foreach ($date as $data) {
             if (!\App\Core\DataIso::valida($data) || $data > $this->orologio->adesso()->format('Y-m-d')) {
@@ -184,12 +446,14 @@ final class ServizioRegistroTutorato
         if ($attivita === '') {
             return $no("Scrivi l'attività svolta.");
         }
-        $tot = self::ore($this->registro->righe((int) $i['id']))['totale'] - $oreTolte;
-        if ($i['ore'] !== null && $tot + $ore * count($date) > (float) $i['ore'] + 0.001) {
-            return $no("Con queste ore superi le " . DatiLettera::oreTesto($i['ore']) . " ore dell'incarico (già segnate: " . DatiLettera::oreTesto($tot) . ").");
+        // Il limite è quello dell'insegnamento (con un insegnamento solo coincide con le ore dell'incarico)
+        $sue = array_filter($this->registro->righe((int) $i['id']), static fn (array $r): bool => self::rigaDelRegistro($i, $r) === (int) $scelta['id'] && (int) $r['id'] !== (int) $esclusa);
+        $tot = self::ore($sue)['totale'];
+        if ($scelta['ore'] !== null && $scelta['ore'] !== '' && $tot + $ore * count($date) > (float) $scelta['ore'] + 0.001) {
+            return $no("Con queste ore superi le " . DatiLettera::oreTesto($scelta['ore']) . ' ore ' . ($molte ? "dell'insegnamento «" . trim((string) $scelta['insegnamento']) . '»' : "dell'incarico") . " (già segnate: " . DatiLettera::oreTesto($tot) . ").");
         }
 
-        return [null, $ore, $attivita];
+        return [null, $ore, $attivita, $molte ? (int) $scelta['id'] : null];
     }
 
     public function togli(int $id, int $riga): ?string
@@ -198,19 +462,30 @@ final class ServizioRegistroTutorato
         if (!$i || !self::aperto($i)) {
             return "Il registro non è aperto.";
         }
+        foreach ($this->registro->righe($id) as $r) {
+            if ((int) $r['id'] === $riga && self::insegnamentoChiuso($i, self::rigaDelRegistro($i, $r))) {
+                return self::CHIUSO;
+            }
+        }
         return $this->registro->togliSeDaApprovare($id, $riga) ? null : "Si possono togliere solo le righe non ancora approvate.";
     }
 
     /**
-     * Il docente approva o respinge righe del registro ($righe = id; vuoto = tutte quelle da approvare).
+     * Il docente approva o respinge righe del registro ($righe = id; vuoto = tutte quelle da approvare). Con $docenteId (id di tutorato_docenti) si toccano
+     * solo le righe dei suoi insegnamenti: quelle degli altri docenti della lettera restano come sono.
      *
      * @param list<int> $righe
      */
-    public function decidi(int $id, string $esito, array $righe = [], string $nota = ''): int
+    public function decidi(int $id, string $esito, array $righe = [], string $nota = '', ?int $docenteId = null): int
     {
         $esito = $esito === 'respinta' ? 'respinta' : 'approvata';
         $n = 0;
-        foreach ($this->registro->righe($id) as $r) {
+        $registro = $this->registro->righe($id);
+        if ($docenteId !== null) {
+            $i = $this->incarichi->perId($id);
+            $registro = $i ? self::righeDelDocente($i, $registro, $docenteId) : [];
+        }
+        foreach ($registro as $r) {
             if ($r['stato'] !== 'inviata' || ($righe && !in_array((int)$r['id'], array_map('intval', $righe), true))) {
                 continue;
             }
@@ -219,25 +494,31 @@ final class ServizioRegistroTutorato
         return $n;
     }
 
-    /** Il tutor dichiara concluse le attività: il docente riceve l'email per approvare le ore e confermare. */
+    /** Il tutor dichiara concluse le attività: ogni docente riceve l'email (con le ore dei suoi insegnamenti) per approvare le ore e confermare. */
     public function richiediFine(int $id): ?string
     {
         $i = $this->incarichi->perId($id);
-        if (!$i || !self::aperto($i) || $i['fine_stato'] !== '') {
+        $docenti = $i && self::aperto($i) ? self::daAvvisareDellaFine($i) : [];
+        if (!$docenti) {
             return "Le attività non si possono dichiarare concluse ora.";
         }
-        if (!$this->registro->righe($id)) {
+        $registro = $this->registro->righe($id);
+        if (!$registro) {
             return "Prima segna nel registro le attività svolte.";
         }
         $this->incarichi->segnaFineRichiesta($id);
         $this->lettere->evento($id, 'fine_richiesta', 'Il tutor ha dichiarato concluse le attività', trim($i['nome'] . ' ' . $i['cognome']));
-        $o = self::ore($this->registro->righe($id));
-        $this->notifiche->inviaModello(
-            $i['docente_email'],
-            'tutorato_fine_dichiarata',
-            ServizioIncarichi::datiEmail($i) + ['ore' => DatiLettera::oreTesto($o['totale']), 'ore_previste' => DatiLettera::oreTesto($i['ore']), 'da_approvare' => $o['inviata'] > 0 ? ' (' . DatiLettera::oreTesto($o['inviata']) . ' da approvare)' : ''],
-            $this->sito->urlBase() . '/registro_tutorato.php?id=' . $id
-        );
+        foreach ($docenti as $dc) {
+            [$sue, $previste] = self::parteDelDocente($i, $registro, $dc);
+            $o = self::ore($sue);
+            $this->notifiche->inviaModello(
+                (string) $dc['email'],
+                'tutorato_fine_dichiarata',
+                ServizioIncarichi::datiEmail($i, $dc) + ['ore' => DatiLettera::oreTesto($o['totale']), 'ore_previste' => DatiLettera::oreTesto($previste), 'da_approvare' => $o['inviata'] > 0 ? ' (' . DatiLettera::oreTesto($o['inviata']) . ' da approvare)' : ''],
+                $this->sito->urlBase() . '/registro_tutorato.php?id=' . $id
+            );
+        }
+
         return null;
     }
 
@@ -306,88 +587,141 @@ final class ServizioRegistroTutorato
     }
 
     /**
-     * Pulsante manuale: il portale prepara la dichiarazione di fine attività (le ore devono essere tutte approvate) e il docente riceve
-     * l'email per firmarla. Se la dichiarazione è già pronta e aspetta la firma, l'email si rimanda con lo stesso link.
+     * Pulsante manuale: il portale prepara la dichiarazione di fine attività di un docente (le sue ore devono essere tutte approvate) e il docente riceve
+     * l'email per firmarla. Se la dichiarazione è già pronta e aspetta la firma, l'email si rimanda con lo stesso link. $docenteId serve con più docenti.
      */
-    public function inviaFineAlDocente(int $id, string $autore = ''): ?string
+    public function inviaFineAlDocente(int $id, string $autore = '', ?int $docenteId = null): ?string
     {
         $i = $this->incarichi->perId($id);
         if (!$i) {
             return 'Lettera non trovata.';
         }
-        if (trim((string) $i['docente_email']) === '') {
+        $dc = self::docenteDellaFine($i, $docenteId);
+        if ($dc === null) {
+            return 'Scegli a quale docente della lettera mandare la dichiarazione.';
+        }
+        if (trim((string) $dc['email']) === '') {
             return 'La lettera non ha l\'indirizzo email del docente responsabile.';
         }
-        $rimandata = (string) $i['fine_stato'] === 'da_firmare';
+        $rimandata = (string) $dc['fine_stato'] === 'da_firmare';
         if ($rimandata) {
-            $tok = (string) $i['token_fine'];
+            $tok = (string) $dc['token_fine'];
         } else {
-            [$tok, $err] = $this->confermaFine($id, $autore);
+            [$tok, $err] = $this->confermaFine($id, $autore, (int) $dc['id']);
             if ($err !== null) {
                 return $err;
             }
             $i = $this->incarichi->perId($id) ?? $i;
+            $dc = self::docenteDellaFine($i, (int) $dc['id']) ?? $dc;
         }
+        [, $previste] = self::parteDelDocente($i, [], $dc);
         $this->notifiche->inviaModello(
-            $i['docente_email'],
+            (string) $dc['email'],
             'tutorato_docente_fine_da_firmare',
-            ServizioIncarichi::datiEmail($i) + ['ore' => DatiLettera::oreTesto($i['ore_approvate']), 'ore_previste' => DatiLettera::oreTesto($i['ore'])],
+            ServizioIncarichi::datiEmail($i, $dc) + ['ore' => DatiLettera::oreTesto($dc['ore_approvate']), 'ore_previste' => DatiLettera::oreTesto($previste)],
             $this->sito->urlBase() . '/firma_incarico.php?t=' . $tok
         );
-        $this->lettere->evento($id, 'fine_al_docente', ($rimandata ? 'Email di nuovo al docente' : 'Dichiarazione di fine attività inviata al docente') . ' per la firma: ' . $i['docente_email'], $autore);
+        $this->lettere->evento($id, 'fine_al_docente', ($rimandata ? 'Email di nuovo al docente' : 'Dichiarazione di fine attività inviata al docente') . ' per la firma: ' . $dc['email'], $autore);
 
         return null;
     }
 
     /**
-     * Il docente conferma la fine: ore approvate, dichiarazione in PDF da firmare (link firma_incarico.php?t=token_fine).
+     * Un docente conferma la fine: si guardano SOLO le ore dei suoi insegnamenti, e si prepara la SUA dichiarazione in PDF da firmare
+     * (link firma_incarico.php?t=token_fine). $docenteId = id di tutorato_docenti (serve con più docenti).
      *
      * @return array{0: string|null, 1: string|null} [token, errore]
      */
-    public function confermaFine(int $id, string $autore = ''): array
+    public function confermaFine(int $id, string $autore = '', ?int $docenteId = null): array
     {
+        $no = [null, "La fine delle attività non si può confermare ora."];
         $i = $this->incarichi->perId($id);
-        if (!$i || !in_array($i['stato'], ['firmata', 'protocollata'], true) || !in_array((string)$i['fine_stato'], ['', 'richiesta'], true)) {
-            return [null, "La fine delle attività non si può confermare ora."];
+        if (!$i || !self::aperto($i)) {
+            return $no;
         }
-        $reg = $this->registro->righe($id);
-        $o = self::ore($reg);
+        $dc = self::docenteDellaFine($i, $docenteId);
+        if ($dc === null) {
+            return [null, 'Scegli di quale docente della lettera preparare la dichiarazione.'];
+        }
+        if (!self::apertoPerDocente($i, $dc)) {
+            return $no;
+        }
+        $registro = $this->registro->righe($id);
+        [$sue] = self::parteDelDocente($i, $registro, $dc);
+        $o = self::ore($sue);
         if ($o['inviata'] > 0) {
             return [null, "Ci sono ancora " . DatiLettera::oreTesto($o['inviata']) . " ore da approvare o respingere."];
         }
         if ($o['approvata'] <= 0) {
             return [null, "Nel registro non ci sono ore approvate."];
         }
-        [$pdf] = $this->documenti->pdfFine($i, $reg, $o['approvata']);
-        $rel = $this->archivio->scrivi((string)$i['codice'], 'fine', $pdf);
+        [$pdf] = $this->documenti->pdfFine($i, $registro, $o['approvata'], $dc);
+        $n = count(ServizioIncarichi::docentiDellaLettera($i));
+        $rel = $this->archivio->scrivi((string)$i['codice'], $n > 1 ? 'fine_' . (int) $dc['ordine'] : 'fine', $pdf);
         if ($rel === null) {
             return [null, "Non è stato possibile salvare la dichiarazione."];
         }
         $tok = bin2hex(random_bytes(20));
-        $this->incarichi->segnaFineDaFirmare($id, $rel, $tok, (float)$o['approvata']);
-        $this->lettere->evento($id, 'fine_confermata', 'Fine attività confermata dal docente: ' . DatiLettera::oreTesto($o['approvata']) . ' ore approvate; dichiarazione da firmare', $autore);
+        $this->incarichi->segnaFineDaFirmare($id, $dc, $rel, $tok, (float)$o['approvata']);
+        $this->lettere->evento($id, 'fine_confermata', 'Fine attività confermata dal docente' . self::qualeDocente($i, $dc) . ': ' . DatiLettera::oreTesto($o['approvata']) . ' ore approvate; dichiarazione da firmare', $autore);
         return [$tok, null];
     }
 
-    /** Firma PAdES del docente sulla dichiarazione di fine attività: avviso «attività completate» all'operatore (con il PDF) e al tutor. */
-    public function registraFirmaFine(int $id, string $pdf, string $come = 'caricamento'): ?string
+    /**
+     * « 2 di 3 (Prof. Nome Cognome)» per lo storico, vuoto con un docente solo.
+     *
+     * @param array<string, mixed> $i
+     * @param array<string, mixed> $dc
+     */
+    private static function qualeDocente(array $i, array $dc): string
+    {
+        $n = count(ServizioIncarichi::docentiDellaLettera($i));
+
+        return $n > 1 ? ' ' . (int) $dc['ordine'] . ' di ' . $n . ' (' . trim($dc['titolo'] . ' ' . $dc['nome'] . ' ' . $dc['cognome']) . ')' : '';
+    }
+
+    /**
+     * Firma PAdES di un docente sulla sua dichiarazione di fine attività. Quando le hanno firmate tutti i docenti: avviso «attività completate»
+     * all'operatore (con tutti i PDF) e al tutor. Senza $docenteId vale l'unica dichiarazione che aspetta la firma.
+     */
+    public function registraFirmaFine(int $id, string $pdf, string $come = 'caricamento', ?int $docenteId = null): ?string
     {
         $i = $this->incarichi->perId($id);
-        if (!$i || $i['fine_stato'] !== 'da_firmare' || !($cor = $this->archivio->fineCorrente($i))) {
+        $dc = null;
+        if ($i && $docenteId !== null) {
+            $dc = self::docenteDellaFine($i, $docenteId);
+        } elseif ($i) {
+            $inAttesa = array_values(array_filter(ServizioIncarichi::docentiDellaLettera($i), static fn (array $x): bool => (string) $x['fine_stato'] === 'da_firmare'));
+            if (count($inAttesa) > 1) {
+                return 'Più dichiarazioni aspettano la firma: scegli di quale docente è questa.';
+            }
+            $dc = $inAttesa[0] ?? null;
+        }
+        if (!$i || !$dc || (string) $dc['fine_stato'] !== 'da_firmare' || !($cor = $this->archivio->fineCorrente($i, $dc))) {
             return "La dichiarazione non è in attesa di firma.";
         }
-        [$err, $info] = $this->verifica->verifica((string)file_get_contents($cor), $pdf, (string)$i['docente_cf']);
+        [$err, $info] = $this->verifica->verifica((string)file_get_contents($cor), $pdf, (string)$dc['cf']);
         if ($err) {
             return $err;
         }
-        $rel = $this->archivio->scrivi((string)$i['codice'], 'fine_firmata', $pdf);
+        $piu = count(ServizioIncarichi::docentiDellaLettera($i)) > 1;
+        $rel = $this->archivio->scrivi((string)$i['codice'], $piu ? 'fine_firmata_' . (int) $dc['ordine'] : 'fine_firmata', $pdf);
         if ($rel === null) {
             return "Non è stato possibile salvare il PDF firmato.";
         }
-        $this->incarichi->segnaFineFirmata($id, $rel);
-        $this->lettere->evento($id, 'fine_firmata', "Dichiarazione di fine attività firmata in PAdES ($come" . ($info['nome'] !== '' ? ', certificato di ' . $info['nome'] : '') . ')', $i['docente_titolo'] . ' ' . trim($i['docente_nome'] . ' ' . $i['docente_cognome']));
-        $i = $this->incarichi->perId($id) ?? $i;
-        $reg = $this->registro->righe($id);
+        $tutte = $this->incarichi->segnaFineFirmata($id, $dc, $rel);
+        $this->lettere->evento($id, 'fine_firmata', "Dichiarazione di fine attività firmata in PAdES" . ($piu ? ' dal docente' . self::qualeDocente($i, $dc) : '') . " ($come" . ($info['nome'] !== '' ? ', certificato di ' . $info['nome'] : '') . ')', $dc['titolo'] . ' ' . trim($dc['nome'] . ' ' . $dc['cognome']));
+        if ($tutte) {
+            $this->avvisaAttivitaCompletate($this->incarichi->perId($id) ?? $i);
+        }
+
+        return null;
+    }
+
+    /** Tutte le dichiarazioni sono firmate: email agli operatori (riepilogo e PDF di ogni docente) e al tutor. @param array<string, mixed> $i */
+    private function avvisaAttivitaCompletate(array $i): void
+    {
+        $reg = $this->registro->righe((int) $i['id']);
         $h = fn ($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
         $tab = "<table style='border-collapse:collapse;font-size:13px;'><tr><th style='text-align:left;padding:3px 8px;border-bottom:1px solid #cbd5e1;'>Data</th><th style='padding:3px 8px;border-bottom:1px solid #cbd5e1;'>Ore</th><th style='text-align:left;padding:3px 8px;border-bottom:1px solid #cbd5e1;'>Attività</th></tr>";
         foreach ($reg as $r) {
@@ -396,7 +730,14 @@ final class ServizioRegistroTutorato
             }
         }
         $tab .= "</table>";
-        $file = $this->archivio->fineCorrente($i);
+        $docenti = ServizioIncarichi::docentiDellaLettera($i);
+        $allegati = [];
+        foreach ($docenti as $dc) {
+            if (($file = $this->archivio->fineCorrente($i, $dc)) !== null) {
+                $suffisso = count($docenti) > 1 ? 'docente_' . (int) $dc['ordine'] : '';
+                $allegati[] = ['path' => $file, 'nome' => 'FINE_ATTIVITA_' . str_replace('LETTERA_INCARICO_', '', DatiLettera::nomeFile($i, $suffisso))];
+            }
+        }
         $dati = ServizioIncarichi::datiEmail($i) + ['ore' => DatiLettera::oreTesto($i['ore_approvate']), 'ore_previste' => DatiLettera::oreTesto($i['ore'])];
         foreach ($this->notifiche->emailOperatori($i) as $e) {
             $this->notifiche->inviaModello(
@@ -404,11 +745,10 @@ final class ServizioRegistroTutorato
                 'tutorato_fine_firmata_operatore',
                 $dati + ['tabella' => $tab],
                 $this->sito->urlBase() . '/admin/tutorato.php?vista=validare',
-                $file ? [['path' => $file, 'nome' => 'FINE_ATTIVITA_' . str_replace('LETTERA_INCARICO_', '', DatiLettera::nomeFile($i))]] : []
+                $allegati
             );
         }
         $this->notifiche->inviaModello($i['email'], 'tutorato_attivita_completate', $dati);
-        return null;
     }
 
     public function protocollaFine(int $id, string $prot, string $autore = ''): ?string
@@ -437,6 +777,10 @@ final class ServizioRegistroTutorato
         if (!$i || in_array($i['fine_stato'], ['da_firmare', 'firmata', 'protocollata'], true)) {
             return "La dichiarazione di fine attività è già stata preparata.";
         }
+        // con più insegnamenti o più docenti i dati stanno nelle righe della lettera: scrivere solo le colonne le farebbe andare fuori passo
+        if (DatiLettera::piuRighe($i) || count(ServizioIncarichi::docentiDellaLettera($i)) > 1) {
+            return 'Con più insegnamenti la dichiarazione usa i dati delle righe della lettera: qui non si cambiano.';
+        }
         $dt = fn ($k) => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($d[$k] ?? '')) ? $d[$k] : null;
         $tit = in_array($d['docente_titolo'] ?? '', Costanti::TITOLI_DOCENTE, true) ? $d['docente_titolo'] : 'Prof.';
         if ($dt('data_inizio') && $dt('data_fine') && $dt('data_fine') < $dt('data_inizio')) {
@@ -447,23 +791,54 @@ final class ServizioRegistroTutorato
     }
 
     /**
-     * La firma che aspetta adesso: docente o Direttore sulla lettera, docente sulla dichiarazione di fine attività.
+     * Le firme che aspettano adesso: il docente di turno o il Direttore sulla lettera (una), le dichiarazioni di fine attività (una per docente). I docenti
+     * firmano la lettera uno dopo l'altro: il sollecito va solo a quello di turno, da quando gli è toccato. Le dichiarazioni si firmano ognuna per conto suo,
+     * e ognuna ha il suo conteggio dei solleciti.
      *
      * @param array<string, mixed> $i
-     * @return array{0: string, 1: mixed, 2: string, 3: string, 4: string}|null ruolo, da quando aspetta, email, link personale, documento
+     * @return list<array{ruolo: string, dal: mixed, email: string, link: string, documento: string, docente: array<string, mixed>|null, solleciti: int, sollecito_il: mixed}>
      */
-    private function firmaFerma(array $i): ?array
+    private function firmeFerme(array $i): array
     {
-        return match (true) {
-            $i['stato'] === 'confermata' => ['docente', $i['confermata_il'], (string) $i['docente_email'], $this->sito->urlBase() . '/firma_incarico.php?t=' . $i['token_docente'], 'la lettera di incarico'],
-            $i['stato'] === 'firmata_docente' && (string) $i['token_direttore'] !== '' => ['direttore', $i['firmata_docente_il'], (string) $i['direttore_email'], $this->sito->urlBase() . '/firma_incarico.php?t=' . $i['token_direttore'], 'la lettera di incarico'],
-            $i['fine_stato'] === 'da_firmare' => ['fine', $i['aggiornata_il'], (string) $i['docente_email'], $this->sito->urlBase() . '/firma_incarico.php?t=' . $i['token_fine'], 'la dichiarazione di fine attività'],
-            default => null,
-        };
+        $voce = fn (string $ruolo, mixed $dal, mixed $email, mixed $token, string $documento, ?array $docente, mixed $solleciti, mixed $sollecitoIl): array => [
+            'ruolo' => $ruolo, 'dal' => $dal, 'email' => (string) $email, 'link' => $this->sito->urlBase() . '/firma_incarico.php?t=' . $token, 'documento' => $documento,
+            'docente' => $docente, 'solleciti' => (int) $solleciti, 'sollecito_il' => $sollecitoIl];
+        $turno = $i['stato'] === 'confermata' ? ServizioIncarichi::docenteDiTurno($i) : null;
+        if ($turno !== null) {
+            return [$voce('docente', $turno['attesa_dal'] ?: $i['confermata_il'], $turno['email'], $turno['token_firma'], 'la lettera di incarico', $turno, $i['solleciti'], $i['sollecito_il'])];
+        }
+        if ($i['stato'] === 'firmata_docente' && (string) $i['token_direttore'] !== '') {
+            return [$voce('direttore', $i['firmata_docente_il'], $i['direttore_email'], $i['token_direttore'], 'la lettera di incarico', null, $i['solleciti'], $i['sollecito_il'])];
+        }
+        if ((string) $i['fine_stato'] !== 'da_firmare') {
+            return [];
+        }
+        $ferme = [];
+        foreach (ServizioIncarichi::docentiDellaLettera($i) as $dc) {
+            if ((string) $dc['fine_stato'] === 'da_firmare') {
+                // aspetta da quando è pronta la SUA dichiarazione (aggiornata_il si sposta quando un altro docente conferma o firma)
+                $dal = (int) $dc['id'] > 0 && !empty($dc['fine_richiesta_il']) ? $dc['fine_richiesta_il'] : $i['aggiornata_il'];
+                $ferme[] = $voce('fine', $dal, $dc['email'], $dc['token_fine'], 'la dichiarazione di fine attività', $dc, $dc['solleciti'] ?? 0, $dc['sollecito_il'] ?? null);
+            }
+        }
+
+        return $ferme;
+    }
+
+    /** Il sollecito è partito: si conta sulla lettera (firme della lettera) o sul docente (dichiarazione di fine attività). @param array<string, mixed> $ferma */
+    private function segnaSollecitata(int $id, array $ferma, bool $automatico): void
+    {
+        if ($ferma['ruolo'] === 'fine') {
+            $this->incarichi->segnaSollecitoFine($id, $ferma['docente'], $automatico);
+        } elseif ($automatico) {
+            $this->incarichi->segnaSollecito($id);
+        } else {
+            $this->incarichi->segnaSollecitoManuale($id);
+        }
     }
 
     /**
-     * Il pulsante «Sollecita»: l'operatore rimanda subito l'email di firma al docente o al Direttore che tarda (al massimo una volta al giorno).
+     * Il pulsante «Sollecita»: l'operatore rimanda subito l'email di firma a chi tarda (al massimo una volta al giorno).
      * Non conta tra i tre solleciti automatici. Ritorna un errore o null.
      */
     public function sollecitaFirma(int $id, string $autore = ''): ?string
@@ -472,16 +847,20 @@ final class ServizioRegistroTutorato
         if (!$i) {
             return 'Lettera non trovata.';
         }
-        $ferma = $this->firmaFerma($i);
-        if ($ferma === null || $ferma[2] === '') {
+        $ferme = array_values(array_filter($this->firmeFerme($i), static fn (array $f): bool => $f['email'] !== ''));
+        if (!$ferme) {
             return 'Non c\'è nessuna firma in attesa di docente o Direttore.';
         }
-        if ($i['sollecito_il'] && strtotime((string) $i['sollecito_il']) > $this->orologio->adesso()->getTimestamp() - 86400) {
-            return 'Hai già sollecitato nelle ultime 24 ore (' . date('d/m/Y H:i', (int) strtotime((string) $i['sollecito_il'])) . ').';
+        $ieri = $this->orologio->adesso()->getTimestamp() - 86400;
+        $daSollecitare = array_filter($ferme, static fn (array $f): bool => !$f['sollecito_il'] || strtotime((string) $f['sollecito_il']) <= $ieri);
+        if (!$daSollecitare) {
+            return 'Hai già sollecitato nelle ultime 24 ore (' . date('d/m/Y H:i', (int) strtotime((string) max(array_column($ferme, 'sollecito_il')))) . ').';
         }
-        $this->notifiche->inviaModello($ferma[2], 'tutorato_sollecito_firma', ServizioIncarichi::datiEmail($i) + ['documento' => $ferma[4], 'data' => date('d/m/Y', (int) strtotime((string) $ferma[1]))], $ferma[3]);
-        $this->incarichi->segnaSollecitoManuale($id);
-        $this->lettere->evento($id, 'sollecito', 'Sollecito della firma inviato a ' . $ferma[2] . ' (su richiesta dell\'operatore)', $autore);
+        foreach ($daSollecitare as $f) {
+            $this->notifiche->inviaModello($f['email'], 'tutorato_sollecito_firma', ServizioIncarichi::datiEmail($i, $f['docente']) + ['documento' => $f['documento'], 'data' => date('d/m/Y', (int) strtotime((string) $f['dal']))], $f['link']);
+            $this->segnaSollecitata($id, $f, false);
+            $this->lettere->evento($id, 'sollecito', 'Sollecito della firma inviato a ' . $f['email'] . ' (su richiesta dell\'operatore)', $autore);
+        }
 
         return null;
     }
@@ -501,12 +880,26 @@ final class ServizioRegistroTutorato
             }
             $id = (int)$i['id'];
             $link_reg = $this->sito->urlBase() . '/registro_tutorato.php?id=' . $id;
-            // 1. Tutor: registro da aggiornare, chiusura verso la fine del periodo (al massimo un promemoria ogni 7 giorni)
-            if (self::aperto($i) && $i['fine_stato'] === '' && (!$i['promemoria_tutor_il'] || strtotime($i['promemoria_tutor_il']) < $ora - 7 * 86400)) {
+            // 1. Tutor: registro da aggiornare, chiusura verso la fine del periodo (al massimo un promemoria ogni 7 giorni). Vale per gli insegnamenti dei docenti
+            //    a cui la fine non è ancora stata dichiarata né confermata: se un docente ha già confermato e un altro no, continua sugli insegnamenti aperti
+            $aperti = self::aperto($i) ? self::daAvvisareDellaFine($i) : [];
+            if ($aperti && (!$i['promemoria_tutor_il'] || strtotime($i['promemoria_tutor_il']) < $ora - 7 * 86400)) {
                 $reg = $this->registro->righe($id);
+                $previste = $i['ore'];
+                if (count($aperti) < count(ServizioIncarichi::docentiDellaLettera($i))) {
+                    $tutte = $reg;
+                    $reg = [];
+                    $previste = null;
+                    foreach ($aperti as $dc) {
+                        $reg = array_merge($reg, self::righeDelDocente($i, $tutte, (int) $dc['id']));
+                        if (($sue = self::previste($i, (int) $dc['id'])) !== null) {
+                            $previste = (float) $previste + $sue;
+                        }
+                    }
+                }
                 $ultima = $reg ? max(array_column($reg, 'data') ?: [null]) : null;
                 $modello = null;
-                $dati = ServizioIncarichi::datiEmail($i) + ['ore_segnate' => DatiLettera::oreTesto(self::ore($reg)['totale']), 'ore_previste' => DatiLettera::oreTesto($i['ore'])];
+                $dati = ServizioIncarichi::datiEmail($i) + ['ore_segnate' => DatiLettera::oreTesto(self::ore($reg)['totale']), 'ore_previste' => DatiLettera::oreTesto($previste)];
                 if ($i['data_fine'] && $oggi >= date('Y-m-d', (int) strtotime($i['data_fine'] . ' -7 days'))) {
                     $modello = 'tutorato_promemoria_registro_scadenza';
                     $dati['periodo'] = ($oggi > $i['data_fine'] ? 'è terminato il ' : 'termina il ') . date('d/m/Y', (int) strtotime($i['data_fine']));
@@ -519,34 +912,50 @@ final class ServizioRegistroTutorato
                     $n++;
                 }
             }
-            // 2. Docente: ore da approvare da più di 7 giorni o fine attività dichiarata dal tutor da più di 3 giorni
-            if (self::aperto($i) && (!$i['promemoria_docente_il'] || strtotime($i['promemoria_docente_il']) < $ora - 7 * 86400)) {
-                $vecchie = $this->registro->contaDaApprovareVecchie($id);
-                $fine = $i['fine_stato'] === 'richiesta' && strtotime((string) $i['fine_richiesta_il']) < $ora - 3 * 86400;
-                if ($vecchie || $fine) {
-                    $this->notifiche->inviaModello($i['docente_email'], $fine ? 'tutorato_promemoria_docente_fine' : 'tutorato_promemoria_docente_ore', ServizioIncarichi::datiEmail($i), $link_reg);
-                    $this->incarichi->segnaPromemoriaDocente($id);
-                    $n++;
+            // 2. Docenti: ognuno per le ore da approvare dei suoi insegnamenti (da più di 7 giorni) e per la sua conferma, se il tutor ha dichiarato concluse
+            //    le attività da più di 3 giorni
+            if (self::aperto($i)) {
+                $reg = $this->registro->righe($id);
+                foreach (ServizioIncarichi::docentiDellaLettera($i) as $dc) {
+                    $idDocente = (int) ($dc['id'] ?? 0);
+                    $ultimo = $idDocente > 0 ? ($dc['promemoria_il'] ?? null) : $i['promemoria_docente_il'];
+                    if ($ultimo && strtotime((string) $ultimo) >= $ora - 7 * 86400) {
+                        continue;
+                    }
+                    $vecchie = array_filter(self::righeDelDocente($i, $reg, $idDocente), static fn (array $r): bool => $r['stato'] === 'inviata' && strtotime((string) $r['creata_il']) < $ora - 7 * 86400);
+                    $fine = (string) $dc['fine_stato'] === 'richiesta' && strtotime((string) $dc['fine_richiesta_il']) < $ora - 3 * 86400;
+                    if ($vecchie || $fine) {
+                        $this->notifiche->inviaModello((string) $dc['email'], $fine ? 'tutorato_promemoria_docente_fine' : 'tutorato_promemoria_docente_ore', ServizioIncarichi::datiEmail($i, $dc), $link_reg);
+                        if ($idDocente > 0) {
+                            $this->parti->segnaPromemoria($idDocente);
+                        } else {
+                            $this->incarichi->segnaPromemoriaDocente($id);
+                        }
+                        $n++;
+                    }
                 }
             }
-            // 3. Solleciti delle firme ferme: docente e direttore sulla lettera, docente sulla dichiarazione di fine attività
-            $ferma = $this->firmaFerma($i);
-            if ($ferma && $ferma[1]) {
-                $dal = strtotime((string)($i['sollecito_il'] ?: $ferma[1]));
-                if ($dal < $ora - $gg * 86400 && (int)$i['solleciti'] < 3) {
-                    $this->notifiche->inviaModello($ferma[2], 'tutorato_sollecito_firma', ServizioIncarichi::datiEmail($i) + ['documento' => $ferma[4], 'data' => date('d/m/Y', (int) strtotime($ferma[1]))], $ferma[3]);
-                    $this->incarichi->segnaSollecito($id);
+            // 3. Solleciti delle firme ferme: docente e direttore sulla lettera, ogni docente sulla sua dichiarazione di fine attività
+            foreach ($this->firmeFerme($i) as $f) {
+                if (!$f['dal']) {
+                    continue;
+                }
+                $dal = strtotime((string) ($f['sollecito_il'] ?: $f['dal']));
+                if ($dal < $ora - $gg * 86400 && $f['solleciti'] < 3) {
+                    $this->notifiche->inviaModello($f['email'], 'tutorato_sollecito_firma', ServizioIncarichi::datiEmail($i, $f['docente']) + ['documento' => $f['documento'], 'data' => date('d/m/Y', (int) strtotime((string) $f['dal']))], $f['link']);
+                    $this->segnaSollecitata($id, $f, true);
                     $n++;
-                    $this->lettere->evento($id, 'sollecito', 'Sollecito della firma inviato a ' . $ferma[2]);
+                    $this->lettere->evento($id, 'sollecito', 'Sollecito della firma inviato a ' . $f['email']);
                     // Al terzo sollecito lo sa anche l'operatore
-                    if ((int)$i['solleciti'] + 1 >= 3) {
+                    if ($f['solleciti'] + 1 >= 3) {
                         foreach ($this->notifiche->emailOperatori($i) as $e) {
-                            $this->notifiche->inviaModello($e, 'tutorato_firma_ferma', ServizioIncarichi::datiEmail($i) + ['documento' => $ferma[4], 'firmatario' => $ferma[2]], $this->sito->urlBase() . '/admin/tutorato.php?incarico=' . $id);
+                            $this->notifiche->inviaModello($e, 'tutorato_firma_ferma', ServizioIncarichi::datiEmail($i) + ['documento' => $f['documento'], 'firmatario' => $f['email']], $this->sito->urlBase() . '/admin/tutorato.php?incarico=' . $id);
                         }
                     }
                 }
             }
         }
+
         return $n;
     }
 

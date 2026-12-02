@@ -3,6 +3,7 @@
 // Tutorato: registro delle attività per il tutor (lettera firmata) e per il docente responsabile
 $reg_tut = function_exists('incarichi_registro') ? incarichi_registro($conn, $user_info ?? null) : [];
 if ($reg_tut) {
-    $da_fare_t = count(array_filter($reg_tut, fn($i) => $i['_ruolo'] === 'docente' && ($i['fine_stato'] === 'richiesta' || \App\Core\App::get(\App\Iscrizioni\AreaPersonaleRepository::class)->registriTutoratoInviati((int)$i['id']) > 0)));
+    // per il docente contano solo le attività da approvare dei suoi insegnamenti e la sua fine attività
+    $da_fare_t = count(array_filter($reg_tut, [\App\Core\App::per($conn)->get(\App\Tutorato\ServizioRegistroTutorato::class), 'daControllare']));
     area_tessera('fa-clipboard-list', '#0f766e', 'Registro delle attività di tutorato', count($reg_tut) . ' incarichi · registro, lettera di incarico e fine attività', 'registro_tutorato.php', $da_fare_t, 'da controllare');
 }

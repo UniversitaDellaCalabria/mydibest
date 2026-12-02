@@ -68,6 +68,47 @@ final class TutoratoUnitTest extends TestCase
         $this->assertSame('20/09/2026', $g['DATA_LETTERA'], "senza data della lettera: il giorno dell'invio");
     }
 
+    /** @return array<string, mixed> lettera con due insegnamenti di due docenti (le chiavi di IncaricoRepository::perId) */
+    private function letteraConDueRighe(array $v = []): array
+    {
+        return $this->lettera($v) + [
+            'docenti' => [['id' => '10', 'nome' => 'Maria', 'cognome' => 'Verdi'], ['id' => '11', 'nome' => 'Carlo', 'cognome' => 'Neri']],
+            'insegnamenti' => [
+                ['docente_id' => '10', 'insegnamento' => 'Botanica', 'corso_laurea' => 'Scienze Biologiche', 'attivita' => 'Tutorato di botanica', 'ore' => '20.0', 'periodo' => 'dal 01/11 al 28/02', 'compenso' => '600.00'],
+                ['docente_id' => '11', 'insegnamento' => 'Zoologia', 'corso_laurea' => '', 'attivita' => 'Esercitazioni', 'ore' => '15.5', 'periodo' => 'dal 01/03 al 30/06', 'compenso' => '600.50'],
+            ],
+        ];
+    }
+
+    public function testValoriDellaLetteraConPiuInsegnamenti(): void
+    {
+        $dati = new DatiLettera(new OrologioFisso('2026-10-05 12:00:00'));
+        // una riga sola (anche con le chiavi nuove): tutto come prima
+        $una = $this->lettera(['docenti' => [['id' => '10', 'nome' => 'Maria', 'cognome' => 'Verdi']], 'insegnamenti' => [['docente_id' => '10', 'insegnamento' => 'Botanica', 'corso_laurea' => 'X', 'attivita' => 'Y', 'ore' => '35.5', 'periodo' => 'p', 'compenso' => '1200.50']]]);
+        $this->assertSame($dati->valori($this->lettera()), $dati->valori($una), 'con una riga i valori sono quelli di prima');
+        $this->assertSame($dati->impronta($this->lettera()), $dati->impronta($una), 'e anche l\'impronta');
+        $this->assertFalse(DatiLettera::piuRighe($una));
+
+        $due = $this->letteraConDueRighe();
+        $this->assertTrue(DatiLettera::piuRighe($due));
+        $d = $dati->valori($due);
+        $this->assertSame("Botanica (Scienze Biologiche) – Prof. Maria Verdi: Tutorato di botanica – 20 ore – dal 01/11 al 28/02\n"
+            . 'Zoologia – Prof. Carlo Neri: Esercitazioni – 15,5 ore – dal 01/03 al 30/06', $d['ATTIVITA']);
+        $this->assertSame(['35,5', '€ 1.200,50'], [$d['ORE'], $d['COMPENSO']], 'totali');
+        $this->assertSame("Prof. Maria Verdi\nProf. Carlo Neri", $d['FIRMA_DOCENTE'], 'i docenti, uno per riga');
+        $this->assertSame(['Prof. Maria Verdi', 'Prof. Carlo Neri'], $dati->nomiDocenti($due));
+        $this->assertSame('Prof. Maria Verdi', $dati->righe($due)[0]['DOCENTE']);
+
+        // l'impronta con più righe cambia se cambia una riga
+        $altra = $this->letteraConDueRighe();
+        $altra['insegnamenti'][1]['ore'] = '16.0';
+        $this->assertNotSame($dati->impronta($due), $dati->impronta($altra));
+        // stesso docente su due righe: la firma resta una
+        $stesso = $this->letteraConDueRighe(['docenti' => [['id' => '10', 'nome' => 'Maria', 'cognome' => 'Verdi']]]);
+        $stesso['insegnamenti'][1]['docente_id'] = '10';
+        $this->assertSame('Prof. Maria Verdi', $dati->valori($stesso)['FIRMA_DOCENTE']);
+    }
+
     public function testLImprontaCambiaConIDatiMaNonConLaData(): void
     {
         $dati = new DatiLettera(new OrologioFisso());

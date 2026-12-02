@@ -112,6 +112,43 @@ final class IterApprovaFirmaLetteraTest extends TutoratoBase
         $this->assertCount(1, $this->titulus->inviati);
     }
 
+    public function testConDueDocentiLIterParteSoloDopoLUltimaFirma(): void
+    {
+        $this->bando();
+        $this->db->esegui("UPDATE tutorato_bandi SET direttore_cf = ''");
+        $this->servizio(BandoRepository::class)->impostaIter(1, Costanti::ITER_UNITICKET);
+        $riga = ['insegnamento' => 'Chimica generale', 'corso_laurea' => 'Biologia', 'attivita' => 'Tutorato', 'ore' => '10', 'periodo' => 'novembre', 'compenso' => '', 'data_inizio' => '', 'data_fine' => '',
+            'docente_persona_id' => 'm.verdi', 'docente_titolo' => 'Prof.ssa', 'docente_nome' => '', 'docente_cognome' => '', 'docente_email' => '', 'docente_cf' => ''];
+        [$id, $err] = $this->s()->salva($this->campi(['righe' => [$riga, ['insegnamento' => 'Fisica', 'docente_persona_id' => '', 'docente_nome' => 'Anna', 'docente_cognome' => 'Bianchi', 'docente_email' => 'anna.bianchi@x.it'] + $riga]]));
+        $this->assertNull($err);
+        $this->s()->presaServizio($id, 'Operatore');
+        $this->s()->invia($id);
+        $this->assertNull($this->s()->conferma($id, ['id' => 7, 'codice_fiscale' => 'rsslcu00a31d086x'], ['metodo' => 'spid', 'livello' => 2, 'idp' => 'https://idp.test', 'spid_code' => 'ABC123']));
+        $file = $this->cartella . 'scafis_prova.pdf';
+        file_put_contents(dirname(__DIR__, 3) . '/' . $file, '%PDF-1.4 dichiarazione di prova');
+        $this->db->esegui('UPDATE tutorato_incarichi SET scafis_pdf = ? WHERE id = ?', [$file, $id]);
+        $archivio = $this->servizio(ArchivioIncarichi::class);
+
+        // Il docente 1 firma: la lettera aspetta il docente 2, niente va a Titulus e il Direttore non c'entra
+        $this->mailer->inviate = [];
+        $this->assertNull($this->s()->registraFirma($id, 'docente', $this->firma((string) file_get_contents((string) $archivio->pdfCorrente($this->lettera($id))), 'Docente 1')));
+        $l = $this->lettera($id);
+        $this->assertSame('confermata', $l['stato']);
+        $this->assertCount(0, $this->titulus->inviati);
+        $this->assertSame(['anna.bianchi@x.it'], array_column($this->mailer->inviate, 'a'));
+        $this->assertSame(0, $this->mailA('direttore@x.it'));
+
+        // Il docente 2 firma sopra la firma del docente 1: ora parte l'iter con il file che le ha tutte e due
+        $secondo = $this->firma((string) file_get_contents((string) $archivio->pdfCorrente($l)), 'Docente 2');
+        $this->assertNull($this->s()->registraFirma($id, 'docente', $secondo));
+        $l = $this->lettera($id);
+        $this->assertSame('in_titulus', $l['stato'], (string) $l['iter_motivo']);
+        $this->assertEmpty($l['token_direttore']);
+        $this->assertCount(1, $this->titulus->inviati);
+        $this->assertSame($secondo, $this->contenutoAllegato(0, 0), 'a Titulus va il file con le firme di tutti i docenti');
+        $this->assertSame(0, $this->mailA('direttore@x.it'), 'il Direttore firma in Titulus');
+    }
+
     public function testAncheNellIterNelPortaleLaDichiarazioneVaConLaLettera(): void
     {
         $this->conCifratura();

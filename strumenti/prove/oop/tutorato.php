@@ -58,7 +58,8 @@ $doc_ = $s_reg->incarichiRegistro(['id' => 8, 'codice_fiscale' => '', 'email' =>
 $estraneo_ = $s_reg->incarichiRegistro(['id' => 9, 'codice_fiscale' => '', 'email' => 'nessuno@example.org']);
 $query_ = $dom_() - $prima_ - 1; // meno la lettura del contatore stessa
 prova(count($tutor_) === 1 && $tutor_[0]['_ruolo'] === 'tutor' && count($doc_) === 1 && $doc_[0]['_ruolo'] === 'docente' && $estraneo_ === [], "Registro: ognuno vede solo le proprie lettere firmate");
-prova($query_ === 3, "Registro: con 41 lettere firmate bastano $query_ query per tre persone (una ciascuna, non una per lettera)");
+// 3 = una per persona; più 4 = docenti e insegnamenti dell'unica lettera del tutor e di quella del docente. Per le 40 lettere altrui nessuna query
+prova($query_ === 7, "Registro: con 41 lettere firmate bastano $query_ query per tre persone (una ciascuna, più due per ogni lettera propria: nessuna per quelle degli altri)");
 $q("DELETE FROM tutorato_incarichi WHERE bando_id = $b70 AND cognome = 'Massa'");
 
 // Cartelle protette: ci sono e non si leggono via web

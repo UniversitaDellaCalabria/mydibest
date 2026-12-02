@@ -133,8 +133,11 @@ final class ServizioPagamenti
         return ['passate' => array_sum(array_map('count', $perUfficio)), 'errori' => $errori];
     }
 
-    /** Il referente rimanda la fine attività al docente con il motivo (obbligatorio): il docente riceve l'email e deve rifirmare. Ritorna l'errore o null. */
-    public function rimandaAlDocente(int $id, string $motivo, string $da): ?string
+    /**
+     * Il referente rimanda la fine attività al docente con il motivo (obbligatorio): il docente riceve l'email e deve rifirmare. Con più docenti si sceglie
+     * di chi è la dichiarazione da rivedere ($docenteId = id di tutorato_docenti): le altre restano firmate. Ritorna l'errore o null.
+     */
+    public function rimandaAlDocente(int $id, string $motivo, string $da, ?int $docenteId = null): ?string
     {
         $i = $this->incarichi->perId($id);
         $motivo = trim($motivo);
@@ -144,9 +147,14 @@ final class ServizioPagamenti
         if ($motivo === '') {
             return 'Scrivi il motivo: il docente lo riceve per email.';
         }
-        $this->incarichi->riapriFine($id);
-        $this->lettere->evento($id, 'fine_rimandata', 'Fine attività rimandata al docente: ' . mb_substr($motivo, 0, 300), $da);
-        $this->notifiche->rimandataAlDocente($i, mb_substr($motivo, 0, 500));
+        $dc = ServizioRegistroTutorato::docenteDellaFine($i, $docenteId);
+        if ($dc === null) {
+            return 'La lettera ha più docenti: scegli a quale rimandarla.';
+        }
+        $piu = count(ServizioIncarichi::docentiDellaLettera($i)) > 1;
+        $this->incarichi->riapriFine($id, $dc);
+        $this->lettere->evento($id, 'fine_rimandata', 'Fine attività rimandata al docente' . ($piu ? ' (' . self::nomeDocente($dc) . ')' : '') . ': ' . mb_substr($motivo, 0, 300), $da);
+        $this->notifiche->rimandataAlDocente($i, mb_substr($motivo, 0, 500), $dc);
 
         return null;
     }
@@ -287,12 +295,54 @@ final class ServizioPagamenti
             ['chiave' => 'lettera', 'etichetta' => 'Lettera di incarico', 'dettaglio' => 'firmata da studente, docente e Direttore' . ($prot !== '' ? ' · prot. ' . $prot : ''), 'disponibile' => $this->archivio->pdfCorrente($i) !== null],
             ['chiave' => 'lettera_segnata', 'etichetta' => 'Lettera di incarico con la segnatura di protocollo', 'dettaglio' => $prot !== '' ? 'prot. ' . $prot : '', 'disponibile' => $this->archivio->segnatoCorrente($i) !== null],
             ['chiave' => 'registro', 'etichetta' => 'Registro delle presenze', 'dettaglio' => $i['ore_approvate'] !== null ? DatiLettera::oreTesto($i['ore_approvate']) . ' ore approvate' : '', 'disponibile' => $this->registro->righe((int) $i['id']) !== []],
-            ['chiave' => 'fine', 'etichetta' => 'Lettera di fine attività', 'dettaglio' => $i['fine_firmata_il'] ? 'firmata dal docente titolare (PAdES) · ' . $d($i['fine_firmata_il']) : '', 'disponibile' => $this->archivio->fineCorrente($i) !== null && in_array((string) $i['fine_stato'], ['firmata', 'protocollata'], true)],
+            ...$this->vociFine($i),
             ['chiave' => 'dichiarazione', 'etichetta' => 'Dichiarazione individuale', 'dettaglio' => $stato['completa'] ? 'compilata online dal tutor' : '', 'disponibile' => $stato['completa']],
         ];
         $documenti[] = ['chiave' => 'scafis', 'etichetta' => 'Modello SCAFIS (dichiarazione individuale firmata)', 'dettaglio' => 'con i dati dell\'identità digitale' . ((string) $i['iter'] === Costanti::ITER_UNITICKET ? ', da allegare su Uniticket' : ''), 'disponibile' => $this->archivio->scafisCorrente($i) !== null];
 
         return $documenti;
+    }
+
+    /**
+     * Le lettere di fine attività della pratica: una, o una per docente (chiavi «fine», «fine_2», «fine_3» secondo l'ordine dei docenti).
+     *
+     * @param array<string, mixed> $i
+     * @return list<array{chiave: string, etichetta: string, dettaglio: string, disponibile: bool}>
+     */
+    private function vociFine(array $i): array
+    {
+        $piu = count((array) ($i['docenti'] ?? [])) > 1;
+        $voci = [];
+        foreach ($piu ? $i['docenti'] : [null] as $dc) {
+            $il = $dc !== null ? $dc['fine_firmata_il'] : $i['fine_firmata_il'];
+            $voci[] = [
+                'chiave' => $dc !== null && (int) $dc['ordine'] > 1 ? 'fine_' . (int) $dc['ordine'] : 'fine',
+                'etichetta' => 'Lettera di fine attività' . ($dc !== null ? ' – ' . self::nomeDocente($dc) : ''),
+                'dettaglio' => $il ? 'firmata dal docente titolare (PAdES) · ' . date('d/m/Y', (int) strtotime((string) $il)) : '',
+                'disponibile' => $this->fineFirmata($i, $dc) !== null,
+            ];
+        }
+
+        return $voci;
+    }
+
+    /**
+     * La dichiarazione di fine attività firmata (di quel docente, con più docenti), null se non c'è ancora.
+     *
+     * @param array<string, mixed> $i
+     * @param array<string, mixed>|null $docente
+     */
+    private function fineFirmata(array $i, ?array $docente): ?string
+    {
+        $stato = (string) ($docente !== null ? $docente['fine_stato'] : $i['fine_stato']);
+
+        return in_array($stato, ['firmata', 'protocollata'], true) ? $this->archivio->fineCorrente($i, $docente) : null;
+    }
+
+    /** @param array<string, mixed> $dc */
+    private static function nomeDocente(array $dc): string
+    {
+        return trim(($dc['titolo'] ?: 'Prof.') . ' ' . $dc['nome'] . ' ' . $dc['cognome']);
     }
 
     /**
@@ -307,6 +357,20 @@ final class ServizioPagamenti
         $nome = 'Tutorato_' . preg_replace('/[^A-Za-z0-9_-]+/', '_', (string) $i['codice']) . '_' . $chiave . '.pdf';
         $path = static fn (?string $p) => $p !== null ? ['percorso' => $p, 'contenuto' => null, 'nome' => $nome] : null;
 
+        if (preg_match('/^fine(?:_([2-9]))?$/', $chiave, $m)) {
+            $piu = count((array) ($i['docenti'] ?? [])) > 1;
+            if (!$piu) {
+                return isset($m[1]) ? null : $path($this->fineFirmata($i, null));
+            }
+            foreach ($i['docenti'] as $dc) {
+                if ((int) $dc['ordine'] === (int) ($m[1] ?? 1)) {
+                    return $path($this->fineFirmata($i, $dc));
+                }
+            }
+
+            return null;
+        }
+
         return match ($chiave) {
             'decreto_bando' => $path($this->file->percorsoDecreto($i, 'bando')),
             'decreto_commissione' => $path($this->file->percorsoDecreto($i, 'commissione')),
@@ -314,7 +378,6 @@ final class ServizioPagamenti
             'unilav' => $path($this->file->percorsoUnilav($i)),
             'lettera' => $path($this->archivio->pdfCorrente($i)),
             'lettera_segnata' => $path($this->archivio->segnatoCorrente($i)),
-            'fine' => in_array((string) $i['fine_stato'], ['firmata', 'protocollata'], true) ? $path($this->archivio->fineCorrente($i)) : null,
             'registro' => ($pdf = $this->pdfRegistro($i)) !== null ? ['percorso' => null, 'contenuto' => $pdf, 'nome' => $nome] : null,
             'dichiarazione' => ($pdf = $this->dichiarazione->pdf($i, $utente)) !== null ? ['percorso' => null, 'contenuto' => $pdf, 'nome' => $nome] : null,
             'scafis' => $this->apriScafis($i, $utente, $path),
@@ -339,10 +402,20 @@ final class ServizioPagamenti
         return $path($p);
     }
 
-    /** Registro delle presenze (ore approvate) in PDF; null se non c'è niente. @param array<string, mixed> $i */
-    public function pdfRegistro(array $i): ?string
+    /**
+     * Registro delle presenze (ore approvate) in PDF; null se non c'è niente. Con $docente solo le righe dei suoi insegnamenti.
+     *
+     * @param array<string, mixed> $i
+     * @param array<string, mixed>|null $docente
+     */
+    public function pdfRegistro(array $i, ?array $docente = null): ?string
     {
-        $righe = array_values(array_filter($this->registro->righe((int) $i['id']), static fn ($r) => $r['stato'] === 'approvata'));
+        $tutte = $this->registro->righe((int) $i['id']);
+        $previste = $i['ore'];
+        if ($docente !== null) {
+            [$tutte, $previste] = ServizioRegistroTutorato::parteDelDocente($i, $tutte, $docente);
+        }
+        $righe = array_values(array_filter($tutte, static fn ($r) => $r['stato'] === 'approvata'));
         if (!$righe) {
             return null;
         }
@@ -353,7 +426,7 @@ final class ServizioPagamenti
         $pdf->paragrafo("**Tutor:** $nome · **Bando:** {$i['bando_titolo']} · **Attività:** " . mb_substr(trim((string) preg_replace('/\s+/', ' ', (string) $i['attivita'])), 0, 200), ['dopo' => 10]);
         $pdf->tabella(['Data', 'Ore', 'Attività svolta'], array_map(static fn ($r) => [date('d/m/Y', strtotime((string) $r['data'])), DatiLettera::oreTesto($r['ore']), (string) $r['attivita']], $righe), ['larghezze' => [1.2, 0.7, 6]]);
         $tot = array_sum(array_map(static fn ($r) => (float) $r['ore'], $righe));
-        $pdf->paragrafo('Totale ore approvate dal docente responsabile: **' . DatiLettera::oreTesto($tot) . '** su ' . DatiLettera::oreTesto($i['ore']) . ' previste dalla lettera di incarico.', ['sz' => 10, 'prima' => 8]);
+        $pdf->paragrafo('Totale ore approvate dal docente responsabile: **' . DatiLettera::oreTesto($tot) . '**' . ($previste !== null ? ' su ' . DatiLettera::oreTesto($previste) . ' previste dalla lettera di incarico.' : '.'), ['sz' => 10, 'prima' => 8]);
 
         return $pdf->pdf();
     }

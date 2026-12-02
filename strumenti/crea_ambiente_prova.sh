@@ -577,6 +577,7 @@ costruisci_aggiornamenti() {
                                    svuota luogo_nascita comune_residenza indirizzo studente_firma_json nota_studente
                                    if ha_col tutorato_incarichi data_nascita; then sqlgrezzo "\`data_nascita\`=IF(\`data_nascita\` IS NULL,NULL,'1990-01-01')"; fi
                                    fine
+    tab tutorato_docenti;          persona email nome cognome; cf cf; fine
     tab tutorato_bandi;            nominativo direttore_nome direttore_email; cf direttore_cf; emailsolo direttore_email; fine
     tab tutorato_dichiarazioni;    svuota dati_cifrati iban_finale; fine
     tab tutorato_accessi_dati;     emailsolo utente_email; fine

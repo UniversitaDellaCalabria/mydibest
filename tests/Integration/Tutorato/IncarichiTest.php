@@ -134,6 +134,157 @@ final class IncarichiTest extends TutoratoBase
         $this->assertSame([$id, 'La lettera è già stata inviata: per cambiarla annullala e preparane una nuova.'], $s->salva($this->campi(['id' => $id])));
     }
 
+    /**
+     * Una riga del modulo (insegnamento + docente titolare) come arriva da `righe[N][…]`.
+     *
+     * @param array<string, string> $v
+     * @return array<string, string>
+     */
+    private function rigaModulo(array $v = []): array
+    {
+        return $v + ['insegnamento' => 'Chimica generale', 'corso_laurea' => 'Biologia', 'attivita' => 'Tutorato di Chimica', 'ore' => '10', 'periodo' => 'novembre', 'compenso' => '', 'data_inizio' => '', 'data_fine' => '',
+            'docente_persona_id' => 'm.verdi', 'docente_titolo' => 'Prof.ssa', 'docente_nome' => '', 'docente_cognome' => '', 'docente_email' => '', 'docente_cf' => ''];
+    }
+
+    /** @return array<string, string> un docente scritto a mano (non è nell'anagrafe) */
+    private function docenteAMano(): array
+    {
+        return ['docente_persona_id' => '', 'docente_titolo' => 'Prof.', 'docente_nome' => 'Anna', 'docente_cognome' => 'Bianchi', 'docente_email' => 'Anna.Bianchi@x.it', 'docente_cf' => 'bnchnn70a41d086x'];
+    }
+
+    public function testDueRigheDueDocentiFannoUnaLetteraConDueDocenti(): void
+    {
+        $this->bando();
+        [$id, $err] = $this->srv()->salva($this->campi(['righe' => [
+            $this->rigaModulo(['ore' => '10', 'compenso' => '1.000,00', 'data_inizio' => '2026-11-01', 'data_fine' => '2027-01-31']),
+            $this->rigaModulo($this->docenteAMano() + ['insegnamento' => 'Fisica', 'corso_laurea' => 'Informatica', 'attivita' => 'Tutorato di Fisica', 'ore' => '5,5', 'periodo' => 'dicembre', 'compenso' => '', 'data_inizio' => '2026-12-01', 'data_fine' => '2027-02-28']),
+        ]]));
+        $this->assertNull($err);
+        $i = $this->lettera($id);
+        $this->assertCount(2, $i['insegnamenti']);
+        $this->assertCount(2, $i['docenti']);
+        $this->assertSame(['Verdi', 'Bianchi'], array_column($i['docenti'], 'cognome'), 'ordine di prima comparsa');
+        $this->assertSame('m.verdi', $i['docenti'][0]['persona_id']);
+        $this->assertSame('anna.bianchi@x.it', $i['docenti'][1]['email'], 'email in minuscolo');
+        $this->assertSame('BNCHNN70A41D086X', $i['docenti'][1]['cf']);
+        $this->assertSame([$i['docenti'][0]['id'], $i['docenti'][1]['id']], array_column($i['insegnamenti'], 'docente_id'), 'ogni riga col suo docente');
+        $this->assertSame(['Chimica generale', 'Fisica'], array_column($i['insegnamenti'], 'insegnamento'));
+        $this->assertSame(\App\Tutorato\Compenso::lettera(5.5), (float) $i['insegnamenti'][1]['compenso'], 'compenso vuoto = calcolato dalle ore della riga');
+        // il riassunto nelle colonne: ore e compenso sono le somme, il docente è il primo
+        $this->assertSame(15.5, (float) $i['ore']);
+        $this->assertEqualsWithDelta(1000.0 + \App\Tutorato\Compenso::lettera(5.5), (float) $i['compenso'], 0.005);
+        $this->assertSame(['Verdi', 'm.verdi'], [$i['docente_cognome'], $i['docente_persona_id']]);
+        $this->assertSame(['Chimica generale', 'Biologia', '2026-11-01', '2027-02-28'], [$i['insegnamento_docente'], $i['corso_laurea'], $i['data_inizio'], $i['data_fine']]);
+        // una nuova modifica della bozza riscrive le righe (una sola) senza lasciare i docenti di prima
+        [, $err] = $this->srv()->salva($this->campi(['id' => $id, 'righe' => [$this->rigaModulo()]]));
+        $this->assertNull($err);
+        $i = $this->lettera($id);
+        $this->assertCount(1, $i['insegnamenti']);
+        $this->assertCount(1, $i['docenti']);
+    }
+
+    public function testDueRigheDelloStessoDocenteSonoUnDocenteSolo(): void
+    {
+        $this->bando();
+        // stessa scheda dell'anagrafe
+        [$id, $err] = $this->srv()->salva($this->campi(['righe' => [$this->rigaModulo(), $this->rigaModulo(['insegnamento' => 'Fisica'])]]));
+        $this->assertNull($err);
+        $i = $this->lettera($id);
+        $this->assertCount(2, $i['insegnamenti']);
+        $this->assertCount(1, $i['docenti']);
+        $this->assertSame([$i['docenti'][0]['id'], $i['docenti'][0]['id']], array_column($i['insegnamenti'], 'docente_id'));
+        // scritto a mano due volte, con l'email scritta in modo diverso
+        [$id2, $err] = $this->srv()->salva($this->campi(['righe' => [$this->rigaModulo($this->docenteAMano()), $this->rigaModulo($this->docenteAMano() + ['insegnamento' => 'Fisica', 'docente_email' => ' ANNA.BIANCHI@x.it '])]]));
+        $this->assertNull($err);
+        $this->assertCount(1, $this->lettera($id2)['docenti']);
+        // scritto a mano la seconda volta ma con l'email di chi è già nell'anagrafe: resta una persona sola (quella della prima riga)
+        [$id3, $err] = $this->srv()->salva($this->campi(['righe' => [$this->rigaModulo(), $this->rigaModulo(['insegnamento' => 'Fisica', 'docente_persona_id' => '', 'docente_nome' => 'Maria', 'docente_cognome' => 'Verdi', 'docente_email' => 'maria.verdi@x.it'])]]));
+        $this->assertNull($err);
+        $d3 = $this->lettera($id3)['docenti'];
+        $this->assertCount(1, $d3);
+        $this->assertSame('m.verdi', $d3[0]['persona_id']);
+    }
+
+    public function testErroreSuUnaRigaDiceQualeEIlSalvataggioNonParte(): void
+    {
+        $this->bando();
+        [$id, $err] = $this->srv()->salva($this->campi(['righe' => [$this->rigaModulo(), $this->rigaModulo(['ore' => '', 'periodo' => ''])]]));
+        $this->assertSame('Controlla: riga 2: numero di ore, periodo, compenso.', $err, 'senza ore il compenso non si può calcolare');
+        $this->assertSame(0, $id);
+        $this->assertSame(0, (int) $this->db->valore('SELECT COUNT(*) FROM tutorato_incarichi'), 'nessuna lettera creata');
+        $this->assertSame(0, (int) $this->db->valore('SELECT COUNT(*) FROM tutorato_insegnamenti'));
+        // errori della lettera e di due righe insieme
+        [, $err] = $this->srv()->salva($this->campi(['cognome' => '', 'righe' => [$this->rigaModulo(['attivita' => '']), $this->rigaModulo(['docente_persona_id' => '', 'docente_cognome' => 'Rossi', 'docente_email' => 'no'])]]));
+        $this->assertSame("Controlla: cognome e nome del vincitore; riga 1: attività da svolgere; riga 2: docente responsabile (dall'anagrafe o con nome, cognome ed email).", $err);
+        // con una riga sola il messaggio è quello di sempre, senza «riga 1»
+        [, $err] = $this->srv()->salva($this->campi(['righe' => [$this->rigaModulo(['ore' => '0', 'compenso' => '100'])]]));
+        $this->assertSame('Controlla: numero di ore.', $err);
+        [, $err] = $this->srv()->salva($this->campi(['righe' => [$this->rigaModulo(['data_inizio' => '2026-12-01', 'data_fine' => '2026-11-01'])]]));
+        $this->assertSame("Controlla: fine delle attività prima dell'inizio.", $err);
+    }
+
+    public function testLeRigheVuoteSiScartanoMaAlmenoUnaResta(): void
+    {
+        $this->bando();
+        $vuota = array_fill_keys(['insegnamento', 'corso_laurea', 'attivita', 'ore', 'periodo', 'compenso', 'docente_nome', 'docente_cognome', 'docente_email', 'docente_cf'], '') + ['docente_titolo' => 'Prof.'];
+        [$id, $err] = $this->srv()->salva($this->campi(['righe' => [$this->rigaModulo(), $vuota]]));
+        $this->assertNull($err);
+        $this->assertCount(1, $this->lettera($id)['insegnamenti'], 'la riga lasciata vuota non conta');
+        [, $err] = $this->srv()->salva($this->campi(['righe' => [$vuota, $vuota]]));
+        $this->assertSame("Controlla: attività da svolgere, numero di ore, periodo, compenso, docente responsabile (dall'anagrafe o con nome, cognome ed email).", $err, 'tutte vuote: gli stessi errori di una lettera vuota');
+        [, $err] = $this->srv()->salva($this->campi(['righe' => []]));
+        $this->assertNotNull($err, 'serve almeno una riga');
+    }
+
+    public function testIDatiDellAnagrafeDegliInsegnamentiSopravvivonoAlSalvataggio(): void
+    {
+        $this->bando();
+        [$id] = $this->srv()->salva($this->campi(['righe' => [$this->rigaModulo(['insegnamento_id' => '77', 'insegnamento_codice' => 'CH01', 'ambito' => 'CHIM/03'])]]));
+        $r = $this->lettera($id)['insegnamenti'][0];
+        $this->assertSame(['77', 'CH01', 'CHIM/03'], [$r['insegnamento_id'], $r['insegnamento_codice'], $r['ambito']]);
+        $i = $this->lettera($id);
+        $this->assertSame(['77', 'CH01', 'CHIM/03'], [$i['insegnamento_id'], $i['insegnamento_codice'], $i['ambito']], 'anche nel riassunto');
+        // la bozza si ripresenta nel modulo con gli stessi nomi dei campi
+        $righe = ServizioIncarichi::righeDellaLettera($i);
+        $this->assertSame(['77', 'CH01', 'Chimica generale', 'm.verdi', 'Maria', 'Verdi'], [$righe[0]['insegnamento_id'], $righe[0]['insegnamento_codice'], $righe[0]['insegnamento'], $righe[0]['docente_persona_id'], $righe[0]['docente_nome'], $righe[0]['docente_cognome']]);
+        // ...e salvata di nuovo così com'è non cambia niente
+        [, $err] = $this->srv()->salva($this->campi(['id' => $id, 'righe' => $righe]));
+        $this->assertNull($err);
+        $this->assertSame($r['insegnamento_id'], $this->lettera($id)['insegnamenti'][0]['insegnamento_id']);
+    }
+
+    public function testDuplicaCopiaTutteLeRigheEIDocenti(): void
+    {
+        $this->bando();
+        [$id] = $this->srv()->salva($this->campi(['righe' => [$this->rigaModulo(), $this->rigaModulo($this->docenteAMano() + ['insegnamento' => 'Fisica', 'ore' => '4'])]]));
+        $nuovo = $this->srv()->duplica($id);
+        $this->assertGreaterThan($id, $nuovo);
+        $a = $this->lettera($id);
+        $b = $this->lettera($nuovo);
+        $this->assertSame('bozza', $b['stato']);
+        $this->assertCount(2, $b['insegnamenti']);
+        $this->assertCount(2, $b['docenti']);
+        $this->assertSame(array_column($a['insegnamenti'], 'insegnamento'), array_column($b['insegnamenti'], 'insegnamento'));
+        $this->assertSame(array_column($a['docenti'], 'cognome'), array_column($b['docenti'], 'cognome'));
+        $this->assertEqualsWithDelta((float) $a['compenso'], (float) $b['compenso'], 0.005);
+        $this->assertSame(14.0, (float) $b['ore']);
+    }
+
+    public function testDatiMancantiControllaOgniRigaEOgniDocente(): void
+    {
+        $base = ['cognome' => 'Rossi', 'nome' => 'Luca', 'codice_fiscale' => 'RSSLCU00A31D086X', 'email' => 'luca@x.it'];
+        $riga = ['attivita' => 'Tutorato', 'ore' => '10', 'periodo' => 'novembre'];
+        $doc = ['cognome' => 'Verdi', 'email' => 'm@x.it'];
+        $this->assertSame([], ServizioIncarichi::datiMancanti($base + ['insegnamenti' => [$riga, $riga], 'docenti' => [$doc, $doc]]));
+        $this->assertSame(['riga 2: attività, ore e periodo', 'docente 2 (nome ed email)'], ServizioIncarichi::datiMancanti($base + [
+            'insegnamenti' => [$riga, ['ore' => '0'] + $riga], 'docenti' => [$doc, ['email' => ''] + $doc]]));
+        // con una riga e un docente i messaggi sono quelli di sempre
+        $this->assertSame(['attività, ore e periodo', 'docente responsabile (nome ed email)'], ServizioIncarichi::datiMancanti($base + [
+            'insegnamenti' => [['attivita' => ''] + $riga], 'docenti' => [['cognome' => ''] + $doc]]));
+        // senza righe (elenco dei bandi): le colonne della lettera
+        $this->assertSame(['attività, ore e periodo', 'docente responsabile (nome ed email)'], ServizioIncarichi::datiMancanti($base + ['attivita' => '', 'ore' => '0', 'periodo' => '', 'docente_cognome' => '', 'docente_email' => '']));
+    }
+
     public function testIterConEmailAdOgniPassaggio(): void
     {
         $this->bando();
@@ -284,5 +435,31 @@ final class IncarichiTest extends TutoratoBase
         $this->assertStringContainsString('Luca Rossi', $xml);
         $this->assertStringNotContainsString('{{NOMINATIVO}}', $xml);
         $this->assertStringContainsString('</w:t><w:br/><w:t xml:space="preserve">seconda riga', $xml, 'a capo di Word');
+    }
+
+    public function testPdfDellaLetteraConPiuInsegnamentiEDocenti(): void
+    {
+        $id = $this->fino('inviata');
+        $d = $this->servizio(DocumentiIncarico::class);
+        $i = $this->lettera($id);
+        $riga = static fn (int $n, int $doc): array => ['docente_id' => (string) $doc, 'insegnamento' => "Insegnamento $n", 'corso_laurea' => 'Scienze Biologiche', 'attivita' => "Tutorato $n",
+            'ore' => '20.0', 'periodo' => 'dal 01/11 al 28/02', 'compenso' => '600.00'];
+        $i['docenti'] = [['id' => '1', 'nome' => 'Maria', 'cognome' => 'Verdi'], ['id' => '2', 'nome' => 'Carlo', 'cognome' => 'Neri'], ['id' => '3', 'nome' => 'Anna', 'cognome' => 'Bianchi']];
+        $i['insegnamenti'] = [$riga(1, 1), $riga(2, 2), $riga(3, 3)];
+        [$pdf, $spazi] = $d->pdfLettera($i);
+        $this->assertStringStartsWith('%PDF-', $pdf);
+        $this->assertSame(['docente_1', 'docente_2', 'docente_3', 'studente', 'direttore'], array_keys($spazi), 'uno spazio per docente, poi studente e Direttore');
+        $this->assertSame($spazi['docente_1']['y'], $spazi['docente_3']['y'], 'tre docenti nella stessa fila');
+        $this->assertSame($spazi['studente']['pagina'], $spazi['direttore']['pagina']);
+        $this->assertSame(['docente_1', 'docente_2', 'docente_3'], array_keys(array_filter($spazi, static fn (array $s): bool => $s['pagina'] === $spazi['docente_1']['pagina'] && $s['y'] === $spazi['docente_1']['y'])));
+        if (($dir = getenv('SCHERMATA_PDF_LETTERA')) !== false && $dir !== '') {
+            file_put_contents($dir, $pdf);
+        }
+        // quattro docenti: la quarta firma va nella fila dopo
+        $i['docenti'][] = ['id' => '4', 'nome' => 'Elena', 'cognome' => 'Gialli'];
+        $i['insegnamenti'][] = $riga(4, 4);
+        [, $spazi4] = $d->pdfLettera($i);
+        $this->assertSame(['docente_1', 'docente_2', 'docente_3', 'docente_4', 'studente', 'direttore'], array_keys($spazi4));
+        $this->assertTrue($spazi4['docente_4']['pagina'] > $spazi4['docente_1']['pagina'] || $spazi4['docente_4']['y'] < $spazi4['docente_1']['y'], 'la quarta in una fila sotto');
     }
 }
