@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace Unical\USign;
 
-/** La firma asincrona dall'inizio alla fine: avvia() crea e assegna il processo, raccogli() riporta i file firmati. */
+/**
+ * Il processo di firma dall'inizio alla fine: avvia() lo crea e lo assegna (firma asincrona), prepara() lo crea senza assegnarlo
+ * (firma sincrona), raccogli() riporta i file firmati.
+ */
 final class ServizioFirmaAsincrona
 {
     public function __construct(private readonly ClienteUSign $cliente)
@@ -20,13 +23,39 @@ final class ServizioFirmaAsincrona
      */
     public function avvia(RichiestaProcesso $richiesta, array $file): ProcessoAvviato
     {
+        return $this->creaECarica($richiesta, $file, function (#[\SensitiveParameter] string $token): string {
+            $this->cliente->assegna($token);
+
+            return $this->cliente->link($token);
+        });
+    }
+
+    /**
+     * Per la firma sincrona (la persona firma dentro la pagina di chi usa la libreria, con l'SDK JavaScript): crea il processo e carica
+     * i file, senza assegnarlo e senza chiedere il link (che resta vuoto). Se un passo fallisce il processo creato viene cancellato.
+     * La richiesta va creata con asincrono: false.
+     *
+     * @param list<FileDaFirmare> $file almeno uno
+     * @throws ErroreUSign
+     */
+    public function prepara(RichiestaProcesso $richiesta, array $file): ProcessoAvviato
+    {
+        return $this->creaECarica($richiesta, $file, static fn (): string => '');
+    }
+
+    /**
+     * @param list<FileDaFirmare> $file
+     * @param \Closure(string): string $poi cosa fare con il processo caricato; restituisce il link ('' = nessuno)
+     */
+    private function creaECarica(RichiestaProcesso $richiesta, array $file, \Closure $poi): ProcessoAvviato
+    {
         $file = array_values($file);
         if ($file === []) {
             throw new \InvalidArgumentException('Serve almeno un file da firmare.');
         }
         foreach ($file as $f) {
             if (!$f instanceof FileDaFirmare) {
-                throw new \InvalidArgumentException('avvia() vuole un elenco di FileDaFirmare.');
+                throw new \InvalidArgumentException('Serve un elenco di FileDaFirmare.');
             }
         }
 
@@ -41,9 +70,8 @@ final class ServizioFirmaAsincrona
                     $avvisi[$caricato->fileId] = $caricato->avviso;
                 }
             }
-            $this->cliente->assegna($token);
 
-            return new ProcessoAvviato($token, $this->cliente->link($token), $fileIds, $avvisi);
+            return new ProcessoAvviato($token, $poi($token), $fileIds, $avvisi);
         } catch (\Throwable $errore) {
             try {
                 $this->cliente->elimina($token);

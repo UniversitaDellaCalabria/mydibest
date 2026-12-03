@@ -49,11 +49,12 @@ final class FirmaRemotaRepository
      * Salva il processo con i suoi file, tutto o niente.
      *
      * @param list<array{file_id: string, tipo: string, documento_id: int, nome_file: string, titolo: string}> $file
+     * @param string $modo «pagina» (si firma sul sito di U-Sign) o «qui» (dentro il portale)
      */
-    public function crea(#[\SensitiveParameter] string $token, int $utenteId, string $link, array $file): int
+    public function crea(#[\SensitiveParameter] string $token, int $utenteId, string $link, array $file, string $modo = 'pagina'): int
     {
-        return $this->db->transazione(function (Database $db) use ($token, $utenteId, $link, $file): int {
-            $id = $db->inserisci('INSERT INTO firma_remota_processi (token, utente_id, link, aggiornato_il) VALUES (?, ?, ?, NOW())', [$token, $utenteId, $link]);
+        return $this->db->transazione(function (Database $db) use ($token, $utenteId, $link, $file, $modo): int {
+            $id = $db->inserisci('INSERT INTO firma_remota_processi (token, utente_id, link, modo, aggiornato_il) VALUES (?, ?, ?, ?, NOW())', [$token, $utenteId, $link, $modo]);
             if ($id <= 0) {
                 throw new RuntimeException('Processo di firma non salvato: ' . $db->ultimoErrore());
             }
@@ -74,12 +75,18 @@ final class FirmaRemotaRepository
         return $this->db->riga('SELECT * FROM firma_remota_processi WHERE id = ?', [$id]);
     }
 
-    /** @return list<array<string, mixed>> i processi aperti (di una persona o di tutti), prima quelli controllati da più tempo */
-    public function daControllare(?int $utenteId, int $massimo): array
+    /**
+     * I processi aperti (di una persona o di tutti), prima quelli controllati da più tempo. «qui_scaduto» = firma nel portale
+     * creata da più di $minutiQui minuti.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function daControllare(?int $utenteId, int $massimo, int $minutiQui): array
     {
-        $sql = "SELECT id, token, utente_id FROM firma_remota_processi WHERE stato = 'aperto'" . ($utenteId !== null ? ' AND utente_id = ?' : '') . ' ORDER BY aggiornato_il, id LIMIT ?';
+        $sql = "SELECT id, token, utente_id, (modo = 'qui' AND creato_il < NOW() - INTERVAL ? MINUTE) AS qui_scaduto FROM firma_remota_processi WHERE stato = 'aperto'"
+            . ($utenteId !== null ? ' AND utente_id = ?' : '') . ' ORDER BY aggiornato_il, id LIMIT ?';
 
-        return $this->db->righe($sql, $utenteId !== null ? [$utenteId, $massimo] : [$massimo]);
+        return $this->db->righe($sql, $utenteId !== null ? [$minutiQui, $utenteId, $massimo] : [$minutiQui, $massimo]);
     }
 
     /** I processi rimasti «in raccolta» perché un giro si è interrotto tornano aperti. */
@@ -160,7 +167,7 @@ final class FirmaRemotaRepository
     public function inAttesa(int $utenteId): array
     {
         $processi = $this->db->righe(
-            "SELECT p.id, p.stato, p.stato_usign, p.motivo_rifiuto, p.link, p.ultimo_errore, p.tentativi, p.creato_il, p.aggiornato_il, p.chiuso_il FROM firma_remota_processi p
+            "SELECT p.id, p.stato, p.stato_usign, p.motivo_rifiuto, p.link, p.modo, p.ultimo_errore, p.tentativi, p.creato_il, p.aggiornato_il, p.chiuso_il FROM firma_remota_processi p
              WHERE p.utente_id = ? AND (p.stato IN ('aperto', 'in_raccolta', 'rifiutato')
                  OR (p.stato <> 'annullato' AND p.chiuso_il > NOW() - INTERVAL ? DAY
                      AND EXISTS (SELECT 1 FROM firma_remota_file f WHERE f.processo_id = p.id AND f.esito IN ('errore', 'scartato'))))

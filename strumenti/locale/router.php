@@ -19,6 +19,8 @@ if ($__r_uri === '/eventi' || strpos($__r_uri, '/eventi/') === 0) {
 }
 if ($__r_uri === '/mydibest') { header('Location: /mydibest/' . ($__r_query !== '' ? '?' . $__r_query : ''), true, 301); exit; }
 if (in_array($__r_uri, ['/__accesso', '/__email', '/__cron'], true)) { require __DIR__ . '/servizio.php'; exit; }
+// Prova U8a dell'SDK di firma (pagina a sé: niente database né sessione del portale, solo localhost): vedi piano_firma_usign.md
+if ($__r_uri === '/__prova_sdk_usign') { require __DIR__ . '/prova_sdk_usign.php'; exit; }
 if (strpos($__r_uri, '/mydibest/') !== 0) { http_response_code(404); exit('Il portale è su /mydibest/'); }
 
 $__r_rel = ltrim(substr($__r_uri, strlen('/mydibest/')), '/');

@@ -181,11 +181,12 @@ final class ClienteFintoUSign implements ClienteUSign
             ?? throw ErroreUSign::daRisposta(500, 'Unable to get process', 'process not found', [$token]);
     }
 
-    /** Per i metodi delle prove: si firma, rifiuta o scade solo un processo assegnato */
+    /** Per i metodi delle prove: si firma, rifiuta o scade solo un processo assegnato, o uno sincrono (async false) con i file caricati */
     private function richiediAssegnato(string $token): void
     {
         $stato = $this->processi[$token]['stato'] ?? null;
-        if ($stato !== 'sent-to-user') {
+        $sincrono = $stato === 'upload' && !$this->processi[$token]['richiesta']->asincrono && $this->processi[$token]['file'] !== [];
+        if ($stato !== 'sent-to-user' && !$sincrono) {
             throw new \LogicException('Il processo finto ' . ($stato === null ? 'non esiste.' : "è nello stato «{$stato}», non assegnato."));
         }
     }

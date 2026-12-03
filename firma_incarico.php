@@ -2,9 +2,11 @@
 // firma_incarico.php - Firma digitale PAdES della lettera di incarico di tutorato (link personale dall'email):
 // (anche la dichiarazione di fine attività del docente, token_fine: vedi inc/tutorato_registro.php)
 // prima i docenti responsabili dell'attività (presa visione), uno dopo l'altro, poi il Direttore: il link è di UN docente e la firma si può dare solo quando tocca a lui/lei. Si firma con U-Sign (da questa pagina o dalla
-// scrivania delle firme) oppure scaricando il PDF, firmandolo in PAdES (es. ArubaSign, Dike, Acrobat) e caricandolo. Il portale accetta solo PDF firmati PAdES che contengono la lettera
+// scrivania delle firme: «Firma qui» nel portale, se accesa, oppure sul sito di U-Sign; riquadro in inc/firma_usign_pagina.php, i moduli
+// vanno a firme.php) oppure scaricando il PDF, firmandolo in PAdES (es. ArubaSign, Dike, Acrobat) e caricandolo. Il portale accetta solo PDF firmati PAdES che contengono la lettera
 // senza modifiche (i .p7m CAdES sono rifiutati). Logica in inc/tutorato.php.
 require_once __DIR__ . '/middleware.php';
+require_once __DIR__ . '/inc/firma_usign_pagina.php';
 
 $h = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
 $tok = (string)($_GET['t'] ?? '');
@@ -12,7 +14,10 @@ $tok = (string)($_GET['t'] ?? '');
 $usign_inc = null;
 try {
     $usign_inc = \App\Core\App::per($conn)->get(\App\Firme\AzioniFirmaRemota::class);
-    if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET' && $usign_inc->apertura((array) ($user_info ?? [])) !== null) da_fare_aggiorna();
+    if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET' && ($registrati_us = $usign_inc->apertura((array) ($user_info ?? []))) !== null) {
+        da_fare_aggiorna();
+        flash_set($registrati_us, 'success');
+    }
 } catch (\Throwable $e_us) { error_log('[Tutorato] U-Sign non disponibile: ' . $e_us->getMessage()); }
 // Ruoli: docente e direttore sulla lettera di incarico; «fine» = docente sulla dichiarazione di fine attività
 $ruolo = 'docente';
@@ -77,20 +82,15 @@ if ($i && $io && $pronta && $_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 // Firma con U-Sign: il documento di questa pagina nella scrivania delle firme; l'avvio (e il ritorno) passa da firme.php, che ha le richieste
-$usign_chiave = '';
-$usign_puo = false;
-$usign_in_firma = false;
+$usign_html = '';
+$usign_pulsanti = false;
 if ($usign_inc && $i && $io && $pronta) {
     try {
         $docs_us = \App\Core\App::per($conn)->get(\App\Firme\ScrivaniaFirme::class)->documenti($user_info ?? null);
-        foreach ($docs_us as $d_us) {
-            if ($d_us->linkFirma === 'firma_incarico.php?t=' . urlencode($tok)) {
-                $usign_chiave = $d_us->tipo . ':' . $d_us->id;
-                $usign_in_firma = isset($usign_inc->riquadro((array) ($user_info ?? []), $docs_us)['inFirma'][$usign_chiave]);
-                $usign_puo = !$usign_in_firma && $usign_inc->puoAvviare((array) ($user_info ?? []));
-                break;
-            }
-        }
+        $qui_us = 'firma_incarico.php?t=' . urlencode($tok);
+        $stato_us = $usign_inc->perPagina((array) ($user_info ?? []), $docs_us, $qui_us);
+        $usign_html = firma_usign_pagina($stato_us, $fine ? 'questa dichiarazione' : 'questa lettera', $qui_us);
+        $usign_pulsanti = $stato_us['sito'] || $stato_us['quiAperta'] > 0;
     } catch (\Throwable $e_us2) { error_log('[Tutorato] U-Sign: ' . $e_us2->getMessage()); }
 }
 
@@ -112,24 +112,10 @@ require_once 'header.php';
             <div class="col-lg-5">
                 <?php if ($pronta): ?>
                     <div class="alert alert-info small"><i class="fa fa-circle-info me-1" aria-hidden="true"></i>Firma richiesta: <strong><?php echo ['docente' => 'presa visione del responsabile dell\'attività', 'direttore' => 'Direttore', 'fine' => 'dichiarazione di fine attività del docente responsabile'][$ruolo]; ?></strong>, in formato <strong>PAdES</strong> (firma dentro il PDF). Il formato CAdES (.p7m) non è accettato.</div>
-                    <?php if ($usign_in_firma): ?>
-                    <div class="card border-0 shadow-sm mb-3"><div class="card-body">
-                        <h2 class="h6 fw-bold"><i class="fa fa-file-signature me-1 text-danger" aria-hidden="true"></i>In firma su U-Sign</h2>
-                        <p class="small mb-2">Hai già chiesto di firmare <?php echo $fine ? 'questa dichiarazione' : 'questa lettera'; ?> con U-Sign. Firma su U-Sign (PIN e OTP), poi torna qui: la firma si registra da sola. Dalla scrivania delle firme puoi riaprire U-Sign o annullare la richiesta.</p>
-                        <a class="btn btn-sm btn-outline-danger fw-bold" href="firme.php?tipo=tutorato"><i class="fa fa-pen-nib me-1" aria-hidden="true"></i>Apri la scrivania delle firme</a>
-                    </div></div>
-                    <?php elseif ($usign_puo): ?>
-                    <form method="POST" action="firme.php?tipo=tutorato" class="card border-0 shadow-sm mb-3"><div class="card-body">
-                        <?php csrf_field(); ?>
-                        <input type="hidden" name="usign_riga" value="<?php echo $h($usign_chiave); ?>">
-                        <h2 class="h6 fw-bold"><i class="fa fa-file-signature me-1 text-danger" aria-hidden="true"></i>Firma con U-Sign</h2>
-                        <p class="small text-secondary">La firma remota di Ateneo: entri su U-Sign con UNICAL_ID e firmi con PIN e OTP. Il portale non vede le tue credenziali e registra la firma quando torni.</p>
-                        <button type="submit" class="btn btn-danger fw-bold"><i class="fa fa-pen-nib me-1" aria-hidden="true"></i>Firma con U-Sign</button>
-                    </div></form>
-                    <?php endif; ?>
+                    <?php echo $usign_html; ?>
                     <form method="POST" enctype="multipart/form-data" class="card border-0 shadow-sm"><div class="card-body">
                         <?php csrf_field(); ?>
-                        <h2 class="h6 fw-bold"><i class="fa fa-upload me-1" aria-hidden="true"></i><?php echo $usign_puo ? 'Oppure: carica il PDF firmato' : 'Firma e carica il PDF'; ?></h2>
+                        <h2 class="h6 fw-bold"><i class="fa fa-upload me-1" aria-hidden="true"></i><?php echo $usign_pulsanti ? 'Oppure: carica il PDF firmato' : 'Firma e carica il PDF'; ?></h2>
                         <ol class="small ps-3 mb-2"><li><a href="firma_incarico.php?t=<?php echo $h(urlencode($tok)); ?>&amp;pdf=1&amp;scarica=1">Scarica il PDF</a> <?php echo $fine ? 'della dichiarazione' : 'della lettera'; ?><?php echo $fine ? ' (e, se ti serve, il <a href="firma_incarico.php?t=' . $h(urlencode($tok)) . '&amp;registro=1&amp;scarica=1">registro delle presenze</a>)' : ''; ?>.</li>
                             <li>Firmalo con il tuo strumento di firma (es. ArubaSign, Dike, Acrobat) scegliendo <strong>PAdES</strong> (PDF), non CAdES (.p7m).</li><li>Carica qui il PDF firmato, senza modificarlo.</li></ol>
                         <input type="file" name="pdf_firmato" class="form-control form-control-sm mb-2" accept=".pdf,application/pdf" required aria-label="PDF firmato in PAdES" data-pdf-firmato="firmato"><script src="assets/js/controllo-pdf-firmato.js" defer></script>

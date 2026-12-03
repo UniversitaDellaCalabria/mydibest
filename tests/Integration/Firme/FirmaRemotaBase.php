@@ -135,6 +135,19 @@ abstract class FirmaRemotaBase extends DatabaseDiProva
         $this->c = $c;
     }
 
+    /** Accende «Firma qui» nel .env di prova. */
+    protected function accendiQui(): void
+    {
+        file_put_contents($this->envFile, "USIGN_FIRMA_QUI=1\n", FILE_APPEND);
+        $this->monta();
+    }
+
+    /** Come se le richieste di firma fossero state create $minuti minuti fa. */
+    protected function invecchia(int $minuti): void
+    {
+        $this->db->esegui('UPDATE firma_remota_processi SET creato_il = NOW() - INTERVAL ? MINUTE', [$minuti]);
+    }
+
     protected function firma(): FirmaRemota
     {
         return $this->c->get(FirmaRemota::class);

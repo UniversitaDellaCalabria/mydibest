@@ -53,16 +53,8 @@ header("Permissions-Policy: geolocation=(), microphone=(), payment=(), usb=(), c
 // Lo stile resta con 'unsafe-inline' (serve anche all'editor di testi).
 // Per tornare al testo vecchio (script in linea sempre permessi) basta mettere 'unsafe-inline' al posto del nonce qui sotto.
 // Nessun CDN ammesso: librerie e caratteri stanno sul server (assets/vendor, assets/js).
-$_csp_script = "'self' 'nonce-" . csp_nonce() . "'";
-$_csp_resto = "style-src 'self' 'unsafe-inline'; " .
-    "font-src 'self' data:; " .
-    "img-src 'self' data: blob:; " .
-    "connect-src 'self'; " .
-    "base-uri 'self'; object-src 'none'; ";
-// Indirizzo di csp_report.php: dalla radice del portale (le pagine del pannello stanno in /admin)
-$_csp_radice = preg_replace('#/admin$#', '', rtrim(str_replace('\\', '/', dirname((string)($_SERVER['SCRIPT_NAME'] ?? ''))), '/'));
-header("Content-Security-Policy: default-src 'self'; script-src " . $_csp_script . "; " . $_csp_resto . "frame-ancestors 'self'; report-uri " . $_csp_radice . "/csp_report.php");
-unset($_csp_script, $_csp_resto, $_csp_radice);
+// Il testo sta in csp_intestazione() (inc/csp.php): la schermata «Firma qui» di firme.php lo rimanda aggiungendo il server di U-Sign.
+header("Content-Security-Policy: " . csp_intestazione());
 
 // Copia di prova: se una cartella del portale porta sul NAS (/mnt/...), ci si ferma subito. Altrimenti i file di prova finirebbero tra quelli veri.
 if (AMBIENTE_PROVA && ($__su_nas = \App\Core\Ambiente::cartelleSulNas(__DIR__))) {

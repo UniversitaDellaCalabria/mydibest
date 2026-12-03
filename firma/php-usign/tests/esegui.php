@@ -133,6 +133,8 @@ prova(
     && !isset($j['username']),
     'corpo: async true, i campi delle guide, niente username vuoto',
 );
+$sincrona = (new RichiestaProcesso(nome: 'p', email: 'a@b.it', asincrono: false))->perJson();
+prova(array_key_exists('async', $sincrona) && $sincrona['async'] === false, 'asincrono: false arriva nel JSON come async false');
 $ko1 = false;
 try {
     new RichiestaProcesso('x');
@@ -461,6 +463,22 @@ foreach ($passi as $nome => $risposte) {
 $t->accodaJson(['code' => 500, 'message' => 'Unable to create process']);
 errore(fn () => (new ServizioFirmaAsincrona($cl))->avvia($richiesta, [new FileDaFirmare('a.pdf', $pdf)]));
 prova(count($t->richieste) === 1, 'se fallisce createProcess non c\'è nulla da cancellare');
+
+// prepara(): firma sincrona, niente assegna e niente link
+[$cl, $t] = cliente();
+$t->accodaJson(['code' => 200, 'message' => $token])->accodaJson(['code' => 200, 'message' => '11'])->accodaJson(['code' => 200, 'message' => '12']);
+$sincrona = new RichiestaProcesso(nome: 'qui', email: 'tizio@example.org', asincrono: false);
+$a = (new ServizioFirmaAsincrona($cl))->prepara($sincrona, [new FileDaFirmare('a.pdf', $pdf), new FileDaFirmare('b.pdf', $pdf)]);
+prova(
+    $a->token === $token && $a->link === '' && $a->fileIds === ['11', '12']
+    && array_map(static fn (array $r): string => $r['metodo'] . ' ' . str_replace([$base, $token], ['', 'T'], $r['url']), $t->richieste)
+    === ['POST createProcess', 'POST upload/T', 'POST upload/T'],
+    'prepara: crea e carica, senza assegna e senza link',
+);
+[$cl, $t] = cliente();
+$t->accodaJson(['code' => 200, 'message' => $token])->accodaJson(['code' => 200, 'message' => '11'])->accodaJson($fallimento)->accodaJson(['code' => 200, 'message' => 'deleted']);
+$e = errore(fn () => (new ServizioFirmaAsincrona($cl))->prepara($sincrona, [new FileDaFirmare('a.pdf', $pdf), new FileDaFirmare('b.pdf', $pdf)]));
+prova($e?->messaggio === 'Unable to upload file' && ultima($t) === 'DELETE ' . $base . 'process/' . $token, 'prepara: se un caricamento fallisce il processo viene eliminato');
 
 sezione('Raccolta');
 [$cl, $t] = cliente();

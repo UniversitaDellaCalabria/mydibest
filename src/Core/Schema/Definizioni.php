@@ -817,7 +817,7 @@ final class Definizioni
             stato ENUM('aperto','in_raccolta','firmato','rifiutato','chiuso','annullato','errore') NOT NULL DEFAULT 'aperto',
             stato_usign VARCHAR(40) NOT NULL DEFAULT '', motivo_rifiuto VARCHAR(1000) NOT NULL DEFAULT '', link VARCHAR(500) NOT NULL DEFAULT '',
             ultimo_errore VARCHAR(500) NOT NULL DEFAULT '', tentativi INT NOT NULL DEFAULT 0, creato_il DATETIME DEFAULT CURRENT_TIMESTAMP,
-            aggiornato_il DATETIME DEFAULT NULL, chiuso_il DATETIME DEFAULT NULL,
+            aggiornato_il DATETIME DEFAULT NULL, chiuso_il DATETIME DEFAULT NULL, modo ENUM('pagina','qui') NOT NULL DEFAULT 'pagina',
             UNIQUE KEY uq_token (token), INDEX idx_stato (stato, aggiornato_il), INDEX idx_utente (utente_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         'firma_remota_file' => "CREATE TABLE IF NOT EXISTS firma_remota_file (
@@ -841,6 +841,10 @@ final class Definizioni
     public static function colonne(): array
     {
     return [
+        // v157: dove si firma: «pagina» = sul sito di U-Sign (come prima), «qui» = dentro il portale con l'SDK di Cineca (processo sincrono, non assegnato)
+        'firma_remota_processi' => [
+            'modo' => "ADD COLUMN modo ENUM('pagina','qui') NOT NULL DEFAULT 'pagina'",
+        ],
         // v151: il titolo del documento in firma con U-Sign, per mostrarlo alla persona anche quando non è più tra quelli da firmare
         'firma_remota_file' => [
             'titolo' => "ADD COLUMN titolo VARCHAR(255) NOT NULL DEFAULT '' AFTER nome_file",

@@ -26,10 +26,14 @@ use Unical\USign\StatoProcesso;
 /**
  * La firma remota U-Sign dalla scrivania delle firme: avvia() crea su U-Sign un processo con i documenti scelti e dà il link dove firmare;
  * aggiorna() chiede a U-Sign come è andata e registra i PDF firmati con la stessa funzione di un PDF caricato a mano (DocumentoDaFirmare::$registra),
- * che controlla che sia lo stesso PDF con una firma in più. Il portale non vede mai PIN né OTP.
+ * che controlla che sia lo stesso PDF con una firma in più. Il server del portale non vede mai PIN né OTP.
+ *
+ * «Firma qui» (USIGN_FIRMA_QUI=1): avvia(..., qui: true) crea un processo sincrono, non assegnato, e il token va alla pagina di chi firma,
+ * che lo passa all'SDK JavaScript di Cineca; PIN e OTP si scrivono nel riquadro di Cineca. La registrazione è la stessa.
  *
  * Si accende con USIGN_URL, USIGN_UTENTE e USIGN_PASSWORD nel file .env; senza, è spenta e non dà errori.
- * Il token di processo è un segreto (con il token si scaricano i file senza password): non esce da qui e dal repository, né in log, registro o messaggi.
+ * Il token di processo è un segreto (con il token si scaricano i file senza password): non va in log, registro, messaggi, indirizzi o moduli.
+ * Esce da qui e dal repository solo verso la schermata «Firma qui» della persona a cui appartiene (avvia con qui, perFirmareQui).
  */
 final class FirmaRemota
 {
@@ -41,6 +45,10 @@ final class FirmaRemota
     public const TENTATIVI_AVVISO = 96;
     public const ORE_CACHE = 24;
     public const MINUTI_BLOCCO = 15;
+    /** Una firma «qui» lasciata a metà: dopo questi minuti il processo si elimina su U-Sign e i documenti tornano da firmare. */
+    public const MINUTI_QUI = 30;
+    /** Oltre questa età il riquadro non si riapre (si rifà la richiesta): lascia almeno 10 minuti per PIN e codice prima che la pulizia lo cancelli. */
+    public const MINUTI_RIPRESA = 20;
     private const NOME_MITTENTE = 'MyDiBEST';
     /** Il modo in cui U-Sign dice che il processo non c'è più. */
     private const PROCESSO_SPARITO = '/process not found|any process was found|process.{0,100}(doesn\'t|does not)\s+exists?/is';
@@ -96,18 +104,91 @@ final class FirmaRemota
         }
     }
 
+    /** «Firma qui» è accesa (USIGN_FIRMA_QUI=1) e la firma con U-Sign è configurata. */
+    public function quiAccesa(): bool
+    {
+        return $this->configurata() && $this->valore('USIGN_FIRMA_QUI') === '1';
+    }
+
+    /** @param array<string, mixed> $utente riga di utenti */
+    public function quiDisponibile(array $utente): bool
+    {
+        return $this->quiAccesa() && $this->disponibile($utente);
+    }
+
+    /**
+     * Dove sta l'SDK di Cineca per «Firma qui»: base = USIGN_URL senza la barra finale, origine = solo schema e server (per la Content-Security-Policy).
+     *
+     * @return array{base: string, origine: string}|null null = firma remota spenta
+     */
+    public function indirizzoSdk(): ?array
+    {
+        $config = $this->configurazione()[0] ?? null;
+        if ($config === null) {
+            return null;
+        }
+        $porta = parse_url($config->urlBase, PHP_URL_PORT);
+
+        return [
+            'base' => rtrim($config->urlBase, '/'),
+            'origine' => 'https://' . strtolower((string) parse_url($config->urlBase, PHP_URL_HOST)) . (is_int($porta) ? ':' . $porta : ''),
+        ];
+    }
+
+    /**
+     * Il token di una firma «qui» ancora aperta della persona, per riaprire il riquadro senza creare un altro processo.
+     *
+     * @param array<string, mixed> $utente riga di utenti
+     */
+    public function perFirmareQui(int $processoId, array $utente): ?string
+    {
+        if (!$this->quiDisponibile($utente)) {
+            return null;
+        }
+        $p = $this->repo->perId($processoId);
+        $sua = $p !== null && (int) $p['utente_id'] === (int) $utente['id'];
+
+        return $sua && $p['modo'] === 'qui' && $p['stato'] === 'aperto' ? (string) $p['token'] : null;
+    }
+
+    /**
+     * Com'è messa una richiesta della persona. Senza il token.
+     *
+     * @return array{stato: string, modo: string, creato_il: string, titoli: list<string>, chiavi: list<string>, registrati: int}|null null = non è sua
+     */
+    public function richiesta(int $processoId, int $utenteId): ?array
+    {
+        $p = $this->repo->perId($processoId);
+        if ($p === null || $utenteId <= 0 || (int) $p['utente_id'] !== $utenteId) {
+            return null;
+        }
+        $file = $this->repo->file($processoId);
+
+        return [
+            'stato' => (string) $p['stato'],
+            'modo' => (string) $p['modo'],
+            'creato_il' => (string) $p['creato_il'],
+            'titoli' => array_map(static fn (array $f): string => (string) ($f['titolo'] !== '' ? $f['titolo'] : $f['nome_file']), $file),
+            'chiavi' => array_map(static fn (array $f): string => $f['tipo'] . ':' . (int) $f['documento_id'], $file),
+            'registrati' => count(array_filter($file, static fn (array $f): bool => $f['esito'] === 'registrato')),
+        ];
+    }
+
     /**
      * Crea il processo di firma con i documenti scelti e restituisce il link dove firmare. U-Sign manda da sé l'email alla persona.
      *
+     * Con $qui il processo è sincrono e non si assegna a nessuno (niente email né link): tornano anche processoId e token, che il chiamante
+     * deve dare solo alla schermata di firma.
+     *
      * @param array<string, mixed> $utente riga di utenti
      * @param list<DocumentoDaFirmare> $documenti presi dalla scrivania della persona
-     * @return array{link: ?string, errore: ?string}
+     * @return array{link: ?string, errore: ?string, processoId?: int, token?: string}
      */
-    public function avvia(array $utente, array $documenti): array
+    public function avvia(array $utente, array $documenti, bool $qui = false): array
     {
         $no = static fn (string $errore): array => ['link' => null, 'errore' => $errore];
-        if (!$this->disponibile($utente)) {
-            return $no('La firma con U-Sign non è disponibile per il tuo account.');
+        if (!($qui ? $this->quiDisponibile($utente) : $this->disponibile($utente))) {
+            return $no(($qui ? 'La firma qui' : 'La firma con U-Sign') . ' non è disponibile per il tuo account.');
         }
         $unici = [];
         foreach ($documenti as $d) {
@@ -147,9 +228,11 @@ final class FirmaRemota
                 email: (string) UtenteRepository::emailVerificata($utente),
                 descrizione: mb_substr(implode('; ', $titoli), 0, 1000),
                 mittente: self::NOME_MITTENTE,
+                asincrono: !$qui,
             );
             $file = array_map(static fn (DocumentoDaFirmare $d): FileDaFirmare => new FileDaFirmare($d->nomeFile, (string) file_get_contents((string) $d->percorso)), $documenti);
-            $processo = (new ServizioFirmaAsincrona($cliente))->avvia($richiesta, $file);
+            $servizio = new ServizioFirmaAsincrona($cliente);
+            $processo = $qui ? $servizio->prepara($richiesta, $file) : $servizio->avvia($richiesta, $file);
         } catch (Throwable $e) {
             error_log('[FirmaRemota] avvio: ' . ErroreUSign::maschera($e->getMessage()));
 
@@ -175,16 +258,16 @@ final class FirmaRemota
         // Il link finisce nella pagina: solo https, e mai se contenesse il token (U-Sign oggi non ce lo mette). Senza link si firma da quello dell'email
         $link = str_starts_with($processo->link, 'https://') && !str_contains($processo->link, $processo->token) ? $processo->link : '';
         try {
-            $id = $this->repo->crea($processo->token, $uid, $link, $righe);
+            $id = $this->repo->crea($processo->token, $uid, $link, $righe, $qui ? 'qui' : 'pagina');
         } catch (Throwable $e) {
             error_log('[FirmaRemota] salvataggio del processo: ' . ErroreUSign::maschera($e->getMessage(), [$processo->token]));
             $this->eliminaOrfano($cliente, $processo->token);
 
             return $no('Non è stato possibile registrare la richiesta di firma: riprova.');
         }
-        $this->annota($uid, 'Firma con U-Sign avviata', ['Processo' => $id, 'Documenti' => implode('; ', $titoli)]);
+        $this->annota($uid, 'Firma con U-Sign avviata', ['Processo' => $id, 'Documenti' => implode('; ', $titoli)] + ($qui ? ['Dove' => 'nel portale'] : []));
 
-        return ['link' => $link, 'errore' => null];
+        return ['link' => $link, 'errore' => null] + ($qui ? ['processoId' => $id, 'token' => $processo->token] : []);
     }
 
     /**
@@ -196,7 +279,7 @@ final class FirmaRemota
      */
     public function aggiorna(?int $utenteId = null, int $massimo = 50): int
     {
-        return $this->controlla(fn (): array => $this->repo->daControllare($utenteId, $massimo), $utenteId === null);
+        return $this->controlla(fn (): array => $this->repo->daControllare($utenteId, $massimo, self::MINUTI_QUI), $utenteId === null);
     }
 
     /**
@@ -224,7 +307,7 @@ final class FirmaRemota
     /**
      * Prenota e raccoglie uno per uno i processi indicati; quelli non aperti si saltano.
      *
-     * @param \Closure(): list<array<string, mixed>> $quali righe con id, token e utente_id, chieste dopo aver liberato i processi interrotti
+     * @param \Closure(): list<array<string, mixed>> $quali righe con id, token e utente_id (e qui_scaduto), chieste dopo aver liberato i processi interrotti
      * @return int processi chiusi
      */
     private function controlla(\Closure $quali, bool $delCron): int
@@ -376,10 +459,34 @@ final class FirmaRemota
 
                 return true;
             default:
+                // Una firma «qui» lasciata a metà: nessuno la riprenderà, i documenti tornano da firmare
+                if (!empty($p['qui_scaduto'])) {
+                    $this->eliminaScaduto($cliente, $p);
+
+                    return true;
+                }
                 $this->repo->ancoraAperto($id, $stato->grezzo);
 
                 return false;
         }
+    }
+
+    /**
+     * Elimina su U-Sign un processo prenotato e lo chiude come annullato. Se U-Sign non risponde l'eccezione esce e si riprova al giro dopo.
+     *
+     * @param array<string, mixed> $p
+     */
+    private function eliminaScaduto(ClienteUSign $cliente, array $p): void
+    {
+        try {
+            $cliente->elimina((string) $p['token']);
+        } catch (Throwable $e) {
+            if (!$this->sparito($e)) {
+                throw $e;
+            }
+        }
+        $this->repo->chiudi((int) $p['id'], 'annullato');
+        $this->annota((int) $p['utente_id'], 'Firma con U-Sign annullata', ['Processo' => (int) $p['id'], 'Motivo' => 'non completata nel portale entro ' . self::MINUTI_QUI . ' minuti']);
     }
 
     /**
@@ -519,13 +626,17 @@ final class FirmaRemota
         return $this->fabbrica->crea($config, $password);
     }
 
+    /** Dal .env; se manca, dalle variabili d'ambiente del processo (così la password non va scritta in un file, es. per una prova in locale). */
+    private function valore(string $chiave): string
+    {
+        return (string) ($this->env->valore($chiave) ?: getenv($chiave) ?: '');
+    }
+
     /** @return array{0: ConfigUSign, 1: string}|null null = firma remota spenta */
     private function configurazione(): ?array
     {
-        // Dal .env; se manca, dalle variabili d'ambiente del processo (così la password non va scritta in un file, es. per una prova in locale)
-        $v = fn (string $k): string => (string) ($this->env->valore($k) ?: getenv($k) ?: '');
-        $config = new ConfigUSign($v('USIGN_URL'), $v('USIGN_UTENTE'));
-        $password = $v('USIGN_PASSWORD');
+        $config = new ConfigUSign($this->valore('USIGN_URL'), $this->valore('USIGN_UTENTE'));
+        $password = $this->valore('USIGN_PASSWORD');
         if ($config->incompleta() !== null || $password === '' || $this->ambiente->usignVietato($config->urlBase) !== null) {
             return null;
         }

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Unical\USign;
 
-/** Un processo creato, con i file caricati e assegnato a chi deve firmare. */
+/** Un processo creato con i file caricati: assegnato a chi deve firmare (avvia) oppure no, con il link vuoto (prepara). */
 final class ProcessoAvviato
 {
     /**

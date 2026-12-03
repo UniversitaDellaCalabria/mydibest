@@ -292,8 +292,8 @@ final class SorgentiSicureTest extends TestCase
     public function testNessunCdnNellaCsp(): void
     {
         $codice = self::testo($t = self::token(self::sorgente('config.php')), 0, count($t) - 1); // senza commenti
-
         self::assertStringContainsString('Content-Security-Policy', $codice);
+        $codice .= self::testo($t = self::token(self::sorgente('inc/csp.php')), 0, count($t) - 1); // il testo dell'intestazione
         foreach (self::CDN as $cdn) {
             self::assertStringNotContainsString($cdn, $codice, "da $cdn si può caricare qualunque pacchetto: chi inserisse HTML aggirerebbe la CSP");
         }

@@ -13,6 +13,7 @@ final class RichiestaProcesso
      * @param string $username in alternativa all'email (remote_user dell'identity provider)
      * @param string $descrizione nota per chi firma
      * @param string $mittente nome mostrato su U-Sign come mittente (assignee_name)
+     * @param bool $asincrono valore di «async» in createProcess (true: la persona firma sulla pagina di U-Sign; false: firma sincrona)
      */
     public function __construct(
         public readonly string $nome,
@@ -21,6 +22,7 @@ final class RichiestaProcesso
         public readonly string $descrizione = '',
         public readonly string $mittente = '',
         public readonly string $tipoDocumento = 'ALTRO',
+        public readonly bool $asincrono = true,
     ) {
         if (trim($nome) === '') {
             throw new \InvalidArgumentException('Manca il nome del processo.');
@@ -30,7 +32,7 @@ final class RichiestaProcesso
         }
     }
 
-    /** @return array<string, mixed> il corpo di createProcess, sempre asincrono */
+    /** @return array<string, mixed> il corpo di createProcess; «async» è true se non si dice altrimenti */
     public function perJson(): array
     {
         return array_filter([
@@ -40,6 +42,6 @@ final class RichiestaProcesso
             'document_type' => $this->tipoDocumento,
             'email' => $this->email,
             'username' => $this->username,
-        ], static fn (string $v): bool => $v !== '') + ['async' => true];
+        ], static fn (string $v): bool => $v !== '') + ['async' => $this->asincrono];
     }
 }

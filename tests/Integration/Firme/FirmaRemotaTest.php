@@ -390,4 +390,109 @@ final class FirmaRemotaTest extends FirmaRemotaBase
         self::assertStringContainsString('[FirmaRemota] processo', $log);
         self::assertStringNotContainsString($token, $log);
     }
+
+    // ---- «Firma qui» (dentro il portale) ----
+
+    public function testFirmaQuiSpentaFinoAllInterruttore(): void
+    {
+        $this->verbale();
+        self::assertFalse($this->firma()->quiAccesa());
+        self::assertFalse($this->firma()->quiDisponibile($this->utente()));
+        self::assertSame('La firma qui non è disponibile per il tuo account.', $this->firma()->avvia($this->utente(), $this->scrivania(), true)['errore']);
+        self::assertSame([], $this->usign->processi);
+        $this->accendiQui();
+        self::assertTrue($this->firma()->quiAccesa());
+        self::assertTrue($this->firma()->quiDisponibile($this->utente()));
+        self::assertFalse($this->firma()->quiDisponibile($this->utente(2)), 'senza certificato per U-Sign');
+        self::assertSame(['base' => 'https://firma.example.org/my-web-firma', 'origine' => 'https://firma.example.org'], $this->firma()->indirizzoSdk());
+        file_put_contents($this->envFile, "USIGN_FIRMA_QUI=1\n");
+        $this->monta();
+        self::assertFalse($this->firma()->quiAccesa(), 'senza la firma con U-Sign l\'interruttore non vale');
+        self::assertNull($this->firma()->indirizzoSdk());
+    }
+
+    public function testAvviaQuiSincronoSenzaAssegnareERegistra(): void
+    {
+        $this->accendiQui();
+        $sid = $this->verbale();
+        // se il portale li chiamasse, l'avvio fallirebbe
+        $this->usign->guasta('assegna');
+        $this->usign->guasta('link');
+        $r = $this->firma()->avvia($this->utente(), $this->scrivania(), true);
+        self::assertNull($r['errore']);
+        self::assertSame('', $r['link']);
+        $token = (string) $r['token'];
+        self::assertFalse($this->usign->processi[$token]['richiesta']->asincrono);
+        self::assertSame('upload', $this->usign->processi[$token]['stato'], 'non assegnato');
+        self::assertSame([(int) $this->processo()['id'], 'qui', ''], [$r['processoId'], $this->processo()['modo'], $this->processo()['link']]);
+        self::assertSame([], $this->usign->notificati);
+
+        self::assertSame(0, $this->firma()->aggiorna(), 'non ha ancora firmato');
+        self::assertSame('aperto', $this->processo()['stato']);
+        $this->firmaSuUsign($token);
+        self::assertSame(1, $this->firma()->aggiorna(1));
+        self::assertSame(['firmato', 'coordinatore', 'registrato'], [$this->processo()['stato'], $this->statoVerbale($sid), $this->file()['esito']]);
+
+        $registro = json_encode($this->db->righe('SELECT * FROM log_attivita')) . file_get_contents($this->log);
+        self::assertStringNotContainsString($token, $registro);
+    }
+
+    public function testIlTokenSoloAlProprietarioESoloSeAperto(): void
+    {
+        $this->accendiQui();
+        $this->usign->aggiungiUtente(new UtenteUSign('altro@x.it', statoCertificato: 'VALID'));
+        $this->verbale();
+        $r = $this->firma()->avvia($this->utente(), $this->scrivania(), true);
+        $id = (int) $r['processoId'];
+        self::assertSame($r['token'], $this->firma()->perFirmareQui($id, $this->utente()));
+        self::assertNull($this->firma()->perFirmareQui($id, $this->utente(2)), 'di un altro');
+        self::assertNull($this->firma()->perFirmareQui($id + 1, $this->utente()), 'che non c\'è');
+        self::assertNull($this->firma()->richiesta($id, 2));
+        self::assertSame('qui', $this->firma()->richiesta($id, 1)['modo'] ?? '');
+        self::assertNull($this->firma()->annulla($id, $this->utente())['errore']);
+        self::assertNull($this->firma()->perFirmareQui($id, $this->utente()), 'annullata');
+
+        // un processo sul sito di U-Sign non dà mai il token
+        $this->avvia();
+        self::assertSame('pagina', $this->processo()['modo']);
+        self::assertNull($this->firma()->perFirmareQui((int) $this->processo()['id'], $this->utente()));
+    }
+
+    public function testUnaFirmaQuiLasciataAMetaSiEliminaDopoMezzOra(): void
+    {
+        $this->accendiQui();
+        $sid = $this->verbale();
+        $token = (string) $this->firma()->avvia($this->utente(), $this->scrivania(), true)['token'];
+        $this->invecchia(FirmaRemota::MINUTI_QUI - 1);
+        self::assertSame(0, $this->firma()->aggiorna());
+        self::assertSame('aperto', $this->processo()['stato']);
+
+        $this->invecchia(FirmaRemota::MINUTI_QUI + 1);
+        $this->usign->guasta('elimina');
+        self::assertSame(0, $this->firma()->aggiorna(), 'U-Sign non cancella: si riprova');
+        self::assertSame('aperto', $this->processo()['stato']);
+        self::assertSame(1, $this->firma()->aggiorna(1));
+        self::assertSame(['annullato', 'deleted'], [$this->processo()['stato'], $this->usign->processi[$token]['stato']]);
+        self::assertSame([], $this->firma()->inAttesa(1));
+        self::assertSame('segretario', $this->statoVerbale($sid), 'il documento resta da firmare');
+        self::assertSame(1, $this->quante('Firma con U-Sign annullata'));
+        self::assertNull($this->firma()->avvia($this->utente(), $this->scrivania(), true)['errore'], 'e si può rifare');
+    }
+
+    public function testScadutaMaFirmataSiRegistraEQuelleSulSitoNonScadono(): void
+    {
+        $this->accendiQui();
+        $sid = $this->verbale();
+        $token = (string) $this->firma()->avvia($this->utente(), $this->scrivania(), true)['token'];
+        $this->firmaSuUsign($token);
+        $this->invecchia(120);
+        self::assertSame(1, $this->firma()->aggiorna());
+        self::assertSame(['firmato', 'coordinatore'], [$this->processo()['stato'], $this->statoVerbale($sid)]);
+
+        $altro = $this->verbale('Consiglio di Scienze');
+        $this->firma()->avvia($this->utente(), $this->scrivania());
+        $this->invecchia(120);
+        self::assertSame(0, $this->firma()->aggiorna());
+        self::assertSame(['aperto', 'pagina', 'segretario'], [$this->processo()['stato'], $this->processo()['modo'], $this->statoVerbale($altro)]);
+    }
 }

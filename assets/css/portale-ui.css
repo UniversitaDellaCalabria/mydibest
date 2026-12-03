@@ -758,3 +758,9 @@ html[data-tema="scuro"] body.ui-scuro-ok .ui-sos-linguette a:not(.btn):not(.nav-
     .ui-cartelli .ui-cartello { page: ui-cartello; max-width: none; margin: 0; padding: 0; border: 0; border-radius: 0; break-after: page; break-inside: avoid; }
     .ui-cartelli .ui-cartello:last-child { break-after: auto; }
 }
+
+/* ---- «Firma qui» (firme.php): la cornice intorno al riquadro di Cineca; il contenuto del riquadro non si può cambiare ---- */
+.firma-qui-istruzioni { font-size: 1.2rem; font-weight: 600; color: var(--ui-testo); }
+#firma-qui-riquadro { min-height: 160px; padding: 6px; background: var(--ui-lieve); border: 2px solid var(--ui-bordo); border-radius: 12px; }
+/* la pagina di Cineca è chiara: sotto resta bianco anche nel tema scuro, altrimenti le scritte non si leggono */
+#firma-qui-riquadro iframe { display: block; width: 100%; height: 640px; border: 0; border-radius: 8px; background: white; color-scheme: light; }
