@@ -7,7 +7,8 @@
 // i sette passi si vedono uno sotto l'altro e il modulo funziona lo stesso. I campi nuovi aggiunti dall'amministratore (x_<n>, Amministrazione › Campi e colonne)
 // stanno in fondo al passo che ha scelto (1-7) e si controllano sul server con lo stesso codice di MyForms (ServizioPubblicazioni → CampiAggiunti). Dopo l'invio c'è un rimando alla pagina (F5 non rimanda la richiesta).
 // Le email (avviso all'ufficio comunicazione e, se accesa, ricevuta a chi invia) le manda il servizio; i file stanno in uploads/pubblicazioni/ (bloccata al web).
-// Passo 5: la LOCANDINA (un file, sempre obbligatoria), «Altri allegati» e «Ulteriori immagini» (facoltativi). Le note operative e l'elenco «Dove vuoi che si pubblichi?»
+// Passo 5: la LOCANDINA (un file, sempre obbligatoria), «Da pubblicare sui social?» (v160: con il Sì compaiono testo e copertina per i social; la copertina 1080×1350 la fa il
+// portale, CopertinaSocial; il browser ne mostra l'anteprima e offre «Parti dal contenuto»), «Altri allegati» e «Ulteriori immagini» (facoltativi). Le note operative e l'elenco «Dove vuoi che si pubblichi?»
 // sono impostazioni (Amministrazione › Impostazioni › Testi): con l'elenco vuoto l'URL è un indirizzo libero, con l'elenco pieno sono caselle più «Altra pagina del sito DiBEST».
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/functions.php';
@@ -15,6 +16,7 @@ sync_sso_user($conn); // accesso automatico dalla sessione SSO di Ateneo, come f
 
 use App\Pubblicazioni\AllegatiPubblicazioni;
 use App\Pubblicazioni\ConfigurazioneCampi;
+use App\Pubblicazioni\CopertinaSocial;
 use App\Pubblicazioni\Costanti;
 use App\Pubblicazioni\ImpostazioniPubblicazioni;
 use App\Pubblicazioni\LimitiCaricamento;
@@ -47,6 +49,7 @@ if ($puo && $aperta && $_SERVER['REQUEST_METHOD'] === 'POST') {
         csrf_verify($_POST['csrf_token'] ?? '');
         $file = [
             'locandina' => AllegatiPubblicazioni::elenco($_FILES['locandina'] ?? []),
+            'social_copertina' => AllegatiPubblicazioni::elenco($_FILES['social_copertina'] ?? []),
             'allegati' => AllegatiPubblicazioni::elenco($_FILES['allegati'] ?? []),
             'immagini' => AllegatiPubblicazioni::elenco($_FILES['immagini'] ?? []),
         ];
@@ -76,12 +79,12 @@ $spuntato = fn(string $k) => $e_post && !empty($_POST[$k]);
 $pagine_rp = $imp->pagine(); // «Dove vuoi che si pubblichi?»: vuoto = campo libero come prima
 $pagine_scelte = $e_post && is_array($_POST['pagine_scelte'] ?? null) ? array_map('strval', array_filter($_POST['pagine_scelte'], 'is_scalar')) : [];
 $modalita_scelta = $e_post ? (string)($_POST['modalita'] ?? '') : '';
+$social_scelto = $e_post && is_string($_POST['social'] ?? null) ? $_POST['social'] : '';
 
 $page_cfg['titolo'] = 'Richiesta di pubblicazione';
 require_once 'header.php';
 echo ui_tema_script(); // tema chiaro o scuro (la scelta fatta nel profilo o quella del sistema)
 $url_accedi = 'saml_login.php?redirect=' . urlencode($pagina);
-$notifiche = $puo ? $imp->indirizzi() : [];
 ?>
 <style>
     .rp-errore { color: var(--ui-azione-fg, #b91c1c); font-weight: 700; font-size: .875rem; margin-top: .25rem; }
@@ -96,6 +99,10 @@ $notifiche = $puo ? $imp->indirizzi() : [];
     .rp-riep-sezione dd { margin: 0 0 .5rem 0; overflow-wrap: anywhere; }
     .rp-invalido { border-color: #b91c1c !important; }
     .rp-testo > :last-child { margin-bottom: 0; }
+    /* L'anteprima della copertina per i social: la diapositiva della guida, bianca con il bordo grigio sottile, in tutti e due i temi */
+    .rp-copertina { display: block; width: 240px; max-width: 100%; height: auto; aspect-ratio: 4 / 5; background: #fff; border: 1px solid #9ca3af; }
+    .rp-copertina[hidden] { display: none; }
+    .rp-copertina-piccola { width: 140px; margin-top: .35rem; }
     html[data-tema="scuro"] body.ui-scuro-ok #rp-form .form-text { color: var(--ui-testo-2); }
 </style>
 <div class="container my-4" style="max-width: 860px;">
@@ -137,7 +144,7 @@ $notifiche = $puo ? $imp->indirizzi() : [];
             <div class="mb-2 rp-testo"><?php echo \App\Portale\Vista\Testi::pulisciHtmlSemplice((string)$imp->tutte()['testo_dopo_invio']); // HTML semplice già ripulito ?></div>
             <?php endif; ?>
             <?php if ($imp->ricevuta() && trim((string)($utente['email'] ?? '')) !== ''): ?><p class="mb-2">Ti abbiamo mandato la ricevuta per email, con la copia di quello che hai inviato.</p><?php endif; ?>
-            <p class="small text-secondary mb-3">Una richiesta già inviata non si può modificare dal portale<?php echo $notifiche ? ': per correzioni scrivi a ' . $h($notifiche[0]) : ''; ?>. Lo stato lo vedi nella tua area personale.</p>
+            <p class="small text-secondary mb-3">Una richiesta già inviata non si può modificare dal portale: per correzioni scrivi a <?php echo $h(Costanti::EMAIL_PREDEFINITA); ?>. Lo stato lo vedi nella tua area personale.</p>
             <div class="d-flex flex-wrap gap-2">
                 <a href="area_personale.php" class="btn btn-primary fw-bold"><i class="fa fa-house me-1" aria-hidden="true"></i>La mia area personale</a>
                 <a href="<?php echo $h($pagina); ?>" class="btn btn-outline-secondary fw-bold"><i class="fa fa-plus me-1" aria-hidden="true"></i>Nuova richiesta</a>
@@ -260,13 +267,13 @@ $notifiche = $puo ? $imp->indirizzi() : [];
 
         ob_start(); ?>
                 <div class="rp-campo">
-                    <label class="form-label fw-bold" for="descrizione"><?php echo $etic_rp('descrizione'); ?><?php echo $marca_rp($obb_rp('descrizione')); ?></label>
-                    <textarea class="form-control" name="descrizione" id="descrizione" rows="4" aria-describedby="aiuto-descrizione conta-descrizione"<?php echo $obb_rp('descrizione') ? ' required' : ''; ?>><?php echo $p('descrizione'); ?></textarea>
-                    <div class="form-text" id="aiuto-descrizione"><?php echo $aiuto_rp('descrizione', '', 'Al massimo ' . (int)$lim['max_descrizione'] . ' battute, spazi inclusi.'); ?></div>
-                    <div class="small fw-bold" id="conta-descrizione" aria-live="polite" hidden><span class="rp-n">0</span> / <?php echo (int)$lim['max_descrizione']; ?></div>
-                    <?php echo $err('descrizione'); ?>
+                    <label class="form-label fw-bold" for="contenuto"><?php echo $etic_rp('contenuto'); ?><?php echo $marca_rp($obb_rp('contenuto')); ?></label>
+                    <textarea class="form-control" name="contenuto" id="contenuto" rows="10" aria-describedby="aiuto-contenuto conta-contenuto"<?php echo $obb_rp('contenuto') ? ' required' : ''; ?>><?php echo $p('contenuto'); ?></textarea>
+                    <div class="form-text" id="aiuto-contenuto"><?php echo $aiuto_rp('contenuto', '', 'Al massimo ' . (int)$lim['max_contenuto'] . ' battute, spazi inclusi.'); ?></div>
+                    <div class="small fw-bold" id="conta-contenuto" aria-live="polite" hidden><span class="rp-n">0</span> / <?php echo (int)$lim['max_contenuto']; ?></div>
+                    <?php echo $err('contenuto'); ?>
                 </div>
-        <?php $H['descrizione'] = ob_get_clean();
+        <?php $H['contenuto'] = ob_get_clean();
 
         ob_start(); ?>
                 <fieldset class="rp-campo">
@@ -290,6 +297,53 @@ $notifiche = $puo ? $imp->indirizzi() : [];
                     <?php echo $err('locandina'); ?>
                 </div>
         <?php $H['locandina'] = ob_get_clean();
+
+        // I social (v160): testo e copertina si chiedono solo con il Sì. Li mostra e li nasconde il JavaScript (data-solo-social); senza JavaScript si vedono sempre
+        ob_start(); ?>
+                <fieldset class="rp-campo">
+                    <legend class="form-label fw-bold fs-6 mb-1"><?php echo $etic_rp('social'); ?><?php echo $marca_rp($obb_rp('social')); ?></legend>
+                    <?php foreach (['1' => 'Sì', '0' => 'No'] as $v_s => $t_s): ?>
+                        <div class="form-check form-check-inline">
+                            <input class="form-check-input" type="radio" name="social" id="social_<?php echo (int)$v_s; ?>" value="<?php echo (int)$v_s; ?>" <?php echo $social_scelto === (string)$v_s ? 'checked' : ''; ?><?php echo $obb_rp('social') ? ' required' : ''; ?>>
+                            <label class="form-check-label" for="social_<?php echo (int)$v_s; ?>"><?php echo $h($t_s); ?></label>
+                        </div>
+                    <?php endforeach; ?>
+                    <?php if ($aiuto_rp('social') !== ''): ?><div class="form-text"><?php echo $aiuto_rp('social'); ?></div><?php endif; ?>
+                    <?php echo $err('social'); ?>
+                </fieldset>
+        <?php $H['social'] = ob_get_clean();
+
+        ob_start(); ?>
+                <div class="rp-campo" data-solo-social>
+                    <label class="form-label fw-bold" for="social_testo"><?php echo $etic_rp('social_testo'); ?> <span class="text-danger">*</span></label>
+                    <textarea class="form-control" name="social_testo" id="social_testo" rows="4" aria-describedby="aiuto-social-testo conta-social_testo"><?php echo $p('social_testo'); ?></textarea>
+                    <div class="form-text" id="aiuto-social-testo"><?php echo $aiuto_rp('social_testo', '', 'Al massimo ' . (int)$lim['max_social_testo'] . ' battute, spazi inclusi.'); ?></div>
+                    <div class="small fw-bold" id="conta-social_testo" aria-live="polite" hidden><span class="rp-n">0</span> / <?php echo (int)$lim['max_social_testo']; ?></div>
+                    <!-- Lo accende JavaScript (se il modulo chiede il sottotitolo o il contenuto) -->
+                    <button type="button" class="btn btn-sm btn-outline-primary fw-bold mt-1" id="rp-dal-contenuto" hidden><i class="fa fa-wand-magic-sparkles me-1" aria-hidden="true"></i>Parti dal contenuto</button>
+                    <div class="small text-secondary mt-1" id="rp-dal-contenuto-esito" role="status"></div>
+                    <?php echo $err('social_testo'); ?>
+                </div>
+        <?php $H['social_testo'] = ob_get_clean();
+
+        ob_start(); ?>
+                <div class="rp-campo" data-solo-social>
+                    <label class="form-label fw-bold" for="social_copertina"><?php echo $etic_rp('social_copertina'); ?> <span class="fw-normal text-secondary">(facoltativo se la locandina è un'immagine)</span></label>
+                    <input type="file" class="form-control" name="social_copertina" id="social_copertina" accept=".jpg,.jpeg,.png,image/jpeg,image/png" aria-describedby="aiuto-social-copertina">
+                    <div class="form-text" id="aiuto-social-copertina">
+                        <?php echo $aiuto_rp('social_copertina'); ?>
+                        Non serve prepararla: il portale la mette da solo nel formato giusto (1080 × 1350, bordi bianchi). Preferisci farla tu?
+                        <a href="assets/modelli/Guida_locandina_social.pptx" download>Scarica la guida</a>.
+                    </div>
+                    <?php echo $err('social_copertina'); ?>
+                    <!-- Solo un'anteprima disegnata dal browser (niente si invia da qui: il file vero lo fa il server). Senza JavaScript resta nascosta -->
+                    <div class="mt-2" id="rp-anteprima" hidden>
+                        <div class="small fw-bold mb-1" id="rp-anteprima-titolo">Anteprima della copertina</div>
+                        <canvas class="rp-copertina" id="rp-anteprima-tela" width="<?php echo intdiv(CopertinaSocial::LARGHEZZA, 2); ?>" height="<?php echo intdiv(CopertinaSocial::ALTEZZA, 2); ?>" role="img" aria-label="Anteprima della copertina per i social" hidden></canvas>
+                        <div class="small text-secondary mt-1" id="rp-anteprima-testo" role="status"></div>
+                    </div>
+                </div>
+        <?php $H['social_copertina'] = ob_get_clean();
 
         ob_start(); ?>
                 <div class="rp-campo">
@@ -385,7 +439,7 @@ $notifiche = $puo ? $imp->indirizzi() : [];
         $dopo_rp = [];
         ob_start(); ?>
                 <p class="small text-secondary"><i class="fa fa-weight-hanging me-1" aria-hidden="true"></i><?php echo $h($limiti->frase()); ?></p>
-                <div class="alert <?php echo $errori ? 'alert-warning fw-bold' : 'alert-light border small'; ?>" role="note"><i class="fa fa-paperclip me-1" aria-hidden="true"></i>I file non restano scelti se la pagina si riapre con un errore: <?php echo $errori ? 'devi scegliere di nuovo la locandina, gli altri allegati e le immagini qui sotto.' : 'in quel caso vanno scelti di nuovo.'; ?></div>
+                <div class="alert <?php echo $errori ? 'alert-warning fw-bold' : 'alert-light border small'; ?>" role="note"><i class="fa fa-paperclip me-1" aria-hidden="true"></i>I file non restano scelti se la pagina si riapre con un errore: <?php echo $errori ? 'devi scegliere di nuovo la locandina, la copertina per i social, gli altri allegati e le immagini qui sotto.' : 'in quel caso vanno scelti di nuovo.'; ?></div>
         <?php $prima_rp[5] = ob_get_clean();
         ob_start(); ?>
                 <div class="alert alert-info" id="rp-pe" role="note">
@@ -399,8 +453,10 @@ $notifiche = $puo ? $imp->indirizzi() : [];
         <form method="POST" action="<?php echo $h($pagina); ?>" enctype="multipart/form-data" id="rp-form" class="card border-0 shadow-sm p-3 p-md-4" style="border-radius:12px;"
               data-passo-iniziale="<?php echo (int)$passo_iniziale; ?>" data-oggi="<?php echo $h($oggi); ?>"
               data-max-allegati="<?php echo (int)$lim['max_allegati']; ?>" data-max-immagini="<?php echo (int)$lim['max_immagini']; ?>"
-              data-max-byte="<?php echo (int)$limiti->fileMax(); ?>" data-max-descrizione="<?php echo (int)$lim['max_descrizione']; ?>"
-              data-max-sottotitolo="<?php echo (int)$lim['max_sottotitolo']; ?>" data-max-titolo="<?php echo (int)Costanti::MAX_TITOLO; ?>"
+              data-max-byte="<?php echo (int)$limiti->fileMax(); ?>" data-max-contenuto="<?php echo (int)$lim['max_contenuto']; ?>"
+              data-max-sottotitolo="<?php echo (int)$lim['max_sottotitolo']; ?>" data-max-social-testo="<?php echo (int)$lim['max_social_testo']; ?>"
+              data-messaggio-pdf="<?php echo $h(RegolePubblicazione::MESSAGGIO_LOCANDINA_PDF); ?>" data-max-titolo="<?php echo (int)Costanti::MAX_TITOLO; ?>"
+              data-copertina-l="<?php echo CopertinaSocial::LARGHEZZA; ?>" data-copertina-a="<?php echo CopertinaSocial::ALTEZZA; ?>" data-copertina-max-punti="<?php echo CopertinaSocial::MAX_PUNTI; ?>"
               data-allegati-obbligatori="<?php echo $lim['allegati_obbligatori'] ? '1' : '0'; ?>" data-prima-inizio="<?php echo $h($prima_inizio); ?>"
               data-messaggio-inizio="<?php echo $h(RegolePubblicazione::messaggioInizio($oggi, $lim['giorni_minimi'])); ?>"
               data-campi="<?php echo $h(json_encode($cfg_rp->regole(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)); ?>"
@@ -445,7 +501,7 @@ $notifiche = $puo ? $imp->indirizzi() : [];
             <!-- Ultimo passo: riepilogo -->
             <section class="rp-passo" id="rp-passo-7" data-passo="7" data-titolo="<?php echo $h(PassiRichiesta::PASSI[7]); ?>" aria-labelledby="rp-tit-7">
                 <h2 class="h4 fw-bold mb-3" id="rp-tit-7"><?php echo $n_rp(7); ?>. <?php echo $h(PassiRichiesta::PASSI[7]); ?></h2>
-                <p class="mb-2">Controlla quello che hai scritto nei passi qui sopra. Una volta inviata, la richiesta non si può più modificare dal portale<?php echo $notifiche ? ': per correzioni scrivi a ' . $h($notifiche[0]) : ''; ?>.</p>
+                <p class="mb-2">Controlla quello che hai scritto nei passi qui sopra. Una volta inviata, la richiesta non si può più modificare dal portale: per correzioni scrivi a <?php echo $h(Costanti::EMAIL_PREDEFINITA); ?>.</p>
                 <div id="rp-riepilogo" aria-live="polite"></div>
                 <?php foreach ($cfg_rp->campiDelForm(7) as $c_rp) { echo $H[$c_rp['chiave']]; } ?>
                 <?php echo $err('_'); ?>
@@ -459,7 +515,7 @@ $notifiche = $puo ? $imp->indirizzi() : [];
             <div class="form-text mt-2">Inviando la richiesta dichiari di aver letto l'<a href="privacy.php" target="_blank" rel="noopener">informativa sul trattamento dei dati personali</a>.</div>
         </form>
         <script src="<?php echo $h(url_vendor('tinymce/8.10.2/tinymce.min.js')); ?>"></script>
-        <script src="assets/js/richiesta-pubblicazione.js?v=6"></script>
+        <script src="assets/js/richiesta-pubblicazione.js?v=10"></script>
     <?php endif; ?>
 </div>
 <?php require_once 'footer.php'; ?>

@@ -46,7 +46,8 @@ final class GuidePubblicazioniTest extends TestCase
         $this->assertStringContainsString('docenti e personale', $t);
         $this->assertStringContainsString(ImpostazioniPubblicazioni::inParole($in['chi_puo_inviare']), $t);
         $this->assertStringContainsString($in['max_sottotitolo'] . ' caratteri', $t);
-        $this->assertStringContainsString($in['max_descrizione'] . ' caratteri', $t);
+        $this->assertStringNotContainsString('Breve descrizione', $t);
+        $this->assertStringContainsString($in['max_contenuto'] . ' caratteri', $t);
         $this->assertStringContainsString('fino a ' . $in['max_allegati'] . ' file', $t);
         // ogni passo visibile ha la sua riga: il primo e il riepilogo ci sono sempre
         $passi = ConfigurazioneCampi::predefinita()->passiVisibili();

@@ -73,8 +73,8 @@ file_put_contents($ap_pdf, "%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntra
 $ch = curl_init($BASE . $rp);
 curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => false, CURLOPT_TIMEOUT => 60, CURLOPT_COOKIEJAR => $j_doc, CURLOPT_COOKIEFILE => $j_doc, CURLOPT_POST => true,
     CURLOPT_POSTFIELDS => ['csrf_token' => $ap_token($http($rp, null, $j_doc)), 'ho_letto' => 1, 'data_evento' => date('Y-m-d', strtotime('+40 days')), 'modalita' => 'online', 'url_docente' => 'https://www.unical.it/giro',
-        'titolo' => $ap_titolo, 'sottotitolo' => 'Una frase', 'descrizione' => 'Descrizione del giro', 'per_studenti' => 1, 'tag' => 't', 'note' => 'n', 'data_inizio_pubblicazione' => date('Y-m-d', strtotime('+10 days')),
-        'locandina' => new CURLFile($ap_pdf, 'application/pdf', 'manifesto.pdf')]]);
+        'titolo' => $ap_titolo, 'sottotitolo' => 'Una frase', 'contenuto' => 'Contenuto del giro', 'descrizione' => 'Descrizione del giro', 'per_studenti' => 1, 'tag' => 't', 'note' => 'n', 'data_inizio_pubblicazione' => date('Y-m-d', strtotime('+10 days')),
+        'social' => 0, 'locandina' => new CURLFile($ap_pdf, 'application/pdf', 'manifesto.pdf')]]);
 curl_exec($ch);
 $ap_dove = (string) curl_getinfo($ch, CURLINFO_REDIRECT_URL);
 curl_close($ch);
@@ -110,8 +110,8 @@ $ap_email_da = (int) $ap_uno("SELECT COALESCE(MAX(id), 0) FROM log_email");
 $r = $http($u_ap . '?id=' . $id_g, ['csrf_token' => $ap_token($pag_a2), 'id' => $id_g, 'approva' => 1], $j_a2);
 prova(in_array($r['codice'], [302, 303], true) && $ap_riga()['stato'] === 'ricevuta' && (int) $ap_riga()['decisa_da'] === 99982, "il secondo approvatore approva: stato «Approvata» e chi ha deciso", $r['codice'] . ' ' . ($ap_riga()['stato'] ?? ''));
 $e = $ap_tutte();
-prova($e['oper1'] === 1 && $e['comunicazione'] === 1 && $e['info'] === 1 && $e['docente'] === 1 && $e['appr1'] === 1 && $e['appr2'] === 0,
-    "approvata: email all'ufficio (lista e indirizzi), per conoscenza, a chi ha inviato e all'altro approvatore; non a chi ha deciso", json_encode($e));
+prova($e['oper1'] === 1 && $e['comunicazione'] === 0 && $e['info'] === 1 && $e['docente'] === 1 && $e['appr1'] === 1 && $e['appr2'] === 0,
+    "approvata: email all'ufficio (lista «Chi lavora»), per conoscenza, a chi ha inviato e all'altro approvatore; non a chi ha deciso né all'indirizzo di prima", json_encode($e));
 $ap_email_da = (int) $ap_uno("SELECT COALESCE(MAX(id), 0) FROM log_email");
 $http($u_ap . '?id=' . $id_g, ['csrf_token' => $ap_token($pag_a1), 'id' => $id_g, 'approva' => 1], $j_a1);
 $r = $http($u_ap . '?id=' . $id_g, null, $j_a1);

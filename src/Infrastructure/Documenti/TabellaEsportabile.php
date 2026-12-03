@@ -15,10 +15,14 @@ final class TabellaEsportabile
 {
     public const FORMATI = ['xlsx' => 'Excel', 'pdf' => 'PDF', 'csv' => 'CSV'];
 
+    /** I formati di pagina del PDF: larghezza e altezza in punti, in verticale. */
+    private const PAGINE = ['A4' => [595.28, 841.89], 'A3' => [841.89, 1190.55]];
+
     /**
      * @param list<string>             $intestazioni
      * @param list<list<string|int|float|null>> $righe
      * @param list<int|float>          $larghezze    pesi relativi delle colonne nel PDF (facoltativo)
+     * @param string                   $pagina       formato di pagina del PDF: «A4» (di partenza) o «A3», per le tabelle con molte colonne
      */
     private readonly array $intestazioni;
     private readonly array $righe;
@@ -29,6 +33,7 @@ final class TabellaEsportabile
         array $righe,
         private readonly string $sottotitolo = '',
         private readonly array $larghezze = [],
+        private readonly string $pagina = 'A4',
     ) {
         // chiavi numeriche e in ordine (gli elenchi del pannello hanno spesso come chiave il codice della scuola)
         $this->intestazioni = array_values($intestazioni);
@@ -56,10 +61,11 @@ final class TabellaEsportabile
         return Excel::crea([$this->titolo => $this->foglio()]);
     }
 
-    /** Contenuto del PDF: A4 per terzi, in orizzontale se le colonne sono più di cinque. */
+    /** Contenuto del PDF: A4 (o A3) per terzi, in orizzontale se le colonne sono più di cinque. */
     public function pdf(): string
     {
         $pdf = new Documento(['piede' => $this->titolo . ' – stampato il ' . date('d/m/Y'), 'info' => ['Title' => $this->titolo, 'Creator' => 'Portale DiBEST']]);
+        [$pdf->larg, $pdf->alt] = self::PAGINE[$this->pagina] ?? self::PAGINE['A4'];
         if (count($this->intestazioni) > 5) {
             [$pdf->larg, $pdf->alt] = [$pdf->alt, $pdf->larg];
         }

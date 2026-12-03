@@ -15,13 +15,13 @@ final class RegolePubblicazione
 {
     /** I campi del docente, come si salvano nella tabella pubblicazioni. */
     public const CAMPI_DOCENTE = [
-        'data_evento', 'url_docente', 'altri_link_docente', 'titolo', 'sottotitolo', 'descrizione', 'modalita',
-        'per_cittadinanza', 'per_studenti', 'per_docenti', 'per_pta', 'note', 'tag', 'data_inizio_pubblicazione',
+        'data_evento', 'url_docente', 'altri_link_docente', 'titolo', 'sottotitolo', 'contenuto', 'modalita',
+        'per_cittadinanza', 'per_studenti', 'per_docenti', 'per_pta', 'note', 'tag', 'data_inizio_pubblicazione', 'social', 'social_testo',
     ];
 
     /**
-     * I dati ripuliti: testi senza spazi ai lati, descrizione ridotta all'HTML semplice (grassetto, corsivo…), caselle 0/1,
-     * «altri link» uno per riga (null se vuoti), date vuote come null. I campi NASCOSTI (chiavi di ConfigurazioneCampi::nascosti(): il form non li chiede)
+     * I dati ripuliti: testi senza spazi ai lati, contenuto ridotto all'HTML semplice (grassetto, corsivo…), caselle 0/1,
+     * «altri link» uno per riga (null se vuoti), date vuote come null; «social» 1 (Sì), 0 (No) o null (non risposto) e il testo per i social solo con il Sì. I campi NASCOSTI (chiavi di ConfigurazioneCampi::nascosti(): il form non li chiede)
      * valgono sempre vuoti, anche se qualcuno li manda lo stesso; «destinatari» azzera le quattro caselle.
      *
      * @param array<string, mixed> $dati
@@ -32,6 +32,11 @@ final class RegolePubblicazione
     {
         $testo = static fn (string $k): string => trim(str_replace("\r\n", "\n", (string) ($dati[$k] ?? '')));
         $link = self::link($testo('altri_link_docente'));
+        $social = match ($testo('social')) {
+            '1' => 1,
+            '0' => 0,
+            default => null,
+        };
         $out = [
             'data_evento' => $testo('data_evento') === '' ? null : $testo('data_evento'),
             'url_docente' => $testo('url_docente'),
@@ -39,11 +44,13 @@ final class RegolePubblicazione
             // titolo e sottotitolo sono testo semplice: niente tag, spazi e a capo ridotti a uno spazio
             'titolo' => trim((string) preg_replace('/\s+/u', ' ', strip_tags($testo('titolo')))),
             'sottotitolo' => trim((string) preg_replace('/\s+/u', ' ', strip_tags($testo('sottotitolo')))),
-            'descrizione' => Testi::pulisciHtmlSemplice($testo('descrizione')),
+            'contenuto' => Testi::pulisciHtmlSemplice($testo('contenuto')),
             'modalita' => $testo('modalita'),
             'note' => $testo('note'),
             'tag' => $testo('tag'),
             'data_inizio_pubblicazione' => $testo('data_inizio_pubblicazione') === '' ? null : $testo('data_inizio_pubblicazione'),
+            'social' => $social,
+            'social_testo' => $social === 1 && $testo('social_testo') !== '' ? $testo('social_testo') : null,
         ];
         foreach (array_keys(Costanti::DESTINATARI) as $k) {
             $out[$k] = empty($dati[$k]) ? 0 : 1;
@@ -53,8 +60,10 @@ final class RegolePubblicazione
                 foreach (array_keys(Costanti::DESTINATARI) as $d) {
                     $out[$d] = 0;
                 }
+            } elseif ($k === 'social') {
+                $out['social'] = $out['social_testo'] = null;
             } elseif (array_key_exists($k, $out)) {
-                $out[$k] = in_array($k, ['altri_link_docente', 'data_inizio_pubblicazione', 'data_evento'], true) ? null : '';
+                $out[$k] = in_array($k, ['altri_link_docente', 'data_inizio_pubblicazione', 'data_evento', 'social_testo'], true) ? null : '';
             }
         }
 
@@ -67,20 +76,23 @@ final class RegolePubblicazione
      *   data di inizio pubblicazione da oggi in poi;
      * - riga a mano dal pannello ($aMano = true): obbligatori SOLO data dell'evento, richiedente, titolo e locandina; nessun destinatario obbligatorio e
      *   nessun controllo sulla data di inizio pubblicazione nel passato.
-     * In tutti e due i casi quello che è compilato deve essere nel formato giusto: sottotitolo e descrizione entro i caratteri delle impostazioni
+     * In tutti e due i casi quello che è compilato deve essere nel formato giusto: sottotitolo e contenuto entro i caratteri delle impostazioni
      * (testo senza formattazione, spazi inclusi), indirizzi web http/https, modalità tra le tre, date valide, allegati PDF/JPG/PNG e immagini
      * JPG/PNG (al massimo quanti ne dicono le impostazioni).
      * I limiti arrivano da ImpostazioniPubblicazioni::limiti() (chi chiama li passa in $limiti; quelli che mancano valgono come i valori di partenza,
-     * ImpostazioniPubblicazioni::INIZIALI: 75 e 170 caratteri, 10 allegati e 10 immagini, almeno un allegato, inizio pubblicazione da oggi).
+     * ImpostazioniPubblicazioni::INIZIALI: 75, 3000 e 500 (testo per i social) caratteri, 10 allegati e 10 immagini, almeno un allegato, inizio pubblicazione da oggi).
      * Solo il form: «allegati_obbligatori» (almeno un allegato) e «giorni_minimi» (la data di inizio pubblicazione almeno tanti giorni dopo oggi).
      * Sempre solo il form: le regole dei campi di ConfigurazioneCampi::regole() ($campi). Un campo NASCOSTO non si controlla (e vale vuoto); un campo reso
      * FACOLTATIVO si controlla solo se compilato (formato e lunghezza); i destinatari, se il gruppo è visibile, restano «almeno uno»; allegati nascosti = nessun
      * controllo sugli allegati. Senza regole valgono quelle di partenza di ConfigurazioneCampi::CAMPI (URL, note e tag facoltativi, il resto obbligatorio). Titolo e data
      * dell'evento sono sempre obbligatori. La LOCANDINA (un solo file PDF/JPG/PNG, chiave «locandina» di $file) è sempre obbligatoria, anche nella riga a mano; gli «altri allegati» solo se
      * lo dicono le impostazioni («allegati_obbligatori», di partenza no).
+     * SOCIAL (v160, solo il form): la risposta Sì/No è richiesta (se il campo è visibile e obbligatorio); testo per i social e copertina si guardano SOLO con il Sì.
+     * Il testo è obbligatorio ed entro max_social_testo caratteri; la copertina (chiave «social_copertina», un JPG o PNG) è facoltativa se la locandina è un'immagine,
+     * perché il portale la fa da quella: con la locandina PDF va caricata.
      *
      * @param array<string, mixed> $dati come arrivano dal form (si ripuliscono con normalizza()); per le righe a mano anche «richiedente»
-     * @param array{allegati?: list<array<string, mixed>>, immagini?: list<array<string, mixed>>} $file già come elenco (AllegatiPubblicazioni::elenco)
+     * @param array{locandina?: list<array<string, mixed>>, social_copertina?: list<array<string, mixed>>, allegati?: list<array<string, mixed>>, immagini?: list<array<string, mixed>>} $file già come elenco (AllegatiPubblicazioni::elenco)
      * @param string $oggi «Y-m-d»
      * @param array<string, int|bool> $limiti vedi ImpostazioniPubblicazioni::limiti()
      * @param array<string, array{visibile?: bool, obbligatorio?: bool}> $campi vedi ConfigurazioneCampi::regole() (ignorate per le righe a mano)
@@ -98,7 +110,7 @@ final class RegolePubblicazione
         $visibile = static fn (string $k): bool => ($campi[$k]['visibile'] ?? true) !== false;
         $lim = $limiti + array_intersect_key(ImpostazioniPubblicazioni::INIZIALI, array_flip(ImpostazioniPubblicazioni::SEZIONI['limiti']));
         $maxSottotitolo = (int) $lim['max_sottotitolo'];
-        $maxDescrizione = (int) $lim['max_descrizione'];
+        $maxContenuto = (int) $lim['max_contenuto'];
         $maxAllegati = (int) $lim['max_allegati'];
         $maxImmagini = (int) $lim['max_immagini'];
         $e = [];
@@ -168,11 +180,11 @@ final class RegolePubblicazione
             $e['sottotitolo'] = 'Il sottotitolo ha ' . $n . ' caratteri: al massimo ' . $maxSottotitolo . ', spazi inclusi.';
         }
 
-        $n = self::lunghezzaTesto((string) $d['descrizione']);
-        if ($n === 0 && $obbligatorio('descrizione')) {
-            $e['descrizione'] = 'Scrivi la breve descrizione.';
-        } elseif ($n > $maxDescrizione) {
-            $e['descrizione'] = 'La descrizione ha ' . $n . ' caratteri: al massimo ' . $maxDescrizione . ', spazi inclusi.';
+        $n = self::lunghezzaTesto((string) $d['contenuto']);
+        if ($n === 0 && $obbligatorio('contenuto')) {
+            $e['contenuto'] = 'Scrivi il contenuto.';
+        } elseif ($n > $maxContenuto) {
+            $e['contenuto'] = 'Il contenuto ha ' . $n . ' caratteri: al massimo ' . $maxContenuto . ', spazi inclusi.';
         }
 
         if (($d['modalita'] !== '' || $obbligatorio('modalita')) && !isset(Costanti::MODALITA[$d['modalita']])) {
@@ -216,6 +228,30 @@ final class RegolePubblicazione
                 }
             }
         }
+        // i social: nella riga a mano non si chiedono; con «No» (o senza risposta) testo e copertina non si guardano
+        if (!$aMano && $visibile('social')) {
+            if ($d['social'] === null && $obbligatorio('social')) {
+                $e['social'] = 'Scegli se pubblicare anche sui social: Sì o No.';
+            } elseif ($d['social'] === 1) {
+                $maxSocial = (int) $lim['max_social_testo'];
+                $n = mb_strlen((string) $d['social_testo']);
+                if ($n === 0) {
+                    $e['social_testo'] = 'Scrivi il testo per i social.';
+                } elseif ($n > $maxSocial) {
+                    $e['social_testo'] = 'Il testo per i social ha ' . $n . ' caratteri: al massimo ' . $maxSocial . ', spazi inclusi.';
+                }
+                $copertina = $file['social_copertina'] ?? [];
+                if (count($copertina) > 1) {
+                    $e['social_copertina'] = 'La copertina è un file solo.';
+                } elseif ($copertina !== []) {
+                    if (($m = AllegatiPubblicazioni::errore($copertina[0], 'social')) !== null) {
+                        $e['social_copertina'] = $m;
+                    }
+                } elseif (!isset($e['locandina']) && $locandina !== [] && self::pdf($locandina[0])) {
+                    $e['social_copertina'] = self::MESSAGGIO_LOCANDINA_PDF;
+                }
+            }
+        }
         if ($allegati === [] && !$aMano && $visibile('allegati') && $lim['allegati_obbligatori']) {
             $e['allegati'] = 'Carica almeno un altro allegato, oltre alla locandina (PDF, JPG o PNG).';
         } elseif (count($allegati) > $maxAllegati) {
@@ -241,6 +277,9 @@ final class RegolePubblicazione
 
         return $e;
     }
+
+    /** Con «Sì» ai social, locandina PDF e nessuna copertina: il portale da un PDF non sa fare l'immagine. */
+    public const MESSAGGIO_LOCANDINA_PDF = 'La locandina è un PDF: carica qui un\'immagine JPG o PNG della locandina, il portale la mette nel formato per i social.';
 
     /** Cosa si legge quando l'indirizzo è di Unical ma non del DiBEST (o non è di Unical). */
     public const MESSAGGIO_NON_DIBEST = 'Scegli una pagina del DiBEST: l\'indirizzo deve stare su dibest.unical.it o su un sito di Unical con «dibest» nel nome (per esempio didattica.dibest.unical.it).';
@@ -334,6 +373,12 @@ final class RegolePubblicazione
         $testo = html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8');
 
         return mb_strlen(trim($testo, " \t\n\r\0\x0B\u{00A0}"));
+    }
+
+    /** Se il file caricato è un PDF (dall'estensione: il contenuto l'ha già controllato AllegatiPubblicazioni::errore). @param array<string, mixed> $file */
+    private static function pdf(array $file): bool
+    {
+        return strtolower(pathinfo((string) ($file['name'] ?? ''), PATHINFO_EXTENSION)) === 'pdf';
     }
 
     /** Indirizzo web completo con http:// o https://. */

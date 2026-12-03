@@ -278,7 +278,7 @@ details[open] { border-color: var(--accent); }
     <div class="percorso" data-ruolo="lavoro">
       <div>
         <ol>
-          <li><div>Ti arriva una email «richiesta approvata» con il link alla scheda. Lo stesso numero lo vedi accanto a <span class="ui menu">Richieste di pubblicazione</span> nel menu del pannello.</div></li>
+          <li><div>Ti arriva una email «richiesta approvata» con il link alla scheda (se qualcuno è in «Chi inoltra agli operatori», dopo che l’ha inoltrata). Lo stesso numero lo vedi accanto a <span class="ui menu">Richieste di pubblicazione</span> nel menu del pannello.</div></li>
           <li><div>Apri la scheda, leggi quello che ha scritto il richiedente e scarica la locandina.</div></li>
           <li><div>Premi <span class="ui bt">Invia al file Excel</span>: la richiesta entra nella tabella.</div></li>
           <li><div>In <span class="ui menu">Da compilare</span> scrivi le colonne che sono tue e premi <span class="ui bt">Salva</span>.</div></li>
@@ -304,7 +304,7 @@ details[open] { border-color: var(--accent); }
     <div class="percorso" data-ruolo="conoscenza" hidden>
       <div>
         <ol>
-          <li><div>Quando una richiesta viene approvata ricevi una email con il riepilogo di quello che si pubblicherà.</div></li>
+          <li><div>Quando una richiesta viene approvata (e, se c’è chi inoltra, inoltrata) ricevi una email con il riepilogo di quello che si pubblicherà.</div></li>
           <li><div>Non devi fare niente e non c’è nessun pulsante: l’email non ha il link al pannello né ai file.</div></li>
           <li><div>Se una richiesta viene respinta, a te non arriva niente.</div></li>
         </ol>
@@ -316,7 +316,7 @@ details[open] { border-color: var(--accent); }
       <div>
         <ol>
           <li><div>In <span class="ui menu">Utenti</span> abiliti chi lavora le richieste, con «Amministrazione · Richieste di pubblicazione» tra i moduli interi.</div></li>
-          <li><div>In <span class="ui menu">Impostazioni</span> scegli dall’anagrafe tre liste: chi approva, chi lavora, chi è informato.</div></li>
+          <li><div>In <span class="ui menu">Impostazioni</span> scegli dall’anagrafe quattro liste: chi approva, chi inoltra agli operatori, chi lavora, chi è informato.</div></li>
           <li><div>In <span class="ui menu">Campi e colonne</span> › «Chi compila cosa» spunti chi compila ogni colonna e salvi tutta la griglia in una volta.</div></li>
           <li><div>Per ultimo accendi <b>Approvazione accesa</b>: serve almeno un approvatore con un account già collegato.</div></li>
         </ol>
@@ -368,12 +368,14 @@ details[open] { border-color: var(--accent); }
   <div class="stati" aria-label="Gli stati di una richiesta">
     <b class="etichetta">Stato</b>
     <span class="pill warn">In attesa di approvazione</span><span class="fr">→</span>
+    <span class="pill warn">Approvata, da inoltrare</span><span class="fr">→</span>
     <span class="pill acc">Approvata</span><span class="fr">→</span>
     <span class="pill acc">In lavorazione</span><span class="fr">→</span>
     <span class="pill ok">Pubblicata</span>
     <span class="fr">oppure</span><span class="pill bad">Respinta</span>
   </div>
   <div class="nota"><span class="i">i</span><div><p><b>Se l’approvazione è spenta</b> nelle impostazioni, la tappa 2 non c’è: la richiesta nasce già «Approvata» e arriva subito all’ufficio. Lo stesso accade se nessun approvatore ha un account collegato.</p></div></div>
+  <div class="nota"><span class="i">i</span><div><p><b>Chi inoltra agli operatori.</b> Con qualcuno in questa lista il giro è <b>Direttore → chi inoltra → Chi lavora</b>: dopo l’approvazione la richiesta è «Approvata, da inoltrare» finché chi inoltra non preme <span class="ui bt">Inoltra agli operatori</span> nella scheda. Con la lista vuota questo passaggio non c’è.</p></div></div>
 </section>
 
 <!-- 2 -->
@@ -381,13 +383,14 @@ details[open] { border-color: var(--accent); }
   <header>
     <span class="n">Capitolo 2</span>
     <h2>Chi fa cosa, e chi riceve cosa</h2>
-    <p>Le persone sono scelte dall’anagrafe di Ateneo e assegnate a una delle tre liste da chi imposta il portale. Una persona può stare in più liste.</p>
+    <p>Le persone sono scelte dall’anagrafe di Ateneo e assegnate a una delle quattro liste da chi imposta il portale. Una persona può stare in più liste.</p>
   </header>
 
   <div class="griglia g2">
     <div class="card"><span class="pill neu">Chiede</span><h3 style="margin-top:8px">Docenti e personale</h3><p>Compilano la richiesta guidata e allegano la <b>locandina</b>, che c’è sempre. Seguono lo stato in <span class="ui menu">Le mie richieste</span>; se è respinta, leggono il motivo.</p></div>
     <div class="card"><span class="pill appr">Chi approva</span><h3 style="margin-top:8px">Il Direttore e le persone in lista</h3><p>Ricevono la richiesta appena inviata. Approvano o respingono con un motivo. <b>Basta una persona</b>: vale la prima decisione.</p></div>
-    <div class="card"><span class="pill acc">Chi lavora</span><h3 style="margin-top:8px">Ufficio comunicazione e operatori</h3><p>Ricevono la richiesta approvata, la mandano al file Excel e compilano le colonne di loro competenza. Per aprire il pannello serve anche l’abilitazione.</p></div>
+    <div class="card"><span class="pill warn">Chi inoltra agli operatori</span><h3 style="margin-top:8px">Chi passa la richiesta all’ufficio</h3><p>Riceve la richiesta approvata dal Direttore e preme <b>Inoltra agli operatori</b>, se serve con una nota. Non respinge. Se la lista è vuota, il passaggio non c’è.</p></div>
+    <div class="card"><span class="pill acc">Chi lavora</span><h3 style="margin-top:8px">Ufficio comunicazione e operatori</h3><p>Ricevono la richiesta approvata (o inoltrata, se c’è chi inoltra), la mandano al file Excel e compilano le colonne di loro competenza. Per aprire il pannello serve anche l’abilitazione.</p></div>
     <div class="card"><span class="pill neu">Chi è informato</span><h3 style="margin-top:8px">Colleghi e docenti per conoscenza</h3><p>Ricevono solo il riepilogo per email, senza link e senza pulsanti. Non hanno nulla da fare.</p></div>
   </div>
 
@@ -479,7 +482,7 @@ details[open] { border-color: var(--accent); }
     <div>
       <p>Con <span class="ui bt">Apri</span> vedi la scheda. In alto c’è chi ha approvato e quando («Approvata da … il …»), poi la fascia che dice se la richiesta è già nel file Excel.</p>
       <p>Sotto, <b>in sola lettura</b>, quello che ha scritto il richiedente: link, destinatari scelti, note, tag, data di inizio pubblicazione, allegati e immagini da scaricare.</p>
-      <p><span class="ui">Copia il testo</span> mette negli appunti titolo, sottotitolo e descrizione senza formattazione, pronti da incollare nella pagina.</p>
+      <p>Accanto a ogni campo compilato <span class="ui">Copia</span> mette negli appunti solo quel campo (il contenuto con grassetto e corsivo). <span class="ui">Copia tutto</span> mette titolo, sottotitolo e contenuto senza formattazione, pronti da incollare nella pagina. Le richieste di prima mostrano ancora la «Breve descrizione», che si copia allo stesso modo.</p>
       <p>La locandina si scarica con il nome <span class="ui">Locandina_titolo-breve.pdf</span>.</p>
     </div>
     <figure style="margin:0">
@@ -487,6 +490,16 @@ details[open] { border-color: var(--accent); }
       <figcaption>La scheda (tema scuro). La fascia blu ha il pulsante che porta la richiesta nel file Excel.</figcaption>
     </figure>
   </div>
+
+  <h3 id="social">I social: la domanda, il testo e la copertina</h3>
+  <ul>
+    <li>Nel modulo il richiedente risponde a <b>«Da pubblicare sui social?»</b> (Sì o No). Solo con il Sì compaiono il testo e la copertina.</li>
+    <li>Il <b>testo per i social</b> è una sintesi per Facebook e Instagram, obbligatoria, con il limite di caratteri delle Impostazioni. <span class="ui">Parti dal contenuto</span> la riempie con sottotitolo e contenuto senza formattazione, da sistemare.</li>
+    <li>La <b>copertina</b> la fa il portale: 1080 × 1350 (4:5), l’immagine intera e non deformata, con gli spazi che restano bianchi. Usa l’immagine caricata apposta oppure, se manca, la locandina JPG o PNG. Il richiedente ne vede l’anteprima mentre compila e nel riepilogo.</li>
+    <li>Con la <b>locandina in PDF</b> il portale non può disegnarla: va caricata anche un’immagine JPG o PNG della locandina.</li>
+    <li>Chi preferisce prepararla da sé scarica la <b>guida PowerPoint</b> dal link sotto il campo.</li>
+    <li>Nella scheda trovi il testo per i social e la copertina da scaricare («Social_titolo_breve.jpg»). Con «Invia al file Excel» la colonna <b>F</b> si precompila con SI o NO.</li>
+  </ul>
 
   <h3>Invia al file Excel</h3>
   <p>Premi <span class="ui bt">Invia al file Excel</span> e conferma: la richiesta entra nella scheda <b>Tabella di monitoraggio (file Excel)</b> e da quel momento compare nello scaricamento. Il portale precompila alcune colonne con quello che ha scelto il richiedente, e solo se sono ancora vuote.</p>
@@ -576,7 +589,7 @@ details[open] { border-color: var(--accent); }
   <header>
     <span class="n">Capitolo 6</span>
     <h2>Le colonne del file, una per una</h2>
-    <p>Sono quelle della «Tabella di monitoraggio» (A–V), più «Sottotitolo» e «Stato». Scegli la persona per vedere cosa le spetta.</p>
+    <p>Sono quelle della «Tabella di monitoraggio» (A–V), più «Data richiesta», «Sottotitolo», «Contenuto» e «Stato». Scegli la persona per vedere cosa le spetta.</p>
   </header>
 
   <div class="filtri" role="group" aria-label="Filtra le colonne per persona" id="filtriCol"></div>
@@ -596,7 +609,7 @@ details[open] { border-color: var(--accent); }
     <h2>Scaricare, togliere, correggere</h2>
   </header>
   <div class="griglia g2">
-    <div class="card"><h3>Scaricare la tabella</h3><p>Nella scheda <b>Tabella di monitoraggio (file Excel)</b> filtra per stato, periodo (data dell’evento) o testo e premi <span class="ui">Scarica</span>: <b>Excel</b>, <b>PDF</b> o <b>CSV</b>.</p><ul><li>Esce solo quello che vedi con i filtri, e solo le righe già nel file.</li><li>Date come gg/mm/aaaa, descrizione senza formattazione, «Sottotitolo» dopo il titolo e «Stato» in fondo.</li><li>Se vedi solo le tue colonne, scarichi una <b>copia parziale</b>: dati di chi invia, stato e le tue colonne. Il nome del file dice «mie_colonne».</li></ul></div>
+    <div class="card"><h3>Scaricare la tabella</h3><p>Nella scheda <b>Tabella di monitoraggio (file Excel)</b> filtra per stato, periodo (data dell’evento) o testo e premi <span class="ui">Scarica</span>: <b>Excel</b>, <b>PDF</b> o <b>CSV</b>.</p><ul><li>Esce solo quello che vedi con i filtri, e solo le righe già nel file.</li><li>Date come gg/mm/aaaa, contenuto senza formattazione, «Sottotitolo» e «Contenuto» dopo il titolo, «Stato» in fondo. Il PDF è in formato A3.</li><li>Se vedi solo le tue colonne, scarichi una <b>copia parziale</b>: dati di chi invia, stato e le tue colonne. Il nome del file dice «mie_colonne».</li></ul></div>
     <div class="card"><h3>Una riga a mano</h3><p>Per le iniziative che non arrivano dalla richiesta online: nella Tabella di monitoraggio premi <span class="ui bt">Nuova riga a mano</span>.</p><ul><li>Servono <b>data dell’evento, richiedente, titolo e locandina</b> (un file PDF, JPG o PNG).</li><li>La riga entra subito nel file, già approvata.</li><li>Anche qui vale la regola delle colonne: puoi scrivere solo quelle assegnate a te.</li></ul></div>
     <div class="card"><h3>Togliere o respingere</h3><ul><li><span class="ui">Togli dal file Excel</span> fa uscire la riga dal file e dallo scaricamento. Le colonne compilate restano.</li><li>Portare a <b>Respinta</b> una riga che è nel file chiede conferma e la toglie dal file.</li><li>Lo stato di una richiesta respinta <b>da chi approva</b> non si cambia dalla scheda: lo decide chi approva.</li></ul></div>
     <div class="card"><h3>Eliminare</h3><p><span class="ui">Elimina</span> cancella la richiesta e i suoi file e <b>non si può annullare</b>: chiede conferma. Una richiesta in attesa di approvazione non si elimina.</p><p>Righe e allegati non si cancellano da soli: restano finché qualcuno non li elimina dalla scheda.</p></div>
@@ -637,7 +650,7 @@ details[open] { border-color: var(--accent); }
   </header>
   <ol class="passi">
     <li><div><b>Abilita chi lavora le richieste</b>In <span class="ui menu">Utenti</span>, tra i «Moduli interi», dai «Amministrazione · Richieste di pubblicazione» (solo richieste e tabella) o «Modulo Amministrazione» (tutto).</div></li>
-    <li><div><b>Riempi le tre liste</b>In fondo a <span class="ui menu">Impostazioni</span>: <b>Chi approva</b>, <b>Chi lavora</b>, <b>Chi è informato</b>, scelte dall’anagrafe di Ateneo. Le scritte in rosso dicono cosa non va: persona uscita, senza email, approvatore senza account collegato, persona senza abilitazione.</div></li>
+    <li><div><b>Riempi le quattro liste</b>In fondo a <span class="ui menu">Impostazioni</span>: <b>Chi approva</b>, <b>Chi inoltra agli operatori</b>, <b>Chi lavora</b>, <b>Chi è informato</b>, scelte dall’anagrafe di Ateneo. In <b>Chi lavora</b> serve almeno una persona: le richieste arrivano solo a quella lista. <b>Chi inoltra</b> può restare vuota; chi ci sta deve avere un account e l’abilitazione alle richieste. Le scritte in rosso dicono cosa non va: persona uscita, senza email, approvatore senza account collegato, persona senza abilitazione.</div></li>
     <li><div><b>Riempi «Chi compila cosa»</b>In fondo a <span class="ui menu">Campi e colonne</span>: una griglia colonne × operatori. <span class="ui">Proponi dai nomi “a cura di”</span> spunta le caselle senza salvare: controlla e salva <b>tutto insieme</b>. Appena la prima casella è salvata, chi ha solo le richieste vede soltanto le sue colonne.</div></li>
     <li><div><b>Accendi l’approvazione per ultima</b>Con <span class="ui">Salva l’interruttore</span>. Serve almeno un approvatore con un account collegato (deve essere entrato una volta con le credenziali di Ateneo). L’ultimo approvatore non si toglie finché ci sono richieste in attesa.</div></li>
   </ol>
@@ -712,15 +725,15 @@ details[open] { border-color: var(--accent); }
   /* le sei tappe */
   var TAPPE = [
     { t: 'Chiede', chi: 'Un docente o un membro del personale tecnico amministrativo.', dove: 'Nell’area personale, la procedura «Richiesta di pubblicazione»: una richiesta guidata, passo per passo.',
-      cosa: '<p>Indica titolo e descrizione, data dell’evento, a chi si rivolge, i link e allega la <b>locandina</b>, che c’è sempre. La richiesta è indirizzata al Direttore.</p><p>Riceve una ricevuta per email e segue lo stato in «Le mie richieste».</p>', stato: '<span class="pill warn">In attesa di approvazione</span>', salto: '#approvo' },
+      cosa: '<p>Indica titolo, sottotitolo e contenuto, data dell’evento, a chi si rivolge, i link e allega la <b>locandina</b>, che c’è sempre. La richiesta è indirizzata al Direttore.</p><p>Riceve una ricevuta per email e segue lo stato in «Le mie richieste».</p>', stato: '<span class="pill warn">In attesa di approvazione</span>', salto: '#approvo' },
     { t: 'Approva', chi: 'Il Direttore o una persona della lista «Chi approva». Basta una.', dove: 'Email con «Apri e approva», oppure la pagina «Richieste di pubblicazione da approvare» dell’area personale.',
       cosa: '<p>Legge il riepilogo e scarica i file. Preme <b>Approva</b> (con conferma) oppure <b>Respingi</b>, scrivendo il motivo.</p><p>Se respinge, la storia finisce qui per l’ufficio: a chi lavora non arriva niente.</p>', stato: '<span class="pill acc">Approvata</span> oppure <span class="pill bad">Respinta</span>', salto: '#approvo' },
-    { t: 'Arriva all’ufficio', chi: 'Le persone della lista «Chi lavora» e gli indirizzi indicati nelle impostazioni.', dove: 'Una email con tutto il testo e il link alla scheda. Nel pannello: Amministrazione › Richieste di pubblicazione › Richieste arrivate.',
+    { t: 'Arriva all’ufficio', chi: 'Le persone della lista «Chi lavora». Se qualcuno è in «Chi inoltra agli operatori», prima la inoltra quella persona (Direttore → chi inoltra → Chi lavora).', dove: 'Una email con tutto il testo e il link alla scheda. Nel pannello: Amministrazione › Richieste di pubblicazione › Richieste arrivate.',
       cosa: '<p>Insieme parte l’email <b>per conoscenza</b> a chi è nella lista «Chi è informato»: solo riepilogo, senza link. Anche chi ha chiesto riceve la notizia.</p>', stato: '<span class="pill acc">Approvata</span>', salto: '#lavoro' },
     { t: 'Guardi la scheda', chi: 'Chi lavora, con l’abilitazione alle richieste.', dove: 'Pulsante «Apri» nelle Richieste arrivate.',
-      cosa: '<p>Leggi quello che ha scritto il richiedente (in sola lettura), scarichi locandina e allegati, copi il testo pronto da incollare con «Copia il testo».</p>', stato: '<span class="pill acc">Approvata</span>', salto: '#lavoro' },
+      cosa: '<p>Leggi quello che ha scritto il richiedente (in sola lettura), scarichi locandina e allegati, copi il testo pronto da incollare con «Copia» (un campo) o «Copia tutto».</p>', stato: '<span class="pill acc">Approvata</span>', salto: '#lavoro' },
     { t: 'Va nel file Excel', chi: 'Chi lavora.', dove: 'Pulsante «Invia al file Excel» (con conferma), nella scheda o nell’elenco.',
-      cosa: '<p>La richiesta diventa una riga della <b>Tabella di monitoraggio</b>. Il portale precompila D ed E con i link del richiedente e i destinatari (L, P, Q, R) con «SI».</p>', stato: '<span class="pill acc">Approvata</span> · riga nel file', salto: '#lavoro' },
+      cosa: '<p>La richiesta diventa una riga della <b>Tabella di monitoraggio</b>. Il portale precompila D ed E con i link del richiedente, F (social) con la sua risposta e i destinatari (L, P, Q, R) con «SI».</p>', stato: '<span class="pill acc">Approvata</span> · riga nel file', salto: '#lavoro' },
     { t: 'Compili e chiudi', chi: 'Ognuno compila le colonne che gli sono assegnate.', dove: 'Nel pannello, «Da compilare»: una scheda per richiesta, un «Salva» per scheda.',
       cosa: '<p>Scrivi gli indirizzi veri, i «SI/NO», il numero di partecipanti e le altre colonne tue. Con tutte le colonne compilate la richiesta passa in «Fatte». A lavoro finito lo stato diventa <b>Pubblicata</b>, e la tabella si scarica in Excel, PDF o CSV.</p>', stato: '<span class="pill acc">In lavorazione</span> → <span class="pill ok">Pubblicata</span>', salto: '#compilare' }
   ];
@@ -754,13 +767,14 @@ details[open] { border-color: var(--accent); }
     approvata: [
       ['Chi ha inviato la richiesta', 'Un’email: «è stata approvata».'],
       ['Gli altri approvatori', 'Un’email che dice chi ha deciso e quando. Chi ha deciso non la riceve.'],
-      ['Chi lavora (e gli indirizzi delle impostazioni)', 'L’email con tutto il testo e il link alla scheda: da qui si comincia a lavorare.'],
+      ['Chi inoltra agli operatori', 'Se la lista ha qualcuno: l’email «da inoltrare», con «Apri e inoltra». Le due righe qui sotto partono solo dopo l’inoltro.'],
+      ['Chi lavora', 'L’email con tutto il testo e il link alla scheda: da qui si comincia a lavorare.'],
       ['Chi è informato', 'Il riepilogo, senza pulsanti e senza link al pannello o ai file.']
     ],
     respinta: [
       ['Chi ha inviato la richiesta', 'Un’email con il <b>motivo</b>. Lo rilegge anche in «Le mie richieste».'],
       ['Gli altri approvatori', 'Un’email che dice chi ha deciso e quando.'],
-      ['Chi lavora (e gli indirizzi delle impostazioni)', '<span class="small">Niente.</span> La richiesta non arriva all’ufficio.'],
+      ['Chi lavora', '<span class="small">Niente.</span> La richiesta non arriva all’ufficio.'],
       ['Chi è informato', '<span class="small">Niente.</span>']
     ]
   };
@@ -779,7 +793,7 @@ details[open] { border-color: var(--accent); }
     $('#paApprova').addEventListener('click', function () { mot.hidden = true; conf.hidden = false; });
     $('#paConfermaNo').addEventListener('click', reset);
     $('#paConfermaOk').addEventListener('click', function () {
-      chiudi('<b>Richiesta approvata.</b> Hai deciso tu. Cosa succede ora:<ul><li>Chi ha inviato la richiesta riceve la notizia.</li><li>L’ufficio comunicazione riceve la richiesta con il link alla scheda.</li><li>Chi è informato riceve il riepilogo.</li><li>Gli altri approvatori leggono che hai deciso tu.</li></ul>', 'ok');
+      chiudi('<b>Richiesta approvata.</b> Hai deciso tu. Cosa succede ora:<ul><li>Chi ha inviato la richiesta riceve la notizia.</li><li>L’ufficio comunicazione riceve la richiesta con il link alla scheda (se c’è chi inoltra agli operatori, dopo l’inoltro).</li><li>Chi è informato riceve il riepilogo (anche lui dopo l’inoltro, se c’è).</li><li>Gli altri approvatori leggono che hai deciso tu.</li></ul>', 'ok');
     });
     $('#paRespingi').addEventListener('click', function () { conf.hidden = true; mot.hidden = false; tx.focus(); });
     $('#paAnnulla').addEventListener('click', reset);
@@ -850,10 +864,11 @@ details[open] { border-color: var(--accent); }
 
   /* colonne */
   var PERSONE = [['tutte', 'Tutte le colonne'], ['rich', 'Dal richiedente'], ['flo', 'Floriana Mantovano'], ['sil', 'Silvana Geracitano'], ['gia', 'Gianni Giglio'], ['mar', 'Marco Bocci o Emanuele Dodaro']];
-  var NOMI = { rich: 'Il richiedente (nel modulo)', flo: 'Floriana Mantovano', sil: 'Silvana Geracitano', gia: 'Gianni Giglio', mar: 'Marco Bocci o Emanuele Dodaro', ness: 'Nessuno: lo cambi dalla scheda' };
+  var NOMI = { rich: 'Il richiedente (nel modulo)', flo: 'Floriana Mantovano', sil: 'Silvana Geracitano', gia: 'Gianni Giglio', mar: 'Marco Bocci o Emanuele Dodaro', ness: 'Nessuno: lo cambi dalla scheda', auto: 'Nessuno: la mette il portale' };
   var T = { t: 'Testo', s: 'SI / NO', n: 'Numero' };
   var VERDE = '#00B050', VCH = '#92D050', GIA = '#FFFF00', ARA = '#FFC000', GRI = '#D9D9D9';
   var COL = [
+    ['·', 'Data richiesta', ['auto'], VERDE, 't', 'Il giorno in cui è arrivata la richiesta (per le righe aggiunte a mano, il giorno in cui sono state aggiunte). Non si cambia. Non c’è nel file Excel originale: è la prima colonna.'],
     ['A', 'Data svolgimento', ['rich'], VERDE, 't', 'La scrive chi fa la richiesta. Non si cambia.'],
     ['B', 'Persona che ha richiesto la pubblicazione', ['rich'], VERDE, 't', 'La scrive chi fa la richiesta. Non si cambia.'],
     ['C', 'Altri referenti (interni o esterni all’Unical)', ['flo'], GIA, 't', 'Testo libero.'],
@@ -862,7 +877,7 @@ details[open] { border-color: var(--accent); }
     ['F', 'Pubblicazione social (SI/NO)', ['gia'], GIA, 's', 'Scegli SI o NO, oppure lasci vuota.'],
     ['G', 'Titolo iniziativa', ['rich'], VERDE, 't', 'Dal richiedente. Non si cambia.'],
     ['·', 'Sottotitolo iniziativa', ['rich'], VERDE, 't', 'Dal richiedente. Non si cambia. Non c’è nel file Excel originale: sta dopo il titolo.'],
-    ['H', 'Breve descrizione', ['rich'], VERDE, 't', 'Dal richiedente. Non si cambia.'],
+    ['·', 'Contenuto', ['rich'], VERDE, 't', 'Dal richiedente: il testo completo della notizia. Non si cambia. Non c’è nel file Excel originale.'],
     ['I', 'Modalità di svolgimento', ['rich'], VERDE, 't', 'Dal richiedente. Non si cambia.'],
     ['J', 'Tipo iniziativa', ['flo'], GIA, 't', 'Testo libero.'],
     ['K', 'Dimensione Geografica', ['flo'], GIA, 't', 'Testo libero.'],

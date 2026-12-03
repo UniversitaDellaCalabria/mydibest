@@ -26,12 +26,13 @@ final class RegolePubblicazioneTest extends TestCase
             'altri_link_docente' => '',
             'titolo' => 'Notte dei ricercatori',
             'sottotitolo' => 'Laboratori aperti al pubblico',
-            'descrizione' => '<p>Una serata di <strong>laboratori</strong> aperti a tutti.</p>',
+            'contenuto' => '<p>Il testo completo.</p>',
             'modalita' => 'presenza',
             'per_cittadinanza' => '1',
             'note' => 'nessuna',
             'tag' => 'DIBEST, notizie',
             'data_inizio_pubblicazione' => self::OGGI,
+            'social' => '0',
         ], $cambi);
     }
 
@@ -48,9 +49,9 @@ final class RegolePubblicazioneTest extends TestCase
 
     public function testObbligatoriTuttiTranneFacoltativi(): void
     {
-        $vuoti = array_fill_keys(['data_evento', 'url_docente', 'titolo', 'sottotitolo', 'descrizione', 'modalita', 'note', 'tag', 'data_inizio_pubblicazione'], '');
+        $vuoti = array_fill_keys(['data_evento', 'url_docente', 'titolo', 'sottotitolo', 'contenuto', 'modalita', 'note', 'tag', 'data_inizio_pubblicazione'], '');
         $e = RegolePubblicazione::valida(array_merge($vuoti, ['per_cittadinanza' => '']), ['allegati' => [], 'immagini' => []], self::OGGI);
-        foreach (['data_evento', 'titolo', 'sottotitolo', 'descrizione', 'modalita', 'data_inizio_pubblicazione', 'destinatari', 'locandina'] as $k) {
+        foreach (['data_evento', 'titolo', 'sottotitolo', 'contenuto', 'modalita', 'data_inizio_pubblicazione', 'destinatari', 'locandina', 'social'] as $k) {
             $this->assertArrayHasKey($k, $e, "manca l'errore per $k");
         }
         // URL, note e tag sono facoltativi di partenza; gli altri link, gli altri allegati e le immagini pure
@@ -116,25 +117,40 @@ final class RegolePubblicazioneTest extends TestCase
         $this->assertStringContainsString('76 caratteri', $e['sottotitolo']);
     }
 
-    public function testDescrizioneAlCarattereEsattoSenzaContareLaFormattazione(): void
+    /** La «Breve descrizione» non c'è più: quello che arriva si ignora, non si controlla e non finisce tra i dati da salvare. */
+    public function testLaDescrizioneInviataSiIgnora(): void
+    {
+        $dati = $this->dati(['descrizione' => str_repeat('x', 5000)]);
+        $this->assertSame([], RegolePubblicazione::valida($dati, $this->file(), self::OGGI));
+        $this->assertArrayNotHasKey('descrizione', RegolePubblicazione::normalizza($dati));
+        $this->assertNotContains('descrizione', RegolePubblicazione::CAMPI_DOCENTE);
+    }
+
+    public function testContenutoAlCarattereEsattoSenzaContareLaFormattazione(): void
     {
         $testo = str_repeat('é', 160) . ' città!!!!';   // 170 caratteri
         $this->assertSame(170, mb_strlen($testo));
         $html = '<p><strong>' . mb_substr($testo, 0, 50) . '</strong><em>' . mb_substr($testo, 50) . '</em></p>';
         $this->assertSame(170, RegolePubblicazione::lunghezzaTesto($html));
-        $this->assertArrayNotHasKey('descrizione', RegolePubblicazione::valida($this->dati(['descrizione' => $html]), $this->file(), self::OGGI));
-        $e = RegolePubblicazione::valida($this->dati(['descrizione' => '<p>' . $testo . 'è</p>']), $this->file(), self::OGGI);
-        $this->assertStringContainsString('171 caratteri', $e['descrizione']);
         // le entità contano un carattere solo
         $this->assertSame(5, RegolePubblicazione::lunghezzaTesto('a &amp; b'));
     }
 
-    public function testDescrizioneRidottaAllHtmlSemplice(): void
+    public function testContenutoVuotoTroppoLungoERidottoAllHtmlSemplice(): void
     {
-        $d = RegolePubblicazione::normalizza($this->dati(['descrizione' => '<p onclick="x()">Ciao <b>tutti</b><script>alert(1)</script></p>']));
-        $this->assertStringNotContainsString('script', (string) $d['descrizione']);
-        $this->assertStringNotContainsString('onclick', (string) $d['descrizione']);
-        $this->assertStringContainsString('<b>tutti</b>', (string) $d['descrizione']);
+        $vuoto = RegolePubblicazione::valida($this->dati(['contenuto' => '<p> </p>']), $this->file(), self::OGGI);
+        $this->assertSame(['contenuto' => 'Scrivi il contenuto.'], $vuoto);
+
+        $testo = str_repeat('è', 3000);
+        $this->assertArrayNotHasKey('contenuto', RegolePubblicazione::valida($this->dati(['contenuto' => '<p><strong>' . $testo . '</strong></p>']), $this->file(), self::OGGI), 'al limite esatto, la formattazione non conta');
+        $e = RegolePubblicazione::valida($this->dati(['contenuto' => $testo . 'à']), $this->file(), self::OGGI);
+        $this->assertSame('Il contenuto ha 3001 caratteri: al massimo 3000, spazi inclusi.', $e['contenuto']);
+        $this->assertArrayHasKey('contenuto', RegolePubblicazione::valida($this->dati(['contenuto' => 'abc']), $this->file(), self::OGGI, false, ['max_contenuto' => 2]), 'vale il limite scelto');
+
+        $d = RegolePubblicazione::normalizza($this->dati(['contenuto' => '<p onclick="x()">Ciao <em>tutti</em><script>alert(1)</script></p>']));
+        $this->assertStringNotContainsString('script', (string) $d['contenuto']);
+        $this->assertStringNotContainsString('onclick', (string) $d['contenuto']);
+        $this->assertStringContainsString('<em>tutti</em>', (string) $d['contenuto']);
     }
 
     public function testAlmenoUnDestinatario(): void
@@ -209,7 +225,7 @@ final class RegolePubblicazioneTest extends TestCase
         // il form del docente invece vuole tutto (il richiedente lì viene dall'account, non si controlla)
         $form = RegolePubblicazione::valida($tre, [], self::OGGI);
         $this->assertArrayNotHasKey('richiedente', $form);
-        foreach (['sottotitolo', 'descrizione', 'modalita', 'destinatari', 'data_inizio_pubblicazione', 'locandina'] as $k) {
+        foreach (['sottotitolo', 'contenuto', 'modalita', 'destinatari', 'data_inizio_pubblicazione', 'locandina'] as $k) {
             $this->assertArrayHasKey($k, $form, $k);
         }
         foreach (['url_docente', 'note', 'tag', 'allegati'] as $k) {
@@ -222,7 +238,7 @@ final class RegolePubblicazioneTest extends TestCase
         $base = ['data_evento' => '2026-10-01', 'richiedente' => 'Verdi Paolo', 'titolo' => 'Iniziativa'];
         $sbagliati = [
             'url_docente' => 'www.unical.it', 'altri_link_docente' => 'ftp://x.it', 'sottotitolo' => str_repeat('à', 76),
-            'descrizione' => str_repeat('è', 171), 'modalita' => 'ibrida', 'data_inizio_pubblicazione' => '2026-02-30',
+            'contenuto' => str_repeat('è', 3001), 'modalita' => 'ibrida', 'data_inizio_pubblicazione' => '2026-02-30',
         ];
         $e = RegolePubblicazione::valida($base + $sbagliati, ['locandina' => [FileDiProva::pdf()], 'allegati' => [FileDiProva::testo('x.pdf')], 'immagini' => [FileDiProva::pdf()]], self::OGGI, true);
         $this->assertSame(array_merge(array_keys($sbagliati), ['allegati', 'immagini']), array_keys($e));
@@ -256,6 +272,54 @@ final class RegolePubblicazioneTest extends TestCase
         $this->assertArrayNotHasKey('allegati', RegolePubblicazione::valida($this->dati(['richiedente' => 'X Y']), ['locandina' => [FileDiProva::pdf()], 'allegati' => []], self::OGGI, true));
         // ma se ci sono, il tipo si controlla lo stesso
         $this->assertArrayHasKey('allegati', RegolePubblicazione::valida($this->dati(['richiedente' => 'X Y']), ['locandina' => [FileDiProva::pdf()], 'allegati' => [FileDiProva::testo('x.pdf')]], self::OGGI, true));
+    }
+
+    public function testSocialSiONoEIlTestoSoloConIlSi(): void
+    {
+        $this->assertSame('Scegli se pubblicare anche sui social: Sì o No.', RegolePubblicazione::valida($this->dati(['social' => '']), $this->file(), self::OGGI)['social'] ?? '');
+        $copertina = $this->file() + ['social_copertina' => [FileDiProva::png('copertina.png')]];
+        // Sì senza testo (anche solo spazi)
+        $e = RegolePubblicazione::valida($this->dati(['social' => '1', 'social_testo' => "  \r\n "]), $copertina, self::OGGI);
+        $this->assertSame(['social_testo' => 'Scrivi il testo per i social.'], $e);
+        // al carattere esatto; un a capo conta uno
+        $giusto = str_repeat('è', 249) . "\r\n" . str_repeat('à', 250);
+        $this->assertSame([], RegolePubblicazione::valida($this->dati(['social' => '1', 'social_testo' => $giusto]), $copertina, self::OGGI));
+        $e = RegolePubblicazione::valida($this->dati(['social' => '1', 'social_testo' => $giusto . 'ù']), $copertina, self::OGGI);
+        $this->assertSame('Il testo per i social ha 501 caratteri: al massimo 500, spazi inclusi.', $e['social_testo'] ?? '');
+        // il limite è quello delle impostazioni
+        $e = RegolePubblicazione::valida($this->dati(['social' => '1', 'social_testo' => 'Ciao a tutti']), $copertina, self::OGGI, false, ['max_social_testo' => 5]);
+        $this->assertSame(['social_testo'], array_keys($e));
+    }
+
+    public function testConLaLocandinaPdfLaCopertinaSiDeveCaricare(): void
+    {
+        $si = $this->dati(['social' => '1', 'social_testo' => 'Vieni alla Notte dei ricercatori']);
+        $this->assertSame(['social_copertina' => RegolePubblicazione::MESSAGGIO_LOCANDINA_PDF], RegolePubblicazione::valida($si, $this->file(), self::OGGI));
+        // con la locandina immagine la copertina è facoltativa
+        $this->assertSame([], RegolePubblicazione::valida($si, ['locandina' => [FileDiProva::png('locandina.PNG')]], self::OGGI));
+        $this->assertSame([], RegolePubblicazione::valida($si, $this->file() + ['social_copertina' => [FileDiProva::png('c.png')]], self::OGGI));
+        // solo JPG o PNG veri, e uno solo
+        $e = RegolePubblicazione::valida($si, $this->file() + ['social_copertina' => [FileDiProva::pdf('c.pdf')]], self::OGGI);
+        $this->assertStringContainsString('JPG o PNG', $e['social_copertina'] ?? '');
+        $this->assertArrayHasKey('social_copertina', RegolePubblicazione::valida($si, $this->file() + ['social_copertina' => [FileDiProva::testo('c.jpg')]], self::OGGI));
+        $due = $this->file() + ['social_copertina' => [FileDiProva::png('a.png'), FileDiProva::png('b.png')]];
+        $this->assertSame('La copertina è un file solo.', RegolePubblicazione::valida($si, $due, self::OGGI)['social_copertina'] ?? '');
+        // senza locandina si dice solo che manca la locandina
+        $this->assertSame(['locandina'], array_keys(RegolePubblicazione::valida($si, [], self::OGGI)));
+    }
+
+    public function testConNoTestoECopertinaSiIgnorano(): void
+    {
+        $dati = $this->dati(['social' => '0', 'social_testo' => str_repeat('x', 5000)]);
+        $this->assertSame([], RegolePubblicazione::valida($dati, $this->file() + ['social_copertina' => [FileDiProva::testo('c.exe')]], self::OGGI));
+        $d = RegolePubblicazione::normalizza($dati);
+        $this->assertSame([0, null], [$d['social'], $d['social_testo']]);
+        // senza risposta o con un valore inventato: null; la domanda nascosta azzera tutto; nella riga a mano non si chiede
+        $this->assertNull(RegolePubblicazione::normalizza($this->dati(['social' => 'forse']))['social']);
+        $nascosta = RegolePubblicazione::normalizza($this->dati(['social' => '1', 'social_testo' => 'a']), ['social', 'social_testo', 'social_copertina']);
+        $this->assertSame([null, null], [$nascosta['social'], $nascosta['social_testo']]);
+        $this->assertSame([], RegolePubblicazione::valida($this->dati(['social' => '', 'richiedente' => 'X Y']), $this->file(), self::OGGI, true));
+        $this->assertSame([], RegolePubblicazione::valida($this->dati(['social' => '']), $this->file(), self::OGGI, false, [], ['social' => ['visibile' => false]]));
     }
 
     public function testElencoDeiFileDaCaricamentoMultiplo(): void

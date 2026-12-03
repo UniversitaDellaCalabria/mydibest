@@ -11,17 +11,20 @@ use DateTimeImmutable;
  * La richiesta di pubblicazione scritta in modo leggibile: i campi nell'ordine del modulo del docente, con le stesse etichette (quelle di ConfigurazioneCampi:
  * se l'amministratore ha nascosto un campo, la richiesta non lo chiedeva e qui non compare).
  * Serve alle due email (avviso all'ufficio comunicazione e ricevuta al docente). Senza stato e senza database: si prova da sola.
- * Tutti i valori escono già «escapati»; la descrizione mantiene grassetto e corsivo (HTML ridotto da Testi::pulisciHtmlSemplice).
+ * Tutti i valori escono già «escapati»; il contenuto mantiene grassetto e corsivo (HTML ridotto da Testi::pulisciHtmlSemplice).
+ * La «Breve descrizione» non si chiede più dal 03/12/2026: le richieste di prima, e solo quelle che ce l'hanno, la mostrano ancora dopo il contenuto.
  */
 final class RiepilogoRichiesta
 {
     private const VUOTO = '<span style="color:#64748b;">—</span>';
+    /** Il nome del campo tolto: non è più tra quelli di ConfigurazioneCampi. */
+    private const BREVE_DESCRIZIONE = 'Breve descrizione';
 
     /**
      * Le righe (etichetta, valore in HTML) di una richiesta.
      *
      * @param array<string, mixed> $p la riga di pubblicazioni
-     * @param list<array<string, mixed>> $allegati le righe di pubblicazioni_allegati (tipo «locandina», «allegato» o «immagine»; le richieste di prima di v146 non hanno la locandina)
+     * @param list<array<string, mixed>> $allegati le righe di pubblicazioni_allegati (tipo «locandina», «social», «allegato» o «immagine»; le richieste di prima di v146 non hanno la locandina)
      * @return list<array{0: string, 1: string}>
      */
     public static function righe(array $p, array $allegati, ?ConfigurazioneCampi $config = null): array
@@ -51,7 +54,8 @@ final class RiepilogoRichiesta
                 $destinatari[] = $h($etichetta);
             }
         }
-        $descrizione = Testi::pulisciHtmlSemplice((string) ($p['descrizione'] ?? ''));
+        $contenuto = Testi::pulisciHtmlSemplice((string) ($p['contenuto'] ?? ''));
+        $descrizione = Testi::pulisciHtmlSemplice((string) ($p['descrizione'] ?? '')); // solo le richieste di prima
         $modalita = Costanti::MODALITA[(string) ($p['modalita'] ?? '')] ?? '';
         // v146: con l'elenco «Dove vuoi che si pubblichi?» le pagine scelte sono più indirizzi, uno per riga: un link ciascuno
         $url = array_filter(preg_split('/\s+/u', trim((string) ($p['url_docente'] ?? '')), -1, PREG_SPLIT_NO_EMPTY) ?: []);
@@ -64,7 +68,7 @@ final class RiepilogoRichiesta
             'altri_link_docente' => $altri ? implode('<br>', array_map($link, $altri)) : self::VUOTO,
             'titolo' => $testo((string) ($p['titolo'] ?? '')),
             'sottotitolo' => $testo((string) ($p['sottotitolo'] ?? '')),
-            'descrizione' => $descrizione === '' ? self::VUOTO : $descrizione,
+            'contenuto' => $contenuto === '' ? self::VUOTO : $contenuto,
             'destinatari' => $destinatari ? implode(', ', $destinatari) : self::VUOTO,
             'locandina' => self::elencoFile($allegati, 'locandina'),
             'allegati' => self::elencoFile($allegati, 'allegato'),
@@ -73,6 +77,15 @@ final class RiepilogoRichiesta
             'data_inizio_pubblicazione' => $testo(self::data((string) ($p['data_inizio_pubblicazione'] ?? ''))),
             'note' => $testo((string) ($p['note'] ?? '')),
         ];
+        // v160: i social solo per chi ha risposto (le richieste di prima e le righe a mano non hanno la risposta); testo e copertina solo con il Sì
+        $social = (string) ($p['social'] ?? '');
+        if ($social !== '') {
+            $valori['social'] = (int) $social === 1 ? 'Sì' : 'No';
+            if ((int) $social === 1) {
+                $valori['social_testo'] = $testo((string) ($p['social_testo'] ?? ''));
+                $valori['social_copertina'] = self::elencoFile($allegati, 'social');
+            }
+        }
         // i campi nuovi dell'amministratore (x_<n>): il valore secondo il tipo (date gg/mm/aaaa, link cliccabili, sì/no com'è), sempre escapato
         foreach ($config->campiExtra() as $x) {
             $v = trim((string) ($p[$x['chiave']] ?? ''));
@@ -86,13 +99,15 @@ final class RiepilogoRichiesta
         $righe = [];
         foreach ($config->campi() as $c) {
             $k = $c['chiave'];
-            if (!isset($valori[$k]) || (!$c['visibile'] && (!$conNascosti || $valori[$k] === self::VUOTO))) {
-                continue;
+            $mostra = isset($valori[$k]) && ($c['visibile'] || ($conNascosti && $valori[$k] !== self::VUOTO));
+            // una richiesta di prima di v146 non aveva la locandina: la riga «Locandina: —» direbbe una cosa sbagliata
+            if ($mostra && !($k === 'locandina' && $valori[$k] === self::VUOTO)) {
+                $righe[] = [$k, $c['etichetta'], $valori[$k]];
             }
-            if ($k === 'locandina' && $valori[$k] === self::VUOTO) {
-                continue; // una richiesta di prima di v146: non aveva la locandina, la riga «Locandina: —» direbbe una cosa sbagliata
+            // il posto è quello di sempre, subito dopo il contenuto (anche se il contenuto è nascosto)
+            if ($k === 'contenuto' && RegolePubblicazione::lunghezzaTesto($descrizione) > 0) {
+                $righe[] = ['descrizione', self::BREVE_DESCRIZIONE, $descrizione];
             }
-            $righe[] = [$k, $c['etichetta'], $valori[$k]];
         }
 
         return $righe;

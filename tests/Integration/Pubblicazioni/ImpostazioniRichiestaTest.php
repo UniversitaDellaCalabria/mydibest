@@ -44,6 +44,8 @@ final class ImpostazioniRichiestaTest extends DatabaseDiProva
             'pubblicazioni' => Definizioni::tabelle()['pubblicazioni'],
             'pubblicazioni_allegati' => Definizioni::tabelle()['pubblicazioni_allegati'],
             'abilitazioni_ambito' => Definizioni::tabelle()['abilitazioni_ambito'],
+            'pubblicazioni_persone' => Definizioni::tabelle()['pubblicazioni_persone'],
+            'personale_ateneo' => Definizioni::tabelle()['personale_ateneo'],
             'ruoli' => 'CREATE TABLE ruoli (id INT PRIMARY KEY, nome VARCHAR(100))',
             'log_attivita' => 'CREATE TABLE log_attivita (id INT AUTO_INCREMENT PRIMARY KEY, utente_id INT DEFAULT NULL, azione VARCHAR(255) NOT NULL, dettagli_json TEXT DEFAULT NULL, indirizzo_ip VARCHAR(45) DEFAULT NULL, data_ora DATETIME DEFAULT CURRENT_TIMESTAMP)',
             'impostazioni_sistema' => 'CREATE TABLE impostazioni_sistema (id INT PRIMARY KEY)',
@@ -69,6 +71,9 @@ final class ImpostazioniRichiestaTest extends DatabaseDiProva
                 $this->assertTrue($this->db->comando($dopo), $col . ': ' . $this->db->ultimoErrore());
             }
         }
+        // «Chi lavora»: senza, l'avviso di una richiesta non arriva a nessuno
+        $this->db->esegui("INSERT INTO personale_ateneo (id, nome, cognome, email, attivo) VALUES ('P-UFF', 'Silvana', 'Ufficio', 'silvana.ufficio@unical.it', 1)");
+        $this->db->esegui("INSERT INTO pubblicazioni_persone (ruolo, persona_id, nominativo, aggiunta_il) VALUES ('ufficio', 'P-UFF', 'Silvana Ufficio', NOW())");
         $this->cartella = 'cache/prove_pubblicazioni_' . bin2hex(random_bytes(4)) . '/';
         $this->mailer = new MailerFinto();
         $c = new Container();
@@ -109,8 +114,8 @@ final class ImpostazioniRichiestaTest extends DatabaseDiProva
     {
         return array_merge([
             'data_evento' => '2026-12-05', 'url_docente' => 'https://www.unical.it/eventi/notte', 'titolo' => 'Notte dei ricercatori', 'sottotitolo' => 'Laboratori aperti',
-            'descrizione' => '<p>Una serata di <b>laboratori</b>.</p>', 'modalita' => 'presenza', 'per_cittadinanza' => '1', 'note' => 'nessuna', 'tag' => 'DIBEST',
-            'data_inizio_pubblicazione' => '2026-11-20',
+            'contenuto' => '<p>Il testo completo.</p>', 'descrizione' => '<p>Una serata di <b>laboratori</b>.</p>', 'modalita' => 'presenza', 'per_cittadinanza' => '1', 'note' => 'nessuna', 'tag' => 'DIBEST',
+            'data_inizio_pubblicazione' => '2026-11-20', 'social' => '0',
         ], $cambi);
     }
 
@@ -198,25 +203,25 @@ final class ImpostazioniRichiestaTest extends DatabaseDiProva
 
     public function testILimitiCambiatiLiRispettaIlServer(): void
     {
-        $this->imposta(['max_sottotitolo' => '50', 'max_descrizione' => '20', 'max_allegati' => '1', 'max_immagini' => '1', 'giorni_minimi' => '3']);
-        $e = $this->invia(self::DOCENTE, ['sottotitolo' => str_repeat('à', 51), 'descrizione' => '<b>' . str_repeat('x', 21) . '</b>', 'data_inizio_pubblicazione' => '2026-11-21'],
+        $this->imposta(['max_sottotitolo' => '50', 'max_contenuto' => '20', 'max_allegati' => '1', 'max_immagini' => '1', 'giorni_minimi' => '3']);
+        $e = $this->invia(self::DOCENTE, ['sottotitolo' => str_repeat('à', 51), 'contenuto' => '<b>' . str_repeat('x', 21) . '</b>', 'data_inizio_pubblicazione' => '2026-11-21'],
             ['allegati' => [FileDiProva::pdf('a.pdf'), FileDiProva::pdf('b.pdf')], 'immagini' => [FileDiProva::png('a.png'), FileDiProva::png('b.png')]]);
         $this->assertSame(0, $e['id']);
         $this->assertSame('Il sottotitolo ha 51 caratteri: al massimo 50, spazi inclusi.', $e['errori']['sottotitolo']);
-        $this->assertSame('La descrizione ha 21 caratteri: al massimo 20, spazi inclusi.', $e['errori']['descrizione']);
+        $this->assertSame('Il contenuto ha 21 caratteri: al massimo 20, spazi inclusi.', $e['errori']['contenuto']);
         $this->assertSame('Puoi caricare un solo allegato.', $e['errori']['allegati']);
         $this->assertSame('Puoi caricare una sola immagine.', $e['errori']['immagini']);
         $this->assertSame('La data di inizio pubblicazione deve essere almeno 3 giorni dopo oggi: dal 22/11/2026 in poi.', $e['errori']['data_inizio_pubblicazione']);
-        $ok = $this->invia(self::DOCENTE, ['sottotitolo' => str_repeat('à', 50), 'descrizione' => str_repeat('x', 20), 'data_inizio_pubblicazione' => '2026-11-22']);
+        $ok = $this->invia(self::DOCENTE, ['sottotitolo' => str_repeat('à', 50), 'contenuto' => str_repeat('x', 20), 'data_inizio_pubblicazione' => '2026-11-22']);
         $this->assertSame([], $ok['errori'], 'al limite esatto si accetta');
-        $this->assertSame($ok['errori'], $this->servizio()->valida($this->dati(['sottotitolo' => str_repeat('à', 50), 'descrizione' => 'x', 'data_inizio_pubblicazione' => '2026-11-22']), ['locandina' => [FileDiProva::pdf()]]), 'valida usa gli stessi limiti');
+        $this->assertSame($ok['errori'], $this->servizio()->valida($this->dati(['sottotitolo' => str_repeat('à', 50), 'contenuto' => 'x', 'data_inizio_pubblicazione' => '2026-11-22']), ['locandina' => [FileDiProva::pdf()]]), 'valida usa gli stessi limiti');
 
         // anche le righe a mano rispettano i limiti dei testi (ma non i giorni di anticipo)
         $m = $this->servizio()->creaManuale(['data_evento' => '2026-12-05', 'richiedente' => 'Bianchi Anna', 'titolo' => 'A mano', 'sottotitolo' => str_repeat('s', 51), 'data_inizio_pubblicazione' => '2026-11-19'], self::ADMIN, ['locandina' => [FileDiProva::pdf()]]);
         $this->assertSame(['sottotitolo'], array_keys($m['errori']));
 
         // la locandina è obbligatoria sempre; gli altri allegati solo se l'impostazione è accesa (di partenza no)
-        $breve = ['data_inizio_pubblicazione' => '2026-11-22', 'descrizione' => 'Breve'];
+        $breve = ['data_inizio_pubblicazione' => '2026-11-22', 'contenuto' => 'Breve'];
         $this->assertSame(['locandina'], array_keys($this->invia(self::DOCENTE, $breve, [])['errori']));
         $this->assertSame([], $this->invia(self::DOCENTE, $breve)['errori'], 'basta la locandina');
         $this->imposta(['allegati_obbligatori' => true]);
@@ -224,15 +229,26 @@ final class ImpostazioniRichiestaTest extends DatabaseDiProva
         $this->assertSame([], $this->invia(self::DOCENTE, $breve, ['locandina' => [FileDiProva::pdf()], 'allegati' => [FileDiProva::pdf('altro.pdf')]])['errori']);
     }
 
+    public function testIlLimiteDelContenutoSiSalvaELoRispettaIlServer(): void
+    {
+        $this->assertSame(3000, $this->nuove()->limiti()['max_contenuto'], 'di partenza');
+        $this->imposta(['max_contenuto' => '20']);
+        $this->assertSame(20, $this->nuove()->limiti()['max_contenuto']);
+        $e = $this->invia(self::DOCENTE, ['contenuto' => str_repeat('x', 21)]);
+        $this->assertSame('Il contenuto ha 21 caratteri: al massimo 20, spazi inclusi.', $e['errori']['contenuto']);
+        $this->assertSame([], $this->invia(self::DOCENTE, ['contenuto' => str_repeat('x', 20)])['errori']);
+        $this->assertSame(['max_contenuto'], array_keys($this->imp()->aggiorna(['max_contenuto' => '0'])['errori']));
+    }
+
     public function testRicevutaSpentaUnaSolaEmail(): void
     {
         $this->assertSame([], $this->invia(self::PTA)['errori']);
-        $this->assertSame(['comunicazione.dibest@unical.it', 'gianni.verdi@unical.it'], array_column($this->mailer->inviate, 'a'), 'accesa: avviso all\'ufficio e ricevuta a chi ha inviato (anche il PTA)');
+        $this->assertSame(['silvana.ufficio@unical.it', 'gianni.verdi@unical.it'], array_column($this->mailer->inviate, 'a'), 'accesa: avviso all\'ufficio e ricevuta a chi ha inviato (anche il PTA)');
 
         $this->mailer->inviate = [];
         $this->imposta(['ricevuta_al_richiedente' => false]);
         $this->assertSame([], $this->invia(self::PTA)['errori']);
-        $this->assertSame(['comunicazione.dibest@unical.it'], array_column($this->mailer->inviate, 'a'), 'spenta: parte solo l\'avviso all\'ufficio');
+        $this->assertSame(['silvana.ufficio@unical.it'], array_column($this->mailer->inviate, 'a'), 'spenta: parte solo l\'avviso all\'ufficio');
     }
 
     public function testProcedureOnlineLeggeStatoEChiDalleImpostazioni(): void
@@ -252,21 +268,24 @@ final class ImpostazioniRichiestaTest extends DatabaseDiProva
 
     public function testSalvataggioTuttoONiente(): void
     {
-        $e = $this->imp()->aggiorna(['max_sottotitolo' => '40', 'indirizzi' => 'non-valido', 'chi_puo_inviare' => []]);
-        $this->assertSame(['indirizzi', 'chi_puo_inviare'], array_keys($e['errori']));
+        $e = $this->imp()->aggiorna(['max_sottotitolo' => '40', 'max_contenuto' => '0', 'chi_puo_inviare' => []]);
+        $this->assertSame(['max_contenuto', 'chi_puo_inviare'], array_keys($e['errori']));
         $this->assertSame(ImpostazioniPubblicazioni::INIZIALI, $this->nuove()->tutte(), 'con un errore non si salva niente');
 
-        $e = $this->imp()->aggiorna(['max_sottotitolo' => '40', 'indirizzi' => 'comunicazione.dibest@unical.it', 'testo_dopo_invio' => '<p>Grazie, <i>a presto</i></p>']);
+        $e = $this->imp()->aggiorna(['max_sottotitolo' => '40', 'testo_dopo_invio' => '<p>Grazie, <i>a presto</i></p>']);
         $this->assertSame([], $e['errori']);
         $this->assertSame(['max_sottotitolo', 'testo_dopo_invio'], array_keys($e['cambi']), 'nel registro solo quello che è cambiato');
         $this->assertSame(['da' => 75, 'a' => 40], $e['cambi']['max_sottotitolo']);
         $this->assertSame(40, $this->nuove()->limiti()['max_sottotitolo']);
         $this->assertSame([], $this->imp()->aggiorna(['max_sottotitolo' => '40'])['cambi'], 'niente di nuovo: nessun cambio');
 
-        // il salvataggio dei soli indirizzi, come prima
-        $this->assertStringContainsString('non-valido', (string) $this->imp()->salva('a@unical.it, non-valido'));
-        $this->assertNull($this->imp()->salva('A@unical.it; b@unical.it'));
-        $this->assertSame(['a@unical.it', 'b@unical.it'], $this->nuove()->indirizzi());
-        $this->assertSame('a@unical.it, b@unical.it', $this->db->valore('SELECT pubblicazioni_email_notifica FROM impostazioni_sistema WHERE id = 1'));
+    }
+
+    public function testGliIndirizziSalvatiPrimaRestanoNelDatabaseMaNonSiLeggonoENonSiCambiano(): void
+    {
+        $this->db->esegui("UPDATE impostazioni_sistema SET pubblicazioni_email_notifica = 'vecchio@unical.it' WHERE id = 1");
+        $this->assertArrayNotHasKey('indirizzi', $this->nuove()->tutte());
+        $this->assertSame(['errori' => [], 'cambi' => []], $this->imp()->aggiorna(['indirizzi' => 'nuovo@unical.it']));
+        $this->assertSame('vecchio@unical.it', $this->db->valore('SELECT pubblicazioni_email_notifica FROM impostazioni_sistema WHERE id = 1'));
     }
 }

@@ -11,12 +11,16 @@ use App\Core\Orologio;
 use App\Infrastructure\Audit\AuditLog;
 
 /**
- * Approvare o respingere una richiesta di pubblicazione (stato «da_approvare»). Niente HTML, niente email (le manda NotifichePubblicazioni, chiamata dalla pagina).
+ * Approvare o respingere una richiesta di pubblicazione (stato «da_approvare») e inoltrare agli operatori quella approvata (stato «da_inoltrare»).
+ * Niente HTML, niente email (le manda NotifichePubblicazioni, chiamata dalla pagina).
  *
  * - Può decidere chi ha un account collegato a una persona della lista «approvatore» (PersonePubblicazioni::eApprovatore): mai chi ha solo l'email giusta.
  * - Basta UN approvatore. La decisione è un solo UPDATE ... WHERE id = ? AND stato = 'da_approvare': se due approvano insieme vince il primo, il secondo
  *   non cambia niente e riceve l'errore «già approvata da X il …» (si rilegge la riga per dirlo). Lo stesso vale se uno approva e l'altro respinge.
  * - Approvata: stato «ricevuta» (che si legge «Approvata»), decisa_da e decisa_il. Respinta: stato «respinta», decisa_da, decisa_il e il motivo (obbligatorio, al massimo 1000 caratteri).
+ * - Se la lista «Chi inoltra agli operatori» ha almeno una persona con un account, la richiesta approvata nasce invece «da_inoltrare» (statoDopoApprovazione): una
+ *   di quelle persone la inoltra (inoltra), con una nota facoltativa, e diventa «ricevuta»; inoltrata_da, inoltrata_il e inoltro_nota dicono chi, quando e cosa ha scritto.
+ *   Stesso schema della decisione: un solo UPDATE ... WHERE stato = 'da_inoltrare', chi arriva secondo riceve «già inoltrata da X il …». Chi inoltra non può respingere.
  * - Ogni decisione lascia una riga nel registro (log_attivita, AuditLog) con id e titolo della richiesta, dove la legge anche RegistroModifiche.
  */
 final class ApprovazionePubblicazioni
@@ -50,6 +54,97 @@ final class ApprovazionePubblicazioni
     public function contaDaApprovare(): int
     {
         return (int) $this->db->valore("SELECT COUNT(*) FROM pubblicazioni WHERE stato = 'da_approvare'");
+    }
+
+    /** @param array<string, mixed>|null $utente la riga di utenti */
+    public function puoInoltrare(?array $utente): bool
+    {
+        return $this->persone->eInoltro($utente);
+    }
+
+    /** Quante richieste approvate aspettano di essere inoltrate agli operatori (il numero su «Il mio lavoro» di chi inoltra). */
+    public function contaDaInoltrare(): int
+    {
+        return (int) $this->db->valore("SELECT COUNT(*) FROM pubblicazioni WHERE stato = 'da_inoltrare'");
+    }
+
+    /** Lo stato di una richiesta appena approvata, senza database: «da_inoltrare» solo se qualcuno può inoltrarla, altrimenti subito agli operatori. */
+    public static function statoDopoApprovazione(int $inoltratoriConAccount): string
+    {
+        return $inoltratoriConAccount > 0 ? 'da_inoltrare' : 'ricevuta';
+    }
+
+    /** I nomi di chi può inoltrare (in lista e con un account), per «In attesa che X la inoltri». @return list<string> */
+    public function chiPuoInoltrare(): array
+    {
+        return array_values(array_map(
+            static fn (array $x): string => $x['nominativo'],
+            array_filter($this->persone->elenco('inoltro'), static fn (array $x): bool => $x['account'])
+        ));
+    }
+
+    /**
+     * Inoltra agli operatori una richiesta «da_inoltrare» (diventa «ricevuta»), con una nota facoltativa che finisce nella loro email.
+     *
+     * @param array<string, mixed> $utente la riga di utenti di chi inoltra
+     */
+    public function inoltra(int $id, array $utente, string $nota): Esito
+    {
+        if (!$this->puoInoltrare($utente)) {
+            return Esito::errore('Non sei tra le persone che inoltrano le richieste agli operatori.');
+        }
+        $nota = trim(str_replace("\r\n", "\n", $nota));
+        if (mb_strlen($nota) > Costanti::MAX_NOTA_INOLTRO) {
+            return Esito::errore('La nota è troppo lunga (massimo ' . Costanti::MAX_NOTA_INOLTRO . ' caratteri).');
+        }
+        $p = $this->db->riga('SELECT id, titolo FROM pubblicazioni WHERE id = ?', [$id]);
+        if ($p === null) {
+            return Esito::errore('La richiesta non esiste più.');
+        }
+        $uid = (int) $utente['id'];
+        // un solo aggiornamento: chi arriva secondo trova lo stato già cambiato e non scrive niente
+        $n = $this->db->esegui(
+            "UPDATE pubblicazioni SET stato = 'ricevuta', inoltrata_da = ?, inoltrata_il = ?, inoltro_nota = ? WHERE id = ? AND stato = 'da_inoltrare'",
+            [$uid, $this->orologio->adesso()->format('Y-m-d H:i:s'), $nota, $id]
+        );
+        if ($n < 0) {
+            return Esito::errore('Non è stato possibile inoltrare la richiesta: riprova tra qualche minuto.');
+        }
+        if ($n === 0) {
+            return Esito::errore($this->giaInoltrata($id));
+        }
+        $this->audit->registra($uid, 'Richieste di pubblicazione: inoltrata agli operatori', ['id' => $id, 'titolo' => (string) $p['titolo']] + ($nota !== '' ? ['nota' => $nota] : []), $this->client->ip() ?? 'Sconosciuto');
+
+        return Esito::ok('Richiesta inoltrata agli operatori.');
+    }
+
+    /**
+     * Chi ha inoltrato, quando e con che nota.
+     *
+     * @return array{chi: string, quando: string, nota: string}|null null se la richiesta non è stata inoltrata
+     */
+    public function inoltro(int $id): ?array
+    {
+        $r = $this->db->riga(
+            "SELECT p.inoltrata_il, p.inoltro_nota, TRIM(CONCAT(COALESCE(u.nome, ''), ' ', COALESCE(u.cognome, ''))) AS chi
+             FROM pubblicazioni p LEFT JOIN utenti u ON u.id = p.inoltrata_da WHERE p.id = ? AND p.inoltrata_il IS NOT NULL",
+            [$id]
+        );
+
+        return $r === null ? null : ['chi' => (string) $r['chi'] !== '' ? (string) $r['chi'] : 'un operatore', 'quando' => (string) $r['inoltrata_il'], 'nota' => (string) $r['inoltro_nota']];
+    }
+
+    /** «Questa richiesta è già stata inoltrata da X il …»: la riga si rilegge dopo l'aggiornamento a vuoto. */
+    private function giaInoltrata(int $id): string
+    {
+        $i = $this->inoltro($id);
+        if ($i !== null) {
+            return 'Questa richiesta è già stata inoltrata da ' . $i['chi'] . ' il ' . date('d/m/Y \a\l\l\e H:i', (int) strtotime($i['quando'])) . '.';
+        }
+        $r = $this->db->riga('SELECT stato FROM pubblicazioni WHERE id = ?', [$id]);
+
+        return $r === null ? 'La richiesta non esiste più.'
+            : 'Questa richiesta non è da inoltrare (è ' . mb_strtolower(Costanti::STATI[(string) $r['stato']] ?? (string) $r['stato']) . ').';
     }
 
     /**
@@ -134,7 +229,7 @@ final class ApprovazionePubblicazioni
         // un solo aggiornamento: chi arriva secondo trova lo stato già cambiato e non scrive niente
         $n = $this->db->esegui(
             "UPDATE pubblicazioni SET stato = ?, decisa_da = ?, decisa_il = ?, respinta_motivo = ? WHERE id = ? AND stato = 'da_approvare'",
-            [$approva ? 'ricevuta' : 'respinta', $uid, $adesso, $motivo, $id]
+            [$approva ? self::statoDopoApprovazione($this->persone->inoltratoriConAccount()) : 'respinta', $uid, $adesso, $motivo, $id]
         );
         if ($n < 0) {
             return Esito::errore('Non è stato possibile salvare la decisione: riprova tra qualche minuto.');

@@ -12,7 +12,7 @@ final class EsportazioneMonitoraggioTest extends TestCase
 {
     /**
      * Le celle della prima riga di «DiBEST_Tabella di monitoraggio.xlsx» (materiali/pubblicazioni/), copiate carattere per carattere
-     * (spazi doppi e finali compresi), colonne A–V.
+     * (spazi doppi e finali compresi), colonne A–V. La H «Breve descrizione» il portale non la esporta più (03/12/2026).
      */
     private const EXCEL = [
         'A' => 'Data svolgimento ',
@@ -45,23 +45,29 @@ final class EsportazioneMonitoraggioTest extends TestCase
         $r = array_fill_keys(ColonneMonitoraggio::chiavi(), null);
 
         return array_merge($r, [
-            'id' => 1, 'nel_monitoraggio' => 1, 'stato' => 'lavorazione', 'data_evento' => '2026-12-05', 'richiedente' => 'Rossi Maria',
-            'titolo' => 'Notte dei ricercatori', 'sottotitolo' => 'Laboratori aperti', 'descrizione' => '<p>Una serata di <strong>laboratori</strong> &amp; giochi.</p><p>Per tutti</p>',
+            'id' => 1, 'nel_monitoraggio' => 1, 'stato' => 'lavorazione', 'inviata_il' => '2026-11-19 15:42:07', 'data_evento' => '2026-12-05', 'richiedente' => 'Rossi Maria',
+            'titolo' => 'Notte dei ricercatori', 'sottotitolo' => 'Laboratori aperti', 'contenuto' => '<p>Il testo completo.</p>', 'descrizione' => '<p>Una serata di <strong>laboratori</strong> &amp; giochi.</p><p>Per tutti</p>',
             'modalita' => 'mista', 'd_url_pubblicazione' => 'https://dibest.unical.it/n/1', 'l_dest_cittadinanza' => 'SI', 'v_n_partecipanti' => '120',
         ], $cambi);
     }
 
-    public function testVentiquattroColonneConLeIntestazioniDellExcelNelloStessoOrdine(): void
+    public function testVenticinqueColonneConLeIntestazioniDellExcelNelloStessoOrdine(): void
     {
         $t = EsportazioneMonitoraggio::tabella([]);
-        $this->assertCount(24, $t['intestazioni']);
-        $attese = array_values(self::EXCEL);
+        $this->assertCount(25, $t['intestazioni']);
+        $excel = self::EXCEL;
+        unset($excel['H']);                                       // la colonna tolta
+        $attese = array_values($excel);
         $attese[6] = 'Titolo iniziativa';                         // G: l'unica intestazione diversa dall'Excel (decisa il 19/11/2026)
-        array_splice($attese, 7, 0, ['Sottotitolo iniziativa']);  // subito dopo G
+        array_splice($attese, 7, 0, ['Sottotitolo iniziativa', 'Contenuto']);  // subito dopo G
         $attese[] = 'Stato';                                      // in fondo, dopo V
+        array_unshift($attese, 'Data richiesta');                 // in testa, prima di «Data svolgimento»
         $this->assertSame($attese, $t['intestazioni']);
         $this->assertSame('Stato', end($t['intestazioni']));
-        $this->assertSame(self::EXCEL['V'], $t['intestazioni'][22]);
+        $this->assertSame(self::EXCEL['V'], $t['intestazioni'][23]);
+        $this->assertNotContains('Breve descrizione', $t['intestazioni']);
+        $this->assertNotContains('H', array_column(ColonneMonitoraggio::tutte(), 'lettera'));
+        $this->assertNull(ColonneMonitoraggio::perChiave('descrizione'));
         // le lettere della scheda corrispondono alle colonne dell'Excel (tranne il nome di G)
         foreach (ColonneMonitoraggio::tutte() as $c) {
             if ($c['lettera'] !== '' && $c['lettera'] !== 'G') {
@@ -70,6 +76,8 @@ final class EsportazioneMonitoraggioTest extends TestCase
         }
         $this->assertSame('Titolo iniziativa', ColonneMonitoraggio::perChiave('titolo')['intestazione']);
         $this->assertCount(17, ColonneMonitoraggio::colonneOperatori());
+        $d = ColonneMonitoraggio::perChiave('inviata_il');
+        $this->assertSame(['', '', false, 'testo'], [$d['lettera'], $d['a_cura_di'], $d['operatori'], $d['tipo']]);
     }
 
     public function testSoloLeRigheNelMonitoraggio(): void
@@ -80,19 +88,22 @@ final class EsportazioneMonitoraggioTest extends TestCase
             $this->riga(['id' => 3, 'titolo' => 'Anche dentro', 'nel_monitoraggio' => '1']),
         ]);
         $this->assertCount(2, $t['righe']);
-        $this->assertSame(['Dentro', 'Anche dentro'], array_column($t['righe'], 6));
+        $this->assertSame(['Dentro', 'Anche dentro'], array_column($t['righe'], array_search('titolo', ColonneMonitoraggio::chiavi(), true)));
     }
 
-    public function testCelleDateDescrizioneEModalita(): void
+    public function testCelleDateContenutoEModalita(): void
     {
         $r = EsportazioneMonitoraggio::tabella([$this->riga()])['righe'][0];
-        $this->assertCount(24, $r);
+        $this->assertCount(25, $r);
+        $this->assertNotContains('Una serata di laboratori & giochi. Per tutti', $r, 'la descrizione di una richiesta di prima non va nel file');
+        $this->assertSame('19/11/2026', $r[0], 'la data della richiesta in testa, solo il giorno');
         $this->assertSame('In lavorazione', end($r), 'lo stato in parole in fondo');
         $chiavi = array_flip(ColonneMonitoraggio::chiavi());
         $this->assertSame('05/12/2026', $r[$chiavi['data_evento']]);
         $this->assertSame('Rossi Maria', $r[$chiavi['richiedente']]);
         $this->assertSame('Laboratori aperti', $r[$chiavi['sottotitolo']]);
-        $this->assertSame('Una serata di laboratori & giochi. Per tutti', $r[$chiavi['descrizione']]);
+        $this->assertSame('Il testo completo.', $r[$chiavi['contenuto']], 'il contenuto esce senza formattazione');
+        $this->assertSame($chiavi['sottotitolo'] + 1, $chiavi['contenuto']);
         $this->assertSame('Mista', $r[$chiavi['modalita']]);
         $this->assertSame('SI', $r[$chiavi['l_dest_cittadinanza']]);
         $this->assertSame('120', $r[$chiavi['v_n_partecipanti']]);

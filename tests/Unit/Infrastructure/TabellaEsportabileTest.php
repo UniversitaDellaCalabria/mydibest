@@ -56,6 +56,13 @@ final class TabellaEsportabileTest extends TestCase
         $this->assertMatchesRegularExpression('/MediaBox\s*\[\s*0\s+0\s+595/', $this->tabella(3)->pdf());
     }
 
+    public function testPdfInA3SoloSeRichiesto(): void
+    {
+        $t = static fn (int $colonne, string ...$pagina): string => (new TabellaEsportabile('Prova', array_fill(0, $colonne, 'Col'), [array_fill(0, $colonne, 'x')], '', [], ...$pagina))->pdf();
+        $this->assertMatchesRegularExpression('/MediaBox\s*\[\s*0\s+0\s+1190(\.\d+)?\s+841/', $t(6, 'A3'), 'A3 in orizzontale');
+        $this->assertMatchesRegularExpression('/MediaBox\s*\[\s*0\s+0\s+841(\.\d+)?\s+595/', $t(6), 'di partenza resta A4');
+    }
+
     public function testRigheConChiaviTestualiVannoBene(): void
     {
         $t = new TabellaEsportabile('Con chiavi', ['A', 'B'], ['CSTF00003C' => ['uno', 'due'], 'altra' => ['tre', 'quattro']]);

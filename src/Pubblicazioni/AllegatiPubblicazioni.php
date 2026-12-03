@@ -11,7 +11,8 @@ use App\Infrastructure\Storage\Upload;
  * Allegati delle richieste di pubblicazione, con lo stesso sistema delle pratiche (AllegatiPratiche): fino a 10 MB, tipo controllato sul contenuto
  * del file (finfo) oltre che sull'estensione, nome casuale, cartella bloccata al web (si scaricano solo dalle pagine del portale).
  * «locandina» = il file principale della richiesta (uno solo, PDF, JPG o PNG: da v146 è obbligatorio); «allegato» = altri file PDF, JPG o PNG (brochure…);
- * «immagine» = solo JPG o PNG (anteprima della notizia).
+ * «immagine» = solo JPG o PNG (anteprima della notizia); «social» (v160) = la copertina per i social, un JPEG 1080×1350 che fa il portale (salvaCopertina) da un'immagine
+ * JPG o PNG: il file caricato non si conserva.
  *
  * $soloFileCaricati = false serve solo alle prove automatiche: accetta file che non arrivano da un modulo web (li copia invece di spostarli).
  */
@@ -24,6 +25,7 @@ final class AllegatiPubblicazioni
         'locandina' => [['pdf', 'jpg', 'jpeg', 'png'], ['application/pdf', 'image/jpeg', 'image/png']],
         'allegato' => [['pdf', 'jpg', 'jpeg', 'png'], ['application/pdf', 'image/jpeg', 'image/png']],
         'immagine' => [['jpg', 'jpeg', 'png'], ['image/jpeg', 'image/png']],
+        'social' => [['jpg', 'jpeg', 'png'], ['image/jpeg', 'image/png']],
     ];
 
     /** Il tipo che il contenuto deve avere per ogni estensione. */
@@ -55,7 +57,7 @@ final class AllegatiPubblicazioni
     {
         [$estensioni, $mime] = self::TIPI[$tipo] ?? self::TIPI['immagine'];
         $nome = (string) ($file['name'] ?? '');
-        $ammessi = $tipo === 'immagine' ? 'JPG o PNG' : 'PDF, JPG o PNG';
+        $ammessi = in_array('pdf', $estensioni, true) ? 'PDF, JPG o PNG' : 'JPG o PNG';
         $err = (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE);
         $troppoGrande = static fn (): string => "«{$nome}»: il file è troppo grande (massimo " . ($limiti ?? LimitiCaricamento::dalServer())->fileMaxInParole() . ').';
         if (in_array($err, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true) || (int) ($file['size'] ?? 0) > self::MAX_BYTE) {
@@ -127,6 +129,16 @@ final class AllegatiPubblicazioni
         $nome = bin2hex(random_bytes(16)) . '.' . strtolower(pathinfo((string) $file['name'], PATHINFO_EXTENSION));
 
         return @copy((string) $file['tmp_name'], $dir . $nome) ? $this->cartella . $nome : null;
+    }
+
+    /** Fa la copertina per i social dall'immagine $sorgente nella cartella protetta: percorso relativo alla radice del sito, null se non riesce. */
+    public function salvaCopertina(string $sorgente, CopertinaSocial $copertina): ?string
+    {
+        $dir = $this->sito->radice() . '/' . $this->cartella;
+        $this->upload->cartellaProtetta($dir, 'Allegati delle richieste di pubblicazione: si scaricano solo dalle pagine del portale');
+        $nome = bin2hex(random_bytes(16)) . '.jpg';
+
+        return $copertina->crea($sorgente, $dir . $nome) ? $this->cartella . $nome : null;
     }
 
     /** Il percorso assoluto del file solo se sta davvero nella cartella degli allegati (null altrimenti o se non c'è). */

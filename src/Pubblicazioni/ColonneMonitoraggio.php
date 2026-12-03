@@ -5,16 +5,21 @@ declare(strict_types=1);
 namespace App\Pubblicazioni;
 
 /**
- * L'elenco UNICO e ordinato delle colonne della «Tabella di monitoraggio» (DiBEST_Tabella di monitoraggio.xlsx, 22 colonne A–V) più due colonne
- * che nell'Excel non ci sono: «Sottotitolo iniziativa», subito dopo la colonna del titolo, e «Stato» (stato della richiesta in parole) in fondo,
- * dopo la V. Tutte le pagine (scheda, elenco) e l'export leggono da qui.
+ * L'elenco UNICO e ordinato delle colonne della «Tabella di monitoraggio» (DiBEST_Tabella di monitoraggio.xlsx, 22 colonne A–V, meno la H) più quattro
+ * colonne che nell'Excel non ci sono: «Data richiesta», in prima posizione (prima della A), «Sottotitolo iniziativa» e «Contenuto», subito dopo la colonna
+ * del titolo, e «Stato» (stato della richiesta in parole) in fondo, dopo la V: 25 in tutto. Tutte le pagine (scheda, elenco) e l'export leggono da qui.
+ *
+ * La H «Breve descrizione» è stata tolta il 03/12/2026 (c'è il Contenuto): le altre colonne tengono le lettere che hanno nell'Excel. Le richieste di
+ * prima conservano la loro descrizione nel database e nella scheda.
+ *
+ * «Data richiesta» è inviata_il (nell'export solo il giorno); per le righe aggiunte a mano è il giorno in cui la riga è stata aggiunta.
  *
  * Le intestazioni sono IDENTICHE alle celle dell'Excel (spazi compresi), con UNA sola eccezione decisa il 19/11/2026: la colonna G, che nell'Excel
  * si chiama «Titolo e sottotitolo iniziativa», qui si chiama «Titolo iniziativa», perché il sottotitolo ha ora la sua colonna. Il colore è il
- * riempimento della cella di intestazione nell'Excel (per Sottotitolo quello del titolo, per Stato un grigio).
+ * riempimento della cella di intestazione nell'Excel (per Sottotitolo e Contenuto quello del titolo, per Stato un grigio).
  *
- * Per ogni colonna: chiave (campo della tabella pubblicazioni), lettera dell'Excel ('' per Sottotitolo e Stato, che nell'Excel non ci sono), intestazione,
- * a_cura_di ('' = la scrive il docente nel form), colore (esadecimale), operatori (true = colonna degli operatori, testo libero) e tipo del campo
+ * Per ogni colonna: chiave (campo della tabella pubblicazioni), lettera dell'Excel ('' per Data richiesta, Sottotitolo, Contenuto e Stato, che
+ * nell'Excel non ci sono), intestazione, a_cura_di ('' = non è di un operatore: la scrive il docente nel form o la mette il portale), colore (esadecimale), operatori (true = colonna degli operatori, testo libero) e tipo del campo
  * nella scheda: 'testo', 'si_no' (tendina SI / NO / vuoto) o 'numero'.
  */
 final class ColonneMonitoraggio
@@ -32,6 +37,7 @@ final class ColonneMonitoraggio
 
     /** @var list<array{0: string, 1: string, 2: string, 3: string, 4: string, 5: bool, 6: string}> chiave, lettera, intestazione, a cura di, colore, operatori, tipo */
     private const COLONNE = [
+        ['inviata_il', '', 'Data richiesta', '', self::VERDE, false, 'testo'],
         ['data_evento', 'A', 'Data svolgimento ', '', self::VERDE, false, 'testo'],
         ['richiedente', 'B', 'Persona che ha richiesto la pubblicazione', '', self::VERDE, false, 'testo'],
         ['c_altri_referenti', 'C', "Altri referenti (interni o esterni all'Unical) (a cura di Floriana Mantovano)", self::FLORIANA, self::GIALLO, true, 'testo'],
@@ -40,7 +46,7 @@ final class ColonneMonitoraggio
         ['f_pubblicazione_social', 'F', 'Pubblicazione social (SI/NO) (a cura di Gianni Giglio)', self::GIANNI, self::GIALLO, true, 'si_no'],
         ['titolo', 'G', 'Titolo iniziativa', '', self::VERDE, false, 'testo'],
         ['sottotitolo', '', 'Sottotitolo iniziativa', '', self::VERDE, false, 'testo'],
-        ['descrizione', 'H', 'Breve descrizione', '', self::VERDE, false, 'testo'],
+        ['contenuto', '', 'Contenuto', '', self::VERDE, false, 'testo'],
         ['modalita', 'I', 'Modalità di svolgimento', '', self::VERDE, false, 'testo'],
         ['j_tipo_iniziativa', 'J', 'Tipo iniziativa (a cura di Floriana Mantovano)', self::FLORIANA, self::GIALLO, true, 'testo'],
         ['k_dimensione_geografica', 'K', 'Dimensione Geografica  (a cura di Floriana Mantovano)', self::FLORIANA, self::GIALLO, true, 'testo'],
@@ -76,7 +82,7 @@ final class ColonneMonitoraggio
         return array_column(self::COLONNE, 0);
     }
 
-    /** @return list<string> le intestazioni nell'ordine dell'export, identiche all'Excel (+ «Sottotitolo») */
+    /** @return list<string> le intestazioni nell'ordine dell'export, identiche all'Excel (+ «Data richiesta», «Sottotitolo», «Contenuto» e «Stato») */
     public static function intestazioni(): array
     {
         return array_column(self::COLONNE, 2);

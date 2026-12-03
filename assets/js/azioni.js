@@ -9,6 +9,8 @@
  *   data-chiudi-finestra           clic              → chiude la finestra
  *   data-seleziona                 clic              → seleziona il testo del campo
  *   data-copia-da="#id"            clic              → seleziona e copia il testo del campo, il pulsante scrive «Copiato»
+ *   data-copia-testo="testo" (+ data-copia-html="html")  clic  → copia il testo negli appunti (con l'HTML anche formattato: incollando in un editor restano
+ *       grassetto e corsivo); il pulsante mostra «Copiato» per 2 secondi e torna com'era. Fuori da https usa execCommand('copy').
  *   data-tinymce-salva             invio del modulo (o clic sul pulsante) → copia il testo dell'editor nel campo
  *   data-no-invio                  invio del modulo  → non invia (la pagina lo gestisce)
  *   data-ferma-click               clic              → non arriva agli elementi sopra (si lega a ogni elemento all'avvio)
@@ -45,6 +47,62 @@
     }
 
     function salvaEditor() { if (window.tinymce && typeof window.tinymce.triggerSave === 'function') { window.tinymce.triggerSave(); } }
+
+    // Il modo vecchio, per le pagine non https e quando navigator.clipboard rifiuta: nell'evento «copy» si mettono il testo e, se c'è, l'HTML
+    function copiaVecchia(testo, html) {
+        var prima = document.activeElement;
+        var a = document.createElement('textarea');
+        a.value = testo || ' ';
+        a.setAttribute('readonly', '');
+        a.style.position = 'fixed';
+        a.style.top = '0';
+        a.style.opacity = '0';
+        document.body.appendChild(a);
+        a.focus();
+        a.select();
+        function metti(ev) {
+            if (!ev.clipboardData) { return; }
+            ev.clipboardData.setData('text/plain', testo);
+            if (html) { ev.clipboardData.setData('text/html', html); }
+            ev.preventDefault();
+        }
+        document.addEventListener('copy', metti);
+        var fatto = false;
+        try { fatto = document.execCommand('copy'); } catch (e) { fatto = false; }
+        document.removeEventListener('copy', metti);
+        a.remove();
+        if (prima && prima.focus) { prima.focus(); }
+        return fatto;
+    }
+
+    function copia(testo, html, fatto) {
+        function ripiego() { if (copiaVecchia(testo, html)) { fatto(); } }
+        if (!navigator.clipboard || !window.isSecureContext) { ripiego(); return; }
+        if (html && window.ClipboardItem && navigator.clipboard.write) {
+            var voce = new window.ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([testo], { type: 'text/plain' }) });
+            navigator.clipboard.write([voce]).then(fatto, ripiego);
+        } else if (html) {
+            ripiego(); // senza ClipboardItem il modo vecchio è l'unico che porta anche la formattazione
+        } else {
+            navigator.clipboard.writeText(testo).then(fatto, ripiego);
+        }
+    }
+
+    // «Copiato» per 2 secondi, poi il pulsante torna com'era (icona e nome compresi), anche se nel frattempo è stato premuto di nuovo
+    function copiato(el) {
+        if (el.copiaTimer) {
+            window.clearTimeout(el.copiaTimer);
+        } else {
+            el.copiaPrima = { html: el.innerHTML, nome: el.getAttribute('aria-label') };
+        }
+        el.innerHTML = '<i class="fa fa-check me-1" aria-hidden="true"></i>Copiato';
+        if (el.copiaPrima.nome !== null) { el.setAttribute('aria-label', 'Copiato'); }
+        el.copiaTimer = window.setTimeout(function () {
+            el.innerHTML = el.copiaPrima.html;
+            if (el.copiaPrima.nome !== null) { el.setAttribute('aria-label', el.copiaPrima.nome); }
+            el.copiaTimer = 0;
+        }, 2000);
+    }
 
     // Funzioni chiamate dagli attributi data-on-*: un ascoltatore per tipo di evento
     ['click', 'change', 'input', 'keyup'].forEach(function (tipo) {
@@ -83,6 +141,11 @@
         if ((el = t.closest('[data-stampa]'))) { window.print(); return; }
         if ((el = t.closest('[data-chiudi-finestra]'))) { window.close(); return; }
         if ((el = t.closest('[data-seleziona]'))) { if (el.select) { el.select(); } return; }
+        if ((el = t.closest('[data-copia-testo]'))) {
+            var bottone = el;
+            copia(bottone.getAttribute('data-copia-testo'), bottone.getAttribute('data-copia-html'), function () { copiato(bottone); });
+            return;
+        }
         if ((el = t.closest('[data-copia-da]'))) {
             var campo = elemento(el.getAttribute('data-copia-da'));
             if (campo) {

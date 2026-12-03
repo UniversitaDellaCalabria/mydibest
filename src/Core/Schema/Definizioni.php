@@ -687,35 +687,38 @@ final class Definizioni
         // v127: richieste di pubblicazione dei docenti e tabella di monitoraggio (src/Pubblicazioni). Una riga = una richiesta del form (origine «form»,
         // utente_id del docente) o una riga a mano dal pannello (origine «manuale», utente_id NULL). La richiesta entra nella tabella di monitoraggio
         // (il file Excel) solo quando un operatore la invia: nel_monitoraggio = 1 con monitoraggio_dal/da. I campi del docente (data_evento = colonna A,
-        // titolo = G, descrizione = H in HTML semplice, modalita = I, per_* = caselle spuntate) non si modificano; le colonne degli operatori
+        // titolo = G, descrizione = la «Breve descrizione» tolta il 03/12/2026 (la hanno solo le richieste di prima), modalita = I, per_* = caselle spuntate) non si modificano; le colonne degli operatori
         // (c_… v_…, testo libero) hanno la lettera della colonna dell'Excel (ColonneMonitoraggio). I file stanno in uploads/pubblicazioni/ (bloccata al web).
         'pubblicazioni' => "CREATE TABLE IF NOT EXISTS pubblicazioni (
             id INT AUTO_INCREMENT PRIMARY KEY, utente_id INT DEFAULT NULL, richiedente VARCHAR(200) NOT NULL DEFAULT '', origine VARCHAR(10) NOT NULL DEFAULT 'form',
             stato VARCHAR(12) NOT NULL DEFAULT 'ricevuta', inviata_il DATETIME DEFAULT CURRENT_TIMESTAMP, modificata_il DATETIME DEFAULT NULL, modificata_da INT DEFAULT NULL,
             nel_monitoraggio TINYINT(1) NOT NULL DEFAULT 0, monitoraggio_dal DATETIME DEFAULT NULL, monitoraggio_da INT DEFAULT NULL,
             data_evento DATE DEFAULT NULL, url_docente VARCHAR(1000) NOT NULL DEFAULT '', altri_link_docente TEXT DEFAULT NULL,
-            titolo VARCHAR(300) NOT NULL DEFAULT '', sottotitolo VARCHAR(100) NOT NULL DEFAULT '', descrizione TEXT DEFAULT NULL, modalita VARCHAR(10) NOT NULL DEFAULT '',
+            titolo VARCHAR(300) NOT NULL DEFAULT '', sottotitolo VARCHAR(100) NOT NULL DEFAULT '', contenuto MEDIUMTEXT DEFAULT NULL, descrizione TEXT DEFAULT NULL, modalita VARCHAR(10) NOT NULL DEFAULT '',
             per_cittadinanza TINYINT(1) NOT NULL DEFAULT 0, per_studenti TINYINT(1) NOT NULL DEFAULT 0, per_docenti TINYINT(1) NOT NULL DEFAULT 0, per_pta TINYINT(1) NOT NULL DEFAULT 0,
             note TEXT DEFAULT NULL, tag VARCHAR(500) NOT NULL DEFAULT '', data_inizio_pubblicazione DATE DEFAULT NULL,
+            social TINYINT(1) DEFAULT NULL, social_testo TEXT DEFAULT NULL,
             c_altri_referenti TEXT DEFAULT NULL, d_url_pubblicazione TEXT DEFAULT NULL, e_url_altre_pagine TEXT DEFAULT NULL, f_pubblicazione_social TEXT DEFAULT NULL,
             j_tipo_iniziativa TEXT DEFAULT NULL, k_dimensione_geografica TEXT DEFAULT NULL, l_dest_cittadinanza TEXT DEFAULT NULL, m_ind_dibest_01 TEXT DEFAULT NULL,
             n_ind_dibest_02 TEXT DEFAULT NULL, o_piattaforma_pe TEXT DEFAULT NULL, p_dest_studenti TEXT DEFAULT NULL, q_dest_docenti TEXT DEFAULT NULL, r_dest_pta TEXT DEFAULT NULL,
             s_ind_dibest_03 TEXT DEFAULT NULL, t_ind_dibest_04 TEXT DEFAULT NULL, u_produzione_locandina TEXT DEFAULT NULL, v_n_partecipanti TEXT DEFAULT NULL,
             campi_extra_json TEXT DEFAULT NULL, colonne_extra_json TEXT DEFAULT NULL,
             decisa_da INT DEFAULT NULL, decisa_il DATETIME DEFAULT NULL, respinta_motivo VARCHAR(1000) NOT NULL DEFAULT '',
+            inoltrata_da INT DEFAULT NULL, inoltrata_il DATETIME DEFAULT NULL, inoltro_nota VARCHAR(1000) NOT NULL DEFAULT '',
             INDEX idx_stato (stato), INDEX idx_monitoraggio (nel_monitoraggio), INDEX idx_data_evento (data_evento), INDEX idx_utente (utente_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         // v146: l'approvazione. Una sola coppia di colonne per chi ha deciso, che ha approvato O respinto (lo dice lo stato: «da_approvare» → «ricevuta», che si legge «Approvata»,
         // oppure «respinta» con il motivo in respinta_motivo): decisa_da = utenti.id, decisa_il = quando. Le richieste di prima restano «ricevuta» con decisa_* vuote = approvate
         // prima che ci fosse l'approvazione. Sono scelte NON approvata_*: due coppie dicevano la stessa cosa e una sarebbe rimasta sempre vuota.
-        // v127: i file di una richiesta di pubblicazione: «locandina» (v146: una sola, PDF, JPG o PNG), «allegato» (PDF, JPG o PNG) o «immagine» (JPG o PNG); si cancellano con la richiesta
+        // v127: i file di una richiesta di pubblicazione: «locandina» (v146: una sola, PDF, JPG o PNG), «allegato» (PDF, JPG o PNG), «immagine» (JPG o PNG) o «social» (v160: la
+        // copertina JPEG 1080×1350 fatta dal portale); si cancellano con la richiesta
         'pubblicazioni_allegati' => "CREATE TABLE IF NOT EXISTS pubblicazioni_allegati (
             id INT AUTO_INCREMENT PRIMARY KEY, pubblicazione_id INT NOT NULL, tipo VARCHAR(10) NOT NULL DEFAULT 'allegato', nome_originale VARCHAR(255) NOT NULL DEFAULT '',
             percorso VARCHAR(255) NOT NULL DEFAULT '', dimensione INT NOT NULL DEFAULT 0, caricato_il DATETIME DEFAULT CURRENT_TIMESTAMP,
             INDEX idx_pubblicazione (pubblicazione_id),
             CONSTRAINT fk_pubblicazioni_allegati FOREIGN KEY (pubblicazione_id) REFERENCES pubblicazioni (id) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
-        // v146: le tre liste di persone dell'approvazione, scelte dall'anagrafe di Ateneo (personale_ateneo): ruolo = approvatore | ufficio | conoscenza. L'email NON si copia: si legge ogni
+        // v146: le liste di persone dell'approvazione, scelte dall'anagrafe di Ateneo (personale_ateneo): ruolo = approvatore | inoltro (v159) | ufficio | conoscenza. L'email NON si copia: si legge ogni
         // volta dall'anagrafe. Il permesso di approvare vale per l'account con utenti.persona_id uguale a persona_id. Il nominativo è copiato solo per mostrarlo anche se la persona esce dall'anagrafe.
         'pubblicazioni_persone' => "CREATE TABLE IF NOT EXISTS pubblicazioni_persone (
             id INT AUTO_INCREMENT PRIMARY KEY, ruolo VARCHAR(12) NOT NULL, persona_id VARCHAR(80) NOT NULL, nominativo VARCHAR(200) NOT NULL DEFAULT '',
@@ -1410,6 +1413,15 @@ final class Definizioni
             'decisa_da'          => 'ADD COLUMN decisa_da INT DEFAULT NULL',
             'decisa_il'          => 'ADD COLUMN decisa_il DATETIME DEFAULT NULL',
             'respinta_motivo'    => "ADD COLUMN respinta_motivo VARCHAR(1000) NOT NULL DEFAULT ''",
+            // v158: il campo «Contenuto» della richiesta (il testo completo della notizia, HTML semplice come la descrizione); le richieste di prima non ce l'hanno
+            'contenuto'          => 'ADD COLUMN contenuto MEDIUMTEXT DEFAULT NULL AFTER sottotitolo',
+            // v159: chi ha inoltrato agli operatori la richiesta approvata (stato «da_inoltrare» → «ricevuta»), quando e con che nota; vuote se il passaggio non c'è stato
+            'inoltrata_da'       => 'ADD COLUMN inoltrata_da INT DEFAULT NULL',
+            'inoltrata_il'       => 'ADD COLUMN inoltrata_il DATETIME DEFAULT NULL',
+            'inoltro_nota'       => "ADD COLUMN inoltro_nota VARCHAR(1000) NOT NULL DEFAULT ''",
+            // v160: «Da pubblicare sui social?» (NULL = richieste di prima e righe a mano, 1 = sì, 0 = no) e il testo per i social; la copertina è un allegato di tipo «social»
+            'social'             => 'ADD COLUMN social TINYINT(1) DEFAULT NULL',
+            'social_testo'       => 'ADD COLUMN social_testo TEXT DEFAULT NULL',
         ],
         'pubblicazioni_campi' => [
             'tipo'               => 'ADD COLUMN tipo VARCHAR(20) DEFAULT NULL',
@@ -1425,7 +1437,7 @@ final class Definizioni
             // v133: l'ultimo numero dato a un campo nuovo (x_<n>) e a una colonna nuova (y_<n>) della Richiesta di pubblicazione: le chiavi non si riusano mai, nemmeno dopo aver eliminato
             'pubblicazioni_ultimo_x' => "ADD COLUMN pubblicazioni_ultimo_x SMALLINT NOT NULL DEFAULT 0",
             'pubblicazioni_ultimo_y' => "ADD COLUMN pubblicazioni_ultimo_y SMALLINT NOT NULL DEFAULT 0",
-            // v127: chi riceve le richieste di pubblicazione dei docenti (più indirizzi separati da virgola; App\Pubblicazioni\ImpostazioniPubblicazioni)
+            // v127: gli indirizzi che ricevevano le richieste di pubblicazione. Non si usa più (le email vanno alle liste di persone): la colonna e il valore restano
             'pubblicazioni_email_notifica' => "ADD COLUMN pubblicazioni_email_notifica VARCHAR(500) NOT NULL DEFAULT 'comunicazione.dibest@unical.it'",
             // v131: le altre impostazioni della Richiesta di pubblicazione (App\Pubblicazioni\ImpostazioniPubblicazioni, scheda «Impostazioni» dell'Amministrazione).
             // I valori di partenza sono quelli di prima (stessi limiti, stessi testi, sempre aperta), tranne chi può inviare: docenti e, da ora, anche il PTA
@@ -1438,6 +1450,10 @@ final class Definizioni
                 "UPDATE impostazioni_sistema SET pubblicazioni_testo_dopo_invio = '" . str_replace("'", "''", \App\Pubblicazioni\ImpostazioniPubblicazioni::INIZIALI['testo_dopo_invio']) . "' WHERE pubblicazioni_testo_dopo_invio IS NULL"],
             'pubblicazioni_max_sottotitolo' => "ADD COLUMN pubblicazioni_max_sottotitolo SMALLINT NOT NULL DEFAULT 75",
             'pubblicazioni_max_descrizione' => "ADD COLUMN pubblicazioni_max_descrizione SMALLINT NOT NULL DEFAULT 170",
+            // v158: quanti caratteri può avere il campo «Contenuto» della richiesta (testo senza formattazione)
+            'pubblicazioni_max_contenuto' => "ADD COLUMN pubblicazioni_max_contenuto SMALLINT NOT NULL DEFAULT 3000",
+            // v160: quanti caratteri può avere il «Testo per i social»
+            'pubblicazioni_max_social_testo' => "ADD COLUMN pubblicazioni_max_social_testo SMALLINT NOT NULL DEFAULT 500",
             'pubblicazioni_max_allegati' => "ADD COLUMN pubblicazioni_max_allegati TINYINT NOT NULL DEFAULT 10",
             'pubblicazioni_max_immagini' => "ADD COLUMN pubblicazioni_max_immagini TINYINT NOT NULL DEFAULT 10",
             'pubblicazioni_allegati_obbligatori' => "ADD COLUMN pubblicazioni_allegati_obbligatori TINYINT(1) NOT NULL DEFAULT 0",

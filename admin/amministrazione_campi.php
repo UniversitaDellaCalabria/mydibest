@@ -535,7 +535,7 @@ $riga_cn_html = static function (array $r, array $posti, string $errore) use ($h
                         </select>
                     </div>
                 <?php else: ?>
-                    <div class="col-sm-6 col-lg-5 d-flex align-items-end"><span class="small text-secondary"><i class="fa fa-lock me-1" aria-hidden="true"></i>La scrive chi invia la richiesta: il tipo non si cambia.</span></div>
+                    <div class="col-sm-6 col-lg-5 d-flex align-items-end"><span class="small text-secondary"><i class="fa fa-lock me-1" aria-hidden="true"></i><?php echo $k === 'inviata_il' ? 'La mette il portale' : 'La scrive chi invia la richiesta'; ?>: il tipo non si cambia.</span></div>
                 <?php endif; ?>
                 <div class="col-sm-2 col-lg-1">
                     <label class="form-label small fw-bold mb-1" for="<?php echo $h($id_cp); ?>_colore">Colore</label>

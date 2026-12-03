@@ -120,8 +120,8 @@ final class CampiAggiuntiTest extends DatabaseDiProva
     {
         return array_merge([
             'data_evento' => '2026-12-05', 'url_docente' => 'https://www.unical.it/eventi/notte', 'altri_link_docente' => '',
-            'titolo' => 'Notte dei ricercatori', 'sottotitolo' => 'Laboratori aperti', 'descrizione' => '<p>Una serata di <b>laboratori</b>.</p>',
-            'modalita' => 'presenza', 'per_cittadinanza' => '1', 'note' => 'nessuna', 'tag' => 'DIBEST, notizie', 'data_inizio_pubblicazione' => '2026-11-20',
+            'titolo' => 'Notte dei ricercatori', 'sottotitolo' => 'Laboratori aperti', 'contenuto' => '<p>Il testo completo.</p>', 'descrizione' => '<p>Una serata di <b>laboratori</b>.</p>',
+            'modalita' => 'presenza', 'per_cittadinanza' => '1', 'note' => 'nessuna', 'tag' => 'DIBEST, notizie', 'data_inizio_pubblicazione' => '2026-11-20', 'social' => '0',
         ], $cambi);
     }
 
@@ -188,13 +188,13 @@ final class CampiAggiuntiTest extends DatabaseDiProva
         $this->assertSame(['x_1' => 'Avanzato'], json_decode($json, true));
         $this->assertSame('Avanzato', $this->repo()->perId($esito['id'])['x_1'], 'chi legge la riga trova la chiave x_1 come le altre');
 
-        // nell'export: la colonna sta subito dopo quella della descrizione (l'ultimo campo del passo 3), con la sua intestazione
+        // nell'export: la colonna sta subito dopo quella del contenuto (l'ultimo campo del passo 3), con la sua intestazione
         $this->assertTrue($this->servizio()->inviaAlMonitoraggio($esito['id'], self::OPERATORE)->riuscito);
         $cfg = $this->cfg();
         $tab = EsportazioneMonitoraggio::tabella($this->repo()->elenco(), false, $cfg);
         $chiavi = $cfg->chiaviExcel();
         $i = (int) array_search('x_1', $chiavi, true);
-        $this->assertSame((int) array_search('descrizione', $chiavi, true) + 1, $i);
+        $this->assertSame((int) array_search('contenuto', $chiavi, true) + 1, $i);
         $this->assertSame('Livello evento', $tab['intestazioni'][$i]);
         $this->assertSame('Avanzato', $tab['righe'][0][$i]);
         $this->assertCount(count($tab['intestazioni']), $tab['righe'][0]);

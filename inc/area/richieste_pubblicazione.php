@@ -2,7 +2,7 @@
 // Tessera «richieste_pubblicazione» del cruscotto dell'area personale: la include area_personale.php, quindi usa le variabili della pagina ($conn, $user_info…).
 // Per docenti e personale: le richieste di pubblicazione inviate (titolo, data dell'evento, stato in parole; «Pubblicata» è un link se gli operatori hanno scritto
 // l'indirizzo della pagina pubblicata; «In attesa di approvazione», «Approvata» o «Respinta» con il motivo scritto da chi l'ha respinta) e il pulsante «Nuova richiesta».
-// Una richiesta già inviata non si modifica: per correzioni si scrive al primo indirizzo di notifica.
+// Una richiesta già inviata non si modifica: per correzioni si scrive all'ufficio comunicazione (Costanti::EMAIL_PREDEFINITA).
 // Compare solo a chi può inviare la richiesta (ServizioPubblicazioni::puoInviare: «Chi può inviare» delle impostazioni) o ne ha già inviata almeno una;
 // «Nuova richiesta» solo a chi può inviarla e se la procedura è aperta (con la procedura chiusa la tessera lo dice).
 // Disegnata come le altre tessere (stile ui-tessera) ma con il suo corpo, perché area_tessera() scrive i testi senza collegamenti.
@@ -13,7 +13,6 @@ $puo_rp = $app_rp->get(\App\Pubblicazioni\ServizioPubblicazioni::class)->puoInvi
 if (!$puo_rp && !$mie_rp) {
     return;
 }
-$indirizzi_rp = $imp_rp->indirizzi();
 $h_rp = static fn ($s): string => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
 $corto_rp = static fn (string $t, int $n): string => mb_strlen($t) > $n ? rtrim(mb_substr($t, 0, $n)) . '…' : $t;
 
@@ -28,7 +27,8 @@ if (!$mie_rp) {
     }
 } else {
     foreach (array_slice($mie_rp, 0, 5) as $r_rp) {
-        $stato_rp = \App\Pubblicazioni\Costanti::STATI[$r_rp['stato']] ?? (string)$r_rp['stato'];
+        // per chi l'ha inviata «da inoltrare» è già «Approvata»: l'inoltro agli operatori è un passaggio interno
+        $stato_rp = \App\Pubblicazioni\Costanti::STATI[$r_rp['stato'] === 'da_inoltrare' ? 'ricevuta' : $r_rp['stato']] ?? (string)$r_rp['stato'];
         $url_rp = trim((string)($r_rp['d_url_pubblicazione'] ?? ''));
         $parola_rp = ($r_rp['stato'] === 'pubblicata' && \App\Pubblicazioni\RegolePubblicazione::url($url_rp))
             ? '<a href="' . $h_rp($url_rp) . '" target="_blank" rel="noopener noreferrer" class="fw-bold">' . $h_rp($stato_rp) . ' <i class="fa fa-arrow-up-right-from-square" aria-hidden="true"></i></a>'
@@ -45,8 +45,8 @@ if (!$mie_rp) {
     if (count($mie_rp) > 5) {
         echo '<div class="mb-1">… e altre ' . (count($mie_rp) - 5) . '</div>';
     }
-    echo '<div class="small text-secondary mt-2">Una richiesta già inviata non si modifica'
-        . ($indirizzi_rp ? ': per correzioni scrivi a <a href="mailto:' . $h_rp($indirizzi_rp[0]) . '">' . $h_rp($indirizzi_rp[0]) . '</a>' : '') . '.</div>';
+    $ufficio_rp = $h_rp(\App\Pubblicazioni\Costanti::EMAIL_PREDEFINITA);
+    echo '<div class="small text-secondary mt-2">Una richiesta già inviata non si modifica: per correzioni scrivi a <a href="mailto:' . $ufficio_rp . '">' . $ufficio_rp . '</a>.</div>';
 }
 echo '</div>';
 if ($puo_rp && $imp_rp->aperta()) {

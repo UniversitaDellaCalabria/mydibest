@@ -141,7 +141,7 @@ $profili_chi = array_values(array_diff(\App\Auth\Pubblico::PROFILI, [\App\Auth\P
         <legend class="h6 fw-bold mb-2">Limiti</legend>
         <p class="small text-secondary">I caratteri si contano senza formattazione, spazi inclusi: il contatore della pagina e il controllo all'invio usano questi numeri.</p>
         <div class="row g-2">
-            <?php foreach (['max_sottotitolo' => 'Caratteri del sottotitolo', 'max_descrizione' => 'Caratteri della breve descrizione', 'max_allegati' => 'Numero massimo di altri allegati', 'max_immagini' => 'Numero massimo di ulteriori immagini', 'giorni_minimi' => 'Giorni di anticipo'] as $k_l => $t_l):
+            <?php foreach (['max_sottotitolo' => 'Caratteri del sottotitolo', 'max_contenuto' => 'Caratteri del contenuto', 'max_social_testo' => 'Caratteri del testo per i social', 'max_allegati' => 'Numero massimo di altri allegati', 'max_immagini' => 'Numero massimo di ulteriori immagini', 'giorni_minimi' => 'Giorni di anticipo'] as $k_l => $t_l):
                 [$min_l, $max_l] = ImpostazioniPubblicazioni::LIMITI[$k_l]; ?>
             <div class="col-sm-6 col-lg-4">
                 <label class="form-label small fw-bold" for="impPb_<?php echo $h($k_l); ?>"><?php echo $h($t_l); ?></label>
@@ -176,16 +176,17 @@ $ap_attiva = $imp_pb->approvazioneAttiva();
 $ap_account = $persone_pb->approvatoriConAccount();
 $aiuti_pb = [
     'approvatore' => ['fa-stamp', 'Ricevono la richiesta appena inviata e possono approvarla o respingerla (con un motivo): basta uno di loro. Possono approvare solo dopo il primo accesso al portale.'],
-    'ufficio' => ['fa-people-group', 'Ricevono la richiesta approvata, con il collegamento alla scheda. Per lavorarla nel pannello serve la loro abilitazione «Amministrazione · Richieste di pubblicazione».'],
-    'conoscenza' => ['fa-eye', 'Ricevono la richiesta approvata in sola lettura, senza collegamenti: servono solo a tenerli informati.'],
+    'inoltro' => ['fa-share', 'Facoltativa. Se c\'è almeno una persona con un account, la richiesta approvata arriva solo a loro: la controllano e premono «Inoltra agli operatori» nella scheda (basta uno). Solo allora la ricevono «Chi lavora» e «Chi è informato». Serve la loro abilitazione «Amministrazione · Richieste di pubblicazione». Lista vuota: la richiesta approvata va subito agli operatori. Con l\'approvazione spenta questa lista non si usa.'],
+    'ufficio' => ['fa-people-group', 'Ricevono la richiesta approvata (se c\'è «Chi inoltra», dopo l\'inoltro; con l\'approvazione spenta: appena arriva), con il collegamento alla scheda. Per lavorarla nel pannello serve la loro abilitazione «Amministrazione · Richieste di pubblicazione».'],
+    'conoscenza' => ['fa-eye', 'Ricevono la richiesta approvata (se c\'è «Chi inoltra», dopo l\'inoltro) in sola lettura, senza collegamenti: servono solo a tenerli informati.'],
 ];
 ?>
 <section class="card border-0 shadow-sm mb-3" id="impPbApprovazione"><div class="card-body">
     <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-        <h2 class="h5 fw-bold mb-0"><i class="fa fa-user-check me-1" aria-hidden="true"></i>Chi approva, chi lavora, chi è informato</h2>
+        <h2 class="h5 fw-bold mb-0"><i class="fa fa-user-check me-1" aria-hidden="true"></i>Chi approva, chi inoltra, chi lavora, chi è informato</h2>
         <?php echo $ap_attiva ? pn_stato('Approvazione accesa', 'ok', 'fa-toggle-on') : pn_stato('Approvazione spenta', 'spento', 'fa-toggle-off'); ?>
     </div>
-    <p class="small text-secondary mb-3">Le persone si scelgono dall'anagrafe di Ateneo: l'indirizzo email si legge da lì ogni volta, non si scrive qui. Il permesso di approvare vale per l'account collegato alla persona, mai per un indirizzo scritto a mano.</p>
+    <p class="small text-secondary mb-3">Le persone si scelgono dall'anagrafe di Ateneo: l'indirizzo email si legge da lì ogni volta, non si scrive qui. Il permesso di approvare e di inoltrare vale per l'account collegato alla persona, mai per un indirizzo scritto a mano.</p>
 
     <form method="POST" action="<?php echo $h($base); ?>&amp;tab=impostazioni#impPbApprovazione" class="pb-gruppo mb-3">
         <?php csrf_field(); ?>
@@ -204,8 +205,14 @@ $aiuti_pb = [
     <fieldset class="pb-gruppo mb-3" id="impPbLista_<?php echo $h($k_lista); ?>">
         <legend class="h6 fw-bold mb-2"><i class="fa <?php echo $h($ic_lista); ?> me-1" aria-hidden="true"></i><?php echo $h($t_lista); ?> <span class="badge text-bg-secondary"><?php echo count($persone_lista); ?></span></legend>
         <p class="small text-secondary"><?php echo $h($aiuto_lista); ?></p>
+        <?php if ($k_lista === 'ufficio' && !$persone_pb->destinatari('ufficio')): // lista vuota, o nessuno con un'email in anagrafe ?>
+            <div class="alert alert-warning small py-2 mb-2" role="alert" id="impPbNessuno"><i class="fa fa-triangle-exclamation me-1" aria-hidden="true"></i><strong>Nessuno riceverà le richieste.</strong> Aggiungi almeno una persona con un indirizzo email in anagrafe.</div>
+        <?php endif; ?>
+        <?php if ($k_lista === 'inoltro' && $persone_lista && $persone_pb->inoltratoriConAccount() === 0): // senza un account il passaggio non c'è ?>
+            <div class="alert alert-warning small py-2 mb-2" role="alert" id="impPbNessunInoltro"><i class="fa fa-triangle-exclamation me-1" aria-hidden="true"></i><strong>L'inoltro non è attivo.</strong> Nessuna di queste persone è ancora entrata nel portale: le richieste approvate vanno subito agli operatori.</div>
+        <?php endif; ?>
         <?php if (!$persone_lista): ?>
-            <p class="small text-secondary fst-italic mb-2">Nessuna persona<?php echo $k_lista === 'ufficio' ? ': l\'avviso va solo agli indirizzi della parte «Email» qui sopra' : ''; ?>.</p>
+            <p class="small text-secondary fst-italic mb-2">Nessuna persona.</p>
         <?php else: ?>
             <ul class="list-group mb-2">
                 <?php foreach ($persone_lista as $x_p): ?>

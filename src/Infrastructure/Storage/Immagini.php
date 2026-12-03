@@ -53,7 +53,7 @@ final class Immagini
         if ($img === false) {
             return 0;
         }
-        if ($tipo === IMAGETYPE_JPEG && function_exists('exif_read_data')) {
+        if ($tipo === IMAGETYPE_JPEG) {
             $img = $this->raddrizza($img, $percorso);
         }
         [$l, $a] = [imagesx($img), imagesy($img)];
@@ -114,10 +114,21 @@ final class Immagini
         return @imagepng($img, $dove, 9);
     }
 
-    private function raddrizza(\GdImage $img, string $percorso): \GdImage
+    /** Di quanti gradi va girata la foto secondo l'orientamento EXIF scritto dal telefono (0 = com'è, anche senza l'estensione exif). */
+    public function gradiExif(string $percorso): int
     {
+        if (!function_exists('exif_read_data')) {
+            return 0;
+        }
         $o = (int) (@exif_read_data($percorso)['Orientation'] ?? 1);
-        $gradi = [3 => 180, 6 => -90, 8 => 90][$o] ?? 0;
+
+        return [3 => 180, 6 => -90, 8 => 90][$o] ?? 0;
+    }
+
+    /** L'immagine girata come dice l'EXIF del file da cui viene (la stessa se non serve). */
+    public function raddrizza(\GdImage $img, string $percorso): \GdImage
+    {
+        $gradi = $this->gradiExif($percorso);
         if ($gradi !== 0) {
             $r = imagerotate($img, $gradi, 0);
             if ($r !== false) {

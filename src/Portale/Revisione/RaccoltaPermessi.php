@@ -281,9 +281,12 @@ final class RaccoltaPermessi
 
     private function pubblicazioni(): void
     {
-        foreach ($this->db->righe("SELECT persona_id, nominativo, aggiunta_il FROM pubblicazioni_persone WHERE ruolo = 'approvatore'") as $r) {
+        // solo le liste che danno la possibilità di fare qualcosa: chi lavora e chi è informato ricevono soltanto email
+        $liste = ['approvatore' => 'Approva le richieste di pubblicazione', 'inoltro' => 'Inoltra agli operatori le richieste di pubblicazione'];
+        foreach ($this->db->righe("SELECT ruolo, persona_id, nominativo, aggiunta_il FROM pubblicazioni_persone WHERE ruolo IN ('approvatore', 'inoltro')") as $r) {
             $pid = (string) $r['persona_id'];
-            $this->aggiungi("pubbl|approvatore|$pid", $this->accountDi($pid), 'Approva le richieste di pubblicazione', (string) $r['aggiunta_il'], (string) $r['nominativo']);
+            $ruolo = (string) $r['ruolo'];
+            $this->aggiungi("pubbl|$ruolo|$pid", $this->accountDi($pid), $liste[$ruolo], (string) $r['aggiunta_il'], (string) $r['nominativo']);
         }
     }
 

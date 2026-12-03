@@ -107,8 +107,8 @@ final class ConfigurazioneCampiTest extends DatabaseDiProva
     {
         return array_merge([
             'data_evento' => '2026-12-05', 'url_docente' => 'https://www.unical.it/eventi/notte', 'altri_link_docente' => '',
-            'titolo' => 'Notte dei ricercatori', 'sottotitolo' => 'Laboratori aperti', 'descrizione' => '<p>Una serata di <b>laboratori</b>.</p>',
-            'modalita' => 'presenza', 'per_cittadinanza' => '1', 'note' => 'nessuna', 'tag' => 'DIBEST, notizie', 'data_inizio_pubblicazione' => '2026-11-20',
+            'titolo' => 'Notte dei ricercatori', 'sottotitolo' => 'Laboratori aperti', 'contenuto' => '<p>Il testo completo.</p>', 'descrizione' => '<p>Una serata di <b>laboratori</b>.</p>',
+            'modalita' => 'presenza', 'per_cittadinanza' => '1', 'note' => 'nessuna', 'tag' => 'DIBEST, notizie', 'data_inizio_pubblicazione' => '2026-11-20', 'social' => '0',
         ], $cambi);
     }
 
@@ -349,6 +349,24 @@ final class ConfigurazioneCampiTest extends DatabaseDiProva
         $this->assertSame(ColonneMonitoraggio::chiavi()[0], $this->cfg()->chiaviExcel()[0]);
         $this->assertSame(['d_url_pubblicazione', 'f_pubblicazione_social'], array_column($this->righeColonne(), 'chiave'), 'restano solo la colonna rinominata e quella nascosta');
         $this->assertSame([null, null], array_column($this->righeColonne(), 'ordine'), 'l\'ordine di partenza non si salva');
+    }
+
+    public function testDataRichiestaInTestaNellExportConUnOrdineGiaSalvatoENonSiNasconde(): void
+    {
+        $this->rigaNelFile(['titolo' => 'Prima', 'inviata_il' => '2026-11-03 17:30:00']);
+        // le righe che ha nel database chi aveva riordinato quando la colonna non c'era: «Stato» in testa, le altre di seguito
+        $vecchie = array_values(array_diff(ColonneMonitoraggio::chiavi(), ['inviata_il', 'stato']));
+        foreach (array_merge(['stato'], $vecchie) as $i => $k) {
+            $this->db->esegui('INSERT INTO pubblicazioni_colonne (chiave, ordine) VALUES (?, ?)', [$k, $i + 1]);
+        }
+        $this->assertSame(['inviata_il', 'stato', 'data_evento'], array_slice($this->cfg()->chiaviExcel(), 0, 3));
+        $tab = EsportazioneMonitoraggio::tabella($this->repo()->elenco(), false, $this->cfg());
+        $this->assertSame(['Data richiesta', 'Stato'], array_slice($tab['intestazioni'], 0, 2));
+        $this->assertSame(['03/11/2026', 'Pubblicata'], array_slice($tab['righe'][0], 0, 2));
+        // la scheda non può nasconderla
+        $this->assertSame([], $this->cfg()->aggiornaColonne($this->postColonne(['inviata_il' => ['visibile' => false]]))['errori']);
+        $this->assertContains('inviata_il', $this->cfg()->chiaviExcel());
+        $this->assertSame(0, (int) $this->db->righe("SELECT COUNT(*) AS n FROM pubblicazioni_colonne WHERE chiave = 'inviata_il' AND visibile = 0")[0]['n']);
     }
 
     // ───── Torna all'originale ─────

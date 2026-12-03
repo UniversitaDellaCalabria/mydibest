@@ -6,6 +6,7 @@ namespace Tests\Unit\Pubblicazioni;
 
 use App\Pubblicazioni\ColonneMonitoraggio;
 use App\Pubblicazioni\Completamento;
+use App\Pubblicazioni\EsportazioneMonitoraggio;
 use App\Pubblicazioni\RegistroModifiche;
 use App\Pubblicazioni\VistaRichiesta;
 use PHPUnit\Framework\TestCase;
@@ -117,7 +118,7 @@ final class PannelloPubblicazioniTest extends TestCase
     {
         $p = [
             'id' => 7, 'richiedente' => 'Rossi <b>Maria</b>', 'data_evento' => '2026-12-05', 'modalita' => 'online', 'url_docente' => 'https://a.it/x?a=1&b=2',
-            'altri_link_docente' => "https://b.it/1\nhttps://c.it/2", 'titolo' => 'Notte <script>', 'sottotitolo' => 'Sotto', 'descrizione' => '<p>Una <b>serata</b></p>',
+            'altri_link_docente' => "https://b.it/1\nhttps://c.it/2", 'titolo' => 'Notte <script>', 'sottotitolo' => 'Sotto', 'contenuto' => '<p>Tutto il <em>programma</em></p>', 'descrizione' => '<p>Una <b>serata</b></p>',
             'per_cittadinanza' => 1, 'per_studenti' => 0, 'per_docenti' => 1, 'per_pta' => 0, 'tag' => 'a, b', 'data_inizio_pubblicazione' => '2026-11-30', 'note' => 'nessuna',
         ];
         $file = [
@@ -129,7 +130,7 @@ final class PannelloPubblicazioniTest extends TestCase
             $righe[$et] = $val;
         }
         $this->assertSame(
-            ['Richiedente', 'Data dell\'evento', 'Modalità di svolgimento', 'URL', 'URL/Link ad altre pagine', 'Titolo', 'Sottotitolo', 'Breve descrizione', 'Evento rivolto a',
+            ['Richiedente', 'Data dell\'evento', 'Modalità di svolgimento', 'URL', 'URL/Link ad altre pagine', 'Titolo', 'Sottotitolo', 'Contenuto', 'Breve descrizione', 'Evento rivolto a',
                 'Altri allegati', 'Ulteriori immagini', 'Tag', 'Data inizio pubblicazione', 'Note'],
             array_keys($righe)
         );
@@ -145,16 +146,37 @@ final class PannelloPubblicazioniTest extends TestCase
         $this->assertSame('Online', $righe['Modalità di svolgimento']);
         $this->assertSame('Cittadinanza, Docenti', $righe['Evento rivolto a']);
         $this->assertStringContainsString('<b>serata</b>', $righe['Breve descrizione'], 'la descrizione mantiene grassetto e corsivo');
+        $this->assertStringContainsString('<em>programma</em>', $righe['Contenuto'], 'anche il contenuto');
         // senza file: trattino
         $senza = VistaRichiesta::righe($p, []);
-        $this->assertStringContainsString('—', $senza[9][1]);
+        $this->assertStringContainsString('—', $senza[10][1]);
         $this->assertStringNotContainsString('allegato_pubblicazione.php', implode('', array_column($senza, 1)));
+    }
+
+    public function testSoloNelPdfIlContenutoSiAccorciaAUnaParolaIntera(): void
+    {
+        $this->assertSame('breve', EsportazioneMonitoraggio::accorcia('breve', 600));
+        $this->assertSame('uno due', EsportazioneMonitoraggio::accorcia('uno due', 7), 'entro il limite non si tocca');
+        $this->assertSame('uno…', EsportazioneMonitoraggio::accorcia('uno due tre', 6), 'la parola a metà si toglie');
+        $this->assertSame('uno due…', EsportazioneMonitoraggio::accorcia('uno due tre', 7), 'la parola che ci sta intera resta');
+        $this->assertSame('perché…', EsportazioneMonitoraggio::accorcia('perché così è', 8), 'si contano i caratteri, non i byte');
+        $this->assertSame('abcde…', EsportazioneMonitoraggio::accorcia('abcdefghij', 5), 'una parola sola più lunga si taglia');
+
+        $lungo = '<p>' . str_repeat('parola ', 200) . '</p>';
+        $riga = array_merge(array_fill_keys(ColonneMonitoraggio::chiavi(), null), ['nel_monitoraggio' => 1, 'stato' => 'ricevuta', 'contenuto' => $lungo, 'sottotitolo' => $lungo]);
+        $col = array_flip(ColonneMonitoraggio::chiavi());
+        $intero = EsportazioneMonitoraggio::tabella([$riga])['righe'][0];
+        $this->assertSame(EsportazioneMonitoraggio::testoSemplice($lungo), $intero[$col['contenuto']], 'Excel e CSV: testo intero');
+        $pdf = EsportazioneMonitoraggio::tabella([$riga], false, null, null, EsportazioneMonitoraggio::MAX_CONTENUTO_PDF)['righe'][0];
+        $this->assertStringEndsWith('parola…', $pdf[$col['contenuto']]);
+        $this->assertLessThanOrEqual(601, mb_strlen($pdf[$col['contenuto']]));
+        $this->assertSame($intero[$col['sottotitolo']], $pdf[$col['sottotitolo']], 'si accorcia solo il contenuto');
     }
 
     public function testIlTestoDaCopiareEFormattatoSenzaFormattazione(): void
     {
-        $p = ['titolo' => '  Notte dei ricercatori ', 'sottotitolo' => 'Laboratori aperti', 'descrizione' => '<p>Una <b>serata</b> &amp; giochi.</p><p>Per tutti</p>'];
-        $this->assertSame("Notte dei ricercatori\n\nLaboratori aperti\n\nUna serata & giochi. Per tutti", VistaRichiesta::testoDaCopiare($p));
+        $p = ['titolo' => '  Notte dei ricercatori ', 'sottotitolo' => 'Laboratori aperti', 'contenuto' => '<p>Il <em>testo</em> completo.</p>', 'descrizione' => '<p>Una <b>serata</b> &amp; giochi.</p><p>Per tutti</p>'];
+        $this->assertSame("Notte dei ricercatori\n\nLaboratori aperti\n\nIl testo completo.\n\nUna serata & giochi. Per tutti", VistaRichiesta::testoDaCopiare($p));
         // le parti vuote non lasciano righe vuote
         $this->assertSame("Solo titolo", VistaRichiesta::testoDaCopiare(['titolo' => 'Solo titolo', 'sottotitolo' => '', 'descrizione' => null]));
     }

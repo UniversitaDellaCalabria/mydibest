@@ -98,8 +98,9 @@ final class PubblicazioniRepository
     }
 
     /**
-     * Se la richiesta è tra quelle degli operatori: approvata (o arrivata senza approvazione). Non lo sono quelle in attesa di approvazione e quelle respinte da chi
-     * approva, che si riconoscono dal motivo: è obbligatorio per respingere, mentre chi segna «Respinta» dalla scheda del pannello non ne scrive uno.
+     * Se la richiesta è tra quelle degli operatori: approvata (o arrivata senza approvazione) e, quando c'è il passaggio, inoltrata. Non lo sono quelle in attesa di
+     * approvazione, quelle da inoltrare e quelle respinte da chi approva, che si riconoscono dal motivo: è obbligatorio per respingere, mentre chi segna «Respinta»
+     * dalla scheda del pannello non ne scrive uno. Finché non lo è, lo stato non si cambia dalla scheda.
      *
      * @param array<string, mixed> $p la riga di pubblicazioni
      */
@@ -107,7 +108,7 @@ final class PubblicazioniRepository
     {
         $stato = (string) ($p['stato'] ?? '');
 
-        return $stato !== 'da_approvare' && !($stato === 'respinta' && trim((string) ($p['respinta_motivo'] ?? '')) !== '');
+        return !in_array($stato, ['da_approvare', 'da_inoltrare'], true) && !($stato === 'respinta' && trim((string) ($p['respinta_motivo'] ?? '')) !== '');
     }
 
     /**
@@ -236,10 +237,10 @@ final class PubblicazioniRepository
         );
     }
 
-    /** @return list<array<string, mixed>> i file della richiesta: prima la locandina, poi gli altri allegati, poi le immagini, nell'ordine di caricamento */
+    /** @return list<array<string, mixed>> i file della richiesta: prima la locandina, poi la copertina per i social, gli altri allegati e le immagini, nell'ordine di caricamento */
     public function allegati(int $pubblicazioneId): array
     {
-        return $this->db->righe("SELECT * FROM pubblicazioni_allegati WHERE pubblicazione_id = ? ORDER BY FIELD(tipo, 'locandina', 'allegato', 'immagine'), id", [$pubblicazioneId]);
+        return $this->db->righe("SELECT * FROM pubblicazioni_allegati WHERE pubblicazione_id = ? ORDER BY FIELD(tipo, 'locandina', 'social', 'allegato', 'immagine'), id", [$pubblicazioneId]);
     }
 
     /** Un file, solo se appartiene a quella richiesta. @return array<string, mixed>|null */

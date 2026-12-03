@@ -88,7 +88,7 @@ final class ApprovazionePubblicazioniTest extends DatabaseDiProva
     {
         return [
             'data_evento' => '2026-12-05', 'url_docente' => 'https://www.unical.it/eventi/notte', 'titolo' => 'Notte dei ricercatori', 'sottotitolo' => 'Laboratori aperti',
-            'descrizione' => '<p>Una serata.</p>', 'modalita' => 'mista', 'per_cittadinanza' => '1', 'note' => '', 'tag' => '', 'data_inizio_pubblicazione' => '2026-11-20',
+            'contenuto' => '<p>Il testo completo.</p>', 'descrizione' => '<p>Una serata.</p>', 'modalita' => 'mista', 'per_cittadinanza' => '1', 'note' => '', 'tag' => '', 'data_inizio_pubblicazione' => '2026-11-20', 'social' => '0',
         ];
     }
 
@@ -241,5 +241,111 @@ final class ApprovazionePubblicazioniTest extends DatabaseDiProva
         // la riga a mano dell'ufficio nasce sempre approvata
         $m = $sv->creaManuale(['data_evento' => '2026-12-01', 'richiedente' => 'Ufficio', 'titolo' => 'A mano', 'stato' => 'da_approvare'], self::OPERATORE, ['locandina' => [FileDiProva::pdf()]]);
         $this->assertSame('ricevuta', $this->c->get(PubblicazioniRepository::class)->perId($m['id'])['stato']);
+    }
+
+    /** Il direttore approva con «Chi approva» = lui e «Chi inoltra» come indicato; ritorna l'id della richiesta. @param list<string> $inoltro */
+    private function approvata(array $inoltro): int
+    {
+        $this->persone()->aggiungi('approvatore', 'P-DIR', 1);
+        foreach ($inoltro as $p) {
+            $this->assertTrue($this->persone()->aggiungi('inoltro', $p, 1)->riuscito);
+        }
+        $this->accendi();
+        $id = $this->inviata();
+        $this->assertTrue($this->approvazione()->approva($id, self::DIRETTORE)->riuscito);
+
+        return $id;
+    }
+
+    /** @return array<string, mixed> */
+    private function riga(int $id): array
+    {
+        return $this->c->get(PubblicazioniRepository::class)->perId($id);
+    }
+
+    public function testSenzaNessunoCheInoltraOSenzaAccountLApprovataVaSubitoAgliOperatori(): void
+    {
+        $id = $this->approvata([]);
+        $this->assertSame('ricevuta', $this->riga($id)['stato'], 'lista vuota: come prima');
+        $this->assertSame([null, null, ''], [$this->riga($id)['inoltrata_da'], $this->riga($id)['inoltrata_il'], $this->riga($id)['inoltro_nota']]);
+        // in lista ma mai entrata nel portale: nessuno potrebbe inoltrare, quindi il passaggio non c'è
+        $this->persone()->aggiungi('inoltro', 'P-SENZA', 1);
+        $altra = $this->inviata();
+        $this->assertTrue($this->approvazione()->approva($altra, self::DIRETTORE)->riuscito);
+        $this->assertSame('ricevuta', $this->riga($altra)['stato']);
+        $this->assertSame(0, $this->approvazione()->contaDaInoltrare());
+        $this->assertStringContainsString('account collegato', implode(' ', $this->persone()->elenco('inoltro')[0]['avvisi']));
+    }
+
+    public function testConChiInoltraLApprovataAspettaENonSiMuoveDallaScheda(): void
+    {
+        $id = $this->approvata(['P-FLO']);
+        $this->assertSame('da_inoltrare', $this->riga($id)['stato']);
+        $this->assertSame(10, (int) $this->riga($id)['decisa_da'], 'la decisione è quella del direttore');
+        $this->assertSame(1, $this->approvazione()->contaDaInoltrare());
+        $this->assertSame(['Floriana Mantovano'], $this->approvazione()->chiPuoInoltrare());
+        $this->assertSame([], $this->approvazione()->daApprovare());
+        $this->assertFalse(PubblicazioniRepository::approvata($this->riga($id)), 'non è ancora degli operatori');
+
+        $sv = $this->c->get(ServizioPubblicazioni::class);
+        $this->assertStringContainsString('non ancora inoltrata', $sv->inviaAlMonitoraggio($id, self::OPERATORE)->messaggio);
+        foreach (['ricevuta', 'lavorazione', 'respinta'] as $stato) {
+            $this->assertFalse($sv->aggiornaOperatori($id, ['stato' => $stato], self::OPERATORE)->riuscito, "dalla scheda non diventa «{$stato}»");
+        }
+        $this->assertSame('da_inoltrare', $this->riga($id)['stato']);
+        $this->assertSame(0, (int) $this->riga($id)['nel_monitoraggio']);
+        // e una richiesta già degli operatori non si può mettere «da inoltrare» a mano
+        $m = $sv->creaManuale(['data_evento' => '2026-12-01', 'richiedente' => 'Ufficio', 'titolo' => 'A mano', 'stato' => 'da_inoltrare'], self::OPERATORE, ['locandina' => [FileDiProva::pdf()]]);
+        $this->assertSame('ricevuta', $this->riga($m['id'])['stato']);
+        $this->assertFalse($sv->aggiornaOperatori($m['id'], ['stato' => 'da_inoltrare'], self::OPERATORE)->riuscito);
+        // il direttore non la rivede: è già decisa
+        $this->assertStringContainsString('già stata approvata da Dario Direttore', $this->approvazione()->respingi($id, self::DIRETTORE, 'Ci ripenso')->messaggio);
+    }
+
+    public function testInoltraSoloChiELaInListaEUnaVoltaSola(): void
+    {
+        $this->db->esegui("INSERT INTO personale_ateneo (id, nome, cognome, email, attivo) VALUES ('P-INE', 'Ines', 'Inoltri', 'ines.inoltri@unical.it', 1)");
+        $this->db->esegui("INSERT INTO utenti (id, nome, cognome, persona_id, ruolo_id) VALUES (12, 'Ines', 'Inoltri', 'P-INE', 4)");
+        $ines = ['id' => 12, 'nome' => 'Ines', 'cognome' => 'Inoltri', 'persona_id' => 'P-INE', 'ruolo_id' => 4, 'ruoli_secondari' => ''];
+        $id = $this->approvata(['P-FLO', 'P-INE']);
+
+        foreach ([self::DIRETTORE, self::OPERATORE, self::DOCENTE] as $non) {
+            $this->assertFalse($this->approvazione()->puoInoltrare($non));
+            $this->assertStringContainsString('Non sei tra le persone', $this->approvazione()->inoltra($id, $non, '')->messaggio);
+        }
+        $this->assertStringContainsString('troppo lunga', $this->approvazione()->inoltra($id, self::FLORIANA, str_repeat('a', 1001))->messaggio);
+        $this->assertSame('da_inoltrare', $this->riga($id)['stato'], 'niente di quanto sopra ha cambiato la richiesta');
+        $this->assertNull($this->approvazione()->inoltro($id));
+
+        $primo = $this->approvazione()->inoltra($id, self::FLORIANA, "  Prima il sito,\r\npoi i social.  ");
+        $this->assertTrue($primo->riuscito, $primo->messaggio);
+        $secondo = $this->approvazione()->inoltra($id, $ines, 'Un\'altra nota');
+        $this->assertFalse($secondo->riuscito);
+        $this->assertSame('Questa richiesta è già stata inoltrata da Floriana Mantovano il 19/11/2026 alle 10:00.', $secondo->messaggio);
+
+        $p = $this->riga($id);
+        $this->assertSame(['ricevuta', 11, '2026-11-19 10:00:00', "Prima il sito,\npoi i social."], [$p['stato'], (int) $p['inoltrata_da'], $p['inoltrata_il'], $p['inoltro_nota']], 'nel database resta il primo');
+        $this->assertSame(10, (int) $p['decisa_da'], 'chi ha approvato non cambia');
+        $this->assertSame(['chi' => 'Floriana Mantovano', 'quando' => '2026-11-19 10:00:00', 'nota' => "Prima il sito,\npoi i social."], $this->approvazione()->inoltro($id));
+        $this->assertSame(1, (int) $this->db->valore("SELECT COUNT(*) FROM log_attivita WHERE azione = 'Richieste di pubblicazione: inoltrata agli operatori'"), 'una sola voce nel registro');
+        // ora è degli operatori: va nel file Excel e lo stato si cambia
+        $sv = $this->c->get(ServizioPubblicazioni::class);
+        $this->assertTrue($sv->aggiornaOperatori($id, ['stato' => 'lavorazione'], self::OPERATORE)->riuscito);
+        $this->assertTrue($sv->inviaAlMonitoraggio($id, self::OPERATORE)->riuscito);
+        // una richiesta che non aspetta l'inoltro non si inoltra
+        $manuale = $sv->creaManuale(['data_evento' => '2026-12-01', 'richiedente' => 'Ufficio', 'titolo' => 'A mano'], self::OPERATORE, ['locandina' => [FileDiProva::pdf()]]);
+        $this->assertStringContainsString('non è da inoltrare', $this->approvazione()->inoltra($manuale['id'], self::FLORIANA, '')->messaggio);
+        $this->assertStringContainsString('non esiste più', $this->approvazione()->inoltra(999999, self::FLORIANA, '')->messaggio);
+    }
+
+    public function testLUltimaPersonaCheInoltraNonSiToglieConRichiesteDaInoltrare(): void
+    {
+        $id = $this->approvata(['P-FLO', 'P-SENZA']);
+        $this->assertTrue($this->persone()->togli('inoltro', 'P-SENZA')->riuscito, 'senza account: si toglie');
+        $esito = $this->persone()->togli('inoltro', 'P-FLO');
+        $this->assertFalse($esito->riuscito);
+        $this->assertStringContainsString('1 richiesta da inoltrare', $esito->messaggio);
+        $this->assertTrue($this->approvazione()->inoltra($id, self::FLORIANA, '')->riuscito);
+        $this->assertTrue($this->persone()->togli('inoltro', 'P-FLO')->riuscito);
     }
 }

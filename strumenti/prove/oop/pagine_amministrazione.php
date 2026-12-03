@@ -274,7 +274,7 @@ $rp = '/mydibest/richiesta_pubblicazione.php';
 $r = $http($rp);
 prova($apre($r, 'Accedi per compilare', 'canali social istituzionali DiBEST, indirizzata al Direttore.') && !str_contains($r['corpo'], 'id="rp-form"'), "richiesta_pubblicazione.php (anonimo): testo in cima dalle impostazioni e «Accedi per compilare»");
 $r = $http($rp, null, $j_p);
-prova($apre($r, 'id="rp-form"', 'data-max-sottotitolo="75"', 'data-max-descrizione="170"', 'data-max-allegati="10"', 'data-allegati-obbligatori="1"', 'min="' . date('Y-m-d') . '"', 'non può essere una data passata', 'richiesta-pubblicazione.js?v=6')
+prova($apre($r, 'id="rp-form"', 'data-max-sottotitolo="75"', 'data-max-contenuto="3000"', 'data-max-allegati="10"', 'data-allegati-obbligatori="1"', 'min="' . date('Y-m-d') . '"', 'non può essere una data passata', 'richiesta-pubblicazione.js?v=10')
     && !str_contains($r['corpo'], 'riservata a'), "richiesta_pubblicazione.php (PTA): il modulo a sette passi, con i limiti delle impostazioni");
 $r = $http($rp, null, $j_s3);
 prova($apre($r, 'Questa richiesta è riservata a: Docenti, Personale tecnico amministrativo.') && !str_contains($r['corpo'], 'id="rp-form"') && !str_contains($r['corpo'], 'riservata ai docenti'), "richiesta_pubblicazione.php (studente): «riservata a: Docenti, Personale tecnico amministrativo»");
@@ -295,7 +295,7 @@ $loc->query("DELETE FROM utenti WHERE id = 99965");
 $loc->query("INSERT INTO utenti (id, codice_fiscale, nome, cognome, email, ruolo_id, ruoli_secondari) VALUES (99965, 'AMMPAG99965XXXXX', 'Dora', 'Docente', 'dora.docente.amm@example.org', 4, '$id_doc_g')");
 $j_d3 = $accedi(99965);
 $r = $http($rp, null, $j_d3);
-prova($apre($r, 'id="rp-form"', 'data-max-sottotitolo="50"', '/ 50</div>', 'data-max-descrizione="120"', 'data-max-allegati="3"', 'data-allegati-obbligatori="0"', '(facoltativo)</span></label>',
+prova($apre($r, 'id="rp-form"', 'data-max-sottotitolo="50"', '/ 50</div>', 'data-max-allegati="3"', 'data-allegati-obbligatori="0"', '(facoltativo)</span></label>',
         'min="' . $dopo2 . '"', 'almeno 2 giorni dopo oggi', '<b>scrivi bene</b>', 'data-messaggio-inizio="La data di inizio pubblicazione deve essere almeno 2 giorni dopo oggi')
     && !preg_match('/name="allegati\[\]"[^>]*required/', $r['corpo']), "richiesta_pubblicazione.php: limiti, allegati facoltativi, giorni di anticipo e testo in cima cambiati dalle impostazioni");
 $r = $http($rp, null, $j_p);
@@ -311,7 +311,7 @@ $pag_d = $http('/mydibest/area_personale.php', null, $j_d3);
 $tok_d = preg_match('/name="csrf_token" value="([^"]+)"/', $pag_d['corpo'], $md) ? $md[1] : '';
 $prima_pb = (int) $loc->query("SELECT COUNT(*) FROM pubblicazioni")->fetch_row()[0];
 $http($rp, ['csrf_token' => $tok_d, 'ho_letto' => 1, 'data_evento' => '2026-12-05', 'modalita' => 'online', 'url_docente' => 'https://www.unical.it/am3', 'titolo' => 'Richiesta di prova AM3 chiusa',
-    'sottotitolo' => 'x', 'descrizione' => 'y', 'per_studenti' => 1, 'tag' => 't', 'note' => 'n', 'data_inizio_pubblicazione' => '2027-01-10'], $j_d3);
+    'sottotitolo' => 'x', 'contenuto' => 'c', 'descrizione' => 'y', 'per_studenti' => 1, 'tag' => 't', 'note' => 'n', 'data_inizio_pubblicazione' => '2027-01-10', 'social' => 0], $j_d3);
 prova((int) $loc->query("SELECT COUNT(*) FROM pubblicazioni")->fetch_row()[0] === $prima_pb, "richiesta_pubblicazione.php chiusa: un invio non salva niente");
 foreach (['anonimo' => '', 'docente' => $j_d3] as $chi => $j) {
     $r = $http('/mydibest/modulistica_amministrativa.php', null, $j);
@@ -326,15 +326,15 @@ $imposta_am3(['pubblicazioni_aperta' => 1]);
 // Scheda «Impostazioni»: amministratore e «tutto il modulo» sì; solo richieste e senza permesso no
 $r = $http('/mydibest/admin/amministrazione.php?tab=impostazioni', null, $jar);
 prova($apre($r, 'Richiesta di pubblicazione', 'Chi può inviare la richiesta', 'name="pb_chi_profili[]" value="docenti" checked', 'name="pb_chi_profili[]" value="pta" checked', 'Apertura', 'name="aperta"', 'name="messaggio_chiusa"', 'Testi',
-        'name="testo_introduttivo"', 'name="testo_dopo_invio"', 'Limiti', 'name="max_sottotitolo"', 'value="50"', 'name="giorni_minimi"', 'name="allegati_obbligatori"', 'Email', 'name="indirizzi"', 'name="ricevuta_al_richiedente"', 'salva_impostazioni_pubblicazioni')
-    && !str_contains($r['corpo'], 'value="anonimi"') && substr_count($r['corpo'], 'name="salva_impostazioni_pubblicazioni"') === 1, "scheda Impostazioni (amministratore): le cinque parti, un solo «Salva», niente «anonimi»");
+        'name="testo_introduttivo"', 'name="testo_dopo_invio"', 'Limiti', 'name="max_sottotitolo"', 'value="50"', 'name="giorni_minimi"', 'name="allegati_obbligatori"', 'Email', 'name="ricevuta_al_richiedente"', 'salva_impostazioni_pubblicazioni')
+    && !str_contains($r['corpo'], 'name="indirizzi"') && !str_contains($r['corpo'], 'value="anonimi"') && substr_count($r['corpo'], 'name="salva_impostazioni_pubblicazioni"') === 1, "scheda Impostazioni (amministratore): le cinque parti, un solo «Salva», niente «anonimi»");
 prova(preg_match('/class="nav-link w-100 active" href="pubblicazioni\.php\?vista=arrivate[^"]*"[^>]*>(?:(?!<\/a>).)*Richieste di pubblicazione/s', $r['corpo']) === 1 && !str_contains($r['corpo'], 'fa-sliders me-2'),
     "scheda Impostazioni: niente voce propria nel menu a sinistra, si accende «Richieste di pubblicazione»");
 $tok_a = preg_match('/name="csrf_token" value="([^"]+)"/', $r['corpo'], $ma) ? $ma[1] : '';
 $r = $http('/mydibest/admin/amministrazione.php', null, $jar);
 prova($apre($r, 'amministrazione.php?tab=impostazioni', 'Impostazioni'), "home dell'Amministrazione: «Impostazioni» in «Tutte le sezioni»");
 $r = $http('/mydibest/admin/amministrazione.php?tab=impostazioni', null, $j_t3);
-prova($apre($r, 'Chi può inviare la richiesta', 'name="indirizzi"'), "scheda Impostazioni: chi ha tutto il modulo la apre");
+prova($apre($r, 'Chi può inviare la richiesta', 'name="ricevuta_al_richiedente"'), "scheda Impostazioni: chi ha tutto il modulo la apre");
 $r = $http('/mydibest/admin/amministrazione.php?tab=impostazioni', null, $j_r3);
 prova($r['codice'] === 403 && str_contains($r['corpo'], 'Accesso negato'), "scheda Impostazioni: chi ha solo le richieste di pubblicazione → accesso negato", (string) $r['codice']);
 $r = $http('/mydibest/admin/amministrazione.php', null, $j_r3);
@@ -342,11 +342,11 @@ prova($apre($r, 'Richieste da guardare') && !str_contains($r['corpo'], 'tab=impo
 
 // Salvataggio dalla scheda: con un errore non si salva niente (e si vede accanto al campo), poi un salvataggio vero con la riga nel registro
 $base_post = ['csrf_token' => $tok_a, 'salva_impostazioni_pubblicazioni' => 1, 'pb_chi_profili' => ['docenti', 'pta', 'anonimi'], 'aperta' => 1, 'messaggio_chiusa' => 'Chiuse.',
-    'testo_introduttivo' => '<p>Prova AM3 salvata</p>', 'testo_dopo_invio' => 'Grazie.', 'note_operative' => 'Nota di prova: scrivi bene.', 'pagine_pubblicazione' => '', 'max_sottotitolo' => '60', 'max_descrizione' => '170', 'max_allegati' => '10', 'max_immagini' => '10',
-    'allegati_obbligatori' => 1, 'giorni_minimi' => '0', 'indirizzi' => 'comunicazione.dibest@unical.it', 'ricevuta_al_richiedente' => 1];
-$r = $http('/mydibest/admin/amministrazione.php?tab=impostazioni', array_merge($base_post, ['max_sottotitolo' => '0', 'indirizzi' => 'non-valido']), $jar);
+    'testo_introduttivo' => '<p>Prova AM3 salvata</p>', 'testo_dopo_invio' => 'Grazie.', 'note_operative' => 'Nota di prova: scrivi bene.', 'pagine_pubblicazione' => '', 'max_sottotitolo' => '60', 'max_contenuto' => '3000', 'max_social_testo' => '500', 'max_allegati' => '10', 'max_immagini' => '10',
+    'allegati_obbligatori' => 1, 'giorni_minimi' => '0', 'ricevuta_al_richiedente' => 1];
+$r = $http('/mydibest/admin/amministrazione.php?tab=impostazioni', array_merge($base_post, ['max_sottotitolo' => '0', 'max_contenuto' => '99999']), $jar);
 $v_am3 = fn(string $c) => (string) $loc->query("SELECT $c FROM impostazioni_sistema WHERE id = 1")->fetch_row()[0];
-prova($apre($r, 'Le impostazioni non sono state salvate', 'Caratteri del sottotitolo: scrivi un numero intero da 1 a 100.', 'Questi indirizzi non sono validi: non-valido.', 'value="non-valido"') && $v_am3('pubblicazioni_max_sottotitolo') === '50',
+prova($apre($r, 'Le impostazioni non sono state salvate', 'Caratteri del sottotitolo: scrivi un numero intero da 1 a 100.', 'Caratteri del contenuto: scrivi un numero intero da 1 a 20000.', 'value="99999"') && $v_am3('pubblicazioni_max_sottotitolo') === '50',
     "scheda Impostazioni: errori campo per campo e nessun salvataggio");
 $n_log = (int) $loc->query("SELECT COUNT(*) FROM log_attivita WHERE azione = 'Richiesta di pubblicazione: impostazioni modificate'")->fetch_row()[0];
 $r = $http('/mydibest/admin/amministrazione.php?tab=impostazioni', $base_post, $jar);
@@ -363,12 +363,13 @@ prova($v_am3('pubblicazioni_max_sottotitolo') === '60', "scheda Impostazioni: se
 $r = $http('/mydibest/admin/pubblicazioni.php?vista=impostazioni', null, $jar);
 prova(in_array($r['codice'], [302, 303], true) ? str_ends_with($r['dove'], '/admin/amministrazione.php?tab=impostazioni') : str_contains($r['corpo'], 'amministrazione.php?tab=impostazioni'), "pubblicazioni.php?vista=impostazioni (amministratore): rimanda alla scheda Impostazioni", $r['codice'] . ' ' . $r['dove']);
 $r = $http('/mydibest/admin/pubblicazioni.php?vista=impostazioni', null, $j_r3);
-prova($apre($r, 'Impostazioni delle richieste', 'Email', 'name="indirizzi"', 'name="ricevuta_al_richiedente"', 'Manda la ricevuta a chi invia la richiesta')
-    && !str_contains($r['corpo'], 'name="pb_chi_profili[]"') && !str_contains($r['corpo'], 'name="max_sottotitolo"') && !str_contains($r['corpo'], 'name="aperta"') && !str_contains($r['corpo'], 'name="testo_introduttivo"'), "pubblicazioni.php?vista=impostazioni (solo richieste): la sola parte Email");
+prova($apre($r, 'Impostazioni delle richieste', 'Email', 'name="ricevuta_al_richiedente"', 'Manda la ricevuta a chi invia la richiesta')
+    && !str_contains($r['corpo'], 'name="indirizzi"') && !str_contains($r['corpo'], 'name="pb_chi_profili[]"') && !str_contains($r['corpo'], 'name="max_sottotitolo"') && !str_contains($r['corpo'], 'name="aperta"') && !str_contains($r['corpo'], 'name="testo_introduttivo"'), "pubblicazioni.php?vista=impostazioni (solo richieste): la sola parte Email");
 $tok_r3 = preg_match('/name="csrf_token" value="([^"]+)"/', $r['corpo'], $mr3) ? $mr3[1] : '';
-$http('/mydibest/admin/pubblicazioni.php', ['csrf_token' => $tok_r3, 'azione' => 'impostazioni', 'indirizzi' => 'comunicazione.dibest@unical.it, prova.am3@example.org', 'max_sottotitolo' => '11', 'aperta' => 0], $j_r3);
-prova($v_am3('pubblicazioni_email_notifica') === 'comunicazione.dibest@unical.it, prova.am3@example.org' && $v_am3('pubblicazioni_ricevuta') === '0' && $v_am3('pubblicazioni_max_sottotitolo') === '60' && $v_am3('pubblicazioni_aperta') === '1',
-    "pubblicazioni.php?vista=impostazioni (solo richieste): salva indirizzi e ricevuta, e nient'altro");
+$indirizzi_am3 = $v_am3('pubblicazioni_email_notifica'); // il valore di prima resta nel database e non si cambia più
+$http('/mydibest/admin/pubblicazioni.php', ['csrf_token' => $tok_r3, 'azione' => 'impostazioni', 'indirizzi' => 'prova.am3@example.org', 'max_sottotitolo' => '11', 'aperta' => 0], $j_r3);
+prova($v_am3('pubblicazioni_email_notifica') === $indirizzi_am3 && $v_am3('pubblicazioni_ricevuta') === '0' && $v_am3('pubblicazioni_max_sottotitolo') === '60' && $v_am3('pubblicazioni_aperta') === '1',
+    "pubblicazioni.php?vista=impostazioni (solo richieste): salva la ricevuta, e nient'altro (neppure gli indirizzi di prima)");
 $r = $http('/mydibest/admin/pubblicazioni.php?vista=impostazioni', null, $j_r3);
 prova($apre($r, 'name="ricevuta_al_richiedente" value="1" aria-describedby') && !str_contains($r['corpo'], 'name="ricevuta_al_richiedente" value="1" checked'), "pubblicazioni.php?vista=impostazioni: la ricevuta spenta resta spenta");
 
@@ -436,7 +437,7 @@ prova($apre($r, 'value="Frase breve"', 'Con queste scelte il passo non ha campi 
 
 // La richiesta: il passo senza campi visibili non c'è, i passi si ricontano, il sottotitolo è facoltativo e ha il nome nuovo; il JavaScript riceve le regole
 $r = $http($rp, null, $j_d3);
-prova($apre($r, 'id="rp-form"', 'Passo 1 di 6', 'id="rp-passo-5"', 'id="rp-passo-7"', '>6. Riepilogo', 'name="locandina"', 'Frase breve <span class="fw-normal text-secondary">(facoltativo)</span>', 'richiesta-pubblicazione.js?v=6',
+prova($apre($r, 'id="rp-form"', 'Passo 1 di 6', 'id="rp-passo-5"', 'id="rp-passo-7"', '>6. Riepilogo', 'name="locandina"', 'Frase breve <span class="fw-normal text-secondary">(facoltativo)</span>', 'richiesta-pubblicazione.js?v=10',
         'data-campi=', '&quot;visibile&quot;:false')
     && !str_contains($r['corpo'], 'id="rp-passo-6"') && !str_contains($r['corpo'], 'name="tag"') && !str_contains($r['corpo'], 'name="data_inizio_pubblicazione"') && !preg_match('/name="sottotitolo"[^>]*required/', $r['corpo']),
     "richiesta_pubblicazione.php: un passo senza campi visibili si salta (6 passi), campi nascosti assenti, sottotitolo facoltativo e rinominato");
@@ -444,7 +445,7 @@ prova($apre($r, 'id="rp-form"', 'Passo 1 di 6', 'id="rp-passo-5"', 'id="rp-passo
 $pag_d2 = $http($rp, null, $j_d3);
 $tok_d2 = preg_match('/name="csrf_token" value="([^"]+)"/', $pag_d2['corpo'], $md2) ? $md2[1] : '';
 $invia_con_locandina($rp, ['csrf_token' => $tok_d2, 'ho_letto' => 1, 'data_evento' => '2026-12-05', 'modalita' => 'online', 'url_docente' => 'https://www.unical.it/am4', 'titolo' => 'Richiesta di prova AM4 senza sottotitolo',
-    'descrizione' => 'Descrizione', 'per_studenti' => 1], $j_d3);
+    'contenuto' => 'Contenuto', 'descrizione' => 'Descrizione', 'per_studenti' => 1, 'social' => 0], $j_d3);
 prova((int) $loc->query("SELECT COUNT(*) FROM pubblicazioni WHERE titolo = 'Richiesta di prova AM4 senza sottotitolo'")->fetch_row()[0] === 1, "richiesta_pubblicazione.php: sottotitolo facoltativo e campi nascosti non bloccano l'invio (con la sola locandina)");
 
 // Colonne del file Excel: rinominata, nascosta, tornata all'originale
@@ -511,13 +512,13 @@ prova($apre($r, 'value="Livello"', 'value="Scadenza iscrizioni"') && str_contain
 // La richiesta: i campi nuovi sono in fondo al loro passo, con la scelta e la data; il JavaScript li conosce
 $r = $http($rp, null, $j_d3);
 $pos = fn(string $t) => strpos($r['corpo'], $t);
-prova($apre($r, 'data-extra="x_1"', 'data-extra="x_2"', 'type="radio" name="x_1"', 'value="Avanzato"', 'type="date" class="form-control" style="max-width:220px;" name="x_2"', 'richiesta-pubblicazione.js?v=6', '&quot;extra&quot;:true')
-    && $pos('name="descrizione"') < $pos('data-extra="x_1"') && $pos('data-extra="x_1"') < $pos('id="rp-passo-4"')
+prova($apre($r, 'data-extra="x_1"', 'data-extra="x_2"', 'type="radio" name="x_1"', 'value="Avanzato"', 'type="date" class="form-control" style="max-width:220px;" name="x_2"', 'richiesta-pubblicazione.js?v=10', '&quot;extra&quot;:true')
+    && $pos('name="contenuto"') < $pos('data-extra="x_1"') && $pos('data-extra="x_1"') < $pos('id="rp-passo-4"')
     && $pos('name="altri_link_docente"') < $pos('data-extra="x_2"') && $pos('data-extra="x_2"') < $pos('id="rp-passo-3"'),
     "richiesta_pubblicazione.php: il campo a scelta è in fondo al passo 3, la data in fondo al passo 2");
 $tok_d5 = preg_match('/name="csrf_token" value="([^"]+)"/', $r['corpo'], $md5) ? $md5[1] : '';
 $base5 = ['csrf_token' => $tok_d5, 'ho_letto' => 1, 'data_evento' => '2026-12-05', 'modalita' => 'online', 'url_docente' => 'https://www.unical.it/am5', 'titolo' => 'Richiesta di prova AM5',
-    'descrizione' => 'Descrizione', 'per_studenti' => 1, 'tag' => 't', 'note' => 'n', 'sottotitolo' => 's', 'data_inizio_pubblicazione' => date('Y-m-d', strtotime('+10 days'))];
+    'contenuto' => 'Contenuto', 'descrizione' => 'Descrizione', 'per_studenti' => 1, 'tag' => 't', 'note' => 'n', 'sottotitolo' => 's', 'data_inizio_pubblicazione' => date('Y-m-d', strtotime('+10 days')), 'social' => 0];
 // La scelta è obbligatoria: senza, la richiesta torna con l'errore
 $r = $http($rp, $base5, $j_d3);
 prova($apre($r, 'Livello: campo obbligatorio') && (int) $loc->query("SELECT COUNT(*) FROM pubblicazioni WHERE titolo = 'Richiesta di prova AM5'")->fetch_row()[0] === 0, "richiesta_pubblicazione.php: campo nuovo obbligatorio vuoto → rifiutata, con l'errore");

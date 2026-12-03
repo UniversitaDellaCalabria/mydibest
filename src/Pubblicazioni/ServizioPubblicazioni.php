@@ -33,6 +33,9 @@ use Throwable;
  * L'approvazione (v146): se è accesa nelle impostazioni E c'è almeno un approvatore con un account collegato, la richiesta del form nasce «da_approvare» (visibile solo
  * a chi l'ha inviata, agli approvatori e a chi gestisce) e non si può mandare al file Excel finché non è approvata (ApprovazionePubblicazioni); altrimenti nasce «ricevuta» come sempre,
  * così non resta mai in attesa di nessuno. Le righe a mano dell'ufficio nascono sempre approvate. Lo stato «da_approvare» non si imposta né si toglie dalla scheda: lo decide solo l'approvatore.
+ *
+ * L'inoltro (v159): se qualcuno è in «Chi inoltra agli operatori», la richiesta approvata resta «da_inoltrare» finché non la inoltra (ApprovazionePubblicazioni::inoltra):
+ * fino ad allora non va nel file Excel e il suo stato non si cambia dalla scheda.
  */
 final class ServizioPubblicazioni
 {
@@ -51,6 +54,7 @@ final class ServizioPubblicazioni
         private CampiAggiunti $aggiunti,
         private PersonePubblicazioni $persone,
         private ColonneDiChi $diChi,
+        private CopertinaSocial $copertina = new CopertinaSocial(),
     ) {
     }
 
@@ -58,15 +62,41 @@ final class ServizioPubblicazioni
      * Gli errori campo per campo (vuoto = tutto a posto): vedi RegolePubblicazione::valida(), con i limiti delle impostazioni.
      *
      * @param array<string, mixed> $dati
-     * @param array{locandina?: list<array<string, mixed>>, allegati?: list<array<string, mixed>>, immagini?: list<array<string, mixed>>} $file
+     * @param array{locandina?: list<array<string, mixed>>, social_copertina?: list<array<string, mixed>>, allegati?: list<array<string, mixed>>, immagini?: list<array<string, mixed>>} $file
      * @return array<string, string>
      */
     public function valida(array $dati, array $file): array
     {
         $pagine = $this->impostazioni->pagine();
         $dati = RegolePubblicazione::conPagine($dati, $pagine);
+        $errori = RegolePubblicazione::valida($dati, $file, $this->oggi(), false, $this->impostazioni->limiti(), $this->config->regole(), $pagine) + $this->aggiunti->leggi($dati)['errori'];
 
-        return RegolePubblicazione::valida($dati, $file, $this->oggi(), false, $this->impostazioni->limiti(), $this->config->regole(), $pagine) + $this->aggiunti->leggi($dati)['errori'];
+        // con i social, l'immagine da cui si fa la copertina deve potersi aprire (un'immagine rovinata o smisurata si dice qui, accanto al file giusto)
+        if ($this->config->visibile('social') && RegolePubblicazione::normalizza($dati)['social'] === 1 && $this->copertina->disponibile()) {
+            $chiave = ($file['social_copertina'] ?? []) !== [] ? 'social_copertina' : 'locandina';
+            $f = self::immaginePerCopertina($file);
+            if ($f !== null && !isset($errori[$chiave]) && ($m = $this->copertina->errore((string) $f['tmp_name'])) !== null) {
+                $errori[$chiave] = $m;
+            }
+        }
+
+        return $errori;
+    }
+
+    /**
+     * L'immagine da cui si fa la copertina per i social: quella caricata apposta, altrimenti la locandina se è JPG o PNG (null se non c'è).
+     *
+     * @param array<string, mixed> $file
+     * @return array<string, mixed>|null
+     */
+    private static function immaginePerCopertina(array $file): ?array
+    {
+        $f = $file['social_copertina'][0] ?? $file['locandina'][0] ?? null;
+        if ($f === null || !in_array(strtolower(pathinfo((string) ($f['name'] ?? ''), PATHINFO_EXTENSION)), ['jpg', 'jpeg', 'png'], true)) {
+            return null;
+        }
+
+        return $f;
     }
 
     /**
@@ -99,7 +129,7 @@ final class ServizioPubblicazioni
             return ['id' => 0, 'errori' => ['_' => 'Le richieste di pubblicazione possono inviarle solo: ' . $this->impostazioni->chiInParole() . '.']];
         }
         // i file di un campo nascosto non si chiedono e non si salvano, anche se qualcuno li manda
-        foreach (['allegati', 'immagini'] as $tipo_file) {
+        foreach (['allegati', 'immagini', 'social_copertina'] as $tipo_file) {
             if (!$this->config->visibile($tipo_file)) {
                 $file[$tipo_file] = [];
             }
@@ -117,11 +147,21 @@ final class ServizioPubblicazioni
             'inviata_il' => $this->adesso(),
             'nel_monitoraggio' => 0,
         ];
-        $id = $this->salvaConFile($campi, $file);
+        // la copertina per i social si fa PRIMA di salvare: dopo, i file caricati sono già stati spostati. Si conserva solo il JPEG fatto dal portale
+        $copertina = null;
+        if (($campi['social'] ?? null) === 1 && ($sorgente = self::immaginePerCopertina($file)) !== null) {
+            if (!$this->copertina->disponibile()) {
+                // senza GD la richiesta si salva lo stesso: la scheda dice che la copertina non c'è
+                error_log('[Pubblicazioni] estensione GD assente: copertina per i social non creata');
+            } elseif (($copertina = $this->file->salvaCopertina((string) $sorgente['tmp_name'], $this->copertina)) === null) {
+                return ['id' => 0, 'errori' => ['social_copertina' => 'Non è stato possibile preparare la copertina per i social da questa immagine: salvala di nuovo come JPG o PNG e riprova.']];
+            }
+        }
+        $id = $this->salvaConFile($campi, $file, $copertina);
         if ($id === 0) {
             return ['id' => 0, 'errori' => ['_' => 'Non è stato possibile salvare la richiesta: riprova tra qualche minuto.']];
         }
-        // Avviso all'ufficio (indirizzi di ImpostazioniPubblicazioni) e ricevuta a chi l'ha inviata (se accesa): un errore di invio resta nel log e non annulla il salvataggio
+        // Avviso all'ufficio (lista «Chi lavora») e ricevuta a chi l'ha inviata (se accesa): un errore di invio resta nel log e non annulla il salvataggio
         try {
             $this->notifiche->richiestaInviata($utente, $id);
         } catch (Throwable $e) {
@@ -196,7 +236,11 @@ final class ServizioPubblicazioni
         }
 
         $estensione = strtolower(pathinfo($percorso, PATHINFO_EXTENSION));
-        $nome = ($a['tipo'] ?? '') === 'locandina' ? self::nomeLocandina((string) $p['titolo'], $estensione) : (string) $a['nome_originale'];
+        $nome = match ($a['tipo'] ?? '') {
+            'locandina' => self::nomeLocandina((string) $p['titolo'], $estensione),
+            'social' => self::nomeSocial((string) $p['titolo']),
+            default => (string) $a['nome_originale'],
+        };
 
         return ['percorso' => $percorso, 'nome' => $nome, 'estensione' => $estensione];
     }
@@ -211,6 +255,21 @@ final class ServizioPubblicazioni
      */
     public static function nomeLocandina(string $titolo, string $estensione): string
     {
+        $t = self::titoloBreve($titolo);
+
+        return 'Locandina' . ($t === '' ? '' : '_' . $t) . '.' . ($estensione === '' ? 'pdf' : $estensione);
+    }
+
+    /** Il nome con cui si scarica la copertina per i social: «Social_<titolo breve>.jpg» (v160). */
+    public static function nomeSocial(string $titolo): string
+    {
+        $t = self::titoloBreve($titolo);
+
+        return 'Social' . ($t === '' ? '' : '_' . $t) . '.jpg';
+    }
+
+    private static function titoloBreve(string $titolo): string
+    {
         // niente intl (sul server non c'è sempre): una tabella degli accenti, come NomeFile::slug
         $t = strtr(trim($titolo), [
             'à' => 'a', 'á' => 'a', 'â' => 'a', 'ä' => 'a', 'ã' => 'a', 'å' => 'a', 'À' => 'A', 'Á' => 'A', 'Â' => 'A', 'Ä' => 'A', 'Ã' => 'A', 'Å' => 'A',
@@ -221,9 +280,8 @@ final class ServizioPubblicazioni
             'ç' => 'c', 'Ç' => 'C', 'ñ' => 'n', 'Ñ' => 'N', 'ß' => 'ss', 'æ' => 'ae', 'Æ' => 'AE', 'œ' => 'oe', 'Œ' => 'OE', "'" => '', '’' => '',
         ]);
         $t = preg_replace('/[^A-Za-z0-9]+/', '_', $t) ?? '';
-        $t = trim(substr($t, 0, self::MAX_TITOLO_BREVE), '_');
 
-        return 'Locandina' . ($t === '' ? '' : '_' . $t) . '.' . ($estensione === '' ? 'pdf' : $estensione);
+        return trim(substr($t, 0, self::MAX_TITOLO_BREVE), '_');
     }
 
     /**
@@ -244,6 +302,9 @@ final class ServizioPubblicazioni
         }
         if ($p['stato'] === 'da_approvare') {
             return Esito::errore('La richiesta è in attesa di approvazione: si può inviare al file Excel solo dopo che è stata approvata.');
+        }
+        if ($p['stato'] === 'da_inoltrare') {
+            return Esito::errore('La richiesta è approvata ma non ancora inoltrata agli operatori: si può inviare al file Excel solo dopo l\'inoltro.');
         }
         if ((int) $p['nel_monitoraggio'] === 1) {
             return Esito::errore('La richiesta è già nel file Excel.');
@@ -303,13 +364,15 @@ final class ServizioPubblicazioni
         $uid = (int) ($operatore['id'] ?? 0);
         $stato = (string) ($dati['stato'] ?? '');
         $adesso = $this->adesso();
+        // le righe a mano non chiedono i social: restano «non risposto»
+        unset($dati['social'], $dati['social_testo']);
         $normali = RegolePubblicazione::normalizza($dati);
         $campi = $normali + $extra['valori'] + array_filter($colonne, static fn (?string $v): bool => $v !== null) + [
             'utente_id' => null,
             'richiedente' => $richiedente,
             'origine' => 'manuale',
-            // una riga dell'ufficio nasce approvata: né «respinta» né «da_approvare»
-            'stato' => isset(Costanti::STATI[$stato]) && !in_array($stato, ['respinta', 'da_approvare'], true) ? $stato : 'ricevuta',
+            // una riga dell'ufficio nasce approvata: né «respinta» né «da_approvare» né «da_inoltrare»
+            'stato' => isset(Costanti::STATI[$stato]) && !in_array($stato, ['respinta', 'da_approvare', 'da_inoltrare'], true) ? $stato : 'ricevuta',
             'inviata_il' => $adesso,
             'nel_monitoraggio' => 1,
             'monitoraggio_dal' => $adesso,
@@ -473,6 +536,10 @@ final class ServizioPubblicazioni
         if ($stato !== $p['stato'] && ($stato === 'da_approvare' || $p['stato'] === 'da_approvare')) {
             return ['errore' => 'Lo stato «In attesa di approvazione» lo cambia solo chi approva le richieste.'] + $vuoto;
         }
+        // allo stesso modo «da inoltrare» non si mette e non si toglie dalla scheda: si passa solo da ApprovazionePubblicazioni (decisione e «Inoltra agli operatori»)
+        if ($stato !== $p['stato'] && ($stato === 'da_inoltrare' || $p['stato'] === 'da_inoltrare')) {
+            return ['errore' => 'Lo stato «Approvata, da inoltrare» cambia solo con «Inoltra agli operatori».'] + $vuoto;
+        }
         // revisione P4: nemmeno il «no» di chi approva si ribalta dalla scheda (diventerebbe «Approvata da» chi l'aveva respinta); chi ha inviato ne manda una nuova
         if ($stato !== $p['stato'] && !PubblicazioniRepository::approvata($p)) {
             return ['errore' => 'Questa richiesta è stata respinta da chi approva: lo stato non si cambia dalla scheda. Chi l\'ha inviata può mandarne una nuova.'] + $vuoto;
@@ -560,8 +627,8 @@ final class ServizioPubblicazioni
     }
 
     /**
-     * I valori che «Invia al file Excel» propone per le colonne degli operatori: D = URL del docente, E = altri link, L/P/Q/R = «SI» per i
-     * destinatari spuntati (solo i valori non vuoti).
+     * I valori che «Invia al file Excel» propone per le colonne degli operatori: D = URL del docente, E = altri link, F = «SI»/«NO» come la risposta sui social
+     * (niente per le richieste senza risposta), L/P/Q/R = «SI» per i destinatari spuntati (solo i valori non vuoti).
      *
      * @param array<string, mixed> $p la riga (o i dati normalizzati)
      * @return array<string, string>
@@ -576,6 +643,10 @@ final class ServizioPubblicazioni
             if (!empty($p[$campo])) {
                 $v[$colonna] = 'SI';
             }
+        }
+
+        if (isset($p['social']) && $p['social'] !== '') {
+            $v['f_pubblicazione_social'] = (int) $p['social'] === 1 ? 'SI' : 'NO';
         }
 
         return array_filter($v, static fn (string $x): bool => $x !== '');
@@ -639,12 +710,13 @@ final class ServizioPubblicazioni
      *
      * @param array<string, mixed> $campi
      * @param array{locandina?: list<array<string, mixed>>, allegati?: list<array<string, mixed>>, immagini?: list<array<string, mixed>>} $file
+     * @param string|null $copertina la copertina per i social già fatta (percorso relativo): si registra come allegato «social» e, se qualcosa va storto, si cancella
      */
-    private function salvaConFile(array $campi, array $file): int
+    private function salvaConFile(array $campi, array $file, ?string $copertina = null): int
     {
-        $salvati = [];
+        $salvati = $copertina !== null ? [$copertina] : [];
         try {
-            return $this->db->transazione(function () use ($campi, $file, &$salvati): int {
+            return $this->db->transazione(function () use ($campi, $file, $copertina, &$salvati): int {
                 $id = $this->repo->inserisci($campi);
                 if ($id <= 0) {
                     throw new RuntimeException('riga non inserita');
@@ -658,6 +730,10 @@ final class ServizioPubblicazioni
                         $salvati[] = $percorso;
                         $this->repo->inserisciAllegato($id, $tipo, basename((string) ($f['name'] ?? 'file')), $percorso, (int) ($f['size'] ?? 0), (string) $campi['inviata_il']);
                     }
+                }
+                if ($copertina !== null) {
+                    $byte = (int) @filesize((string) $this->file->percorsoAssoluto($copertina));
+                    $this->repo->inserisciAllegato($id, 'social', self::nomeSocial((string) $campi['titolo']), $copertina, $byte, (string) $campi['inviata_il']);
                 }
 
                 return $id;

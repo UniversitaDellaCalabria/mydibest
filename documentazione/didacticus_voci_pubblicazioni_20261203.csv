@@ -1,0 +1,59 @@
+﻿Argomento;Titolo;Domande;"Parole chiave";Risposta;"Link (etichetta|indirizzo)";Attiva;Usi;Utile;"Non utile";"Propone operatore";"Solo con accesso"
+altro;"Come chiedo la pubblicazione di un evento sul sito e sui social?";"Come faccio pubblicare un evento sul sito del dipartimento
+Come chiedo la pubblicazione di un'iniziativa
+Dove compilo la richiesta di pubblicazione
+Voglio pubblicare una locandina sul sito e sui social
+Come mando una notizia all'ufficio comunicazione
+Cosa devo scrivere nella richiesta di pubblicazione";"pubblicazione, pubblicare, richiesta di pubblicazione, locandina, brochure, sito, social, comunicazione, evento, notizia, homepage, docente, personale, contenuto, sottotitolo";"La richiesta è per **docenti e personale tecnico amministrativo** e si fa online, a passi: prima di iniziare, evento, testi, a chi è rivolto, locandina e allegati, pubblicazione e riepilogo finale. La trovi nella tua **Area personale**, nella tessera **«Le mie richieste di pubblicazione»**, con il pulsante **«Nuova richiesta»**.
+
+Di solito servono la data dell'evento, il titolo, un sottotitolo (al massimo 75 caratteri), il **contenuto**, cioè il testo completo della notizia (al massimo 3000 caratteri, con grassetto e corsivo), almeno un destinatario e la **locandina** (un file PDF, JPG o PNG). Alla domanda **«Da pubblicare sui social?»** rispondi Sì o No: con il Sì scrivi anche un breve testo per i social. I limiti di caratteri esatti li leggi sotto ogni campo.
+
+Dopo l'invio, se è prevista l'approvazione, la richiesta aspetta che il Direttore o la persona incaricata la approvi, poi passa all'ufficio comunicazione. L'esito ti arriva per email.";"Richiesta di pubblicazione|richiesta_pubblicazione.php
+Come si fa: chiedere la pubblicazione|guida.php?r=pubblicazione";sì;0;0;0;no;no
+altro;"Dove vedo lo stato della mia richiesta di pubblicazione?";"Dove vedo a che punto è la mia richiesta di pubblicazione
+La mia richiesta di pubblicazione è stata approvata?
+Come faccio a sapere se hanno pubblicato il mio evento
+Perché la mia richiesta è in attesa di approvazione
+Perché la mia richiesta di pubblicazione è stata respinta
+Posso modificare una richiesta di pubblicazione già inviata";"stato richiesta, pubblicazione, in attesa di approvazione, approvata, in lavorazione, pubblicata, respinta, motivo, modificare richiesta, correzione";"Apri la tua **Area personale**: nella tessera **«Le mie richieste di pubblicazione»** vedi, per ogni richiesta, il titolo, la data dell'evento e lo stato: **In attesa di approvazione** (quando l'approvazione è prevista), **Approvata**, **In lavorazione**, **Pubblicata** (la parola diventa un collegamento alla pagina pubblicata) oppure **Respinta**, con il motivo.
+
+Una richiesta già inviata non si modifica dal portale: per correzioni scrivi a comunicazione.dibest@unical.it. Se è stata respinta puoi inviarne una nuova.";"Le mie richieste di pubblicazione|area_personale.php
+Come si fa: chiedere la pubblicazione|guida.php?r=pubblicazione";sì;0;0;0;no;sì
+altro;"Come approvo una richiesta di pubblicazione?";"Come approvo una richiesta di pubblicazione
+Dove trovo le richieste di pubblicazione da approvare
+Come respingo una richiesta di pubblicazione
+Ho ricevuto una email con una richiesta da approvare
+Chi può approvare le pubblicazioni";"approvare, approvazione, respingere, direttore, richieste da approvare, motivo, pubblicazione";"Approva chi è stato indicato nella lista **«Chi approva»** dal gestore del modulo Amministrazione, dopo essere entrato almeno una volta nel portale con le credenziali di Ateneo.
+
+Premi **«Apri e approva»** nell'email, oppure nell'**Area personale** apri la tessera **«Richieste di pubblicazione da approvare»**. Leggi il riepilogo e i file, poi **«Approva»** oppure **«Respingi»** scrivendo il motivo.
+
+Basta che decida una sola persona: vale la prima decisione, che dal portale non si annulla. Dopo l'approvazione, se c'è qualcuno nella lista **«Chi inoltra agli operatori»**, la richiesta va prima a quella persona, che la inoltra; altrimenti arriva subito a chi la lavora. Il pannello di gestione non serve.";"Richieste da approvare|approva_pubblicazioni.php
+Come si fa: approvare|guida.php?r=approvazione";sì;0;0;0;no;sì
+altro;"Come inoltro agli operatori una richiesta di pubblicazione approvata?";"Come inoltro una richiesta di pubblicazione agli operatori
+Dove trovo le richieste di pubblicazione da inoltrare
+Ho ricevuto una email Da inoltrare agli operatori
+Cosa vuol dire Approvata, da inoltrare
+Perché gli operatori non hanno ricevuto la richiesta approvata";"inoltrare, inoltro, da inoltrare, operatori, richiesta approvata, nota, pubblicazione";"Inoltra chi è nella lista **«Chi inoltra agli operatori»** (servono l'account nel portale e l'abilitazione alle richieste di pubblicazione). Finché non inoltri, la richiesta è **«Approvata, da inoltrare»** e gli operatori non l'hanno ricevuta.
+
+Premi **«Apri e inoltra»** nell'email, oppure nel pannello apri **Richieste di pubblicazione** e scegli **«Da inoltrare»**. Nella scheda puoi scrivere una nota (facoltativa), che gli operatori leggono nella loro email, poi premi **«Inoltra agli operatori»** e conferma.
+
+Chi inoltra non respinge: respingere resta di chi approva. Se la lista è vuota questo passaggio non c'è.";"Da inoltrare|admin/pubblicazioni.php?vista=arrivate&stato=da_inoltrare
+Come si fa: gestire le richieste|guida.php?r=pubblicazioni";sì;0;0;0;no;sì
+altro;"Chi riceve le richieste di pubblicazione?";"A chi arrivano le richieste di pubblicazione
+Dove si cambia l'indirizzo che riceve le richieste di pubblicazione
+L'ufficio non riceve le email delle richieste di pubblicazione
+Come aggiungo un operatore che riceve le richieste
+Come copio il testo di una richiesta di pubblicazione";"chi riceve, email, indirizzo, chi lavora, operatori, liste, destinatari delle email, copia, copia tutto";"Le richieste arrivano solo alle **persone delle liste**, scelte dall'anagrafe di Ateneo nelle **Impostazioni** del modulo Amministrazione: non c'è un indirizzo da scrivere. Serve almeno una persona in **«Chi lavora»**: con l'approvazione accesa riceve la richiesta dopo che è stata approvata (e inoltrata, se c'è chi inoltra), altrimenti appena arriva. **«Chi è informato»** riceve solo il riepilogo di quelle approvate.
+
+Una lista non dà permessi: per aprire la scheda serve l'abilitazione «Amministrazione · Richieste di pubblicazione». Nella scheda, **«Copia»** accanto a ogni campo copia solo quel campo e **«Copia tutto»** titolo, sottotitolo e contenuto.";"Richieste di pubblicazione|admin/pubblicazioni.php
+Come si fa: gestire le richieste|guida.php?r=pubblicazioni";sì;0;0;0;no;sì
+altro;"Come preparo la copertina per i social della mia richiesta?";"Come preparo la locandina per i social
+Che misure deve avere l'immagine per i social
+La mia locandina è un PDF, cosa carico per i social
+Cosa devo scrivere nel testo per i social
+Dove trovo la guida PowerPoint per la locandina dei social";"social, copertina, locandina, instagram, facebook, 1080x1350, formato, pdf, immagine, testo per i social, powerpoint";"Non serve prepararla. Se a **«Da pubblicare sui social?»** rispondi **Sì**, il portale mette da solo la locandina (se è un JPG o PNG), oppure l'immagine che carichi in **«Copertina per i social»**, nel formato **1080 × 1350**: l'immagine resta intera e non deformata, con i bordi bianchi. Ne vedi l'anteprima mentre compili.
+
+Se la locandina è un **PDF** devi caricare anche un'immagine JPG o PNG della locandina. Chi preferisce prepararla da sé scarica la guida PowerPoint dal link sotto il campo.
+
+Va scritto anche il **testo per i social**, una sintesi per Facebook e Instagram (al massimo 500 caratteri): **«Parti dal contenuto»** lo riempie con sottotitolo e contenuto, da sistemare.";"Richiesta di pubblicazione|richiesta_pubblicazione.php
+Come si fa: chiedere la pubblicazione|guida.php?r=pubblicazione";sì;0;0;0;no;no

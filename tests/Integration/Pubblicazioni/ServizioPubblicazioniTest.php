@@ -14,9 +14,10 @@ use App\Infrastructure\Mail\Mailer;
 use App\Infrastructure\Storage\Upload;
 use App\Pubblicazioni\AllegatiPubblicazioni;
 use App\Pubblicazioni\ColonneMonitoraggio;
+use App\Pubblicazioni\CopertinaSocial;
 use App\Pubblicazioni\EsportazioneMonitoraggio;
-use App\Pubblicazioni\ImpostazioniPubblicazioni;
 use App\Pubblicazioni\PubblicazioniRepository;
+use App\Pubblicazioni\RegolePubblicazione;
 use App\Pubblicazioni\ServizioPubblicazioni;
 use Tests\Doppi\ClientFinto;
 use Tests\Doppi\FileDiProva;
@@ -94,9 +95,9 @@ final class ServizioPubblicazioniTest extends DatabaseDiProva
     {
         return array_merge([
             'data_evento' => '2026-12-05', 'url_docente' => 'https://www.unical.it/eventi/notte', 'altri_link_docente' => "https://a.unical.it/1\nhttps://b.unical.it/2",
-            'titolo' => 'Notte dei ricercatori', 'sottotitolo' => 'Laboratori aperti', 'descrizione' => '<p>Una serata di <b>laboratori</b>.</p>',
+            'titolo' => 'Notte dei ricercatori', 'sottotitolo' => 'Laboratori aperti', 'contenuto' => '<p>Il testo completo.</p>', 'descrizione' => '<p>Una serata di <b>laboratori</b>.</p>',
             'modalita' => 'presenza', 'per_cittadinanza' => '1', 'per_studenti' => '1', 'note' => 'nessuna', 'tag' => 'DIBEST, notizie',
-            'data_inizio_pubblicazione' => '2026-11-20',
+            'data_inizio_pubblicazione' => '2026-11-20', 'social' => '0',
         ], $cambi);
     }
 
@@ -133,6 +134,7 @@ final class ServizioPubblicazioniTest extends DatabaseDiProva
         $p = $this->repo()->perId($id);
         $this->assertSame(['ricevuta', 0, 'Rossi Maria', 'form', 3], [$p['stato'], (int) $p['nel_monitoraggio'], $p['richiedente'], $p['origine'], (int) $p['utente_id']]);
         $this->assertSame('2026-11-19 10:00:00', $p['inviata_il']);
+        $this->assertSame('<p>Il testo completo.</p>', $p['contenuto'], 'il contenuto si salva');
         $this->assertNull($p['monitoraggio_dal']);
         $this->assertSame([1, 1, 0, 0], [(int) $p['per_cittadinanza'], (int) $p['per_studenti'], (int) $p['per_docenti'], (int) $p['per_pta']]);
         foreach (ColonneMonitoraggio::colonneOperatori() as $k) {
@@ -162,6 +164,24 @@ final class ServizioPubblicazioniTest extends DatabaseDiProva
         $this->assertSame(0, (int) $this->db->valore('SELECT COUNT(*) FROM pubblicazioni_allegati'));
     }
 
+    public function testIlContenutoSiControllaESiSalvaPulito(): void
+    {
+        $esito = $this->servizio()->invia(self::DOCENTE, $this->dati(['contenuto' => '']), ['locandina' => [FileDiProva::pdf()]]);
+        $this->assertSame(['contenuto' => 'Scrivi il contenuto.'], $esito['errori']);
+        $this->assertSame(0, (int) $this->db->valore('SELECT COUNT(*) FROM pubblicazioni'));
+
+        $id = $this->inviata(['contenuto' => '<p onclick="x()">Programma <strong>completo</strong><script>alert(1)</script></p>']);
+        $salvato = (string) $this->repo()->perId($id)['contenuto'];
+        $this->assertStringContainsString('<strong>completo</strong>', $salvato);
+        $this->assertStringNotContainsString('script', $salvato);
+        $this->assertStringNotContainsString('onclick', $salvato);
+
+        // la riga a mano: il contenuto non è obbligatorio, se c'è si salva
+        $m = $this->servizio()->creaManuale(['data_evento' => '2026-12-05', 'richiedente' => 'Bianchi Anna', 'titolo' => 'A mano', 'contenuto' => 'Testo arrivato per telefono'], self::ADMIN, ['locandina' => [FileDiProva::pdf()]]);
+        $this->assertSame([], $m['errori']);
+        $this->assertSame('Testo arrivato per telefono', $this->repo()->perId($m['id'])['contenuto']);
+    }
+
     public function testInviaAlFileExcelPrecompilaDESi(): void
     {
         $id = $this->inviata();
@@ -174,6 +194,7 @@ final class ServizioPubblicazioniTest extends DatabaseDiProva
         $this->assertSame("https://a.unical.it/1\nhttps://b.unical.it/2", $p['e_url_altre_pagine']);
         $this->assertSame(['SI', 'SI', null, null], [$p['l_dest_cittadinanza'], $p['p_dest_studenti'], $p['q_dest_docenti'], $p['r_dest_pta']]);
         $this->assertNull($p['c_altri_referenti']);
+        $this->assertSame('NO', $p['f_pubblicazione_social'], 'chi ha risposto No ai social');
         $this->assertSame('ricevuta', $p['stato'], 'lo stato non cambia');
         // ora è nell'export, e una seconda volta non si invia
         $this->assertCount(1, EsportazioneMonitoraggio::tabella($this->repo()->elenco())['righe']);
@@ -236,7 +257,7 @@ final class ServizioPubblicazioniTest extends DatabaseDiProva
         $this->assertSame([null, null, 'Seminario'], [$p['d_url_pubblicazione'], $p['l_dest_cittadinanza'], $p['j_tipo_iniziativa']]);
         $this->assertSame(['locandina'], array_column($this->repo()->allegati($esito['id']), 'tipo'));
         $t = EsportazioneMonitoraggio::tabella($this->repo()->elenco());
-        $this->assertSame('Seminario a mano', $t['righe'][0][6]);
+        $this->assertSame('Seminario a mano', $t['righe'][0][7]);
         $this->assertSame('Approvata', end($t['righe'][0]));
         $this->assertStringContainsString('a mano', $this->registro()[0]['azione']);
     }
@@ -260,6 +281,7 @@ final class ServizioPubblicazioniTest extends DatabaseDiProva
         $this->assertSame('2026-10-01', $p['data_inizio_pubblicazione']);
         $this->assertSame('https://www.unical.it/eventi/notte', $p['d_url_pubblicazione']);
         $this->assertSame(['SI', null], [$p['l_dest_cittadinanza'], $p['p_dest_studenti']]);
+        $this->assertSame([null, null], [$p['social'], $p['f_pubblicazione_social']], 'nella riga a mano i social non si chiedono');
         // un allegato sbagliato o troppi allegati si rifiutano anche qui
         $this->assertArrayHasKey('allegati', $this->servizio()->creaManuale($dati, self::OPERATORE, ['locandina' => [FileDiProva::pdf()], 'allegati' => [FileDiProva::testo('x.pdf')]])['errori']);
         $undici = array_map(static fn (int $i): array => FileDiProva::pdf("a$i.pdf"), range(1, 11));
@@ -329,6 +351,44 @@ final class ServizioPubblicazioniTest extends DatabaseDiProva
         $this->assertSame(['respinta', 0, 'Prof. Bianchi'], [$p['stato'], (int) $p['nel_monitoraggio'], $p['c_altri_referenti']]);
     }
 
+    public function testConISocialSiSalvaSoloLaCopertinaFattaDalPortale(): void
+    {
+        if (!(new CopertinaSocial())->disponibile()) {
+            $this->markTestSkipped('Estensione gd non caricata');
+        }
+        $si = ['social' => '1', 'social_testo' => "Vieni alla Notte\r\ndei ricercatori"];
+        // locandina PDF senza copertina: non si salva niente
+        $no = $this->servizio()->invia(self::DOCENTE, $this->dati($si), ['locandina' => [FileDiProva::pdf()]]);
+        $this->assertSame(RegolePubblicazione::MESSAGGIO_LOCANDINA_PDF, $no['errori']['social_copertina'] ?? '');
+        $this->assertSame(0, (int) $this->db->valore('SELECT COUNT(*) FROM pubblicazioni'));
+
+        // locandina immagine: la copertina si fa da quella; locandina PDF + immagine apposta: si conserva solo il JPEG prodotto
+        foreach ([['locandina' => [FileDiProva::png('locandina.png')]], ['locandina' => [FileDiProva::pdf()], 'social_copertina' => [FileDiProva::png('mia.png')]]] as $file) {
+            $esito = $this->servizio()->invia(self::DOCENTE, $this->dati($si), $file);
+            $this->assertSame([], $esito['errori']);
+            $id = $esito['id'];
+            $p = $this->repo()->perId($id);
+            $this->assertSame([1, "Vieni alla Notte\ndei ricercatori"], [(int) $p['social'], $p['social_testo']]);
+            $allegati = $this->repo()->allegati($id);
+            $this->assertSame(['locandina', 'social'], array_column($allegati, 'tipo'));
+            $copertina = $allegati[1];
+            $this->assertSame('Social_Notte_dei_ricercatori.jpg', $copertina['nome_originale']);
+            $percorso = (string) $this->c->get(AllegatiPubblicazioni::class)->percorsoAssoluto((string) $copertina['percorso']);
+            $this->assertStringEndsWith('.jpg', $percorso);
+            $misure = getimagesize($percorso);
+            $this->assertSame([1080, 1350, IMAGETYPE_JPEG], [$misure[0], $misure[1], $misure[2]]);
+            $this->assertSame(filesize($percorso), (int) $copertina['dimensione']);
+            $scarica = $this->servizio()->fileDaScaricare(self::DOCENTE, $id, (int) $copertina['id']);
+            $this->assertSame(['Social_Notte_dei_ricercatori.jpg', 'jpg'], [$scarica['nome'] ?? '', $scarica['estensione'] ?? '']);
+        }
+
+        // «Invia al file Excel» propone SI nella colonna F; eliminando la richiesta se ne va anche la copertina
+        $this->assertTrue($this->servizio()->inviaAlMonitoraggio($id, self::OPERATORE)->riuscito);
+        $this->assertSame('SI', $this->repo()->perId($id)['f_pubblicazione_social']);
+        $this->assertTrue($this->servizio()->elimina($id, self::OPERATORE)->riuscito);
+        $this->assertFileDoesNotExist($percorso);
+    }
+
     public function testEliminaCancellaIFile(): void
     {
         $id = $this->inviata();
@@ -360,17 +420,5 @@ final class ServizioPubblicazioniTest extends DatabaseDiProva
         $this->assertSame([$b], $ids($this->repo()->elenco(['monitoraggio' => 'si'])));
         $this->assertSame([$a], $ids($this->repo()->elenco(['monitoraggio' => 'no'])));
         $this->assertSame([], $this->repo()->elenco(['testo' => '%']), 'il % si cerca come carattere');
-    }
-
-    public function testIndirizzoDiNotifica(): void
-    {
-        $this->db->esegui('ALTER TABLE impostazioni_sistema ' . Definizioni::colonne()['impostazioni_sistema']['pubblicazioni_email_notifica']);
-        $this->db->esegui('INSERT INTO impostazioni_sistema (id) VALUES (1)');
-        $imp = $this->c->get(ImpostazioniPubblicazioni::class);
-        $this->assertSame(['comunicazione.dibest@unical.it'], $imp->indirizzi());
-        $this->assertStringContainsString('non-valido', (string) $imp->salva('a@unical.it, non-valido'));
-        $this->assertNotNull($imp->salva('  '));
-        $this->assertNull($imp->salva('A@unical.it; b@unical.it a@unical.it'));
-        $this->assertSame(['a@unical.it', 'b@unical.it'], $imp->indirizzi());
     }
 }

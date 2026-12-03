@@ -108,8 +108,8 @@ final class PannelloPubblicazioniTest extends DatabaseDiProva
     {
         $esito = $this->servizio()->invia($docente, [
             'data_evento' => '2026-12-05', 'url_docente' => 'https://www.unical.it/eventi/notte', 'titolo' => $titolo, 'sottotitolo' => 'Laboratori aperti',
-            'descrizione' => '<p>Una serata di laboratori.</p>', 'modalita' => 'presenza', 'per_cittadinanza' => '1', 'note' => 'nessuna', 'tag' => 'DIBEST',
-            'data_inizio_pubblicazione' => '2026-11-20',
+            'contenuto' => '<p>Il testo completo.</p>', 'descrizione' => '<p>Una serata di laboratori.</p>', 'modalita' => 'presenza', 'per_cittadinanza' => '1', 'note' => 'nessuna', 'tag' => 'DIBEST',
+            'data_inizio_pubblicazione' => '2026-11-20', 'social' => '0',
         ], ['locandina' => [FileDiProva::pdf()], 'immagini' => [FileDiProva::png()]]);
         $this->assertSame([], $esito['errori']);
 
@@ -181,7 +181,7 @@ final class PannelloPubblicazioniTest extends DatabaseDiProva
         $this->assertTrue($this->servizio()->inviaAlMonitoraggio($arrivata, self::OPERATORE)->riuscito);
         $this->assertTrue($this->servizio()->togliDalMonitoraggio($arrivata, self::OPERATORE)->riuscito);
 
-        $titoli = fn (array $filtri): array => array_column(EsportazioneMonitoraggio::tabella($this->repo()->elenco($filtri + ['monitoraggio' => 'si']))['righe'], 6);
+        $titoli = fn (array $filtri): array => array_column(EsportazioneMonitoraggio::tabella($this->repo()->elenco($filtri + ['monitoraggio' => 'si']))['righe'], 7);
 
         // senza filtri: solo le righe nel file, dalla data dell'evento più recente
         $this->assertSame(['Convegno di geologia', 'Open day di biologia', 'Seminario di chimica'], $titoli([]));
@@ -205,12 +205,12 @@ final class PannelloPubblicazioniTest extends DatabaseDiProva
         // «%» e «_» nel testo si cercano come caratteri, non come caratteri jolly
         $this->assertSame([], $titoli(['testo' => '%']));
 
-        // l'export con i filtri ha sempre le 24 colonne, con lo stato in fondo in parole
+        // l'export con i filtri ha sempre le 25 colonne, con lo stato in fondo in parole
         $t = EsportazioneMonitoraggio::tabella($this->repo()->elenco(['monitoraggio' => 'si', 'stato' => 'pubblicata']));
-        $this->assertCount(24, $t['intestazioni']);
-        $this->assertSame('Stato', $t['intestazioni'][23]);
-        $this->assertSame(['Pubblicata', 'Pubblicata'], array_column($t['righe'], 23));
-        $this->assertSame(['15/09/2026', '10/03/2026'], array_column($t['righe'], 0));
+        $this->assertCount(25, $t['intestazioni']);
+        $this->assertSame('Stato', $t['intestazioni'][24]);
+        $this->assertSame(['Pubblicata', 'Pubblicata'], array_column($t['righe'], 24));
+        $this->assertSame(['15/09/2026', '10/03/2026'], array_column($t['righe'], 1));
     }
 
     public function testLaTabellaDiMonitoraggioEsceDaiDatiDelFileExcelCompilato(): void
@@ -224,7 +224,8 @@ final class PannelloPubblicazioniTest extends DatabaseDiProva
         $this->assertSame('120', $riga['N.  Partecipanti  (a cura di Floriana Mantovano o Silvana Geracitano)']);
         $this->assertSame('https://www.unical.it/eventi/notte', $riga['URL effettiva pubblicazione sito (a cura di Marco Bocci o Emanuele Dodaro)']);
         $this->assertSame('Approvata', $riga['Stato']);
-        $this->assertSame('Una serata di laboratori.', $riga['Breve descrizione']);
+        $this->assertSame('Il testo completo.', $riga['Contenuto']);
+        $this->assertArrayNotHasKey('Breve descrizione', $riga);
     }
 
     public function testIlRegistroDiUnaRichiestaInParoleEDiSoloQuellaRichiesta(): void
@@ -245,7 +246,7 @@ final class PannelloPubblicazioniTest extends DatabaseDiProva
         $this->assertSame(['Modifica', 'Ada Admin'], [$voci[0]['titolo'], $voci[0]['chi']]);
         $this->assertSame(['Inviata al file Excel', 'Floriana Mantovano'], [$voci[1]['titolo'], $voci[1]['chi']]);
         $this->assertContains('C · Altri referenti (interni o esterni all\'Unical): (vuoto) → «Prof. Bianchi»', $voci[0]['righe']);
-        $this->assertContains('F · Pubblicazione social (SI/NO): (vuoto) → «SI»', $voci[0]['righe']);
+        $this->assertContains('F · Pubblicazione social (SI/NO): «NO» → «SI»', $voci[0]['righe']);
         $this->assertContains('Stato: Approvata → In lavorazione', $voci[0]['righe']);
         $this->assertCount(1, $this->c->get(RegistroModifiche::class)->perRichiesta($altra));
         $this->assertSame([], $this->c->get(RegistroModifiche::class)->perRichiesta(0));

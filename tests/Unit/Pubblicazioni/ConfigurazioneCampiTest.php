@@ -34,7 +34,7 @@ final class ConfigurazioneCampiTest extends TestCase
 
         return array_merge($r, [
             'id' => 1, 'nel_monitoraggio' => 1, 'stato' => 'lavorazione', 'data_evento' => '2026-12-05', 'richiedente' => 'Rossi Maria',
-            'titolo' => 'Notte dei ricercatori', 'sottotitolo' => 'Laboratori aperti', 'descrizione' => '<p>Una serata.</p>', 'modalita' => 'mista',
+            'titolo' => 'Notte dei ricercatori', 'sottotitolo' => 'Laboratori aperti', 'contenuto' => '<p>Il testo completo.</p>', 'descrizione' => '<p>Una serata.</p>', 'modalita' => 'mista',
             'd_url_pubblicazione' => 'https://dibest.unical.it/n/1', 'l_dest_cittadinanza' => 'SI', 'v_n_partecipanti' => '120',
         ], $cambi);
     }
@@ -44,8 +44,8 @@ final class ConfigurazioneCampiTest extends TestCase
     {
         return array_merge([
             'data_evento' => '2026-12-05', 'url_docente' => 'https://www.unical.it/eventi/notte', 'altri_link_docente' => '',
-            'titolo' => 'Notte dei ricercatori', 'sottotitolo' => 'Laboratori aperti', 'descrizione' => '<p>Una serata di laboratori.</p>',
-            'modalita' => 'presenza', 'per_cittadinanza' => '1', 'note' => 'nessuna', 'tag' => 'DIBEST', 'data_inizio_pubblicazione' => '2026-11-20',
+            'titolo' => 'Notte dei ricercatori', 'sottotitolo' => 'Laboratori aperti', 'contenuto' => '<p>Il testo completo.</p>', 'descrizione' => '<p>Una serata di laboratori.</p>',
+            'modalita' => 'presenza', 'per_cittadinanza' => '1', 'note' => 'nessuna', 'tag' => 'DIBEST', 'data_inizio_pubblicazione' => '2026-11-20', 'social' => '0',
         ], $cambi);
     }
 
@@ -145,8 +145,8 @@ final class ConfigurazioneCampiTest extends TestCase
         $this->assertSame(['sottotitolo'], $c->nascosti());
         $this->assertTrue($c->colonnaDaCampoNascosto('sottotitolo'));
         $this->assertFalse($c->colonnaDaCampoNascosto('titolo'));
-        $this->assertSame(['titolo', 'descrizione'], array_column($c->campiDelForm(3), 'chiave'), 'il form non lo chiede');
-        $this->assertSame(['titolo', 'sottotitolo', 'descrizione'], array_column($c->campiDelForm(3, true), 'chiave'), 'la scheda li vede tutti');
+        $this->assertSame(['titolo', 'contenuto'], array_column($c->campiDelForm(3), 'chiave'), 'il form non lo chiede');
+        $this->assertSame(['titolo', 'sottotitolo', 'contenuto'], array_column($c->campiDelForm(3, true), 'chiave'), 'la scheda li vede tutti');
         $this->assertFalse($c->regole()['sottotitolo']['visibile']);
         $this->assertFalse($c->regole()['sottotitolo']['obbligatorio']);
 
@@ -209,14 +209,14 @@ final class ConfigurazioneCampiTest extends TestCase
 
     public function testColonneFisseNonSiNascondono(): void
     {
-        $nascondi = array_map(static fn (string $k): array => ['chiave' => $k, 'intestazione' => null, 'a_cura_di' => null, 'colore' => null, 'tipo' => null, 'visibile' => 0, 'ordine' => null], ['data_evento', 'richiedente', 'titolo', 'stato', 'descrizione']);
+        $nascondi = array_map(static fn (string $k): array => ['chiave' => $k, 'intestazione' => null, 'a_cura_di' => null, 'colore' => null, 'tipo' => null, 'visibile' => 0, 'ordine' => null], ['inviata_il', 'data_evento', 'richiedente', 'titolo', 'stato', 'contenuto']);
         $c = $this->config([], $nascondi);
         $chiavi = $c->chiaviExcel();
-        foreach (['data_evento', 'richiedente', 'titolo', 'stato'] as $k) {
+        foreach (['inviata_il', 'data_evento', 'richiedente', 'titolo', 'stato'] as $k) {
             $this->assertContains($k, $chiavi, "$k è sempre nel file");
         }
-        $this->assertNotContains('descrizione', $chiavi, 'le altre si nascondono');
-        $this->assertContains('descrizione', array_column($c->colonne(true), 'chiave'), 'ma la scheda le vede');
+        $this->assertNotContains('contenuto', $chiavi, 'le altre si nascondono');
+        $this->assertContains('contenuto', array_column($c->colonne(true), 'chiave'), 'ma la scheda le vede');
     }
 
     public function testDestinatariENascostiNonSiControllano(): void
@@ -245,11 +245,11 @@ final class ConfigurazioneCampiTest extends TestCase
     public function testOrdineDeiCampiDentroIlPasso(): void
     {
         $c = $this->config([
-            ['chiave' => 'descrizione', 'etichetta' => null, 'aiuto' => null, 'obbligatorio' => null, 'visibile' => null, 'ordine' => 1],
+            ['chiave' => 'contenuto', 'etichetta' => null, 'aiuto' => null, 'obbligatorio' => null, 'visibile' => null, 'ordine' => 1],
             ['chiave' => 'titolo', 'etichetta' => null, 'aiuto' => null, 'obbligatorio' => null, 'visibile' => null, 'ordine' => 2],
             ['chiave' => 'sottotitolo', 'etichetta' => null, 'aiuto' => null, 'obbligatorio' => null, 'visibile' => null, 'ordine' => 3],
         ]);
-        $this->assertSame(['descrizione', 'titolo', 'sottotitolo'], array_column($c->campiDelForm(3), 'chiave'));
+        $this->assertSame(['contenuto', 'titolo', 'sottotitolo'], array_column($c->campiDelForm(3), 'chiave'));
         $this->assertSame(['modalita', 'url_docente', 'altri_link_docente'], array_slice(array_column($c->campiDelForm(2), 'chiave'), 2), 'gli altri passi non cambiano');
         // i passi restano ordinati tra loro
         $passi = array_column($c->campi(), 'passo');
@@ -276,7 +276,91 @@ final class ConfigurazioneCampiTest extends TestCase
         $this->assertSame(['In lavorazione', 'Notte dei ricercatori'], array_slice($tab['righe'][0], 0, 2));
     }
 
-    // ───── colonne degli operatori ─────
+    public function testDataRichiestaVaInTestaAncheConUnOrdineSalvatoQuandoNonCera(): void
+    {
+        $riga = static fn (string $k, ?int $ordine): array => ['chiave' => $k, 'intestazione' => null, 'a_cura_di' => null, 'colore' => null, 'tipo' => null, 'visibile' => null, 'ordine' => $ordine];
+        // l'ordine salvato prima della colonna nuova: le 24 colonne di allora, «Stato» e «Titolo» davanti
+        $vecchie = array_values(array_diff(ColonneMonitoraggio::chiavi(), ['inviata_il']));
+        $ordine = array_merge(['stato', 'titolo'], array_values(array_diff($vecchie, ['stato', 'titolo'])));
+        $c = $this->config([], array_map($riga, $ordine, range(1, count($ordine))));
+        $this->assertSame(array_merge(['inviata_il'], $ordine), $c->chiaviExcel());
+        $tab = EsportazioneMonitoraggio::tabella([$this->riga(['inviata_il' => '2026-11-03 17:30:00'])], false, $c);
+        $this->assertSame(['Data richiesta', 'Stato', 'Titolo iniziativa'], array_slice($tab['intestazioni'], 0, 3));
+        $this->assertSame(['03/11/2026', 'In lavorazione', 'Notte dei ricercatori'], array_slice($tab['righe'][0], 0, 3));
+        // se poi l'amministratore la sposta, vale il suo ordine
+        $spostata = array_merge($ordine, ['inviata_il']);
+        $this->assertSame($spostata, $this->config([], array_map($riga, $spostata, range(1, count($spostata))))->chiaviExcel());
+    }
+
+    public function testUnaColonnaNuovaStaDopoQuellaCheLaPrecedeNelCodiceAncheConUnOrdineSalvato(): void
+    {
+        $riga = static fn (string $k, ?int $ordine): array => ['chiave' => $k, 'intestazione' => null, 'a_cura_di' => null, 'colore' => null, 'tipo' => null, 'visibile' => null, 'ordine' => $ordine];
+        $this->assertSame(ColonneMonitoraggio::chiavi(), $this->config()->chiaviExcel(), 'senza righe salvate l\'ordine è quello del codice');
+        // l'ordine salvato prima di «Contenuto», con il sottotitolo spostato in testa
+        $vecchie = array_values(array_diff(ColonneMonitoraggio::chiavi(), ['contenuto']));
+        $ordine = array_merge(['sottotitolo'], array_values(array_diff($vecchie, ['sottotitolo'])));
+        $chiavi = $this->config([], array_map($riga, $ordine, range(1, count($ordine))))->chiaviExcel();
+        $this->assertSame(['sottotitolo', 'contenuto', 'inviata_il'], array_slice($chiavi, 0, 3), 'il contenuto segue il sottotitolo dov\'è andato');
+        $this->assertCount(count(ColonneMonitoraggio::chiavi()), $chiavi);
+        // mancano tutte e due le colonne nuove: «Data richiesta» in testa, il contenuto dopo il sottotitolo
+        $vecchie = array_values(array_diff(ColonneMonitoraggio::chiavi(), ['inviata_il', 'contenuto']));
+        $ordine = array_merge(['stato'], array_values(array_diff($vecchie, ['stato'])));
+        $chiavi = $this->config([], array_map($riga, $ordine, range(1, count($ordine))))->chiaviExcel();
+        $this->assertSame(['inviata_il', 'stato'], array_slice($chiavi, 0, 2));
+        $this->assertSame(array_search('sottotitolo', $chiavi, true) + 1, array_search('contenuto', $chiavi, true));
+    }
+
+    public function testUnCampoSenzaOrdineSalvatoStaDopoQuelloCheLoPrecedeNelPasso(): void
+    {
+        $riga = static fn (string $k, ?int $ordine): array => ['chiave' => $k, 'etichetta' => null, 'aiuto' => null, 'obbligatorio' => null, 'visibile' => null, 'ordine' => $ordine];
+        $passo3 = static fn (ConfigurazioneCampi $c): array => array_column($c->campiDelForm(3), 'chiave');
+        // il passo 3 riordinato prima che ci fosse «Contenuto», quando c'era ancora la descrizione (la sua riga si ignora): sottotitolo, descrizione, titolo
+        $c = $this->config([$riga('sottotitolo', 1), $riga('descrizione', 2), $riga('titolo', 3)]);
+        $this->assertSame(['sottotitolo', 'contenuto', 'titolo'], $passo3($c), 'il contenuto segue il sottotitolo dov\'è andato');
+        // il primo campo del passo, se non ha un ordine, sta in testa
+        $this->assertSame(['titolo', 'sottotitolo', 'contenuto'], $passo3($this->config([$riga('sottotitolo', 1)])));
+        // una riga senza ordine (solo l'etichetta cambiata) non sposta niente
+        $this->assertSame(['titolo', 'sottotitolo', 'contenuto'], $passo3($this->config([$riga('contenuto', null)])));
+        // se l'amministratore lo sposta, vale il suo ordine
+        $c = $this->config([$riga('contenuto', 1), $riga('titolo', 2), $riga('sottotitolo', 3)]);
+        $this->assertSame(['contenuto', 'titolo', 'sottotitolo'], $passo3($c));
+        $this->assertCount(count(ConfigurazioneCampi::CAMPI), $c->campi(), 'nessun campo perso');
+    }
+
+    // ───── la «Breve descrizione» tolta: le personalizzazioni salvate prima non rompono niente ─────
+
+    public function testLeRigheSalvateDellaDescrizioneSiIgnorano(): void
+    {
+        $c = $this->config(
+            [['chiave' => 'descrizione', 'etichetta' => 'Testo breve', 'aiuto' => 'x', 'obbligatorio' => 1, 'visibile' => 1, 'ordine' => 1]],
+            [['chiave' => 'descrizione', 'intestazione' => 'Testo breve', 'a_cura_di' => null, 'colore' => '#112233', 'tipo' => null, 'visibile' => 1, 'ordine' => 1]]
+        );
+        $this->assertNull($c->campo('descrizione'));
+        $this->assertNull($c->colonna('descrizione'));
+        $this->assertArrayNotHasKey('descrizione', $c->regole());
+        $this->assertSame($this->config()->campi(), $c->campi());
+        $this->assertSame($this->config()->colonne(true), $c->colonne(true));
+        $this->assertSame([], RegolePubblicazione::valida($this->dati(), ['locandina' => [$this->allegato()]], '2026-11-19', false, [], $c->regole()));
+    }
+
+    public function testUnaColonnaNuovaCheStavaDopoLaDescrizioneVaDopoIlContenuto(): void
+    {
+        $c = $this->config([], [['chiave' => 'y_1', 'intestazione' => 'Revisione', 'a_cura_di' => 'Anna Rossi', 'colore' => null, 'tipo' => 'testo', 'visibile' => null, 'ordine' => null, 'dopo' => 'descrizione']]);
+        $chiavi = $c->chiaviExcel();
+        $this->assertSame((int) array_search('contenuto', $chiavi, true) + 1, array_search('y_1', $chiavi, true));
+        $this->assertSame('contenuto', $c->colonneNuove()[0]['dopo'], 'anche la tendina «Sta dopo la colonna» della scheda');
+    }
+
+    public function testUnCampoNuovoCheStavaDopoLaDescrizioneVaDopoIlContenuto(): void
+    {
+        // un campo nuovo del passo 3 stava dopo la descrizione, l'ultimo campo del passo: ora l'ultimo è il contenuto
+        $x = ['chiave' => 'x_1', 'etichetta' => 'Occhiello', 'tipo' => 'text', 'passo' => 3, 'visibile' => 1, 'obbligatorio' => 0, 'opzioni' => '', 'aiuto' => '', 'in_excel' => 1, 'intestazione_excel' => 'Occhiello', 'ordine' => null];
+        $c = $this->config([$x, ['chiave' => 'descrizione', 'etichetta' => null, 'aiuto' => null, 'obbligatorio' => null, 'visibile' => null, 'ordine' => 4]]);
+        $this->assertSame(['titolo', 'sottotitolo', 'contenuto', 'x_1'], array_column($c->campiDelForm(3), 'chiave'));
+        $chiavi = $c->chiaviExcel();
+        $this->assertSame((int) array_search('contenuto', $chiavi, true) + 1, array_search('x_1', $chiavi, true));
+    }
+
 
     public function testUnaColonnaNascostaNonContaComeDaCompletare(): void
     {

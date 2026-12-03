@@ -17,7 +17,7 @@ final class PostazioniLavoro
 
     /** Permessi e numeri che il chiamante deve passare (le chiavi mancanti valgono falso e zero). */
     public const PERMESSI = ['admin', 'didattica_tutto', 'didattica', 'conv_tesi', 'tutorato', 'fsl_convenzioni', 'assistenza', 'sos', 'pubblicazioni', 'pubblicazioni_approva', 'aree'];
-    public const NUMERI = ['smistare', 'smistare_giorni', 'protocollare', 'verbali', 'conv_tesi', 'tutorato', 'conv_fsl', 'assistenza_prendere', 'assistenza_mie', 'sos_da_fare', 'pubblicazioni_da_guardare', 'pubblicazioni_giorni', 'pubblicazioni_da_completare', 'pubblicazioni_da_approvare'];
+    public const NUMERI = ['smistare', 'smistare_giorni', 'protocollare', 'verbali', 'conv_tesi', 'tutorato', 'conv_fsl', 'assistenza_prendere', 'assistenza_mie', 'sos_da_fare', 'pubblicazioni_da_guardare', 'pubblicazioni_giorni', 'pubblicazioni_da_completare', 'pubblicazioni_da_approvare', 'pubblicazioni_da_inoltrare'];
 
     /**
      * Le postazioni della persona, nell'ordine in cui compaiono.
@@ -109,11 +109,18 @@ final class PostazioniLavoro
             if ($completare > 0) {
                 $testo .= ' ' . ($completare === 1 ? '1 riga del file Excel' : $completare . ' righe del file Excel') . ' da completare.';
             }
+            // chi inoltra (il numero arriva solo per lui): prima le richieste da inoltrare, che senza di lui non vanno avanti
+            $inoltrare = $n['pubblicazioni_da_inoltrare'];
+            $href = 'admin/pubblicazioni.php?vista=arrivate' . ($inoltrare > 0 ? '&stato=da_inoltrare' : '');
+            $etichetta = $guardare === 1 ? 'richiesta da guardare' : 'richieste da guardare';
+            if ($inoltrare > 0) {
+                $etichetta = $guardare > 0 ? 'richieste da inoltrare o guardare' : ($inoltrare === 1 ? 'richiesta da inoltrare' : 'richieste da inoltrare');
+            }
             $out[] = self::voce('pubblicazioni', 'Richieste di pubblicazione', $testo, 'fa-bullhorn', $colori['amministrazione'] ?? '#334155',
-                'admin/pubblicazioni.php?vista=arrivate', $guardare, $guardare === 1 ? 'richiesta da guardare' : 'richieste da guardare', [
+                $href, $guardare + $inoltrare, $etichetta, array_merge($inoltrare > 0 ? [['Da inoltrare', $href, false, true, $inoltrare]] : [], [
                     ['Da guardare', 'admin/pubblicazioni.php?vista=arrivate', false, $n['pubblicazioni_giorni'] >= self::GIORNI_FERMA, $guardare],
                     ['Tabella di monitoraggio', 'admin/pubblicazioni.php?vista=monitoraggio', false, false, $completare],
-                ]);
+                ]));
         }
         if ($p['pubblicazioni_approva']) {
             // «pubblicazioni_approva» = ApprovazionePubblicazioni::puoApprovare (account collegato a una persona della lista «Chi approva»): non è un permesso del pannello, la pagina sta fuori dal pannello

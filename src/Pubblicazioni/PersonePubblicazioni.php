@@ -10,17 +10,18 @@ use App\Core\Esito;
 use Throwable;
 
 /**
- * Le tre liste di persone dell'approvazione delle richieste di pubblicazione (tabella pubblicazioni_persone, ruoli di Costanti::RUOLI_PERSONE):
+ * Le quattro liste di persone dell'approvazione delle richieste di pubblicazione (tabella pubblicazioni_persone, ruoli di Costanti::RUOLI_PERSONE):
  * - approvatore: chi riceve la richiesta appena inviata e può approvarla o respingerla;
- * - ufficio: chi riceve la richiesta approvata, con il link alla scheda (i permessi nel pannello restano quelli della sua abilitazione);
+ * - inoltro: chi riceve la richiesta approvata e la inoltra agli operatori (v159); se nessuno di questa lista ha un account collegato il passaggio non c'è;
+ * - ufficio: chi riceve la richiesta approvata (o inoltrata), con il link alla scheda (i permessi nel pannello restano quelli della sua abilitazione);
  * - conoscenza: chi riceve la richiesta approvata in sola lettura, senza link.
  * Le persone si scelgono dall'anagrafe di Ateneo (personale_ateneo): niente indirizzi scritti a mano. Qui non c'è HTML.
  *
  * - L'email non si copia: si legge ogni volta da personale_ateneo (la tiene aggiornata la sincronizzazione). Una persona uscita dall'anagrafe o senza
  *   email non riceve niente: elenco() la segna con un avviso, che la pagina delle impostazioni mostra in rosso.
- * - Il permesso di approvare vale per l'ACCOUNT il cui utenti.persona_id è quello della lista (lo imposta il login con l'email dell'SSO o con quella
+ * - Il permesso di approvare (e di inoltrare) vale per l'ACCOUNT il cui utenti.persona_id è quello della lista (lo imposta il login con l'email dell'SSO o con quella
  *   verificata: CollegamentoUtente). Mai per un indirizzo scritto a mano o non verificato. Chi non è ancora entrato nel portale riceve l'email,
- *   ma non può approvare: elenco() lo segnala.
+ *   ma non può approvare né inoltrare: elenco() lo segnala. Chi inoltra preme il pulsante nel pannello: gli serve anche l'abilitazione alle richieste.
  * - Una lista non dà permessi nel pannello: chi lavora le richieste ha bisogno della sua abilitazione «Richieste di pubblicazione» (elenco() avvisa se manca).
  */
 final class PersonePubblicazioni
@@ -52,6 +53,12 @@ final class PersonePubblicazioni
         return self::collegata($utente, $this->ids('approvatore'));
     }
 
+    /** La stessa regola di eApprovatore per la lista «Chi inoltra agli operatori». @param array<string, mixed>|null $utente la riga di utenti */
+    public function eInoltro(?array $utente): bool
+    {
+        return self::collegata($utente, $this->ids('inoltro'));
+    }
+
     /** @return list<string> gli id dell'anagrafe delle persone della lista (vuoto se la tabella non c'è ancora: caricamento a metà) */
     public function ids(string $ruolo): array
     {
@@ -70,15 +77,27 @@ final class PersonePubblicazioni
         return self::contaApprovatoriConAccount($this->db);
     }
 
+    /** Quanti di «Chi inoltra agli operatori» hanno già un account collegato: senza almeno uno l'approvazione manda la richiesta subito agli operatori. */
+    public function inoltratoriConAccount(): int
+    {
+        return self::contaConAccount($this->db, 'inoltro');
+    }
+
     /** Come approvatoriConAccount, per chi ha solo il database (ImpostazioniPubblicazioni, che non dipende da questa classe). */
     public static function contaApprovatoriConAccount(Database $db): int
     {
+        return self::contaConAccount($db, 'approvatore');
+    }
+
+    private static function contaConAccount(Database $db, string $ruolo): int
+    {
         try {
             return (int) $db->valore(
-                "SELECT COUNT(*) FROM pubblicazioni_persone p WHERE p.ruolo = 'approvatore' AND EXISTS (SELECT 1 FROM utenti u WHERE u.persona_id = p.persona_id)"
+                'SELECT COUNT(*) FROM pubblicazioni_persone p WHERE p.ruolo = ? AND EXISTS (SELECT 1 FROM utenti u WHERE u.persona_id = p.persona_id)',
+                [$ruolo]
             );
         } catch (Throwable $e) {
-            error_log('[Pubblicazioni] approvatori non contati: ' . $e->getMessage());
+            error_log('[Pubblicazioni] persone della lista «' . $ruolo . '» non contate: ' . $e->getMessage());
 
             return 0;
         }
@@ -114,8 +133,14 @@ final class PersonePubblicazioni
             if ($ruolo === 'approvatore' && $mieiAccount === []) {
                 $avvisi[] = 'Non ha ancora un account collegato: riceve l\'email, ma può approvare solo dopo il primo accesso al portale.';
             }
+            if ($ruolo === 'inoltro' && $mieiAccount === []) {
+                $avvisi[] = 'Non ha ancora un account collegato: riceve l\'email, ma può inoltrare solo dopo il primo accesso al portale.';
+            }
             if ($ruolo === 'ufficio' && !array_filter($mieiAccount, fn (array $u): bool => $this->permessi->puoPubblicazioni($u))) {
                 $avvisi[] = 'Non ha l\'abilitazione «Amministrazione · Richieste di pubblicazione»: riceve l\'email, ma il link darebbe «accesso negato».';
+            }
+            if ($ruolo === 'inoltro' && $mieiAccount !== [] && !array_filter($mieiAccount, fn (array $u): bool => $this->permessi->puoPubblicazioni($u))) {
+                $avvisi[] = 'Non ha l\'abilitazione «Amministrazione · Richieste di pubblicazione»: senza non può aprire la scheda né inoltrare.';
             }
             $out[] = [
                 'persona_id' => $pid,
@@ -205,10 +230,17 @@ final class PersonePubblicazioni
             return Esito::errore('La persona non è più in questa lista.');
         }
         // revisione P2: le richieste già in attesa non devono restare senza nessuno che possa deciderle (le nuove nascono approvate da sole, statoPer)
-        if ($ruolo === 'approvatore' && $this->restaSenzaApprovatori(trim($personaId))) {
+        if ($ruolo === 'approvatore' && $this->restaSenza('approvatore', trim($personaId))) {
             $n = (int) $this->db->valore("SELECT COUNT(*) FROM pubblicazioni WHERE stato = 'da_approvare'");
             if ($n > 0) {
                 return Esito::errore('Non puoi togliere l\'ultimo approvatore con un account: ' . ($n === 1 ? 'c\'è 1 richiesta' : "ci sono {$n} richieste") . ' in attesa di approvazione. Aggiungi prima un altro approvatore, oppure fai decidere quelle in attesa.');
+            }
+        }
+        // lo stesso per chi inoltra: le richieste «da inoltrare» resterebbero ferme senza nessuno che possa mandarle avanti
+        if ($ruolo === 'inoltro' && $this->restaSenza('inoltro', trim($personaId))) {
+            $n = (int) $this->db->valore("SELECT COUNT(*) FROM pubblicazioni WHERE stato = 'da_inoltrare'");
+            if ($n > 0) {
+                return Esito::errore('Non puoi togliere l\'ultima persona con un account che inoltra: ' . ($n === 1 ? 'c\'è 1 richiesta' : "ci sono {$n} richieste") . ' da inoltrare. Aggiungi prima un\'altra persona, oppure fai inoltrare quelle in attesa.');
             }
         }
         $this->db->esegui('DELETE FROM pubblicazioni_persone WHERE ruolo = ? AND persona_id = ?', [$ruolo, trim($personaId)]);
@@ -216,12 +248,12 @@ final class PersonePubblicazioni
         return Esito::ok((string) $riga['nominativo'] . ' è stata tolta (' . mb_strtolower(Costanti::RUOLI_PERSONE[$ruolo] ?? $ruolo) . ').');
     }
 
-    /** Se, tolta questa persona, non resta nessun approvatore con un account collegato. */
-    private function restaSenzaApprovatori(string $personaId): bool
+    /** Se, tolta questa persona, nella lista non resta nessuno con un account collegato. */
+    private function restaSenza(string $ruolo, string $personaId): bool
     {
         return (int) $this->db->valore(
-            "SELECT COUNT(*) FROM pubblicazioni_persone p WHERE p.ruolo = 'approvatore' AND p.persona_id <> ? AND EXISTS (SELECT 1 FROM utenti u WHERE u.persona_id = p.persona_id)",
-            [$personaId]
+            'SELECT COUNT(*) FROM pubblicazioni_persone p WHERE p.ruolo = ? AND p.persona_id <> ? AND EXISTS (SELECT 1 FROM utenti u WHERE u.persona_id = p.persona_id)',
+            [$ruolo, $personaId]
         ) === 0;
     }
 

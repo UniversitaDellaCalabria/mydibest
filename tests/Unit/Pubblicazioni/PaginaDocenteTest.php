@@ -54,7 +54,7 @@ final class PaginaDocenteTest extends TestCase
     public function testOgniCampoHaIlSuoPassoEGliErroriGeneraliVannoAlRiepilogo(): void
     {
         $this->assertSame(7, count(PassiRichiesta::PASSI));
-        foreach (['ho_letto' => 1, 'data_evento' => 2, 'modalita' => 2, 'url_docente' => 2, 'altri_link_docente' => 2, 'titolo' => 3, 'sottotitolo' => 3, 'descrizione' => 3,
+        foreach (['ho_letto' => 1, 'data_evento' => 2, 'modalita' => 2, 'url_docente' => 2, 'altri_link_docente' => 2, 'titolo' => 3, 'sottotitolo' => 3, 'contenuto' => 3,
             'destinatari' => 4, 'allegati' => 5, 'immagini' => 5, 'tag' => 6, 'data_inizio_pubblicazione' => 6, 'note' => 6, '_' => 7] as $campo => $passo) {
             $this->assertSame($passo, PassiRichiesta::passoDi($campo), $campo);
         }
@@ -74,18 +74,20 @@ final class PaginaDocenteTest extends TestCase
     public function testIlRiepilogoHaTuttiICampiInOrdineEScrivePulito(): void
     {
         $p = ['richiedente' => 'Rossi Maria', 'data_evento' => '2026-12-05', 'modalita' => 'online', 'url_docente' => 'https://x.unical.it/a?b=1&c=2',
-            'altri_link_docente' => "https://a.it\nhttps://b.it", 'titolo' => 'A & B <i>', 'sottotitolo' => 'Sotto', 'descrizione' => '<p>Una <b>prova</b><script>x()</script></p>',
+            'altri_link_docente' => "https://a.it\nhttps://b.it", 'titolo' => 'A & B <i>', 'sottotitolo' => 'Sotto', 'contenuto' => '<p>Il <em>programma</em><script>y()</script></p>', 'descrizione' => '<p>Una <b>prova</b><script>x()</script></p>',
             'per_cittadinanza' => 1, 'per_studenti' => 0, 'per_docenti' => 1, 'per_pta' => 0, 'tag' => 'a, b', 'data_inizio_pubblicazione' => '2026-11-20', 'note' => "riga1\nriga2"];
         $allegati = [['tipo' => 'immagine', 'nome_originale' => 'f.png', 'dimensione' => 2500000], ['tipo' => 'allegato', 'nome_originale' => 'L <b>.pdf', 'dimensione' => 1000],
             ['tipo' => 'locandina', 'nome_originale' => 'Locandina vera.pdf', 'dimensione' => 3000]];
         $righe = RiepilogoRichiesta::righe($p, $allegati);
-        $this->assertSame(['Richiedente', 'Data dell\'evento', 'Modalità di svolgimento', 'URL', 'URL/Link ad altre pagine', 'Titolo', 'Sottotitolo', 'Breve descrizione',
+        $this->assertSame(['Richiedente', 'Data dell\'evento', 'Modalità di svolgimento', 'URL', 'URL/Link ad altre pagine', 'Titolo', 'Sottotitolo', 'Contenuto', 'Breve descrizione',
             'Evento rivolto a', 'Locandina', 'Altri allegati', 'Ulteriori immagini', 'Tag', 'Data inizio pubblicazione', 'Note'], array_column($righe, 0));
         $v = array_column($righe, 1, 0);
         $this->assertSame('05/12/2026', $v['Data dell\'evento']);
         $this->assertSame('Online', $v['Modalità di svolgimento']);
         $this->assertSame('Cittadinanza, Docenti', $v['Evento rivolto a']);
         $this->assertSame('A &amp; B &lt;i&gt;', $v['Titolo']);
+        $this->assertStringContainsString('<em>programma</em>', $v['Contenuto']);
+        $this->assertStringNotContainsString('<script', $v['Contenuto']);
         $this->assertStringContainsString('<b>prova</b>', $v['Breve descrizione']);
         $this->assertStringNotContainsString('<script', $v['Breve descrizione']);
         $this->assertStringContainsString('&amp;c=2', $v['URL']);

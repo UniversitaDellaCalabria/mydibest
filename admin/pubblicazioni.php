@@ -4,7 +4,7 @@
 // «Tabella di monitoraggio» (solo le righe nel file Excel, con filtri e scaricamento in Excel, PDF e CSV); la scheda di una richiesta (?id=N) con quello che
 // ha inviato il docente e le colonne degli operatori; la riga a mano (?nuova=1); le impostazioni (?vista=impostazioni): chi ha tutto il modulo Amministrazione
 // va alla scheda «Impostazioni» (amministrazione.php?tab=impostazioni, con tutte le impostazioni), chi ha solo le richieste vede qui la sola parte «Email»
-// (indirizzi che ricevono le richieste e ricevuta a chi invia), con lo stesso parziale della scheda (admin/parziali/impostazioni_pubblicazioni_email.php).
+// (la ricevuta a chi invia), con lo stesso parziale della scheda (admin/parziali/impostazioni_pubblicazioni_email.php).
 // «Da compilare» (?vista=da_compilare), di partenza a schede (admin/parziali/da_compilare_schede.php): una per richiesta con solo le colonne di chi guarda,
 // linguette «Da fare · Fatte» (&fatte=1), 20 per pagina e un «Salva» per scheda. Chi vede tutto ha anche «Tabella completa» (&forma=tabella): le righe del file
 // Excel con le colonne degli operatori in una tabella sola, celle vuote evidenziate, filtro «Solo le righe con celle vuote» (acceso di partenza), pagine da 50
@@ -14,6 +14,8 @@
 // «Chi compila cosa» (ColonneDiChi, si imposta in Amministrazione › Campi e colonne): chi non ha tutto il modulo, quando ci sono assegnazioni salvate, vede e
 // compila nella scheda, in «Da compilare», nel registro e nello scaricamento solo le sue colonne (più quelle di chi invia); il rifiuto sta in ServizioPubblicazioni.
 // La scheda scelta resta nell'indirizzo (?vista=arrivate | monitoraggio | da_compilare), così dopo un salvataggio si torna al punto giusto.
+// L'inoltro (v159): una richiesta «da_inoltrare» (approvata, con qualcuno in «Chi inoltra agli operatori») sta tra le arrivate (filtro &stato=da_inoltrare); nella
+// scheda chi è in quella lista ha la nota facoltativa e «Inoltra agli operatori», gli altri leggono chi deve inoltrarla (ApprovazionePubblicazioni::inoltra).
 // Permesso controllato a OGNI richiesta, anche GET e scaricamenti (ServizioPubblicazioni::puoGestire = PermessiAmministrazione::puoPubblicazioni: amministratori,
 // abilitati al modulo Amministrazione e abilitati a «Amministrazione · Richieste di pubblicazione»). La pagina fa parte del modulo Amministrazione (menu, testata, percorso).
 // Le regole stanno in src/Pubblicazioni/ (ServizioPubblicazioni, PubblicazioniRepository, ColonneMonitoraggio, EsportazioneMonitoraggio, Completamento,
@@ -31,6 +33,7 @@ use App\Pubblicazioni\Costanti;
 use App\Pubblicazioni\EsportazioneMonitoraggio;
 use App\Pubblicazioni\ImpostazioniPubblicazioni;
 use App\Pubblicazioni\LimitiCaricamento;
+use App\Pubblicazioni\NotifichePubblicazioni;
 use App\Pubblicazioni\PubblicazioniRepository;
 use App\Pubblicazioni\RegistroModifiche;
 use App\Pubblicazioni\ServizioPubblicazioni;
@@ -64,7 +67,7 @@ $nomeUtente = function ($id) use ($utentiRepo): string {
     $n = $u ? trim(trim((string)($u['nome'] ?? '')) . ' ' . trim((string)($u['cognome'] ?? ''))) : '';
     return $n !== '' ? $n : ((int)$id > 0 ? 'Utente #' . (int)$id : '');
 };
-$TONI_STATO = ['da_approvare' => 'info', 'ricevuta' => 'attesa', 'lavorazione' => 'lavoro', 'pubblicata' => 'ok', 'respinta' => 'blocco'];
+$TONI_STATO = ['da_approvare' => 'info', 'da_inoltrare' => 'info', 'ricevuta' => 'attesa', 'lavorazione' => 'lavoro', 'pubblicata' => 'ok', 'respinta' => 'blocco'];
 $etichettaStato = fn(string $s) => pn_stato(Costanti::STATI[$s] ?? $s, $TONI_STATO[$s] ?? 'info');
 
 $id = (int)($_GET['id'] ?? 0);
@@ -106,6 +109,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $esito = $sv->inviaAlMonitoraggio($pid, $utente_admin);
         flash_set($esito->messaggio, $esito->riuscito ? 'success' : 'danger');
         pub_vai($dopo());
+    }
+    if ($azione === 'inoltra') {
+        // chi può inoltrare lo decide il servizio (lista «Chi inoltra agli operatori»); le email agli operatori partono solo se l'inoltro è riuscito
+        $esito = $app_pb->get(ApprovazionePubblicazioni::class)->inoltra($pid, $utente_admin, is_string($_POST['nota'] ?? null) ? $_POST['nota'] : '');
+        if ($esito->riuscito) $app_pb->get(NotifichePubblicazioni::class)->richiestaInoltrata($pid, $utente_admin);
+        flash_set($esito->messaggio, $esito->riuscito ? 'success' : 'warning');
+        pub_vai($url_scheda($pid, 'arrivate'));
     }
     if ($azione === 'togli_excel') {
         $esito = $sv->togliDalMonitoraggio($pid, $utente_admin);
@@ -176,7 +186,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $id = 0;
     }
     if ($azione === 'impostazioni') {
-        // Solo la parte «Email» (indirizzi e ricevuta), per chi gestisce le richieste: il resto delle impostazioni è nella scheda dell'Amministrazione
+        // Solo la parte «Email» (la ricevuta), per chi gestisce le richieste: il resto delle impostazioni è nella scheda dell'Amministrazione
         $dati_imp = ImpostazioniPubblicazioni::daPost($_POST, ['email']);
         $esito_imp = $app_pb->get(ImpostazioniPubblicazioni::class)->aggiorna($dati_imp);
         if (!$esito_imp['errori']) {
@@ -221,7 +231,8 @@ if (isset($_GET['scarica']) && $id === 0 && !$nuova) {
     $righe_exp = $repo->elenco($filtriRepo);
     // Solo nel CSV: l'apostrofo davanti alle celle che sembrano formule le tiene come testo in Excel (l'xlsx scrive ogni cella come testo, il PDF non ha formule)
     // Chi vede solo le sue colonne scarica quelle (più quelle di chi invia), e il file lo dice, per non scambiarlo con la tabella completa
-    $tab = EsportazioneMonitoraggio::tabella($righe_exp, $formato === 'csv', $cfg_pb, $col_viste);
+    // Solo nel PDF il contenuto si accorcia (Excel e CSV hanno il testo intero)
+    $tab = EsportazioneMonitoraggio::tabella($righe_exp, $formato === 'csv', $cfg_pb, $col_viste, $formato === 'pdf' ? EsportazioneMonitoraggio::MAX_CONTENUTO_PDF : null);
     $sotto = count($tab['righe']) . ' righe · stampato il ' . date('d/m/Y');
     if ($col_viste !== null) $sotto .= ' · copia parziale: solo le colonne di chi invia e quelle assegnate a te';
     if ($filtri_attivi) {
@@ -233,13 +244,14 @@ if (isset($_GET['scarica']) && $id === 0 && !$nuova) {
         ]));
     }
     // Il PDF ha una ventina di colonne: più spazio ai testi, meno alle date e alle caselle SI/NO
-    $pesi = ['data_evento' => 1.1, 'richiedente' => 1.5, 'titolo' => 2.5, 'sottotitolo' => 2.5, 'descrizione' => 3.5, 'modalita' => 1.2, 'stato' => 1.2,
+    $pesi = ['inviata_il' => 1.8, 'data_evento' => 1.8, 'richiedente' => 1.5, 'titolo' => 2.5, 'sottotitolo' => 2.5, 'contenuto' => 3.5, 'modalita' => 1.2, 'stato' => 1.2,
         'f_pubblicazione_social' => 0.8, 'o_piattaforma_pe' => 0.8, 'u_produzione_locandina' => 0.8, 'v_n_partecipanti' => 0.9];
     $chiavi_exp = $col_viste === null ? $cfg_pb->chiaviExcel() : array_values(array_intersect($cfg_pb->chiaviExcel(), $col_viste));
     $larghezze = array_map(fn($k) => $pesi[$k] ?? 1.4, $chiavi_exp);
     registra_log_audit($conn, 'Richieste di pubblicazione: tabella di monitoraggio scaricata', ['Formato' => $formato, 'Righe' => count($tab['righe']), 'Filtri' => $filtri_attivi ? 'sì' : 'no', 'Colonne' => $col_viste === null ? 'tutte' : 'solo le proprie e quelle di chi invia']);
     while (ob_get_level() > 0) ob_end_clean();
-    (new \App\Infrastructure\Documenti\TabellaEsportabile('Tabella di monitoraggio', $tab['intestazioni'], $tab['righe'], $sotto, $larghezze))
+    // In A3: con una ventina di colonne, diverse con testi lunghi, in A4 intestazioni e date si accavallano
+    (new \App\Infrastructure\Documenti\TabellaEsportabile('Tabella di monitoraggio', $tab['intestazioni'], $tab['righe'], $sotto, $larghezze, 'A3'))
         ->scarica($formato, 'Tabella_di_monitoraggio_' . ($col_viste === null ? '' : 'mie_colonne_') . date('Y-m-d'));
     http_response_code(400);
     exit('Formato non disponibile.');
@@ -265,6 +277,12 @@ if ($id > 0 && !$p) {
 .pb-errore { color: #b91c1c; font-weight: 700; font-size: .85rem; margin-top: .2rem; }
 .pb-dl dt { color: var(--dibest-neutro-testo); font-weight: 600; font-size: .85rem; }
 .pb-dl dd { overflow-wrap: anywhere; margin-bottom: .6rem; }
+.pb-dl dd.pb-valore { display: flex; align-items: flex-start; gap: .5rem; }
+.pb-testo { flex: 1 1 auto; min-width: 0; }
+.pb-testo > :last-child { margin-bottom: 0; }
+.pb-copia { flex: 0 0 auto; white-space: nowrap; }
+/* su telefono il pulsante va in fondo alla riga, così il testo tiene tutta la larghezza */
+@media (max-width: 575.98px) { .pb-dl dd.pb-valore { flex-direction: column; align-items: stretch; gap: .25rem; } .pb-copia { align-self: flex-end; } }
 .pb-titolo-cella { max-width: 340px; }
 .pb-attesa { height: auto; }
 .pb-attesa summary { cursor: pointer; }
@@ -278,9 +296,8 @@ if ($id > 0 && !$p) {
     $imp = $app_pb->get(ImpostazioniPubblicazioni::class);
     $imp_err = $imp_err ?? [];
     $imp_val = $imp_val ?? $imp->tutte();
-    $indirizzi = $imp->indirizzi();
     $percorso_elemento = 'Impostazioni';
-    echo pn_testata('Impostazioni delle richieste', 'fa-gear', 'A chi arrivano le richieste di pubblicazione e la ricevuta a chi le invia.',
+    echo pn_testata('Impostazioni delle richieste', 'fa-gear', 'La ricevuta a chi invia una richiesta di pubblicazione.',
         '<a class="btn btn-outline-secondary btn-sm" href="' . $h($url_lista('arrivate')) . '"><i class="fa fa-arrow-left me-1" aria-hidden="true"></i>Torna alle richieste</a>');
     ?>
     <div class="card border-0 shadow-sm"><div class="card-body">
@@ -289,7 +306,7 @@ if ($id > 0 && !$p) {
             <h2 class="h6 fw-bold mb-2">Email</h2>
             <?php if ($imp_err): ?><div class="alert alert-danger py-2 small" role="alert">Le impostazioni non sono state salvate: correggi quello che è segnato qui sotto.</div><?php endif; ?>
             <?php require __DIR__ . '/parziali/impostazioni_pubblicazioni_email.php'; ?>
-            <div class="small text-secondary mt-2 mb-3">Indirizzi di adesso: <strong><?php echo $indirizzi ? $h(implode(', ', $indirizzi)) : 'nessuno'; ?></strong>. Chi può inviare la richiesta, apertura, testi e limiti li cambia chi gestisce tutto il modulo Amministrazione.</div>
+            <div class="small text-secondary mt-2 mb-3">Le richieste arrivano alle persone della lista «Chi lavora» (se c'è «Chi inoltra agli operatori», dopo l'inoltro). Quella lista, chi può inviare la richiesta, apertura, testi e limiti li cambia chi gestisce tutto il modulo Amministrazione.</div>
             <button type="submit" class="btn btn-primary fw-bold"><i class="fa fa-floppy-disk me-1" aria-hidden="true"></i>Salva</button>
         </form>
     </div></div>
@@ -315,12 +332,14 @@ if ($id > 0 && !$p) {
                 <input type="text" class="form-control" id="pnRic" name="richiedente" maxlength="200" value="<?php echo $v('richiedente'); ?>" required><?php echo $err_n('richiedente'); ?></div>
             <div class="col-12"><label class="form-label fw-bold" for="pnTit">Titolo <span class="text-danger">*</span></label>
                 <input type="text" class="form-control" id="pnTit" name="titolo" maxlength="<?php echo (int)Costanti::MAX_TITOLO; ?>" value="<?php echo $v('titolo'); ?>" required><?php echo $err_n('titolo'); ?></div>
-            <div class="col-12"><label class="form-label fw-bold" for="pnSot">Sottotitolo <span class="small fw-normal text-secondary">(massimo <?php echo (int)Costanti::MAX_SOTTOTITOLO; ?> caratteri)</span></label>
-                <input type="text" class="form-control" id="pnSot" name="sottotitolo" value="<?php echo $v('sottotitolo'); ?>" data-max="<?php echo (int)Costanti::MAX_SOTTOTITOLO; ?>" data-conta="pnSotN">
+            <?php $lim_nuova = $app_pb->get(ImpostazioniPubblicazioni::class)->limiti(); // gli stessi limiti che controlla il server
+            $max_sott = (int)$lim_nuova['max_sottotitolo']; $max_cont = (int)$lim_nuova['max_contenuto']; ?>
+            <div class="col-12"><label class="form-label fw-bold" for="pnSot">Sottotitolo <span class="small fw-normal text-secondary">(massimo <?php echo $max_sott; ?> caratteri)</span></label>
+                <input type="text" class="form-control" id="pnSot" name="sottotitolo" value="<?php echo $v('sottotitolo'); ?>" data-max="<?php echo $max_sott; ?>" data-conta="pnSotN">
                 <div class="small text-secondary" id="pnSotN"></div><?php echo $err_n('sottotitolo'); ?></div>
-            <div class="col-12"><label class="form-label fw-bold" for="pnDes">Breve descrizione <span class="small fw-normal text-secondary">(testo semplice, massimo <?php echo (int)Costanti::MAX_DESCRIZIONE; ?> caratteri)</span></label>
-                <textarea class="form-control" id="pnDes" name="descrizione" rows="3" data-max="<?php echo (int)Costanti::MAX_DESCRIZIONE; ?>" data-conta="pnDesN"><?php echo $v('descrizione'); ?></textarea>
-                <div class="small text-secondary" id="pnDesN"></div><?php echo $err_n('descrizione'); ?></div>
+            <div class="col-12"><label class="form-label fw-bold" for="pnCont">Contenuto <span class="small fw-normal text-secondary">(testo semplice, massimo <?php echo $max_cont; ?> caratteri)</span></label>
+                <textarea class="form-control" id="pnCont" name="contenuto" rows="6" data-max="<?php echo $max_cont; ?>" data-conta="pnContN"><?php echo $v('contenuto'); ?></textarea>
+                <div class="small text-secondary" id="pnContN"></div><?php echo $err_n('contenuto'); ?></div>
             <div class="col-md-4"><label class="form-label fw-bold" for="pnMod">Modalità di svolgimento</label>
                 <select class="form-select" id="pnMod" name="modalita"><option value="">—</option>
                     <?php foreach (Costanti::MODALITA as $k_m => $l_m): ?><option value="<?php echo $h($k_m); ?>"<?php echo ($_POST['modalita'] ?? '') === $k_m ? ' selected' : ''; ?>><?php echo $h($l_m); ?></option><?php endforeach; ?>
@@ -370,7 +389,7 @@ if ($id > 0 && !$p) {
             <div class="col-12 small text-secondary"><?php echo $h($limiti->frase()); ?></div>
             <div class="col-md-4"><label class="form-label fw-bold" for="pnSta">Stato</label>
                 <select class="form-select" id="pnSta" name="stato">
-                    <?php foreach (Costanti::STATI as $k_s => $l_s): if ($k_s === 'respinta' || $k_s === 'da_approvare') continue; ?><option value="<?php echo $h($k_s); ?>"<?php echo ($_POST['stato'] ?? 'ricevuta') === $k_s ? ' selected' : ''; ?>><?php echo $h($l_s); ?></option><?php endforeach; ?>
+                    <?php foreach (Costanti::STATI as $k_s => $l_s): if (in_array($k_s, ['respinta', 'da_approvare', 'da_inoltrare'], true)) continue; ?><option value="<?php echo $h($k_s); ?>"<?php echo ($_POST['stato'] ?? 'ricevuta') === $k_s ? ' selected' : ''; ?>><?php echo $h($l_s); ?></option><?php endforeach; ?>
                 </select></div>
         </div>
         <div class="d-flex flex-wrap gap-2 mt-4">
@@ -413,12 +432,37 @@ if ($id > 0 && !$p) {
     // Chi ha deciso e quando. Le richieste di prima dell'approvazione non hanno una decisione registrata; le righe a mano e quelle in attesa non ne hanno bisogno.
     $motivo_s = trim((string)($p['respinta_motivo'] ?? ''));
     $respinta_s = $p['stato'] === 'respinta' && $motivo_s !== ''; // respinta da chi approva (PubblicazioniRepository::approvata)
-    if (!empty($p['decisa_il'])): ?>
+    // da inoltrare: chi ha approvato e quando lo dice la fascia qui sotto, in una riga sola con quello che resta da fare
+    $approvata_da_s = !empty($p['decisa_il']) ? 'Approvata da ' . ($nomeUtente($p['decisa_da']) ?: 'un approvatore') . ' il ' . $dataOra($p['decisa_il']) : 'Approvata';
+    if (!empty($p['decisa_il']) && $p['stato'] !== 'da_inoltrare'): ?>
         <p class="mb-3"><i class="fa <?php echo $respinta_s ? 'fa-circle-xmark text-danger' : 'fa-circle-check text-success'; ?> me-1" aria-hidden="true"></i><strong><?php echo $respinta_s ? 'Respinta' : 'Approvata'; ?> da <?php echo $h($nomeUtente($p['decisa_da']) ?: 'un approvatore'); ?></strong> il <?php echo $h($dataOra($p['decisa_il'])); ?>.<?php echo $respinta_s ? ' Motivo: ' . $h($motivo_s) : ''; ?></p>
-    <?php elseif (!$manuale && !in_array($p['stato'], ['da_approvare', 'respinta'], true)): ?>
+    <?php elseif (!$manuale && !in_array($p['stato'], ['da_approvare', 'da_inoltrare', 'respinta'], true)): ?>
         <p class="mb-3 text-secondary"><i class="fa fa-circle-check me-1" aria-hidden="true"></i>Approvata: prima dell'approvazione.</p>
     <?php endif; ?>
+    <?php
+    // L'inoltro agli operatori, sotto la decisione: chi l'ha fatto, quando e con che nota
+    $appr_s = $app_pb->get(ApprovazionePubblicazioni::class);
+    $inoltro_s = !empty($p['inoltrata_il']) ? $appr_s->inoltro((int)$p['id']) : null;
+    if ($inoltro_s !== null): ?>
+        <p class="mb-3"><i class="fa fa-share text-success me-1" aria-hidden="true"></i><strong>Inoltrata da <?php echo $h($inoltro_s['chi']); ?></strong> il <?php echo $h($dataOra($inoltro_s['quando'])); ?>.<?php echo trim($inoltro_s['nota']) !== '' ? ' Nota: ' . nl2br($h($inoltro_s['nota']), false) : ''; ?></p>
+    <?php endif; ?>
 
+    <?php if ($p['stato'] === 'da_inoltrare'): // prima dell'inoltro non si manda al file Excel: al posto di quella fascia c'è questa ?>
+    <div class="pb-fascia mb-3">
+        <?php if ($appr_s->puoInoltrare($utente_admin)): ?>
+            <form method="POST" action="pubblicazioni.php" class="m-0"><?php csrf_field(); ?>
+                <input type="hidden" name="azione" value="inoltra"><input type="hidden" name="id" value="<?php echo (int)$p['id']; ?>">
+                <div class="mb-2"><i class="fa fa-share me-1 text-info" aria-hidden="true"></i><strong><?php echo $h($approvata_da_s); ?>: inoltrala agli operatori.</strong></div>
+                <label class="form-label small fw-bold mb-1" for="pbNota">Nota per gli operatori <span class="fw-normal text-secondary">(facoltativa: la leggono nella loro email)</span></label>
+                <textarea class="form-control mb-2" id="pbNota" name="nota" rows="2" maxlength="<?php echo (int)Costanti::MAX_NOTA_INOLTRO; ?>"></textarea>
+                <button type="submit" class="btn btn-primary btn-sm fw-bold" data-confirm="Inoltrare la richiesta agli operatori? Ricevono l'email con tutto il testo e la tua nota."><i class="fa fa-share me-1" aria-hidden="true"></i>Inoltra agli operatori</button>
+            </form>
+        <?php else: $inoltratori = $appr_s->chiPuoInoltrare(); ?>
+            <i class="fa fa-hourglass-half me-1 text-info" aria-hidden="true"></i><strong><?php echo $h($approvata_da_s); ?>: in attesa che <?php echo $h($inoltratori ? implode(' o ', $inoltratori) : 'qualcuno di «Chi inoltra agli operatori»'); ?> la inoltri.</strong>
+            <span class="small text-secondary">Fino ad allora non si può inviare al file Excel.</span>
+        <?php endif; ?>
+    </div>
+    <?php else: ?>
     <!-- Fascia: nel file Excel o no -->
     <div class="pb-fascia<?php echo $dentro ? ' dentro' : ''; ?> d-flex flex-wrap align-items-center gap-2 mb-3">
         <?php if ($dentro): ?>
@@ -431,21 +475,28 @@ if ($id > 0 && !$p) {
             <div class="flex-grow-1"><i class="fa fa-inbox me-1 text-info" aria-hidden="true"></i><strong>Non ancora nel file Excel</strong><?php echo $p['stato'] === 'respinta' ? ' <span class="small text-secondary">· richiesta respinta: non si può inviare al file Excel.</span>' : ''; ?></div>
             <form method="POST" action="pubblicazioni.php" class="m-0"><?php csrf_field(); ?>
                 <input type="hidden" name="azione" value="invia_excel"><input type="hidden" name="id" value="<?php echo (int)$p['id']; ?>"><input type="hidden" name="da" value="scheda">
-                <button type="submit" class="btn btn-primary btn-sm fw-bold"<?php echo $p['stato'] === 'respinta' ? ' disabled title="Una richiesta respinta non si può inviare al file Excel."' : ' data-confirm="Inviare la richiesta al file Excel? Le colonne dell\'indirizzo (D, E) e dei destinatari si precompilano con quello che ha scritto il docente."'; ?>><i class="fa fa-table-list me-1" aria-hidden="true"></i>Invia al file Excel</button>
+                <button type="submit" class="btn btn-primary btn-sm fw-bold"<?php echo $p['stato'] === 'respinta' ? ' disabled title="Una richiesta respinta non si può inviare al file Excel."' : ' data-confirm="Inviare la richiesta al file Excel? Le colonne dell\'indirizzo (D, E), dei social (F) e dei destinatari si precompilano con quello che ha scritto il docente."'; ?>><i class="fa fa-table-list me-1" aria-hidden="true"></i>Invia al file Excel</button>
             </form>
         <?php endif; ?>
     </div>
+    <?php endif; ?>
 
     <!-- Quello che ha inviato il docente -->
     <div class="card border-0 shadow-sm mb-3"><div class="card-body">
         <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
             <h2 class="h6 fw-bold mb-0 flex-grow-1"><?php echo $manuale ? 'Dati della riga' : 'Quello che ha inviato il docente'; ?></h2>
-            <button type="button" class="btn btn-outline-secondary btn-sm fw-bold" id="pbCopia" data-testo="<?php echo $h(VistaRichiesta::testoDaCopiare($p)); ?>"><i class="fa fa-copy me-1" aria-hidden="true"></i><span>Copia il testo</span></button>
+            <button type="button" class="btn btn-outline-secondary btn-sm fw-bold" data-copia-testo="<?php echo $h(VistaRichiesta::testoDaCopiare($p)); ?>"><i class="fa fa-copy me-1" aria-hidden="true"></i>Copia tutto</button>
         </div>
-        <p class="small text-secondary">In sola lettura. «Copia il testo» mette negli appunti titolo, sottotitolo e descrizione senza formattazione, pronti da incollare.</p>
+        <p class="small text-secondary">In sola lettura. «Copia» accanto a ogni campo mette negli appunti solo quel campo; «Copia tutto» titolo, sottotitolo e contenuto senza formattazione<?php echo trim((string)($p['descrizione'] ?? '')) !== '' ? ' (e la breve descrizione)' : ''; ?>.</p>
         <dl class="row pb-dl mb-0">
-            <?php foreach (VistaRichiesta::righe($p, $allegati, '../', $cfg_pb) as [$et, $val]): ?>
-                <dt class="col-sm-3"><?php echo $h($et); ?></dt><dd class="col-sm-9"><?php echo $val; /* già «escapato» da VistaRichiesta */ ?></dd>
+            <?php foreach (VistaRichiesta::righe($p, $allegati, '../', $cfg_pb) as $riga_v): [$et, $val] = $riga_v; $da_copiare = $riga_v[2] ?? null; ?>
+                <dt class="col-sm-3"><?php echo $h($et); ?></dt>
+                <dd class="col-sm-9 pb-valore">
+                    <div class="pb-testo"><?php echo $val; /* già «escapato» da VistaRichiesta */ ?></div>
+                    <?php if ($da_copiare): ?>
+                        <button type="button" class="btn btn-outline-secondary btn-sm pb-copia" data-copia-testo="<?php echo $h($da_copiare['testo']); ?>"<?php echo $da_copiare['html'] !== null ? ' data-copia-html="' . $h($da_copiare['html']) . '"' : ''; ?> aria-label="Copia: <?php echo $h($et); ?>"><i class="fa fa-copy me-1" aria-hidden="true"></i>Copia</button>
+                    <?php endif; ?>
+                </dd>
             <?php endforeach; ?>
         </dl>
     </div></div>
@@ -463,11 +514,11 @@ if ($id > 0 && !$p) {
             <div class="col-sm-5 col-md-4">
                 <label class="form-label fw-bold small mb-1" for="pbStato">Stato della richiesta</label>
                 <select class="form-select" id="pbStato" name="stato" data-nel-excel="<?php echo $dentro ? '1' : '0'; ?>" data-stato-attuale="<?php echo $h($p['stato']); ?>">
-                    <?php $decide_chi_approva = !PubblicazioniRepository::approvata($p); // in attesa o respinta da chi approva: lo stato resta quello
-                    foreach (Costanti::STATI as $k_s => $l_s): if (($k_s === 'da_approvare' || $decide_chi_approva) && $k_s !== $p['stato']) continue; ?><option value="<?php echo $h($k_s); ?>"<?php echo $statoScelto === $k_s ? ' selected' : ''; ?>><?php echo $h($l_s); ?></option><?php endforeach; ?>
+                    <?php $decide_chi_approva = !PubblicazioniRepository::approvata($p); // in attesa, da inoltrare o respinta da chi approva: lo stato resta quello
+                    foreach (Costanti::STATI as $k_s => $l_s): if ((in_array($k_s, ['da_approvare', 'da_inoltrare'], true) || $decide_chi_approva) && $k_s !== $p['stato']) continue; ?><option value="<?php echo $h($k_s); ?>"<?php echo $statoScelto === $k_s ? ' selected' : ''; ?>><?php echo $h($l_s); ?></option><?php endforeach; ?>
                 </select>
             </div>
-            <div class="col-sm-7 col-md-8 small text-secondary"><?php echo $decide_chi_approva ? 'Lo stato di questa richiesta lo decide chi approva: dalla scheda non si cambia.' : 'Lo stato si può cambiare sempre. Passando a «Respinta» una riga che è nel file Excel, la riga esce dal file.'; ?></div>
+            <div class="col-sm-7 col-md-8 small text-secondary"><?php echo $p['stato'] === 'da_inoltrare' ? 'Lo stato cambia quando la richiesta viene inoltrata agli operatori: dalla tendina non si cambia.' : ($decide_chi_approva ? 'Lo stato di questa richiesta lo decide chi approva: dalla scheda non si cambia.' :'Lo stato si può cambiare sempre. Passando a «Respinta» una riga che è nel file Excel, la riga esce dal file.'); ?></div>
         </div>
 
         <?php if (!$dentro): ?>
@@ -553,17 +604,8 @@ if ($id > 0 && !$p) {
     <?php endif; ?>
 
     <script nonce="<?php echo csp_nonce(); ?>">
-    // «Copia il testo»: titolo, sottotitolo e descrizione negli appunti
+    // Passare a «Respinta» una riga nel file Excel: conferma (la riga esce dal file). «Copia» e «Copia tutto» stanno in assets/js/azioni.js
     (function () {
-        var b = document.getElementById('pbCopia');
-        if (!b) return;
-        b.addEventListener('click', function () {
-            var t = b.dataset.testo, etichetta = b.querySelector('span');
-            function fatto() { etichetta.textContent = 'Copiato'; setTimeout(function () { etichetta.textContent = 'Copia il testo'; }, 2000); }
-            function ripiego() { var a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); try { document.execCommand('copy'); fatto(); } catch (e) {} a.remove(); }
-            if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(t).then(fatto, ripiego); else ripiego();
-        });
-        // Passare a «Respinta» una riga nel file Excel: conferma (la riga esce dal file)
         var sel = document.getElementById('pbStato'), salva = document.getElementById('pbSalva');
         function conferma() {
             if (sel.value === 'respinta' && sel.dataset.statoAttuale !== 'respinta' && sel.dataset.nelExcel === '1') salva.setAttribute('data-confirm', 'Segnare la richiesta come respinta? La riga uscirà dal file Excel (le colonne compilate restano salvate).');
@@ -577,8 +619,10 @@ if ($id > 0 && !$p) {
     <?php
     // ═════ Elenco: richieste arrivate / tabella di monitoraggio ═════
     $tutte = $repo->elenco();
-    // «Richieste arrivate»: solo le approvate (o arrivate senza approvazione); quelle in attesa stanno sopra, in sola lettura, dalla più vecchia
-    $arrivate = array_values(array_filter($tutte, fn($r) => (int)$r['nel_monitoraggio'] === 0 && PubblicazioniRepository::approvata($r)));
+    // «Richieste arrivate»: le approvate (o arrivate senza approvazione), comprese quelle da inoltrare; quelle in attesa di approvazione stanno sopra, in sola lettura, dalla più vecchia
+    $arrivate = array_values(array_filter($tutte, fn($r) => (int)$r['nel_monitoraggio'] === 0 && ($r['stato'] === 'da_inoltrare' || PubblicazioniRepository::approvata($r))));
+    $da_inoltrare = array_values(array_filter($arrivate, fn($r) => $r['stato'] === 'da_inoltrare'));
+    $solo_inoltro = $statoGet === 'da_inoltrare'; // il filtro «Da inoltrare» dell'elenco delle arrivate
     $in_attesa = $app_pb->get(ApprovazionePubblicazioni::class)->daApprovare();
     $nel_file = array_values(array_filter($tutte, fn($r) => (int)$r['nel_monitoraggio'] === 1));
     $anno = $adesso_pb->format('Y');
@@ -617,7 +661,7 @@ if ($id > 0 && !$p) {
                 <div><label class="form-label small mb-0" for="pbQ">Cerca nel testo</label><input type="text" class="form-control form-control-sm" id="pbQ" name="q" value="<?php echo $h($filtri['q']); ?>" maxlength="100" placeholder="titolo, richiedente, tag"></div>
                 <div><label class="form-label small mb-0" for="pbS">Stato</label>
                     <select class="form-select form-select-sm" id="pbS" name="stato"><option value="">Tutti</option>
-                        <?php foreach (Costanti::STATI as $k_s => $l_s): ?><option value="<?php echo $h($k_s); ?>"<?php echo $filtri['stato'] === $k_s ? ' selected' : ''; ?>><?php echo $h($l_s); ?></option><?php endforeach; ?>
+                        <?php foreach (Costanti::STATI as $k_s => $l_s): if ($k_s === 'da_inoltrare') continue; // nel file Excel non ci sono mai righe da inoltrare ?><option value="<?php echo $h($k_s); ?>"<?php echo $filtri['stato'] === $k_s ? ' selected' : ''; ?>><?php echo $h($l_s); ?></option><?php endforeach; ?>
                     </select></div>
                 <div><label class="form-label small mb-0" for="pbDal">Evento dal</label><input type="date" class="form-control form-control-sm" id="pbDal" name="dal" value="<?php echo $h($filtri['dal']); ?>"></div>
                 <div><label class="form-label small mb-0" for="pbAl">al</label><input type="date" class="form-control form-control-sm" id="pbAl" name="al" value="<?php echo $h($filtri['al']); ?>"></div>
@@ -859,13 +903,23 @@ if ($id > 0 && !$p) {
             <div class="col-4"><div class="pb-box"><div class="pb-num"><?php echo $conta_stato('lavorazione'); ?></div><div class="small text-secondary">in lavorazione</div></div></div>
             <div class="col-4"><div class="pb-box"><div class="pb-num"><?php echo $conta_stato('respinta'); ?></div><div class="small text-secondary">respinte</div></div></div>
         </div>
-        <?php if (!$arrivate): ?>
-            <div class="card border-0 shadow-sm"><?php echo pn_vuoto('Nessuna richiesta da guardare: tutte quelle arrivate sono già nel file Excel.', 'fa-inbox'); ?></div>
+        <?php if ($da_inoltrare || $solo_inoltro): ?>
+            <div class="btn-group mb-3" role="group" aria-label="Quali richieste mostrare">
+                <a class="btn btn-outline-secondary btn-sm<?php echo $solo_inoltro ? '' : ' active'; ?>" href="<?php echo $h($url_lista('arrivate')); ?>"<?php echo $solo_inoltro ? '' : ' aria-current="true"'; ?>>Tutte (<?php echo count($arrivate); ?>)</a>
+                <a class="btn btn-outline-secondary btn-sm<?php echo $solo_inoltro ? ' active' : ''; ?>" href="<?php echo $h($url_lista('arrivate') . '&stato=da_inoltrare'); ?>"<?php echo $solo_inoltro ? ' aria-current="true"' : ''; ?>><i class="fa fa-share me-1" aria-hidden="true"></i>Da inoltrare (<?php echo count($da_inoltrare); ?>)</a>
+            </div>
+        <?php endif; ?>
+        <?php $in_elenco = $solo_inoltro ? $da_inoltrare : $arrivate; ?>
+        <?php if (!$in_elenco): ?>
+            <div class="card border-0 shadow-sm"><?php echo pn_vuoto($solo_inoltro ? 'Nessuna richiesta da inoltrare.' : 'Nessuna richiesta da guardare: tutte quelle arrivate sono già nel file Excel.', 'fa-inbox'); ?></div>
         <?php else: ?>
             <div class="card border-0 shadow-sm"><div class="table-responsive"><table class="table table-sm table-hover align-middle mb-0 small">
                 <thead class="table-light"><tr><th>Inviata il</th><th><?php echo $h($cfg_pb->titoloElenco('data_evento', 'Data evento')); ?></th><th><?php echo $h($cfg_pb->titoloElenco('titolo', 'Titolo')); ?></th><th><?php echo $h($cfg_pb->titoloElenco('richiedente', 'Richiedente')); ?></th><th><?php echo $h($cfg_pb->titoloElenco('stato', 'Stato')); ?></th><th></th></tr></thead>
                 <tbody>
-                <?php foreach ($arrivate as $r): $respinta = $r['stato'] === 'respinta'; ?>
+                <?php foreach ($in_elenco as $r): $respinta = $r['stato'] === 'respinta';
+                    // perché non si può ancora (o più) inviare al file Excel: titolo del pulsante spento e riga sotto
+                    [$blocco_t, $blocco_riga] = $respinta ? ['Una richiesta respinta non si può inviare al file Excel.', 'Respinta: non si può inviare.']
+                        : ($r['stato'] === 'da_inoltrare' ? ['Prima va inoltrata agli operatori.', 'Prima va inoltrata.'] : ['', '']); ?>
                     <tr>
                         <td class="text-nowrap"><?php echo $h($dataOra($r['inviata_il'])); ?></td>
                         <td class="text-nowrap"><?php echo $h(EsportazioneMonitoraggio::data((string)$r['data_evento'])); ?></td>
@@ -876,9 +930,9 @@ if ($id > 0 && !$p) {
                             <a class="btn btn-sm btn-outline-primary py-0" href="<?php echo $h($url_scheda((int)$r['id'], 'arrivate')); ?>">Apri</a>
                             <form method="POST" action="pubblicazioni.php" class="d-inline m-0"><?php csrf_field(); ?>
                                 <input type="hidden" name="azione" value="invia_excel"><input type="hidden" name="id" value="<?php echo (int)$r['id']; ?>">
-                                <button type="submit" class="btn btn-sm btn-primary py-0"<?php echo $respinta ? ' disabled title="Una richiesta respinta non si può inviare al file Excel."' : ' data-confirm="Inviare «' . $h($r['titolo']) . '» al file Excel? Le colonne dell\'indirizzo (D, E) e dei destinatari si precompilano con quello che ha scritto il docente."'; ?>>Invia al file Excel</button>
+                                <button type="submit" class="btn btn-sm btn-primary py-0"<?php echo $blocco_t !== '' ? ' disabled title="' . $h($blocco_t) . '"' : ' data-confirm="Inviare «' . $h($r['titolo']) . '» al file Excel? Le colonne dell\'indirizzo (D, E), dei social (F) e dei destinatari si precompilano con quello che ha scritto il docente."'; ?>>Invia al file Excel</button>
                             </form>
-                            <?php if ($respinta): ?><div class="text-secondary" style="font-size:.75rem;">Respinta: non si può inviare.</div><?php endif; ?>
+                            <?php if ($blocco_riga !== ''): ?><div class="text-secondary" style="font-size:.75rem;"><?php echo $h($blocco_riga); ?></div><?php endif; ?>
                         </td>
                     </tr>
                 <?php endforeach; ?>

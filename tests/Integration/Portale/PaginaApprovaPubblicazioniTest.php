@@ -135,7 +135,7 @@ final class PaginaApprovaPubblicazioniTest extends DatabaseDiProva
     {
         $esito = $this->c->get(ServizioPubblicazioni::class)->invia(self::DOCENTE, [
             'data_evento' => '2026-12-05', 'url_docente' => 'https://www.unical.it/eventi/notte', 'titolo' => 'Notte dei ricercatori', 'sottotitolo' => 'Laboratori aperti',
-            'descrizione' => '<p>Una serata.</p>', 'modalita' => 'mista', 'per_cittadinanza' => '1', 'note' => '', 'tag' => '', 'data_inizio_pubblicazione' => '2026-11-20',
+            'contenuto' => '<p>Il testo completo.</p>', 'descrizione' => '<p>Una serata.</p>', 'modalita' => 'mista', 'per_cittadinanza' => '1', 'note' => '', 'tag' => '', 'data_inizio_pubblicazione' => '2026-11-20', 'social' => '0',
         ], ['locandina' => [FileDiProva::pdf()]]);
         $this->assertSame([], $esito['errori']);
 

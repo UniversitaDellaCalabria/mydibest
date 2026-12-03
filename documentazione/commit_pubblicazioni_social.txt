@@ -1,0 +1,114 @@
+# commit_pubblicazioni_social.txt - un commit solo. Le righe che iniziano con # non entrano nel messaggio.
+# NESSUNA attribuzione a strumenti: ne' Co-Authored-By ne' «Generated with».
+#
+# I COMANDI, dalla cartella del portale (PowerShell), uno per volta:
+#
+#   git diff --cached --name-only          (deve essere vuoto: nessun file gia' preparato)
+#
+#   Get-Content documentazione\commit_pubblicazioni_social.txt | Where-Object { $_ -like '#F *' } | ForEach-Object { git add -- $_.Substring(3).Trim() }
+#
+#   git diff --cached --stat               (66 file)
+#
+#   git grep --cached -c "VERSIONE = 160" -- src/Core/Schema/Migrazioni.php        (deve rispondere ...:1)
+#
+#   git commit --cleanup=strip -F documentazione/commit_pubblicazioni_social.txt
+#
+# MAI «git add -u», «git add .» o «git commit -a».
+# RESTANO FUORI (git status li mostra ancora): i file non tracciati degli altri lavori (PASSAGGIO_GATEWAY.txt, RIPRENDI_DA_QUI.md,
+# comandi_server_unico.txt, istruzioni_aggiornamento_firma_qui.txt, istruzioni_email_vere_prova.txt, mappa/.htaccess, prova_titulus/,
+# schermate_*/, schizzo_*.html, strumenti/locale/*.ps1). Il piano (piano_pubblicazioni_social.md) e le schermate_social_* sono
+# ignorati da git.
+#
+# I file del commit (66):
+#F admin/amministrazione_campi.php
+#F admin/amministrazione_impostazioni.php
+#F admin/parziali/impostazioni_pubblicazioni_email.php
+#F admin/pubblicazioni.php
+#F assets/js/azioni.js
+#F assets/js/richiesta-pubblicazione.js
+#F assets/modelli/Guida_locandina_social.pptx
+#F documentazione/commit_pubblicazioni_social.txt
+#F documentazione/didacticus_voci_pubblicazioni_20261203.csv
+#F documentazione/guide/Guida_Richieste_pubblicazione.html
+#F documentazione/istruzioni_aggiornamento_pubblicazioni_social.txt
+#F inc/area/lavoro.php
+#F inc/area/richieste_pubblicazione.php
+#F richiesta_pubblicazione.php
+#F src/Core/Schema/Definizioni.php
+#F src/Core/Schema/Migrazioni.php
+#F src/Email/CatalogoPubblicazioni.php
+#F src/Infrastructure/Documenti/TabellaEsportabile.php
+#F src/Infrastructure/Storage/Immagini.php
+#F src/Portale/Area/PostazioniLavoro.php
+#F src/Portale/GuidePerRuolo.php
+#F src/Portale/MieiDati/MieiDatiRepository.php
+#F src/Portale/MieiDati/RaccoltaMieiDati.php
+#F src/Portale/Revisione/RaccoltaPermessi.php
+#F src/Pubblicazioni/AllegatiPubblicazioni.php
+#F src/Pubblicazioni/ApprovazionePubblicazioni.php
+#F src/Pubblicazioni/ColonneMonitoraggio.php
+#F src/Pubblicazioni/ConfigurazioneCampi.php
+#F src/Pubblicazioni/CopertinaSocial.php
+#F src/Pubblicazioni/Costanti.php
+#F src/Pubblicazioni/EsportazioneMonitoraggio.php
+#F src/Pubblicazioni/ImpostazioniPubblicazioni.php
+#F src/Pubblicazioni/NotifichePubblicazioni.php
+#F src/Pubblicazioni/PassiRichiesta.php
+#F src/Pubblicazioni/PersonePubblicazioni.php
+#F src/Pubblicazioni/PubblicazioniRepository.php
+#F src/Pubblicazioni/RegolePubblicazione.php
+#F src/Pubblicazioni/RiepilogoRichiesta.php
+#F src/Pubblicazioni/ServizioPubblicazioni.php
+#F src/Pubblicazioni/VistaRichiesta.php
+#F strumenti/prove/oop/amministrazione.php
+#F strumenti/prove/oop/pagine_amministrazione.php
+#F strumenti/prove/oop/pagine_approvazione.php
+#F tests/Integration/Portale/PaginaApprovaPubblicazioniTest.php
+#F tests/Integration/Pubblicazioni/ApprovazionePubblicazioniTest.php
+#F tests/Integration/Pubblicazioni/CampiAggiuntiTest.php
+#F tests/Integration/Pubblicazioni/ConfigurazioneCampiTest.php
+#F tests/Integration/Pubblicazioni/CopertinaSocialImmaginiTest.php
+#F tests/Integration/Pubblicazioni/ImpostazioniRichiestaTest.php
+#F tests/Integration/Pubblicazioni/NotificheEScaricoTest.php
+#F tests/Integration/Pubblicazioni/PannelloPubblicazioniTest.php
+#F tests/Integration/Pubblicazioni/ServizioPubblicazioniTest.php
+#F tests/Unit/Infrastructure/TabellaEsportabileTest.php
+#F tests/Unit/Portale/GuidePubblicazioniTest.php
+#F tests/Unit/Pubblicazioni/ApprovazioneRegoleTest.php
+#F tests/Unit/Pubblicazioni/CampiNuoviOrdineTest.php
+#F tests/Unit/Pubblicazioni/ConfigurazioneCampiTest.php
+#F tests/Unit/Pubblicazioni/CopertinaSocialTest.php
+#F tests/Unit/Pubblicazioni/DestinatariDecisioneTest.php
+#F tests/Unit/Pubblicazioni/DestinatariInoltroTest.php
+#F tests/Unit/Pubblicazioni/EsportazioneMonitoraggioTest.php
+#F tests/Unit/Pubblicazioni/ImpostazioniPubblicazioniTest.php
+#F tests/Unit/Pubblicazioni/PaginaDocenteTest.php
+#F tests/Unit/Pubblicazioni/PannelloPubblicazioniTest.php
+#F tests/Unit/Pubblicazioni/RegolePubblicazioneTest.php
+#F tests/Unit/Pubblicazioni/VistaRichiestaTest.php
+#
+# ---------------------------------------------------------------------------------------------------------------------
+Richieste di pubblicazione: contenuto, inoltro agli operatori, copia per campo e social
+
+Modulo della richiesta
+- Campo «Contenuto» dopo il sottotitolo: testo formattato, obbligatorio di partenza, limite nelle Impostazioni (3000).
+- Via la «Breve descrizione»: le richieste di prima la conservano e la mostrano ancora, in sola lettura.
+- «Da pubblicare sui social?»: con il Sì un testo per i social (500, con «Parti dal contenuto») e la copertina
+  1080x1350 fatta dal portale dalla locandina o da un'immagine caricata, con l'anteprima mentre si compila.
+  Con la locandina in PDF serve un'immagine. La guida PowerPoint si scarica dal modulo.
+
+File Excel
+- «Data richiesta» come prima colonna; colonna «Contenuto» dopo il sottotitolo; via la colonna H.
+- Il PDF è in A3 e accorcia il contenuto; la colonna F si precompila con la risposta sui social.
+- Una colonna o un campo nuovo senza ordine salvato si mette dopo quello che lo precede.
+
+Email e passaggi
+- Nuova lista «Chi inoltra agli operatori»: dopo l'approvazione la richiesta resta «Approvata, da inoltrare» finché
+  non viene inoltrata, con una nota facoltativa. Con la lista vuota tutto va come prima.
+- Via l'impostazione «Indirizzi che ricevono le richieste»: le email vanno alle persone delle liste.
+
+Pannello
+- «Copia» accanto a ogni campo compilato della scheda; «Copia tutto» resta in testa.
+
+Schema v160: nuove colonne contenuto, social, social_testo e inoltro di pubblicazioni, e due limiti nelle
+impostazioni. Si aggiunge soltanto: nessuna colonna o dato tolto. Serve l'estensione GD.

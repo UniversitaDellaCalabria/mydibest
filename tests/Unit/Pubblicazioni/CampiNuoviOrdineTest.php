@@ -67,7 +67,7 @@ final class CampiNuoviOrdineTest extends TestCase
         $c = $this->config([$this->campo(1, ['passo' => 3])]);
         $passo3 = array_values(array_map(static fn (array $f): string => $f['chiave'], $c->campiDelForm(3)));
         $this->assertSame('x_1', end($passo3), 'in fondo al passo 3');
-        $this->assertSame($this->posizione($c, 'descrizione') + 1, $this->posizione($c, 'x_1'), 'subito dopo la colonna della descrizione, l\'ultimo campo del passo');
+        $this->assertSame($this->posizione($c, 'contenuto') + 1, $this->posizione($c, 'x_1'), 'subito dopo la colonna del contenuto, l\'ultimo campo del passo');
         $this->assertSame('Colonna 1', $c->intestazioniExcel()[$this->posizione($c, 'x_1')]);
     }
 
@@ -75,7 +75,7 @@ final class CampiNuoviOrdineTest extends TestCase
     {
         $c = $this->config([$this->campo(2, ['passo' => 3]), $this->campo(1, ['passo' => 3])]);
         $this->assertSame($this->posizione($c, 'x_1') + 1, $this->posizione($c, 'x_2'));
-        $this->assertSame($this->posizione($c, 'descrizione') + 1, $this->posizione($c, 'x_1'));
+        $this->assertSame($this->posizione($c, 'contenuto') + 1, $this->posizione($c, 'x_1'));
     }
 
     public function testUnCampoNuovoSenzaColonnaExcelNonLaOttiene(): void

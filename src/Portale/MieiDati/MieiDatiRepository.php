@@ -75,8 +75,8 @@ final class MieiDatiRepository
     public function pubblicazioni(int $utenteId): array
     {
         return $this->db->righe(
-            'SELECT id, titolo, sottotitolo, descrizione, richiedente, stato, inviata_il, modificata_il, data_evento, data_inizio_pubblicazione, modalita,
-                    per_cittadinanza, per_studenti, per_docenti, per_pta, url_docente, altri_link_docente, note, tag, campi_extra_json, respinta_motivo, d_url_pubblicazione
+            'SELECT id, titolo, sottotitolo, contenuto, descrizione, richiedente, stato, inviata_il, modificata_il, data_evento, data_inizio_pubblicazione, modalita,
+                    per_cittadinanza, per_studenti, per_docenti, per_pta, url_docente, altri_link_docente, note, tag, campi_extra_json, respinta_motivo, d_url_pubblicazione, social, social_testo
                FROM pubblicazioni WHERE utente_id = ? ORDER BY inviata_il DESC, id DESC',
             [$utenteId]
         );

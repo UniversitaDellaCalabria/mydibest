@@ -56,6 +56,8 @@ final class ApprovazioneRegoleTest extends TestCase
         $this->assertSame('da_approvare', $stati[0], 'In attesa di approvazione è il primo');
         $this->assertSame('In attesa di approvazione', Costanti::STATI['da_approvare']);
         $this->assertSame('Approvata', Costanti::STATI['ricevuta'], 'lo stato di sempre si legge «Approvata»: le richieste di prima valgono come approvate');
-        $this->assertSame(['approvatore', 'ufficio', 'conoscenza'], array_keys(Costanti::RUOLI_PERSONE));
+        $this->assertSame('Approvata, da inoltrare', Costanti::STATI['da_inoltrare']);
+        $this->assertSame('da_inoltrare', $stati[1], 'viene dopo l\'attesa e prima di «Approvata»');
+        $this->assertSame(['approvatore', 'inoltro', 'ufficio', 'conoscenza'], array_keys(Costanti::RUOLI_PERSONE));
     }
 }

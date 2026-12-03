@@ -25,9 +25,9 @@ final class PassiRichiesta
     private const CAMPI = [
         'ho_letto' => 1,
         'data_evento' => 2, 'modalita' => 2, 'url_docente' => 2, 'altri_link_docente' => 2,
-        'titolo' => 3, 'sottotitolo' => 3, 'descrizione' => 3,
+        'titolo' => 3, 'sottotitolo' => 3, 'contenuto' => 3,
         'destinatari' => 4,
-        'locandina' => 5, 'allegati' => 5, 'immagini' => 5,
+        'locandina' => 5, 'social' => 5, 'social_testo' => 5, 'social_copertina' => 5, 'allegati' => 5, 'immagini' => 5,
         'tag' => 6, 'data_inizio_pubblicazione' => 6, 'note' => 6,
     ];
 

@@ -71,7 +71,7 @@ prova(isset($guide_gu['amministrazione']) && count($guide_gu['amministrazione'][
     "guida «amministrazione»: cos'è il modulo, la Modulistica amministrativa e chi abilita cosa");
 prova(!str_contains($t_ges, 'modulo a sé') && str_contains($t_ges, 'modulo Amministrazione') && str_contains($t_ges, 'Campi e colonne') && str_contains($t_ges, 'Torna all’originale') && str_contains($t_ges, 'Impostazioni') && str_contains($t_ges, 'nasconderlo'),
     "guida «pubblicazioni»: modulo Amministrazione, due permessi, Impostazioni e Campi e colonne (cosa si può cambiare, «Torna all'originale», eliminare solo senza valori)");
-prova(str_contains($t_pub, $orig_gu['max_sottotitolo'] . ' caratteri') && str_contains($t_pub, $orig_gu['max_descrizione'] . ' caratteri') && str_contains($t_pub, \App\Pubblicazioni\ImpostazioniPubblicazioni::inParole($orig_gu['chi_puo_inviare'])) && str_contains($t_pub, 'docenti e personale'),
+prova(str_contains($t_pub, $orig_gu['max_sottotitolo'] . ' caratteri') && str_contains($t_pub, $orig_gu['max_contenuto'] . ' caratteri') && str_contains($t_pub, \App\Pubblicazioni\ImpostazioniPubblicazioni::inParole($orig_gu['chi_puo_inviare'])) && str_contains($t_pub, 'docenti e personale'),
     "guida «pubblicazione»: limiti e chi può inviare presi dalle impostazioni (non scritti nel testo)");
 
 // un limite e i profili cambiati dall'amministratore, un campo e una colonna personalizzati: la guida li racconta

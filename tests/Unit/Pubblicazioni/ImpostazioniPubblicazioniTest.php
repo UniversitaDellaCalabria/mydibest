@@ -34,14 +34,17 @@ final class ImpostazioniPubblicazioniTest extends TestCase
         $this->assertSame('Al momento le richieste di pubblicazione sono chiuse.', $i['messaggio_chiusa']);
         $this->assertSame('Richiesta di pubblicazione su pagina web e canali social istituzionali DiBEST, indirizzata al Direttore.', $i['testo_introduttivo'], 'il testo che la pagina mostrava in alto');
         $this->assertSame('La richiesta è arrivata all\'ufficio comunicazione.', $i['testo_dopo_invio']);
-        $this->assertSame([75, 170, 10, 10], [$i['max_sottotitolo'], $i['max_descrizione'], $i['max_allegati'], $i['max_immagini']]);
-        $this->assertSame([Costanti::MAX_SOTTOTITOLO, Costanti::MAX_DESCRIZIONE, Costanti::MAX_ALLEGATI, Costanti::MAX_IMMAGINI], [$i['max_sottotitolo'], $i['max_descrizione'], $i['max_allegati'], $i['max_immagini']]);
+        $this->assertSame([75, 10, 10], [$i['max_sottotitolo'], $i['max_allegati'], $i['max_immagini']]);
+        $this->assertArrayNotHasKey('max_descrizione', $i, 'la «Breve descrizione» non c\'è più');
+        $this->assertSame([3000, Costanti::MAX_CONTENUTO], [$i['max_contenuto'], Costanti::MAX_CONTENUTO]);
+        $this->assertSame([Costanti::MAX_SOTTOTITOLO, Costanti::MAX_ALLEGATI, Costanti::MAX_IMMAGINI], [$i['max_sottotitolo'], $i['max_allegati'], $i['max_immagini']]);
         $this->assertFalse($i['allegati_obbligatori'], 'dalla v146 la locandina è obbligatoria a parte: gli altri allegati di partenza no');
         $this->assertSame('', $i['pagine_pubblicazione'], 'l\'elenco «Dove vuoi che si pubblichi?» è vuoto di partenza: il campo resta libero');
         $this->assertSame(['Invio richieste', 'Compilazione', 'Materiale illustrativo', 'Allegati'], array_column(ImpostazioniPubblicazioni::righeNoteOperative($i['note_operative']), 'titolo'));
         $this->assertStringContainsString('«Locandina_titolo_breve»', $i['note_operative']);
         $this->assertSame(0, $i['giorni_minimi'], '0 = la data di inizio pubblicazione non nel passato, come prima');
-        $this->assertSame([Costanti::EMAIL_PREDEFINITA], $i['indirizzi']);
+        $this->assertArrayNotHasKey('indirizzi', $i, 'a chi arrivano le richieste non è un\'impostazione: lo dicono le liste di persone');
+        $this->assertSame(['ricevuta_al_richiedente'], ImpostazioniPubblicazioni::SEZIONI['email']);
         $this->assertTrue($i['ricevuta_al_richiedente']);
         // ogni impostazione sta in una sezione della scheda, una volta sola
         $tutte = array_merge(...array_values(ImpostazioniPubblicazioni::SEZIONI));
@@ -54,8 +57,8 @@ final class ImpostazioniPubblicazioniTest extends TestCase
         [$v, $e] = ImpostazioniPubblicazioni::valida([
             'chi_puo_inviare' => ['pta', 'docenti', 'studenti'], 'aperta' => false, 'messaggio_chiusa' => '  Chiusa  fino a gennaio. ',
             'testo_introduttivo' => '<p>Per <b>eventi</b> e notizie</p><script>x()</script>', 'testo_dopo_invio' => 'Grazie!',
-            'max_sottotitolo' => '50', 'max_descrizione' => '2000', 'max_allegati' => '1', 'max_immagini' => '20', 'allegati_obbligatori' => false, 'giorni_minimi' => '0',
-            'indirizzi' => 'a@unical.it; B@unical.it a@unical.it', 'ricevuta_al_richiedente' => true, 'sconosciuta' => 'x',
+            'max_sottotitolo' => '50', 'max_contenuto' => '2000', 'max_allegati' => '1', 'max_immagini' => '20', 'allegati_obbligatori' => false, 'giorni_minimi' => '0',
+            'indirizzi' => 'a@unical.it', 'ricevuta_al_richiedente' => true, 'sconosciuta' => 'x',
         ]);
         $this->assertSame([], $e);
         $this->assertSame(['studenti', 'docenti', 'pta'], $v['chi_puo_inviare'], 'nell\'ordine di Pubblico');
@@ -63,8 +66,8 @@ final class ImpostazioniPubblicazioniTest extends TestCase
         $this->assertSame('Chiusa fino a gennaio.', $v['messaggio_chiusa']);
         $this->assertStringContainsString('<b>eventi</b>', $v['testo_introduttivo']);
         $this->assertStringNotContainsString('script', $v['testo_introduttivo'], 'HTML semplice ripulito');
-        $this->assertSame([50, 2000, 1, 20, 0], [$v['max_sottotitolo'], $v['max_descrizione'], $v['max_allegati'], $v['max_immagini'], $v['giorni_minimi']]);
-        $this->assertSame(['a@unical.it', 'b@unical.it'], $v['indirizzi']);
+        $this->assertSame([50, 2000, 1, 20, 0], [$v['max_sottotitolo'], $v['max_contenuto'], $v['max_allegati'], $v['max_immagini'], $v['giorni_minimi']]);
+        $this->assertArrayNotHasKey('indirizzi', $v, 'l\'impostazione tolta si ignora come le altre sconosciute');
         $this->assertArrayNotHasKey('sconosciuta', $v);
     }
 
@@ -92,10 +95,9 @@ final class ImpostazioniPubblicazioniTest extends TestCase
         $this->assertSame(['scuole'], $v['chi_puo_inviare']);
     }
 
-    public function testIndirizziETestiComeOggi(): void
+    public function testITesti(): void
     {
-        $this->assertStringContainsString('non-valido', ImpostazioniPubblicazioni::valida(['indirizzi' => 'a@unical.it, non-valido'])[1]['indirizzi']);
-        $this->assertArrayHasKey('indirizzi', ImpostazioniPubblicazioni::valida(['indirizzi' => '  '])[1]);
+        $this->assertSame([[], []], ImpostazioniPubblicazioni::valida(['indirizzi' => 'non-valido']), 'un modulo vecchio che manda gli indirizzi non salva e non sbaglia');
         $this->assertArrayHasKey('messaggio_chiusa', ImpostazioniPubblicazioni::valida(['messaggio_chiusa' => '   '])[1]);
         $this->assertArrayHasKey('messaggio_chiusa', ImpostazioniPubblicazioni::valida(['messaggio_chiusa' => str_repeat('a', 501)])[1]);
         $this->assertArrayHasKey('testo_dopo_invio', ImpostazioniPubblicazioni::valida(['testo_dopo_invio' => '<p> </p>'])[1], 'il testo dopo l\'invio non resta vuoto');
@@ -112,7 +114,7 @@ final class ImpostazioniPubblicazioniTest extends TestCase
         $this->assertFalse($tutte['aperta'], 'casella non spuntata = no');
         $this->assertFalse($tutte['ricevuta_al_richiedente']);
         $this->assertSame('3', $tutte['max_allegati']);
-        $this->assertSame(['indirizzi', 'ricevuta_al_richiedente'], array_keys(ImpostazioniPubblicazioni::daPost($post, ['email'])), 'l\'abilitato parziale salva solo la parte Email');
+        $this->assertSame(['ricevuta_al_richiedente'], array_keys(ImpostazioniPubblicazioni::daPost($post, ['email'])), 'l\'abilitato parziale salva solo la parte Email');
     }
 
     public function testParoleDeiProfiliEDelRegistro(): void
@@ -132,13 +134,13 @@ final class ImpostazioniPubblicazioniTest extends TestCase
 
     public function testLeRegoleUsanoILimitiDelleImpostazioni(): void
     {
-        $dati = ['data_evento' => '2026-12-05', 'url_docente' => 'https://www.unical.it/e', 'titolo' => 'T', 'sottotitolo' => str_repeat('s', 51), 'descrizione' => 'D',
-            'modalita' => 'online', 'per_studenti' => '1', 'note' => 'nessuna', 'tag' => 'x', 'data_inizio_pubblicazione' => '2026-11-20'];
+        $dati = ['data_evento' => '2026-12-05', 'url_docente' => 'https://www.unical.it/e', 'titolo' => 'T', 'sottotitolo' => str_repeat('s', 51), 'contenuto' => '<p>Il testo completo.</p>',
+            'modalita' => 'online', 'per_studenti' => '1', 'note' => 'nessuna', 'tag' => 'x', 'data_inizio_pubblicazione' => '2026-11-20', 'social' => '0'];
         $file = ['locandina' => [FileDiProva::pdf()]];
         $this->assertArrayNotHasKey('sottotitolo', RegolePubblicazione::valida($dati, $file, self::OGGI), 'senza limiti: quelli di partenza (75)');
         $e = RegolePubblicazione::valida($dati, $file, self::OGGI, false, ['max_sottotitolo' => 50]);
         $this->assertSame('Il sottotitolo ha 51 caratteri: al massimo 50, spazi inclusi.', $e['sottotitolo']);
-        $this->assertArrayHasKey('descrizione', RegolePubblicazione::valida(['descrizione' => 'abc'] + $dati, $file, self::OGGI, false, ['max_descrizione' => 2]));
+        $this->assertArrayHasKey('contenuto', RegolePubblicazione::valida($dati, $file, self::OGGI, false, ['max_contenuto' => 2]));
 
         // altri allegati: facoltativi di partenza, obbligatori se l'impostazione è accesa (la locandina lo è sempre); il numero massimo dalle impostazioni
         $this->assertArrayNotHasKey('allegati', RegolePubblicazione::valida($dati, $file, self::OGGI));

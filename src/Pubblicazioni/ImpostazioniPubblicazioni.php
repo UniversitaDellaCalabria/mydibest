@@ -6,14 +6,13 @@ namespace App\Pubblicazioni;
 
 use App\Auth\Pubblico;
 use App\Core\Database;
-use App\Forms\NotificheForms;
 use App\Portale\Vista\Testi;
 use Throwable;
 
 /**
  * Le impostazioni della Richiesta di pubblicazione: la sola classe che le legge e le salva. Stanno in impostazioni_sistema (riga id = 1), colonne
- * pubblicazioni_*, accanto all'indirizzo di notifica che c'era già (pubblicazioni_email_notifica), come le altre impostazioni dei servizi del portale
- * (didacticus_*, assistenza_*): una riga sola, valori di partenza nella definizione delle colonne (Definizioni, v131).
+ * pubblicazioni_*, come le altre impostazioni dei servizi del portale (didacticus_*, assistenza_*): una riga sola, valori di partenza nella definizione
+ * delle colonne (Definizioni, v131).
  *
  * - chi_puo_inviare: i profili di App\Auth\Pubblico che possono inviare la richiesta (mai «anonimi»: serve l'accesso); di partenza docenti e PTA;
  * - aperta, messaggio_chiusa: con la procedura chiusa nessuno invia (neppure gli amministratori) e la pagina mostra il messaggio;
@@ -21,12 +20,13 @@ use Throwable;
  * - note_operative: testo semplice, una nota per riga nella forma «Titolo: testo» (le mostra il primo passo della richiesta);
  * - pagine_pubblicazione: «Dove vuoi che si pubblichi?», una pagina o un canale per riga nella forma «Nome | indirizzo»; VUOTO di partenza (lo riempie
  *   l'amministratore): con l'elenco vuoto il campo URL della richiesta resta un indirizzo libero;
- * - limiti: max_sottotitolo, max_descrizione (caratteri), max_allegati, max_immagini (file), allegati_obbligatori, giorni_minimi (anticipo della data
- *   di inizio pubblicazione: 0 = da oggi in poi, come prima);
- * - email: indirizzi (che ricevono le richieste: stesse regole di MyForms, NotificheForms::indirizzi) e ricevuta_al_richiedente;
+ * - limiti: max_sottotitolo, max_contenuto, max_social_testo (caratteri), max_allegati, max_immagini (file), allegati_obbligatori, giorni_minimi (anticipo
+ *   della data di inizio pubblicazione: 0 = da oggi in poi, come prima). La colonna pubblicazioni_max_descrizione resta nel database, non la legge più nessuno;
+ * - email: ricevuta_al_richiedente. A chi arrivano le richieste non è un'impostazione: lo dicono le liste di persone (PersonePubblicazioni). La colonna
+ *   pubblicazioni_email_notifica di prima resta nel database col suo valore, ma non la legge più nessuno;
  * - approvazione_attiva: se le richieste nascono «in attesa di approvazione» (v146, SPENTA di partenza). Non si accende senza almeno un approvatore con account
  *   collegato (PersonePubblicazioni), e anche accesa vale solo finché ce n'è uno: ServizioPubblicazioni::invia ricontrolla ogni volta, così niente resta in attesa di nessuno.
- *   Le tre liste di persone (approvatori, ufficio, conoscenza) NON stanno qui: le gestisce PersonePubblicazioni.
+ *   Le quattro liste di persone (approvatori, inoltro, ufficio, conoscenza) NON stanno qui: le gestisce PersonePubblicazioni.
  *
  * Una colonna che non c'è ancora (caricamento a metà) o un valore fuori misura nel database valgono come il valore di partenza (INIZIALI) o il limite
  * più vicino: la pagina della richiesta non si rompe mai per le impostazioni. Costanti::MAX_* restano solo come valori di partenza.
@@ -46,12 +46,12 @@ final class ImpostazioniPubblicazioni
             . 'Allegati: i file PDF saranno pubblicati come allegati con il nome «Locandina_titolo_breve».',
         'pagine_pubblicazione' => '',
         'max_sottotitolo' => Costanti::MAX_SOTTOTITOLO,
-        'max_descrizione' => Costanti::MAX_DESCRIZIONE,
+        'max_contenuto' => Costanti::MAX_CONTENUTO,
+        'max_social_testo' => Costanti::MAX_SOCIAL_TESTO,
         'max_allegati' => Costanti::MAX_ALLEGATI,
         'max_immagini' => Costanti::MAX_IMMAGINI,
         'allegati_obbligatori' => false,
         'giorni_minimi' => 0,
-        'indirizzi' => [Costanti::EMAIL_PREDEFINITA],
         'ricevuta_al_richiedente' => true,
         'approvazione_attiva' => false,
     ];
@@ -61,9 +61,9 @@ final class ImpostazioniPubblicazioni
         'chi' => ['chi_puo_inviare'],
         'apertura' => ['aperta', 'messaggio_chiusa'],
         'testi' => ['testo_introduttivo', 'testo_dopo_invio', 'note_operative', 'pagine_pubblicazione'],
-        'limiti' => ['max_sottotitolo', 'max_descrizione', 'max_allegati', 'max_immagini', 'allegati_obbligatori', 'giorni_minimi'],
-        'email' => ['indirizzi', 'ricevuta_al_richiedente'],
-        // salvata a parte (con le tre liste di persone, nella parte «Chi approva, chi lavora, chi è informato»): non fa parte del «Salva» della scheda principale
+        'limiti' => ['max_sottotitolo', 'max_contenuto', 'max_social_testo', 'max_allegati', 'max_immagini', 'allegati_obbligatori', 'giorni_minimi'],
+        'email' => ['ricevuta_al_richiedente'],
+        // salvata a parte (con le liste di persone, nella parte «Chi approva, chi inoltra, chi lavora, chi è informato»): non fa parte del «Salva» della scheda principale
         'approvazione' => ['approvazione_attiva'],
     ];
 
@@ -83,12 +83,12 @@ final class ImpostazioniPubblicazioni
         'note_operative' => 'Note operative',
         'pagine_pubblicazione' => 'Pagine e canali dove pubblicare',
         'max_sottotitolo' => 'Caratteri del sottotitolo',
-        'max_descrizione' => 'Caratteri della breve descrizione',
+        'max_contenuto' => 'Caratteri del contenuto',
+        'max_social_testo' => 'Caratteri del testo per i social',
         'max_allegati' => 'Numero di altri allegati',
         'max_immagini' => 'Numero di ulteriori immagini',
         'allegati_obbligatori' => 'Almeno un altro allegato obbligatorio',
         'giorni_minimi' => 'Giorni di anticipo per la data di inizio pubblicazione',
-        'indirizzi' => 'Indirizzi che ricevono le richieste',
         'ricevuta_al_richiedente' => 'Ricevuta a chi invia la richiesta',
         'approvazione_attiva' => 'Approvazione accesa',
     ];
@@ -96,7 +96,8 @@ final class ImpostazioniPubblicazioni
     /** I numeri: [minimo, massimo]. Il sottotitolo sta in una colonna da 100 caratteri; i file per invio restano pochi (il server ne accetta un numero limitato). */
     public const LIMITI = [
         'max_sottotitolo' => [1, 100],
-        'max_descrizione' => [1, 2000],
+        'max_contenuto' => [1, 20000],
+        'max_social_testo' => [1, 5000],
         'max_allegati' => [1, 20],
         'max_immagini' => [1, 20],
         'giorni_minimi' => [0, 365],
@@ -120,12 +121,12 @@ final class ImpostazioniPubblicazioni
         'note_operative' => 'pubblicazioni_note_operative',
         'pagine_pubblicazione' => 'pubblicazioni_pagine',
         'max_sottotitolo' => 'pubblicazioni_max_sottotitolo',
-        'max_descrizione' => 'pubblicazioni_max_descrizione',
+        'max_contenuto' => 'pubblicazioni_max_contenuto',
+        'max_social_testo' => 'pubblicazioni_max_social_testo',
         'max_allegati' => 'pubblicazioni_max_allegati',
         'max_immagini' => 'pubblicazioni_max_immagini',
         'allegati_obbligatori' => 'pubblicazioni_allegati_obbligatori',
         'giorni_minimi' => 'pubblicazioni_giorni_minimi',
-        'indirizzi' => 'pubblicazioni_email_notifica',
         'ricevuta_al_richiedente' => 'pubblicazioni_ricevuta',
         'approvazione_attiva' => 'pubblicazioni_approvazione_attiva',
     ];
@@ -163,7 +164,6 @@ final class ImpostazioniPubblicazioni
             $x = $riga[$col];
             $v[$k] = match (true) {
                 $k === 'chi_puo_inviare' => self::profili(explode(',', (string) $x)),
-                $k === 'indirizzi' => NotificheForms::indirizzi((string) $x),
                 in_array($k, self::SI_NO, true) => (int) $x === 1,
                 isset(self::LIMITI[$k]) => max(self::LIMITI[$k][0], min(self::LIMITI[$k][1], (int) $x)),
                 default => (string) $x,
@@ -193,12 +193,6 @@ final class ImpostazioniPubblicazioni
     public function messaggioChiusa(): string
     {
         return $this->tutte()['messaggio_chiusa'];
-    }
-
-    /** @return list<string> gli indirizzi validi salvati (quello predefinito se la colonna non c'è ancora o la riga manca) */
-    public function indirizzi(): array
-    {
-        return $this->tutte()['indirizzi'];
     }
 
     /** Se l'approvazione è accesa nelle impostazioni (da sola non basta: serve anche un approvatore con account, lo controlla ServizioPubblicazioni::invia). */
@@ -279,19 +273,19 @@ final class ImpostazioniPubblicazioni
     /**
      * I limiti per RegolePubblicazione::valida e per i contatori della pagina.
      *
-     * @return array{max_sottotitolo: int, max_descrizione: int, max_allegati: int, max_immagini: int, allegati_obbligatori: bool, giorni_minimi: int}
+     * @return array{max_sottotitolo: int, max_contenuto: int, max_social_testo: int, max_allegati: int, max_immagini: int, allegati_obbligatori: bool, giorni_minimi: int}
      */
     public function limiti(): array
     {
         return array_intersect_key($this->tutte(), array_flip(self::SEZIONI['limiti']));
     }
 
-    /** I file che una richiesta può avere in tutto (la locandina + allegati + immagini): serve a LimitiCaricamento per confrontarli con il server. */
+    /** I file che una richiesta può avere in tutto (la locandina + la copertina per i social + allegati + immagini): serve a LimitiCaricamento per confrontarli con il server. */
     public function fileMassimi(): int
     {
         $l = $this->limiti();
 
-        return 1 + $l['max_allegati'] + $l['max_immagini'];
+        return 2 + $l['max_allegati'] + $l['max_immagini'];
     }
 
     /**
@@ -322,7 +316,6 @@ final class ImpostazioniPubblicazioni
             $set[] = self::COLONNE[$k] . ' = ?';
             $par[] = match (true) {
                 $k === 'chi_puo_inviare' => implode(',', $nuovo),
-                $k === 'indirizzi' => implode(', ', $nuovo),
                 in_array($k, self::SI_NO, true) => $nuovo ? 1 : 0,
                 default => $nuovo,
             };
@@ -335,16 +328,6 @@ final class ImpostazioniPubblicazioni
         }
 
         return ['errori' => [], 'cambi' => $cambi];
-    }
-
-    /**
-     * Solo gli indirizzi (come prima di AM3). Ritorna l'errore da mostrare (null se salvato): serve almeno un indirizzo e tutti devono essere validi.
-     */
-    public function salva(string $elenco): ?string
-    {
-        $e = $this->aggiorna(['indirizzi' => $elenco])['errori'];
-
-        return $e ? (string) reset($e) : null;
     }
 
     /**
@@ -398,15 +381,6 @@ final class ImpostazioniPubblicazioni
                     $e[$k] = self::ETICHETTE[$k] . ': scrivi un numero intero da ' . $min . ' a ' . $max . '.';
                 } else {
                     $v[$k] = (int) $s;
-                }
-            } elseif ($k === 'indirizzi') {
-                $elenco = (string) $x;
-                $sbagliati = array_filter(preg_split('/[\s,;]+/', $elenco, -1, PREG_SPLIT_NO_EMPTY) ?: [], static fn (string $a): bool => filter_var(trim($a), FILTER_VALIDATE_EMAIL) === false);
-                $v[$k] = NotificheForms::indirizzi($elenco);
-                if ($sbagliati) {
-                    $e[$k] = 'Questi indirizzi non sono validi: ' . implode(', ', $sbagliati) . '.';
-                } elseif ($v[$k] === []) {
-                    $e[$k] = 'Indica almeno un indirizzo email valido.';
                 }
             } elseif ($k === 'messaggio_chiusa') {
                 $v[$k] = trim((string) preg_replace('/\s+/u', ' ', strip_tags((string) $x)));
@@ -493,7 +467,6 @@ final class ImpostazioniPubblicazioni
     {
         $parola = static fn (string $k, mixed $x): string => match (true) {
             $k === 'chi_puo_inviare' => self::inParole($x),
-            $k === 'indirizzi' => implode(', ', $x),
             is_bool($x) => $x ? 'sì' : 'no',
             is_int($x) => (string) $x,
             default => mb_strlen((string) $x) > 300 ? mb_substr((string) $x, 0, 300) . '…' : (string) $x,

@@ -16,8 +16,8 @@ use Throwable;
  * si salva SOLO quello che l'amministratore cambia, una colonna per ogni cosa cambiata; NULL = valore del codice, e «Torna all'originale» = cancellare
  * la riga. Senza righe salvate (o con le tabelle non ancora create) il risultato è identico a prima di AM4.
  *
- * Regole fisse (la scheda le dice accanto al campo): Titolo e Data dell'evento sono sempre visibili e obbligatori; il Richiedente (preso dall'account)
- * e lo Stato ci sono sempre; i destinatari restano un gruppo (almeno uno, se il gruppo è visibile); allegati e immagini sono obbligatori o no secondo
+ * Regole fisse (la scheda le dice accanto al campo): Titolo e Data dell'evento sono sempre visibili e obbligatori; il Richiedente (preso dall'account),
+ * lo Stato e la colonna «Data richiesta» ci sono sempre; i destinatari restano un gruppo (almeno uno, se il gruppo è visibile); allegati e immagini sono obbligatori o no secondo
  * le Impostazioni; la locandina (v146) è un file a parte, sempre visibile e obbligatoria; URL, note e tag sono facoltativi di partenza (l'amministratore può renderli obbligatori);
  * il tipo delle colonne che scrive il docente non si cambia. Un campo NASCOSTO non si chiede, non si controlla e nella colonna
  * dell'Excel resta vuoto (le richieste già arrivate conservano i loro valori); un campo FACOLTATIVO si controlla solo se compilato.
@@ -44,9 +44,12 @@ final class ConfigurazioneCampi
         'altri_link_docente' => ['passo' => 2, 'etichetta' => 'URL/Link ad altre pagine', 'aiuto' => 'Copia e incolla per esteso il link (URL) di ogni altra pagina di interesse: uno per riga.', 'obbligatorio' => false, 'fisso_obb' => false, 'fisso_vis' => false, 'nota' => ''],
         'titolo' => ['passo' => 3, 'etichetta' => 'Titolo', 'aiuto' => 'Il titolo della notizia: compare sulla Homepage in anteprima.', 'obbligatorio' => true, 'fisso_obb' => true, 'fisso_vis' => true, 'nota' => 'Sempre visibile e obbligatorio.'],
         'sottotitolo' => ['passo' => 3, 'etichetta' => 'Sottotitolo', 'aiuto' => 'Una frase brevissima ma che spieghi l\'evento.', 'obbligatorio' => true, 'fisso_obb' => false, 'fisso_vis' => false, 'nota' => 'Il numero di caratteri si cambia nelle Impostazioni.'],
-        'descrizione' => ['passo' => 3, 'etichetta' => 'Breve descrizione', 'aiuto' => 'Il testo che compare quando si apre la notizia. Scrivilo già formattato (corsivo, grassetto, punteggiatura…) e controlla che tutte le informazioni siano corrette.', 'obbligatorio' => true, 'fisso_obb' => false, 'fisso_vis' => false, 'nota' => 'Il numero di caratteri si cambia nelle Impostazioni.'],
+        'contenuto' => ['passo' => 3, 'etichetta' => 'Contenuto', 'aiuto' => 'Il testo completo della notizia. Scrivilo già formattato (corsivo, grassetto…) e controlla che tutte le informazioni siano corrette.', 'obbligatorio' => true, 'fisso_obb' => false, 'fisso_vis' => false, 'nota' => 'Il numero di caratteri si cambia nelle Impostazioni.'],
         'destinatari' => ['passo' => 4, 'etichetta' => 'Evento rivolto a', 'aiuto' => '', 'obbligatorio' => true, 'fisso_obb' => true, 'fisso_vis' => false, 'nota' => 'Le quattro caselle restano un gruppo: se è visibile, ne serve almeno una.'],
         'locandina' => ['passo' => 5, 'etichetta' => 'Locandina', 'aiuto' => 'Un solo file PDF, JPG o PNG. Verrà pubblicato come allegato con il nome «Locandina_titolo_breve», qualunque sia il nome del tuo file.', 'obbligatorio' => true, 'fisso_obb' => true, 'fisso_vis' => true, 'nota' => 'Sempre visibile e obbligatoria (dalla v146 la locandina è un file a parte).'],
+        'social' => ['passo' => 5, 'etichetta' => 'Da pubblicare sui social?', 'aiuto' => '', 'obbligatorio' => true, 'fisso_obb' => false, 'fisso_vis' => false, 'nota' => 'Nascondendo questa domanda spariscono anche il testo e la copertina per i social.'],
+        'social_testo' => ['passo' => 5, 'etichetta' => 'Testo per i social', 'aiuto' => 'Una sintesi del contenuto per Facebook e Instagram.', 'obbligatorio' => true, 'fisso_obb' => true, 'fisso_vis' => true, 'nota' => 'Si chiede, obbligatorio, solo a chi risponde Sì ai social. Il numero di caratteri si cambia nelle Impostazioni.'],
+        'social_copertina' => ['passo' => 5, 'etichetta' => 'Copertina per i social', 'aiuto' => 'JPG o PNG. Se non la carichi, il portale la fa dalla locandina (quando è un\'immagine).', 'obbligatorio' => false, 'fisso_obb' => true, 'fisso_vis' => true, 'nota' => 'Solo per chi risponde Sì ai social. Facoltativa, tranne quando la locandina è un PDF.'],
         'allegati' => ['passo' => 5, 'etichetta' => 'Altri allegati', 'aiuto' => 'Altri file da pubblicare insieme alla locandina (programma, brochure…): PDF, JPG o PNG.', 'obbligatorio' => false, 'fisso_obb' => true, 'fisso_vis' => false, 'nota' => 'Facoltativi di partenza; se sono obbligatori e quanti file si cambia nelle Impostazioni.'],
         'immagini' => ['passo' => 5, 'etichetta' => 'Ulteriori immagini', 'aiuto' => 'Se vuoi che nell\'anteprima compaia un\'immagine, allega una foto. Altrimenti sarà mostrata una parte della locandina.', 'obbligatorio' => false, 'fisso_obb' => true, 'fisso_vis' => false, 'nota' => 'Sempre facoltative; quanti file si cambia nelle Impostazioni.'],
         'tag' => ['passo' => 6, 'etichetta' => 'Tag', 'aiuto' => 'Scrivi i tag che aiutano a trovare la notizia, separati da virgola. Per esempio: DIBEST, notizie, avvisi.', 'obbligatorio' => false, 'fisso_obb' => false, 'fisso_vis' => false, 'nota' => ''],
@@ -54,15 +57,18 @@ final class ConfigurazioneCampi
         'note' => ['passo' => 6, 'etichetta' => 'Note', 'aiuto' => 'Quello che l\'ufficio comunicazione deve sapere.', 'obbligatorio' => false, 'fisso_obb' => false, 'fisso_vis' => false, 'nota' => ''],
     ];
 
+    /** I campi che si chiedono solo con «Da pubblicare sui social?»: nascosta la domanda, spariscono con lei. */
+    public const CAMPI_SOCIAL = ['social_testo', 'social_copertina'];
+
     /** I tipi di colonna che un operatore può scegliere (le colonne del docente non cambiano tipo). */
     public const TIPI = ['testo' => 'Testo libero', 'si_no' => 'SI / NO', 'numero' => 'Numero'];
 
-    /** Le colonne che ci sono sempre: Data (A), Richiedente (B), Titolo (G) e Stato. */
-    public const COLONNE_FISSE = ['data_evento', 'richiedente', 'titolo', 'stato'];
+    /** Le colonne che ci sono sempre: Data richiesta, Data (A), Richiedente (B), Titolo (G) e Stato. */
+    public const COLONNE_FISSE = ['inviata_il', 'data_evento', 'richiedente', 'titolo', 'stato'];
 
     /** Il campo del form che riempie la colonna dell'Excel con la stessa chiave: nascosto il campo, la colonna resta vuota. */
     public const COLONNA_DEL_CAMPO = [
-        'data_evento' => 'data_evento', 'titolo' => 'titolo', 'sottotitolo' => 'sottotitolo', 'descrizione' => 'descrizione', 'modalita' => 'modalita',
+        'data_evento' => 'data_evento', 'titolo' => 'titolo', 'sottotitolo' => 'sottotitolo', 'contenuto' => 'contenuto', 'modalita' => 'modalita',
     ];
 
     /** I tipi dei campi nuovi: quelli di MyForms (chiavi di Didattica\Costanti::TIPI_CAMPO_PRATICA) che hanno senso qui, senza file e senza condizioni. */
@@ -76,8 +82,14 @@ final class ConfigurazioneCampi
 
     /** Per posizionare la colonna di un campo nuovo: la colonna dell'Excel di ogni campo di sempre che ne ha una sua. */
     private const COLONNA_ANCORA = [
-        'richiedente' => 'richiedente', 'data_evento' => 'data_evento', 'modalita' => 'modalita', 'titolo' => 'titolo', 'sottotitolo' => 'sottotitolo', 'descrizione' => 'descrizione',
+        'richiedente' => 'richiedente', 'data_evento' => 'data_evento', 'modalita' => 'modalita', 'titolo' => 'titolo', 'sottotitolo' => 'sottotitolo', 'contenuto' => 'contenuto',
     ];
+
+    /**
+     * Le colonne del file tolte dal codice => quella che ne ha preso il posto. La «Breve descrizione» (campo e colonna H) è uscita il 03/12/2026: le sue righe
+     * salvate in pubblicazioni_campi e pubblicazioni_colonne si ignorano, e una colonna nuova che stava dopo di lei va dopo il contenuto.
+     */
+    private const COLONNE_TOLTE = ['descrizione' => 'contenuto'];
 
     public const MAX_ETICHETTA = 200;
     public const MAX_AIUTO = 500;
@@ -111,7 +123,8 @@ final class ConfigurazioneCampi
     // ─────────────────────────── Campi del form ───────────────────────────
 
     /**
-     * Tutti i campi del form (anche i nascosti) nell'ordine della pagina: per passo e, dentro il passo, per l'ordine scelto.
+     * Tutti i campi del form (anche i nascosti) nell'ordine della pagina: per passo e, dentro il passo, per l'ordine scelto (un campo del codice senza ordine
+     * salvato sta subito dopo quello che nel codice lo precede nello stesso passo: vedi inOrdine).
      *
      * @return list<array{chiave: string, passo: int, etichetta: string, aiuto: string, obbligatorio: bool, visibile: bool, fisso_obb: bool, fisso_vis: bool, nota: string, predefinito: array<string, mixed>, modificato: bool}>
      */
@@ -120,17 +133,26 @@ final class ConfigurazioneCampi
         $salvate = $this->campiSalvati();
         $per_passo = [];
         $posizione = [];
+        $senza_ordine = []; // passo => [chiave => chiave del campo del codice che la precede nel passo ('' per il primo)]
+        $precedente = [];
         foreach (self::CAMPI as $k => $d) {
             $posizione[$d['passo']] = ($posizione[$d['passo']] ?? 0) + 1;
+            if (!isset($salvate[$k]['ordine'])) {
+                $senza_ordine[$d['passo']][$k] = $precedente[$d['passo']] ?? '';
+            }
+            $precedente[$d['passo']] = $k;
             $s = $salvate[$k] ?? [];
             $etichetta = isset($s['etichetta']) && trim((string) $s['etichetta']) !== '' ? trim((string) $s['etichetta']) : $d['etichetta'];
             $aiuto = isset($s['aiuto']) ? (string) $s['aiuto'] : $d['aiuto'];
             $visibile = $d['fisso_vis'] ? true : (!isset($s['visibile']) || (int) $s['visibile'] === 1);
+            if (in_array($k, self::CAMPI_SOCIAL, true) && isset($salvate['social']['visibile']) && (int) $salvate['social']['visibile'] === 0) {
+                $visibile = false;
+            }
             $obbligatorio = $d['fisso_obb'] ? $d['obbligatorio'] : (isset($s['obbligatorio']) ? (int) $s['obbligatorio'] === 1 : $d['obbligatorio']);
             $per_passo[$d['passo']][] = [
                 'chiave' => $k, 'passo' => $d['passo'], 'etichetta' => $etichetta, 'aiuto' => $aiuto, 'obbligatorio' => $obbligatorio, 'visibile' => $visibile,
                 'fisso_obb' => $d['fisso_obb'], 'fisso_vis' => $d['fisso_vis'], 'nota' => $d['nota'], 'predefinito' => $d, 'modificato' => $s !== [],
-                '_chiave_ordine' => isset($s['ordine']) ? (int) $s['ordine'] : $posizione[$d['passo']], '_posizione' => $posizione[$d['passo']],
+                '_chiave_ordine' => isset($s['ordine']) ? (int) $s['ordine'] : null, '_posizione' => $posizione[$d['passo']],
             ];
         }
         // i campi nuovi (AM5) stanno in fondo al loro passo, nell'ordine in cui sono stati creati
@@ -142,9 +164,7 @@ final class ConfigurazioneCampi
         ksort($per_passo);
         $out = [];
         foreach ($per_passo as $passo => $righe) {
-            usort($righe, static fn (array $a, array $b): int => [$a['_chiave_ordine'], $a['_posizione']] <=> [$b['_chiave_ordine'], $b['_posizione']]);
-            foreach ($righe as $r) {
-                unset($r['_chiave_ordine'], $r['_posizione']);
+            foreach (self::inOrdine($righe, $senza_ordine[$passo] ?? []) as $r) {
                 $out[] = $r;
             }
             foreach ($nuovi_per_passo[$passo] ?? [] as $x) {
@@ -252,6 +272,8 @@ final class ConfigurazioneCampi
         $salvate = $this->colonneSalvate();
         $righe = [];
         $pos = 0;
+        $senza_ordine = []; // chiave => chiave della colonna del codice che la precede ('' per la prima)
+        $precedente = '';
         foreach (ColonneMonitoraggio::tutte() as $d) {
             $pos++;
             $k = $d['chiave'];
@@ -266,14 +288,14 @@ final class ConfigurazioneCampi
                 'tipo' => $d['operatori'] && isset($s['tipo'], self::TIPI[(string) $s['tipo']]) ? (string) $s['tipo'] : $d['tipo'],
                 'visibile' => $fissa ? true : (!isset($s['visibile']) || (int) $s['visibile'] === 1),
                 'fissa' => $fissa, 'modificata' => $s !== [], 'predefinita' => $d,
-                '_chiave_ordine' => isset($s['ordine']) ? (int) $s['ordine'] : $pos, '_posizione' => $pos,
+                '_chiave_ordine' => isset($s['ordine']) ? (int) $s['ordine'] : null, '_posizione' => $pos,
             ];
+            if (!isset($s['ordine'])) {
+                $senza_ordine[$k] = $precedente;
+            }
+            $precedente = $k;
         }
-        usort($righe, static fn (array $a, array $b): int => [$a['_chiave_ordine'], $a['_posizione']] <=> [$b['_chiave_ordine'], $b['_posizione']]);
-        foreach ($righe as $i => $r) {
-            unset($r['_chiave_ordine'], $r['_posizione']);
-            $righe[$i] = $r;
-        }
+        $righe = self::inOrdine($righe, $senza_ordine);
         $out = [];
         foreach ($this->conNuove($righe) as $r) {
             if ($ancheNascoste || $r['visibile']) {
@@ -282,6 +304,35 @@ final class ConfigurazioneCampi
         }
 
         return $out;
+    }
+
+    /**
+     * Le colonne del codice (o i campi del codice di un passo) nell'ordine scelto. Prima quelle con un ordine salvato; poi ogni voce che non ne ha uno (senza
+     * riga salvata: aggiunta dopo il salvataggio dell'amministratore, o tornata all'originale) si mette subito dopo quella che nel codice la precede, ovunque
+     * sia finita; la prima del codice (per le colonne «Data richiesta») in testa. Senza niente di salvato l'ordine è quello del codice.
+     *
+     * @param list<array<string, mixed>> $righe nell'ordine del codice, con _chiave_ordine (null = nessun ordine salvato) e _posizione
+     * @param array<string, string> $senzaOrdine chiave => chiave che nel codice la precede ('' = è la prima), nell'ordine del codice
+     * @return list<array<string, mixed>>
+     */
+    private static function inOrdine(array $righe, array $senzaOrdine): array
+    {
+        $per_chiave = array_column($righe, null, 'chiave');
+        $con = array_values(array_filter($righe, static fn (array $r): bool => $r['_chiave_ordine'] !== null));
+        usort($con, static fn (array $a, array $b): int => [$a['_chiave_ordine'], $a['_posizione']] <=> [$b['_chiave_ordine'], $b['_posizione']]);
+        $chiavi = array_column($con, 'chiave');
+        // nell'ordine del codice: quando tocca a una colonna, quella che la precede è già al suo posto
+        foreach ($senzaOrdine as $k => $prima) {
+            $dove = $prima === '' ? 0 : (int) array_search($prima, $chiavi, true) + 1;
+            array_splice($chiavi, $dove, 0, [$k]);
+        }
+
+        return array_map(static function (string $k) use ($per_chiave): array {
+            $r = $per_chiave[$k];
+            unset($r['_chiave_ordine'], $r['_posizione']);
+
+            return $r;
+        }, $chiavi);
     }
 
     /** @return array{chiave: string, lettera: string, intestazione: string, a_cura_di: string, colore: string, operatori: bool, tipo: string, visibile: bool, fissa: bool, modificata: bool, predefinita: array<string, mixed>}|null */
@@ -487,8 +538,8 @@ final class ConfigurazioneCampi
         }
         $n = 0;
         foreach ($this->colonneSalvate() as $k => $s) {
-            // le colonne nuove (y_<n>) sono definite dalla loro intestazione: non sono «da riportare all'originale»
-            if (!self::eColonnaNuova((string) $k) && isset($s['intestazione']) && $s['intestazione'] !== null) {
+            // solo le colonne del codice: quelle nuove (y_<n>) sono definite dalla loro intestazione, le righe di colonne tolte non contano più
+            if (ColonneMonitoraggio::perChiave((string) $k) !== null && isset($s['intestazione']) && $s['intestazione'] !== null) {
                 $n++;
                 $this->db->esegui('UPDATE pubblicazioni_colonne SET intestazione = NULL WHERE chiave = ?', [$k]);
             }
@@ -616,6 +667,7 @@ final class ConfigurazioneCampi
             $colore = isset($s['colore']) && self::coloreValido((string) $s['colore']) ? strtoupper((string) $s['colore']) : self::COLORE_COLONNA_CAMPO;
             $tipo = isset($s['tipo'], self::TIPI[(string) $s['tipo']]) ? (string) $s['tipo'] : 'testo';
             $dopo = trim((string) ($s['dopo'] ?? ''));
+            $dopo = self::COLONNE_TOLTE[$dopo] ?? $dopo;
             $nuove[] = [
                 'chiave' => $k, 'lettera' => '', 'intestazione' => $intestazione, 'a_cura_di' => $a_cura_di, 'colore' => $colore, 'operatori' => true, 'tipo' => $tipo,
                 'visibile' => !isset($s['visibile']) || (int) $s['visibile'] === 1, 'fissa' => false, 'modificata' => false, 'extra' => true, 'origine' => 'colonna', 'dopo' => $dopo,

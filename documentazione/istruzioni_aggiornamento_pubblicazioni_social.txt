@@ -1,0 +1,141 @@
+AGGIORNAMENTO DEL PORTALE IN DUE TEMPI - prima la COPIA DI PROVA, poi il SITO VERO
+Richieste di pubblicazione: contenuto, data richiesta, inoltro agli operatori, copia per campo, social e copertina
+Pacchetto: aggiornamento_completo.tgz (strumenti/crea_pacchetto.sh)  -  commit: ________  -  creato il: ________
+====================================================================================================
+SCHEMA DEL DATABASE: v160. Nessun comando SQL: si aggiorna da solo alla prima pagina aperta.
+Si AGGIUNGE soltanto (nessuna colonna, tabella o dato tolto):
+  v158  pubblicazioni.contenuto (vuota); impostazioni: pubblicazioni_max_contenuto = 3000
+  v159  pubblicazioni: inoltrata_da, inoltrata_il, inoltro_nota (vuote); lista «Chi inoltra agli operatori» (vuota)
+  v160  pubblicazioni: social, social_testo (vuote); impostazioni: pubblicazioni_max_social_testo = 500
+Le richieste gia' arrivate restano come sono (la «Breve descrizione» si legge ancora nella loro scheda).
+
+SE IL PACCHETTO v157 (istruzioni_aggiornamento_firma_qui.txt) NON E' ANCORA SUL SITO VERO, QUESTO LO COMPRENDE
+(U-Sign «Firma qui» e tutorato con piu' docenti): non serve caricare prima l'altro, ma valgono ANCHE i suoi controlli:
+la riga USIGN_FIRMA_QUI e le USIGN_ nel .env (punti E ed E2 di quel foglio) e i controlli K3 e K4 di
+istruzioni_aggiornamento_tutorato_piu_docenti.txt (numero delle lettere prima e dopo, link doppi).
+
+ATTENZIONE - COSA CAMBIA SUBITO, SENZA CONFIGURARE NIENTE
+ - Le email delle richieste NON vanno piu' all'indirizzo scritto nelle Impostazioni (l'impostazione sparisce):
+   vanno SOLO alle persone di «Chi lavora». Se la lista e' vuota o incompleta, qualcuno non riceve piu' niente.
+ - Il modulo chiede «Contenuto» (non piu' la «Breve descrizione») e «Da pubblicare sui social?».
+ - L'inoltro NON si accende da solo: finche' «Chi inoltra agli operatori» e' vuota il giro e' quello di prima.
+
+PRIMA DI TUTTO, SUL SITO VERO (con il codice di adesso, e' gia' possibile)
+ Amministrazione -> Impostazioni -> «Chi lavora»: ci devono essere TUTTI gli operatori che ricevono le richieste.
+ Annota anche l'indirizzo scritto oggi in «Email»: chi lo leggeva deve essere in «Chi lavora» con il suo nome.
+
+PREPARAZIONE (dal tuo computer, rete di Ateneo o VPN)
+ P0) Il commit (lo fai tu): i comandi sono scritti in cima a documentazione/commit_pubblicazioni_social.txt.
+ P1) Crea il pacchetto da una COPIA PULITA del commit, fuori da Google Drive. NON dalla cartella del portale: lo script
+     prende i file come sono nella cartella, e li' ci sono modifiche a meta' di altri lavori. In PowerShell, dalla
+     cartella del portale (dopo il commit):
+      git worktree add --detach C:\Temp\mydibest_social HEAD
+     Poi in Git Bash (deve finire con "Commit incluso: ..." e NON deve avvisare di modifiche non committate):
+      bash /c/Temp/mydibest_social/strumenti/crea_pacchetto.sh
+     Controlla che ci siano i due file nuovi (devono uscire due righe):
+      tar tzf /c/Temp/mydibest_social/aggiornamento_completo.tgz | grep -E 'CopertinaSocial\.php|Guida_locandina_social\.pptx'
+ P2) Copia sul server (PowerShell):
+      scp C:\Temp\mydibest_social\aggiornamento_completo.tgz dodaroe@160.97.37.188:~/
+     Quando il sito vero e' a posto, la copia si toglie:   git worktree remove --force C:\Temp\mydibest_social
+
+CONTROLLI UNA VOLTA SOLA (sul server, sola lettura), PRIMA DI CARICARE
+ C1) GD (fa la copertina per i social): deve rispondere «gd». Se non risponde niente, fermati e scrivimelo.
+      /opt/php84/bin/php -m | grep -iE '^(gd|exif)$'
+     «exif» serve solo a raddrizzare le foto fatte col telefono: se manca, dillo ma si va avanti.
+ C2) Numero di file per richiesta: ora sono 1 locandina + 1 copertina + 10 allegati + 10 immagini.
+      grep -nE '^\s*(upload_max_filesize|post_max_size|max_file_uploads)\s*=' /opt/php84/etc/php.ini
+     Servono upload_max_filesize almeno 10M, post_max_size almeno 64M, max_file_uploads ALMENO 22 (il foglio
+     dell'approvazione diceva 21: non basta piu'). Se max_file_uploads e' meno di 22 o la riga manca: si alza a 22
+     o piu' (poi  sudo systemctl reload php84-fpm ), oppure si abbassa di uno il numero di immagini nelle Impostazioni.
+
+All'inizio di ogni tempo, sul server:
+      P=/opt/lampp/htdocs/mydibest_pp; U=https://dibest2.unical.it/mydibest_pp     (tempo 1: copia di prova)
+      P=/opt/lampp/htdocs/mydibest;    U=https://dibest2.unical.it/mydibest        (tempo 2: sito vero)
+      DATA=$(date +%Y%m%d_%H%M)
+      DB=$(sudo grep -m1 '^DB_NAME=' $P/.env | cut -d= -f2- | tr -d "\"'"); echo "database: $DB"
+
+ K1) COPIA DEL DATABASE (il file non deve essere vuoto, altrimenti NON andare avanti):
+      sudo mysqldump --single-transaction --no-tablespaces $DB | gzip > ~/db_prima_social_$DATA.sql.gz
+      gzip -t ~/db_prima_social_$DATA.sql.gz && ls -lh ~/db_prima_social_$DATA.sql.gz
+ K2) COPIA DEI FILE che stai per sostituire (l'avviso di tar sui file nuovi e' normale):
+      tar tzf ~/aggiornamento_completo.tgz > ~/elenco_file_$DATA.txt
+      (cd $P && sudo tar czf ~/backup_file_prima_$DATA.tgz --ignore-failed-read -T ~/elenco_file_$DATA.txt)
+ K3) Quante richieste ci sono, per stato (annota i numeri):
+      sudo mysql $DB -e "SELECT stato, COUNT(*) FROM pubblicazioni GROUP BY stato"
+
+TEMPO 1 - COPIA DI PROVA
+ 1) K1, K2, K3.
+ 2) Solo il codice della copia (deve finire con "CODICE DELLA COPIA AGGIORNATO"; se finisce con un ERRORE la copia
+    e' in pausa: NON passare al tempo 2):
+      sudo bash ~/crea_ambiente_prova.sh aggiorna-codice --pacchetto ~/aggiornamento_completo.tgz
+ 3) Apri $U/ ; poi:   ls $P/cache/schema_v160_*.ok     e in Sistema «Versione caricata» = il commit di P1.
+ 4) K4 (qui sotto), poi la CONFIGURAZIONE e la RICHIESTA DI PROVA (le email della copia vanno solo all'indirizzo
+    di prova).
+
+ K4) Le colonne nuove (6 righe, poi 3000 e 500) e i numeri di K3 uguali a prima:
+      sudo mysql $DB -e "SHOW COLUMNS FROM pubblicazioni WHERE Field IN ('contenuto','social','social_testo','inoltrata_da','inoltrata_il','inoltro_nota'); SELECT pubblicazioni_max_contenuto, pubblicazioni_max_social_testo FROM impostazioni_sistema WHERE id=1; SELECT stato, COUNT(*) FROM pubblicazioni GROUP BY stato"
+
+TEMPO 2 - SITO VERO (solo se il tempo 1 e' andato bene)
+ A) K1, K2, K3 (e K3 del foglio del tutorato, se il v157 non era ancora sul sito vero).
+ B) Codice e OPcache:
+      tar xzf ~/aggiornamento_completo.tgz -C $P --no-same-owner
+      sudo systemctl reload php84-fpm
+ C) Controllo dei file (deve finire con TUTTO_OK):
+      cd $P && sha256sum -c --quiet inc/SHA256SUMS_pacchetto.txt && echo TUTTO_OK
+ D) Apri $U/admin/ ; poi:   ls $P/cache/schema_v160_*.ok     e K4.
+ E) CONFIGURAZIONE (subito), poi:  Dal tuo computer:   bash strumenti/verifica_sito.sh https://dibest2.unical.it/mydibest
+
+CONFIGURAZIONE DAL PANNELLO (con un amministratore, nell'ordine)
+ 1) «CHI LAVORA». Amministrazione -> Impostazioni -> «Chi approva, chi inoltra, chi lavora, chi e' informato»:
+    ci sono TUTTI gli operatori. Se compare «Nessuno ricevera' le richieste», la lista e' vuota.
+ 2) FLORIANA, PRIMA I PERMESSI. Floriana Mantovano deve essere entrata almeno una volta nel portale con le credenziali
+    di Ateneo (ha l'account) e avere, in Utenti, l'abilitazione «Amministrazione · Richieste di pubblicazione».
+    SOLO DOPO si mette in lista: senza l'abilitazione le richieste approvate si fermano, perche' non puo' inoltrarle.
+ 3) «CHI INOLTRA AGLI OPERATORI»: aggiungi Floriana Mantovano. Nessuna scritta in rosso accanto al suo nome.
+    Da qui le richieste approvate vanno prima a Floriana.
+ 4) EMAIL MODIFICATE DAL PANNELLO. Pannello -> Email, guarda solo quelle cambiate a mano:
+      - «Richiesta approvata, per conoscenza»: aggiungi {{inoltro_testo}} subito dopo «...all'ufficio comunicazione.»,
+        altrimenti non si legge chi ha inoltrato;
+      - «La richiesta e' stata approvata» (a chi invia): se dice «ed e' passata all'ufficio comunicazione», scrivi
+        «e passa ora all'ufficio comunicazione».
+    Se i testi sono quelli di serie non c'e' niente da fare.
+ 5) TESTI E CAMPI. Amministrazione -> Impostazioni -> «Testi»: se le note operative o l'introduzione, scritte a mano,
+    parlano della «breve descrizione», correggile. In «Limiti» controlla contenuto (3000) e testo per i social (500).
+    In «Campi e colonne» guarda che «Contenuto» sia dopo il sottotitolo e «Data richiesta» sia la prima colonna.
+ 6) «CHI COMPILA COSA» (se la griglia e' compilata): «Data richiesta» e «Contenuto» sono dati di chi invia, non si
+    assegnano; la colonna F (social) arriva gia' compilata con SI o NO e chi la cura la puo' cambiare.
+
+RICHIESTA DI PROVA (poi si cancella)
+ Nel sito vero le email partono davvero: avvisa prima chi approva, Floriana e l'ufficio.
+ 1) Con un account di docente o PTA invia «PROVA da cancellare»: contenuto, social «Si'», testo, locandina JPG.
+    L'anteprima della copertina si vede mentre compili.
+ 2) Chi approva approva. Deve ricevere l'email SOLO chi inoltra (oltre all'esito a chi ha inviato e agli altri
+    approvatori).
+ 3) Floriana apre «Apri e inoltra», scrive una nota e preme «Inoltra agli operatori»: ora arrivano le email a
+    «Chi lavora» e «Chi e' informato».
+ 4) Nella scheda: scarica la copertina (1080 x 1350, bordi bianchi), prova «Copia» su un campo, «Invia al file Excel»
+    (la colonna F dice SI), scarica Excel e PDF.
+ 5) ELIMINA la richiesta dalla sua scheda (riquadro rosso in fondo).
+
+DIDACTICUS
+ Pannello -> Didacticus -> Importa: documentazione/didacticus_voci_pubblicazioni_20261203.csv (sei voci: tre si
+ aggiornano perche' hanno lo stesso titolo di prima, tre sono nuove). Sul sito vero servono PRIMA i due file del
+ 19/11 e del 27/11 se non sono mai stati importati. Le voci nuove nascono con pubblico «Studenti»: aprile e metti
+ «Docenti e personale».
+
+DOPO
+ - Di' a Floriana dove trova le richieste: email «Apri e inoltra», tessera in «Il mio lavoro», filtro «Da inoltrare».
+ - GitHub (dal tuo computer):   git push tutti main
+
+COME TORNARE INDIETRO
+ 0) Se il problema e' solo l'inoltro: prima inoltra le richieste «Approvata, da inoltrare», poi togli Floriana dalla
+    lista. Nessun file da toccare.
+ 1) I FILE (lo schema nuovo e' solo aggiunto e puo' restare). PRIMA non devono esserci richieste «Approvata, da
+    inoltrare»: il codice di prima non conosce quello stato.
+      cd $P && sudo tar xzf ~/backup_file_prima_$DATA.tgz && sudo systemctl reload php84-fpm
+    I file nuovi che prima non c'erano si vedono con:
+      tar tzf ~/backup_file_prima_$DATA.tgz | sort > ~/gia_presenti_$DATA.txt; sort ~/elenco_file_$DATA.txt | comm -13 ~/gia_presenti_$DATA.txt -
+    Con il codice di prima le email tornano ad andare all'indirizzo che era salvato (il valore non e' stato toccato)
+    e il «Contenuto» delle richieste arrivate nel frattempo non si vede (resta nel database).
+ 2) IL DATABASE solo se serve (CANCELLA quello fatto dopo la copia: chiedimi prima):
+      gunzip -c ~/db_prima_social_$DATA.sql.gz | sudo mysql $DB

@@ -26,7 +26,6 @@ final class DestinatariDecisioneTest extends TestCase
             'richiedente' => [self::persona('P-DOC', 'maria.rossi@unical.it')],
             'approvatore' => [self::persona('P-DIR', 'dario@unical.it'), self::persona('P-FLO', 'floriana@unical.it')],
             'ufficio' => [self::persona('P-UFF', 'silvana@unical.it')],
-            'caselle' => [['email' => 'comunicazione.dibest@unical.it']],
             'conoscenza' => [self::persona('P-CON', 'anna@unical.it')],
         ];
     }
@@ -43,7 +42,6 @@ final class DestinatariDecisioneTest extends TestCase
 
         self::assertSame([
             'silvana@unical.it' => 'ufficio',
-            'comunicazione.dibest@unical.it' => 'caselle',
             'maria.rossi@unical.it' => 'richiedente',
             'floriana@unical.it' => 'approvatore',
             'anna@unical.it' => 'conoscenza',
@@ -60,10 +58,10 @@ final class DestinatariDecisioneTest extends TestCase
     public function testChiStaInPiuListeRiceveUnaSolaEmail(): void
     {
         $liste = self::liste();
-        // Floriana approva (non è chi decide), lavora ed è informata; Silvana è anche la casella (maiuscole diverse) ed è informata con un altro indirizzo
+        // Floriana approva (non è chi decide), lavora ed è informata; Silvana è due volte tra chi lavora (maiuscole diverse) ed è informata con un altro indirizzo
         $liste['ufficio'][] = self::persona('P-FLO', 'floriana@unical.it');
         $liste['conoscenza'][] = self::persona('P-FLO', 'floriana@unical.it');
-        $liste['caselle'][] = ['email' => 'Silvana@Unical.it'];
+        $liste['ufficio'][] = ['email' => 'Silvana@Unical.it'];
         $liste['conoscenza'][] = self::persona('P-UFF', 'silvana.privata@unical.it');
         // chi ha inviato è anche informato, con l'indirizzo dell'anagrafe diverso da quello del suo account
         $liste['conoscenza'][] = self::persona('P-DOC', 'm.rossi@unical.it');
@@ -75,11 +73,10 @@ final class DestinatariDecisioneTest extends TestCase
         self::assertSame([
             'silvana@unical.it' => 'ufficio',
             'floriana@unical.it' => 'ufficio',
-            'comunicazione.dibest@unical.it' => 'caselle',
             'maria.rossi@unical.it' => 'richiedente',
             'anna@unical.it' => 'conoscenza',
         ], self::mappa($d));
-        self::assertCount(5, $d, 'nessuna riga in più');
+        self::assertCount(4, $d, 'nessuna riga in più');
     }
 
     public function testChiHaDecisoRestaNelleAltreListe(): void
@@ -104,7 +101,6 @@ final class DestinatariDecisioneTest extends TestCase
         $d = NotifichePubblicazioni::destinatariDecisione(true, $liste, 'P-DIR');
 
         self::assertSame([
-            'comunicazione.dibest@unical.it' => 'caselle',
             'floriana@unical.it' => 'approvatore',
             'anna@unical.it' => 'conoscenza',
             'm.rossi@unical.it' => 'conoscenza',
