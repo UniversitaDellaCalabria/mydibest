@@ -30,12 +30,12 @@ $h = static fn ($s): string => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8')
         <?php if ($q_raw !== ''): ?>
             <p class="text-secondary mt-3 mb-0">Hai cercato <strong>«<?php echo $q_safe; ?>»</strong>: <strong><?php echo $totale; ?></strong> <?php echo $totale === 1 ? 'risultato' : 'risultati'; ?>.</p>
         <?php else: ?>
-            <p class="text-secondary mt-3 mb-0">Una ricerca sola per gli eventi, le notizie, i moduli da compilare, le guide, i docenti e le risposte di Didacticus.</p>
+            <p class="text-secondary mt-3 mb-0">Una ricerca sola per gli eventi, le notizie, i moduli da compilare, le guide, i docenti e le risposte di Diby.</p>
         <?php endif; ?>
     </div>
 
     <?php if ($q_raw !== '' && !$gruppi): ?>
-        <?php echo ui_vuoto('fa-search-minus', 'Non abbiamo trovato niente', 'Nessun risultato per «' . $q_raw . '». Prova con parole più semplici o chiedi a Didacticus.', 'assistenza.php', 'Chiedi a Didacticus', '#0891b2'); ?>
+        <?php echo ui_vuoto('fa-search-minus', 'Non abbiamo trovato niente', 'Nessun risultato per «' . $q_raw . '». Prova con parole più semplici o chiedi a Diby.', 'assistenza.php', 'Chiedi a Diby', '#0891b2'); ?>
     <?php elseif ($gruppi): ?>
         <div class="d-flex flex-wrap gap-2 mb-4" aria-label="Vai al gruppo">
             <?php foreach ($gruppi as $g): ?>
@@ -59,7 +59,7 @@ $h = static fn ($s): string => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8')
                                 <?php if ($v['risposta'] !== ''): ?>
                                     <details class="mt-1" style="position:relative; z-index:2;"><summary class="small fw-bold" style="cursor:pointer;">Leggi la risposta</summary>
                                         <div class="small mt-2"><?php echo nl2br($h(\App\Portale\RicercaGlobale::estratto($v['risposta'], $q_raw, 700))); ?></div>
-                                        <a href="assistenza.php" class="small fw-bold">Hai ancora un dubbio? Chiedi a Didacticus</a>
+                                        <a href="assistenza.php" class="small fw-bold">Hai ancora un dubbio? Chiedi a Diby</a>
                                     </details>
                                 <?php endif; ?>
                             </div>

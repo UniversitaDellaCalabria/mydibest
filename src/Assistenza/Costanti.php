@@ -14,7 +14,7 @@ final class Costanti
     public const STATO_NUOVA = 'nuova';
     public const STATO_ASSEGNATA = 'assegnata';
     public const STATO_CHIUSA = 'chiusa';
-    public const STATI = [self::STATO_BOT => 'Con Didacticus', self::STATO_NUOVA => 'Da prendere', self::STATO_ASSEGNATA => 'In carico', self::STATO_CHIUSA => 'Chiusa'];
+    public const STATI = [self::STATO_BOT => 'Con Diby', self::STATO_NUOVA => 'Da prendere', self::STATO_ASSEGNATA => 'In carico', self::STATO_CHIUSA => 'Chiusa'];
 
     /** Chi ha aperto la conversazione: una persona con il login oppure un esterno (riconosciuto dal link personale). */
     public const CANALE_UTENTE = 'utente';

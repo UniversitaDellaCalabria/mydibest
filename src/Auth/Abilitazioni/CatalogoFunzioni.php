@@ -30,7 +30,7 @@ final class CatalogoFunzioni
             'did_tirocini' => ['nome' => 'Tirocini', 'descrizione' => 'La pagina dei tirocini della Didattica.', 'ufficio' => null],
             'did_conv_tesi' => ['nome' => 'Convenzioni di tesi', 'descrizione' => 'Il registro delle convenzioni di tesi, senza entrare nel loro ufficio.', 'ufficio' => null],
             'did_motorie' => ['nome' => 'Tirocini Scienze motorie', 'descrizione' => 'I tirocini di Scienze motorie, senza entrare nel loro ufficio.', 'ufficio' => null],
-            'assistenza' => ['nome' => 'Assistenza e Didacticus', 'descrizione' => 'Risponde alle richieste di assistenza: entra nell\'ufficio «Assistenza» e ne riceve le email.', 'ufficio' => \App\Assistenza\Costanti::UFFICIO],
+            'assistenza' => ['nome' => 'Assistenza e Diby', 'descrizione' => 'Risponde alle richieste di assistenza: entra nell\'ufficio «Assistenza» e ne riceve le email.', 'ufficio' => \App\Assistenza\Costanti::UFFICIO],
         ]],
         'forms' => ['tipo' => 'modulo_forms', 'anche' => [], 'aree' => false, 'funzioni' => []],
         'amministrazione' => ['tipo' => 'modulo_amministrazione', 'anche' => [], 'aree' => false, 'funzioni' => [

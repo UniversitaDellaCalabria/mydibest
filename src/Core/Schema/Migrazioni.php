@@ -340,7 +340,7 @@ final class Migrazioni
         foreach ([['convenzioni_fsl', 'Ufficio convenzioni FSL', 'Prende in carico le convenzioni delle scuole (Formazione Scuola Lavoro): protocollo in entrata e definitivo', 90],
                   ['verbali_scarico', 'Download dei verbali', 'Persone che possono scaricare i verbali dalla pagina pubblica (accedendo con le credenziali di Ateneo)', 91],
                   ['tirocini_motorie', 'Ufficio tirocini (Scienze motorie)', 'Compila i posti delle aziende e i tirocini in corso per Scienze motorie (Didattica › Tirocini › Scienze motorie)', 93],
-                  ['assistenza', 'Assistenza a studenti e utenti', 'Risponde alle chat di assistenza (le richieste che Didacticus non risolve arrivano qui)', 92]] as [$chiave, $nome, $descr, $ord]) {
+                  ['assistenza', 'Assistenza a studenti e utenti', 'Risponde alle chat di assistenza (le richieste che Diby non risolve arrivano qui)', 92]] as [$chiave, $nome, $descr, $ord]) {
             if ((int) $this->db->valore('SELECT COUNT(*) FROM uffici WHERE chiave = ?', [$chiave]) === 0) {
                 $this->db->inserisci("INSERT INTO uffici (nome, descrizione, chiave, ambito, ordine) VALUES (?, ?, ?, 'dipartimento', ?)", [$nome, $descr, $chiave, $ord]);
             }

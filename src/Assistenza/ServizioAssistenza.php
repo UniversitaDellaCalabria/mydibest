@@ -164,7 +164,7 @@ final class ServizioAssistenza
             'stato' => $conBot ? Costanti::STATO_BOT : Costanti::STATO_NUOVA, 'ip' => $ip,
         ], $quando);
         if ($conBot && $avvio !== null) { // la chat parte da Didacticus: prima il saluto con il nome, poi quello che la persona ha scelto o scritto
-            $this->messaggi->aggiungi($id, Costanti::DA_BOT, Costanti::TIPO_MESSAGGIO, self::salutoAvvio($nome), 'Didacticus', $quando);
+            $this->messaggi->aggiungi($id, Costanti::DA_BOT, Costanti::TIPO_MESSAGGIO, self::salutoAvvio($nome), 'Diby', $quando);
         }
         $this->messaggi->aggiungi($id, Costanti::DA_UTENTE, Costanti::TIPO_MESSAGGIO, $testo, $nome, $quando);
         $this->conversazioni->visto($id, Costanti::DA_UTENTE, $quando);
@@ -201,7 +201,7 @@ final class ServizioAssistenza
         $primo = trim(explode(' ', trim($nome))[0] ?? '');
         $primo = str_contains($primo, '@') ? '' : $primo;
 
-        return 'Ciao' . ($primo !== '' ? ' ' . $primo : '') . '! Sono Didacticus, l\'assistente virtuale del Dipartimento. Dimmi cosa ti serve: scegli un argomento qui sotto oppure scrivimi la tua domanda.';
+        return 'Ciao' . ($primo !== '' ? ' ' . $primo : '') . '! Sono Diby, l\'assistente virtuale del Dipartimento. Dimmi cosa ti serve: scegli un argomento qui sotto oppure scrivimi la tua domanda.';
     }
 
     /**
@@ -253,7 +253,7 @@ final class ServizioAssistenza
     {
         $id = (int) $conv['id'];
         $quando = $this->adesso();
-        $this->messaggi->aggiungi($id, Costanti::DA_BOT, Costanti::TIPO_MESSAGGIO, $testo, 'Didacticus', $quando, $extra ?: null);
+        $this->messaggi->aggiungi($id, Costanti::DA_BOT, Costanti::TIPO_MESSAGGIO, $testo, 'Diby', $quando, $extra ?: null);
         $this->conversazioni->movimento($id, Costanti::DA_BOT, $quando);
     }
 
@@ -312,7 +312,7 @@ final class ServizioAssistenza
             $this->instrada($this->conversazioni->perId($id) ?? $conv, 'su richiesta della persona', $this->ultimaDomandaVera($id));
         } elseif ($mancate >= 2) {
             $this->scriviBot($conv, 'Mi dispiace, non riesco ad aiutarti con le risposte che ho: ti passo un operatore.');
-            $this->instrada($this->conversazioni->perId($id) ?? $conv, 'Didacticus non ha trovato risposte per due volte di fila');
+            $this->instrada($this->conversazioni->perId($id) ?? $conv, 'Diby non ha trovato risposte per due volte di fila');
         }
     }
 
@@ -553,7 +553,7 @@ final class ServizioAssistenza
         $c = $this->conversazioni->perId($id) ?? $conv;
         $uff = $this->ufficioDi($c);
         $nome_uff = $this->operatori->nomeUfficio($uff);
-        $this->messaggi->aggiungi($id, Costanti::DA_SISTEMA, Costanti::TIPO_NOTA, 'Chat passata da Didacticus (' . $motivo . ').' . ($nome_uff !== '' ? ' Ufficio scelto: ' . $nome_uff . '.' : '') . ($corso !== '' ? ' Corso di laurea dichiarato: ' . $corso . '.' : '') . ' Rileggi le risposte che ha già dato qui sopra.', '', $quando);
+        $this->messaggi->aggiungi($id, Costanti::DA_SISTEMA, Costanti::TIPO_NOTA, 'Chat passata da Diby (' . $motivo . ').' . ($nome_uff !== '' ? ' Ufficio scelto: ' . $nome_uff . '.' : '') . ($corso !== '' ? ' Corso di laurea dichiarato: ' . $corso . '.' : '') . ' Rileggi le risposte che ha già dato qui sopra.', '', $quando);
         $prima = $domanda !== '' ? $domanda : $this->ultimeDomande($id);
         $this->notifiche->nuovaRichiesta($c, ($corso !== '' ? '[' . $corso . '] ' : '') . $prima, $corso !== '' ? $this->operatori->emailPerCorso($corso, $uff) : $this->operatori->emailAvvisi($uff));
         $this->notifiche->pushNuovaRichiesta($c, $prima);
@@ -569,7 +569,7 @@ final class ServizioAssistenza
     public function azioneBot(array $conv, string $azione, string $valore = ''): ?string
     {
         if ($conv['stato'] !== Costanti::STATO_BOT) {
-            return $azione === 'operatore' ? null : 'Con Didacticus si può parlare solo all\'inizio della chat.';
+            return $azione === 'operatore' ? null : 'Con Diby si può parlare solo all\'inizio della chat.';
         }
         $id = (int) $conv['id'];
         $ultimaVoce = $this->ultimaVoceBot($id);
@@ -590,7 +590,7 @@ final class ServizioAssistenza
                 }
                 $this->mancate->registra($id, $this->ultimaDomanda($id), (string) $conv['argomento'], MancateRepository::NON_UTILE, $ultimaVoce ?: null, $quando);
                 $this->scriviBot($conv, 'Mi dispiace che non sia bastato: ti passo un operatore.');
-                $this->instrada($this->conversazioni->perId($id) ?? $conv, 'la risposta di Didacticus non è bastata', $this->ultimaDomanda($id));
+                $this->instrada($this->conversazioni->perId($id) ?? $conv, 'la risposta di Diby non è bastata', $this->ultimaDomanda($id));
 
                 return null;
             case 'operatore':

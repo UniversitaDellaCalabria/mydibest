@@ -52,8 +52,8 @@
         '<span class="aw-azioni"><button type="button" class="aw-icona aw-grande" aria-label="Ingrandisci la finestra" title="Ingrandisci"><i class="fa fa-expand" aria-hidden="true"></i></button>' +
         '<button type="button" class="aw-icona aw-popup" aria-label="Apri la chat in una finestra separata" title="Apri in una finestra"><i class="fa fa-up-right-from-square" aria-hidden="true"></i></button>' +
         '<button type="button" class="aw-chiudi" aria-label="Chiudi la finestra dell\'assistenza">&times;</button></span></div></div>' +
-        '<div class="aw-nuvola" id="aw-nuvola"><button type="button" class="aw-nuvola-testo"><b>Ti serve aiuto?</b>Chiedi a Didacticus</button><button type="button" class="aw-nuvola-x" aria-label="Nascondi il suggerimento">&times;</button></div>' +
-        '<button type="button" class="aw-btn" aria-expanded="false" aria-controls="aw-pannello" aria-label="Chiedi a Didacticus: apri la chat di assistenza" title="Chiedi a Didacticus"><img src="' + BASE + 'didacticus_file.php?avatar=1" alt="" width="58" height="58"><span class="aw-pallino" hidden></span></button>';
+        '<div class="aw-nuvola" id="aw-nuvola"><button type="button" class="aw-nuvola-testo"><b>Ti serve aiuto?</b>Chiedi a Diby</button><button type="button" class="aw-nuvola-x" aria-label="Nascondi il suggerimento">&times;</button></div>' +
+        '<button type="button" class="aw-btn" aria-expanded="false" aria-controls="aw-pannello" aria-label="Chiedi a Diby: apri la chat di assistenza" title="Chiedi a Diby"><img src="' + BASE + 'didacticus_file.php?avatar=1" alt="" width="58" height="58"><span class="aw-pallino" hidden></span></button>';
     document.body.appendChild(w);
 
     var nuvola = w.querySelector('.aw-nuvola'), btn = w.querySelector('.aw-btn'), pannello = w.querySelector('.aw-pannello'), pallino = w.querySelector('.aw-pallino'), iframe = null;

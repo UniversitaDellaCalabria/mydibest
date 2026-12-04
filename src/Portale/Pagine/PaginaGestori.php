@@ -240,7 +240,7 @@ final class PaginaGestori implements Pagina
         }
         if ($modulo === 'didattica') {
             foreach ($this->assistenza->ufficiCollegati() as $u) {
-                $aggiungi($u['id'], 'chat di Didacticus');
+                $aggiungi($u['id'], 'chat di Diby');
             }
         }
 

@@ -17,7 +17,7 @@ if (isset($_POST['salva_orari'])) {
 $imp_orari = $orari_as->impostazioni();
 $vista_as = in_array($_GET['vista'] ?? '', ['da_prendere', 'mie', 'tutte', 'chiuse', 'bot'], true) ? $_GET['vista'] : 'da_prendere';
 $conv_as = (int)($_GET['c'] ?? 0);
-$sezioni_as = ['da_prendere' => 'Da prendere', 'mie' => 'Mie', 'tutte' => 'Tutte le aperte', 'bot' => 'Con Didacticus', 'chiuse' => 'Chiuse'];
+$sezioni_as = ['da_prendere' => 'Da prendere', 'mie' => 'Mie', 'tutte' => 'Tutte le aperte', 'bot' => 'Con Diby', 'chiuse' => 'Chiuse'];
 $scheda_as = ($_GET['scheda'] ?? '') === 'statistiche' ? 'statistiche' : 'chat';
 // Statistiche: periodo scelto (predefinito, gli ultimi 90 giorni)
 $data_ok = fn($d) => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$d) && strtotime((string)$d) !== false;
@@ -39,7 +39,7 @@ $dur = fn($m) => \App\Assistenza\StatisticheAssistenza::durata($m);
 <ul class="nav nav-pills gap-1 mb-3 flex-wrap" style="--bs-nav-pills-link-active-bg:#1e293b;">
     <li class="nav-item"><a class="nav-link fw-bold <?php echo $scheda_as === 'chat' ? 'active' : 'bg-light text-dark'; ?> ui-fs-90" href="assistenza.php?p_id=<?php echo (int)$filtro_p; ?>"><i class="fa fa-comments me-1" aria-hidden="true"></i>Chat</a></li>
     <li class="nav-item"><a class="nav-link fw-bold <?php echo $scheda_as === 'statistiche' ? 'active' : 'bg-light text-dark'; ?> ui-fs-90" href="assistenza.php?p_id=<?php echo (int)$filtro_p; ?>&amp;scheda=statistiche"><i class="fa fa-chart-column me-1" aria-hidden="true"></i>Statistiche</a></li>
-    <li class="nav-item"><a class="nav-link fw-bold bg-light text-dark ui-fs-90" href="didacticus.php?p_id=<?php echo (int)$filtro_p; ?>"><i class="fa fa-robot me-1" aria-hidden="true"></i>Istruisci Didacticus</a></li>
+    <li class="nav-item"><a class="nav-link fw-bold bg-light text-dark ui-fs-90" href="didacticus.php?p_id=<?php echo (int)$filtro_p; ?>"><i class="fa fa-robot me-1" aria-hidden="true"></i>Istruisci Diby</a></li>
 </ul>
 <?php $push_as = \App\Core\App::get(\App\Assistenza\Push\ServizioPush::class); ?>
 <?php if ($scheda_as === 'chat'): ?>
@@ -158,7 +158,7 @@ $dur = fn($m) => \App\Assistenza\StatisticheAssistenza::durata($m);
     $kpi = [
         ['Chat aperte', $stat_as['totale'], 'fa-comments', '#1e293b', $stat_as['con_login'] . ' con accesso · ' . $stat_as['esterni'] . ' esterni'],
         ['Chiuse', $stat_as['chiuse'], 'fa-circle-check', '#047857', $stat_as['aperte'] . ' ancora aperte'],
-        ['Risolte da Didacticus', $stat_as['risolte_da_didacticus'], 'fa-robot', '#0056B3', $stat_as['passate_a_operatore'] . ' passate a un operatore'],
+        ['Risolte da Diby', $stat_as['risolte_da_didacticus'], 'fa-robot', '#0056B3', $stat_as['passate_a_operatore'] . ' passate a un operatore'],
         ['Prima risposta (media)', $dur($stat_as['prima_risposta_min']), 'fa-clock', '#b45309', $stat_as['senza_risposta'] . ' senza risposta di un operatore'],
         ['Ti è stato utile? sì', $stat_as['utili'], 'fa-thumbs-up', '#047857', $stat_as['non_utili'] . ' no · ' . $stat_as['senza_valutazione'] . ' senza voto'],
     ]; ?>

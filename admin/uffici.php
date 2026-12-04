@@ -177,9 +177,9 @@ echo pn_testata('Uffici', 'fa-sitemap', "Gli uffici del Dipartimento e di Ateneo
                 <?php endif; ?>
                 <?php if ($ambito === 'dipartimento' && !$fisso): $did_arg = array_filter(explode(',', (string)($uff['didacticus_argomenti'] ?? ''))); ?>
                     <div class="col-12"><div class="border rounded p-2 bg-light">
-                        <label class="form-check fw-bold"><input class="form-check-input" type="checkbox" name="didacticus" value="1" id="ufDid"<?php echo (int)($uff['didacticus'] ?? 0) ? ' checked' : ''; ?>> <i class="fa fa-robot text-primary me-1" aria-hidden="true"></i>Collega a Didacticus</label>
-                        <div class="form-text mb-1">Quando Didacticus non sa rispondere o lo studente chiede un operatore, può passare la chat a questo ufficio. Le chat passate le vedono solo le persone dell'ufficio (e gli amministratori): le persone entrano nella casella «Assistenza» e ricevono gli avvisi.</div>
-                        <div class="small fw-bold mb-1">Argomenti di cui si occupa (Didacticus passa qui, senza chiedere, le chat su questi argomenti):</div>
+                        <label class="form-check fw-bold"><input class="form-check-input" type="checkbox" name="didacticus" value="1" id="ufDid"<?php echo (int)($uff['didacticus'] ?? 0) ? ' checked' : ''; ?>> <i class="fa fa-robot text-primary me-1" aria-hidden="true"></i>Collega a Diby</label>
+                        <div class="form-text mb-1">Quando Diby non sa rispondere o lo studente chiede un operatore, può passare la chat a questo ufficio. Le chat passate le vedono solo le persone dell'ufficio (e gli amministratori): le persone entrano nella casella «Assistenza» e ricevono gli avvisi.</div>
+                        <div class="small fw-bold mb-1">Argomenti di cui si occupa (Diby passa qui, senza chiedere, le chat su questi argomenti):</div>
                         <div class="d-flex flex-wrap gap-3 small"><?php foreach (\App\Assistenza\Costanti::argomenti() as $k_a => $a_a): ?><label class="form-check m-0"><input class="form-check-input" type="checkbox" name="did_argomenti[]" value="<?php echo $h($k_a); ?>"<?php echo in_array($k_a, $did_arg, true) ? ' checked' : ''; ?>> <?php echo $h($a_a['nome']); ?></label><?php endforeach; ?></div>
                     </div></div>
                 <?php endif; ?>
@@ -218,7 +218,7 @@ echo pn_testata('Uffici', 'fa-sitemap', "Gli uffici del Dipartimento e di Ateneo
                     <?php elseif ($cs_p): ?><div class="small text-secondary mt-1"><i class="fa fa-graduation-cap me-1" aria-hidden="true"></i><?php echo $h(implode(' · ', $cs_p)); ?></div><?php endif; ?>
                     <?php elseif ($comp_p): ?><div class="small text-secondary mt-1">Compiti: <?php echo $h(implode(', ', array_map(fn($k) => \App\Didattica\Costanti::COMPITI_UFFICIO[$k] ?? $k, $comp_p))); ?></div><?php endif; ?>
                     <?php if (($e_assistenza || ($e_collegato && !($flusso && (int)($uff['segue_corsi'] ?? 0)))) && $modificabile): ?>
-                    <div class="mt-1"><label class="small fw-bold">Corsi di laurea seguiti <span class="fw-normal text-secondary">(Didacticus manda a questa persona le chat degli studenti di questi corsi; Ctrl+clic per sceglierne più d'uno)</span></label>
+                    <div class="mt-1"><label class="small fw-bold">Corsi di laurea seguiti <span class="fw-normal text-secondary">(Diby manda a questa persona le chat degli studenti di questi corsi; Ctrl+clic per sceglierne più d'uno)</span></label>
                         <select class="form-select form-select-sm" name="corsi[]" multiple size="5" aria-label="Corsi di laurea seguiti"><?php foreach ($corsi_sc as $g => $cc): ?><optgroup label="<?php echo $h($g); ?>"><?php foreach ($cc as $c): ?><option<?php echo in_array($c, $cs_p, true) ? ' selected' : ''; ?>><?php echo $h($c); ?></option><?php endforeach; ?></optgroup><?php endforeach; ?></select></div>
                     <?php elseif (($e_assistenza || $e_collegato) && $cs_p): ?><div class="small text-secondary mt-1"><i class="fa fa-graduation-cap me-1" aria-hidden="true"></i><?php echo $h(implode(' · ', $cs_p)); ?></div><?php endif; ?>
                     <?php if ($modificabile): ?><div class="mt-1 d-flex gap-1">

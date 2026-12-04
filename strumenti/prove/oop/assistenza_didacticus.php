@@ -76,7 +76,7 @@ prova(VociRepository::urlValido('https://www.unical.it/x?a=1') && VociRepository
     && !VociRepository::urlValido('data:text/html,x') && !VociRepository::urlValido('//evil.com') && !VociRepository::urlValido('ftp://x') && !VociRepository::urlValido('') && !VociRepository::urlValido('a b') && !VociRepository::urlValido('http://x"onclick="'), "link: solo https/http o pagine del portale (niente javascript:, data:, //, spazi)");
 
 $imp = $imp_rep->leggi();
-prova($imp['attivo'] && $imp['soglia'] === 60 && $imp['avatar'] === '' && str_contains($imp['saluto'], 'Didacticus'), "impostazioni: acceso, soglia 60, immagine di serie, saluto predefinito");
+prova($imp['attivo'] && $imp['soglia'] === 60 && $imp['avatar'] === '' && str_contains($imp['saluto'], 'Diby'), "impostazioni: acceso, soglia 60, immagine di serie, saluto predefinito");
 $imp_rep->salva(true, '  Benvenuto!  ', 5);
 prova($imp_rep->leggi()['saluto'] === 'Benvenuto!' && $imp_rep->leggi()['soglia'] === ImpostazioniDidacticus::SOGLIA_MIN, "impostazioni: saluto salvato, soglia tenuta nei limiti");
 $imp_rep->salva(true, ImpostazioniDidacticus::SALUTO_PREDEFINITO, 999);
@@ -153,7 +153,7 @@ $mail0 = $conta_mail('Nuova richiesta di assistenza');
 [$c1, $e1] = $srv_d->apriDaUtente($stu[1], 'certificati', 'Come richiedo il certificato di iscrizione?', null, '10.9.89.101');
 $m1 = $bot_msgs($c1);
 $extra1 = json_decode((string) ($m1[0]['extra'] ?? ''), true);
-prova($e1 === null && $c1['stato'] === 'bot' && count($m1) === 1 && str_contains($m1[0]['testo'], 'Modulistica') && $m1[0]['autore'] === 'Didacticus' && !empty($extra1['feedback']) && ($extra1['voce'] ?? 0) > 0, "chat: la nuova chat parte con Didacticus, che risponde subito con la voce giusta", json_encode([$c1['stato'], $m1]));
+prova($e1 === null && $c1['stato'] === 'bot' && count($m1) === 1 && str_contains($m1[0]['testo'], 'Modulistica') && $m1[0]['autore'] === 'Diby' && !empty($extra1['feedback']) && ($extra1['voce'] ?? 0) > 0, "chat: la nuova chat parte con Diby, che risponde subito con la voce giusta", json_encode([$c1['stato'], $m1]));
 prova($conta_mail('Nuova richiesta di assistenza') === $mail0 && $srv_d->contatori(98931)['da_prendere'] === 0 && $srv_d->contatori(98931)['bot'] >= 1, "chat: gli operatori non vengono disturbati finché la persona non ha bisogno di loro");
 prova($srv_d->daLeggere() === 0 && count($srv_d->elenco('bot', 98931)) >= 1 && $srv_d->elenco('da_prendere', 98931) === [] && $srv_d->elenco('tutte', 98931) === [], "chat: le chat con Didacticus stanno nella scheda «Con Didacticus», non in «da prendere» né nel contatore dei messaggi");
 $cu = $api_d->chatUtente($ricarica($c1), 0);
@@ -191,7 +191,7 @@ $srv_d->scriviComeUtente($c2r, 'E il parcheggio costa molto?');
 $c2r = $ricarica($c2);
 $testi_sist = array_column(array_filter($srv_d->messaggi($c2r, 0, true), fn($m) => $m['da'] === 'sistema'), 'testo');
 prova($c2r['stato'] === 'nuova' && $c2r['passata_il'] !== null && $conta_mail('Nuova richiesta di assistenza') === $mail0 + 1 && in_array('Ti ho messo in contatto con un operatore: ti risponde qui appena è disponibile.', $testi_sist, true), "chat: due volte senza risposta, la chat passa a un operatore con email e messaggio alla persona");
-prova(count(array_filter($testi_sist, fn($t) => str_contains($t, 'Chat passata da Didacticus (Didacticus non ha trovato risposte per due volte di fila)'))) === 1, "chat: l'operatore trova una nota che spiega perché è arrivata la chat");
+prova(count(array_filter($testi_sist, fn($t) => str_contains($t, 'Chat passata da Diby (Diby non ha trovato risposte per due volte di fila)'))) === 1, "chat: l'operatore trova una nota che spiega perché è arrivata la chat");
 prova(str_contains(end($EMAIL)['corpo'], 'Quanto costa la mensa') && $srv_d->contatori(98931)['da_prendere'] >= 1, "chat: l'email all'operatore riporta la domanda della persona; ora la chat è «da prendere»");
 $manc = $manc_rep->elenco();
 prova(count(array_filter($manc, fn($m) => (int) $m['conversazione_id'] === (int) $c2['id'] && $m['tipo'] === 'nessuna')) === 2 && $manc_rep->contaDaVedere() >= 2, "domande senza risposta: tutte e due registrate per il pannello");
@@ -217,7 +217,7 @@ prova($ricarica($c4)['stato'] === 'nuova' && $ricarica($c4)['passata_il'] !== nu
 [$c5] = $srv_d->apriDaEsterno('Altra Esterna', 'altra-d989@example.org', 'altro', 'Mi serve una mano', '10.9.89.105');
 $srv_d->azioneBot($ricarica($c5), 'operatore');
 prova($ricarica($c5)['stato'] === 'nuova' && str_contains(implode('|', array_column($srv_d->messaggi($ricarica($c5), 0, false), 'testo')), 'Certo, ti metto in contatto'), "chat: il pulsante «Parla con un operatore» fa lo stesso");
-prova($srv_d->azioneBot($ricarica($c5), 'utile') === 'Con Didacticus si può parlare solo all\'inizio della chat.' && $srv_d->azioneBot($ricarica($c5), 'operatore') === null && $srv_d->azioneBot($ricarica($c5), 'boh') !== null, "chat: i pulsanti di Didacticus valgono solo finché la chat è con lui");
+prova($srv_d->azioneBot($ricarica($c5), 'utile') === 'Con Diby si può parlare solo all\'inizio della chat.' && $srv_d->azioneBot($ricarica($c5), 'operatore') === null && $srv_d->azioneBot($ricarica($c5), 'boh') !== null, "chat: i pulsanti di Diby valgono solo finché la chat è con lui");
 
 // 7. Suggerimenti, argomenti, «direttamente a un operatore», Didacticus spento
 [$c6] = $srv_d->apriDaUtente($stu[6], 'altro', 'Ho un problema con il portale', null, '10.9.89.106');

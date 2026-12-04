@@ -1,5 +1,5 @@
 /* assistenza-chat.js - La chat di chi chiede aiuto (assistenza.php, anche dentro la finestrella «Serve aiuto?»), con Didacticus.
-   I messaggi sono testo: passano sempre da textContent e non diventano mai HTML. Le risposte di Didacticus hanno un formato minimo (paragrafi, elenchi con «- »,
+   I messaggi sono testo: passano sempre da textContent e non diventano mai HTML. Le risposte di Diby hanno un formato minimo (paragrafi, elenchi con «- »,
    **grassetto**, indirizzi web cliccabili) costruito pezzo per pezzo con il DOM. */
 (function () {
     'use strict';
@@ -158,7 +158,7 @@
         var intest = el('ac-intestazione');
         if (intest) intest.classList.toggle('d-none', !c.bot);
         if (c.chiusa) s.textContent = 'Conversazione chiusa';
-        else if (c.bot) s.textContent = 'Ti risponde Didacticus · puoi chiedere un operatore';
+        else if (c.bot) s.textContent = 'Ti risponde Diby · puoi chiedere un operatore';
         else if (c.stato === 'assegnata' && c.operatore_nome) s.textContent = 'Ti risponde ' + c.operatore_nome;
         else s.textContent = 'In attesa di un operatore: ti risponderemo il prima possibile';
         stato.chiusa = c.chiusa;
@@ -215,8 +215,8 @@
     function saluta() {
         stato.bot = true;
         el('ac-intestazione').classList.remove('d-none');
-        el('ac-stato').textContent = 'Ti risponde Didacticus · puoi chiedere un operatore';
-        aggiungi([{ id: 0, da: 'bot', tipo: 'messaggio', testo: app.dataset.saluto || 'Ciao! Dimmi cosa ti serve.', autore: 'Didacticus', quando: oraLocale(),
+        el('ac-stato').textContent = 'Ti risponde Diby · puoi chiedere un operatore';
+        aggiungi([{ id: 0, da: 'bot', tipo: 'messaggio', testo: app.dataset.saluto || 'Ciao! Dimmi cosa ti serve.', autore: 'Diby', quando: oraLocale(),
             extra: { argomenti: true, argomenti_titolo: 'Scegli un argomento:' } }]);
     }
     // Primo contatto: crea la conversazione (con il saluto salvato) e da lì la chat è quella di sempre

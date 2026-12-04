@@ -122,7 +122,7 @@ if ($pannello) {
 <?php echo flash_html(); ?>
 <?php if (!$pannello): ?>
     <h1 class="h3 fw-bold mb-1"><i class="fa fa-headset text-danger me-2" aria-hidden="true"></i>Assistenza</h1>
-    <p class="text-secondary">Scrivici per qualsiasi dubbio su tirocini, certificati, pratiche, tutorato, tesi, eventi e accesso al portale: <?php echo $did_attivo ? 'ti risponde subito <strong>Didacticus</strong>, l’assistente virtuale, e se serve una persona dell’ufficio didattico.' : 'ti risponde una persona dell’ufficio didattico.'; ?></p>
+    <p class="text-secondary">Scrivici per qualsiasi dubbio su tirocini, certificati, pratiche, tutorato, tesi, eventi e accesso al portale: <?php echo $did_attivo ? 'ti risponde subito <strong>Diby</strong>, l’assistente virtuale, e se serve una persona dell’ufficio didattico.' : 'ti risponde una persona dell’ufficio didattico.'; ?></p>
     <?php if ($mostra_modulo): ?>
     <section class="card border-0 shadow-sm mb-4 ui-r-14 ui-bg-sfondo-lieve" aria-labelledby="as-faq"><div class="card-body">
         <h2 class="h5 fw-bold mb-1" id="as-faq"><i class="fa fa-book-open text-danger me-2" aria-hidden="true"></i>Prima di scrivere, cerca la risposta</h2>
@@ -160,7 +160,7 @@ if (!$servizio_attivo): ?>
         <?php csrf_field(); ?>
         <input type="hidden" name="azione" value="ospite">
         <?php if ($pannello): ?><input type="hidden" name="pannello" value="1"><?php endif; ?>
-        <div class="d-flex align-items-center gap-2 mb-3"><img src="didacticus_file.php?avatar=1" alt="" width="48" height="48" class="rounded-circle ui-of-cover"><div><strong>Ciao, sono Didacticus!</strong><div class="small text-secondary">Prima di iniziare dimmi chi sei: così posso salutarti e, se serve una persona dell'ufficio, sa come risponderti.</div></div></div>
+        <div class="d-flex align-items-center gap-2 mb-3"><img src="didacticus_file.php?avatar=1" alt="" width="48" height="48" class="rounded-circle ui-of-cover"><div><strong>Ciao, sono Diby!</strong><div class="small text-secondary">Prima di iniziare dimmi chi sei: così posso salutarti e, se serve una persona dell'ufficio, sa come risponderti.</div></div></div>
         <div class="row g-2 mb-3">
             <div class="col-12"><label class="form-label fw-bold small" for="as-nome">Nome e cognome</label><input class="form-control" id="as-nome" name="nome" maxlength="150" autocomplete="name" required value="<?php echo $h($_POST['nome'] ?? ''); ?>"></div>
             <div class="col-12"><label class="form-label fw-bold small" for="as-email">Email (ti rispondiamo qui)</label><input class="form-control" type="email" id="as-email" name="email" maxlength="190" autocomplete="email" required value="<?php echo $h($_POST['email'] ?? ''); ?>"></div>
@@ -188,8 +188,8 @@ if (!$servizio_attivo): ?>
     <div class="card border-0 shadow-sm" id="ac-app" data-url="assistenza_ajax.php" data-csrf="<?php echo $h(csrf_token()); ?>" data-t="<?php echo !$avvio && $conv['canale'] === $Cost::CANALE_ESTERNO ? $h($token) : ''; ?>" data-c="<?php echo $avvio ? '' : $c_url; ?>" data-chiusa="<?php echo $chiusa ? 1 : 0; ?>" data-avvio="<?php echo $avvio ? 1 : 0; ?>" data-saluto="<?php echo $h(\App\Assistenza\ServizioAssistenza::salutoAvvio($nome_chat)); ?>" data-chiave="<?php echo $h($push_pub->chiavePubblica()); ?>" data-avatar="didacticus_file.php?avatar=1" data-argomenti="<?php echo $h(json_encode(array_map(fn($k, $a) => ['k' => $k, 'n' => $a['nome'], 'i' => $a['icona']], array_keys($Cost::argomenti()), $Cost::argomenti()), JSON_UNESCAPED_UNICODE)); ?>">
         <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2 py-2">
             <div>
-                <div id="ac-intestazione" class="d-none"><span class="d-flex align-items-center gap-2 mb-1"><img src="didacticus_file.php?avatar=1" alt="" width="34" height="34" class="rounded-circle ui-of-cover"><strong>Didacticus</strong><span class="badge bg-light text-dark border">assistente virtuale</span></span></div>
-                <div class="fw-bold"><?php echo $avvio ? 'Chiedi a Didacticus' : $h($Cost::nomeArgomento((string)$conv['argomento'])); ?></div>
+                <div id="ac-intestazione" class="d-none"><span class="d-flex align-items-center gap-2 mb-1"><img src="didacticus_file.php?avatar=1" alt="" width="34" height="34" class="rounded-circle ui-of-cover"><strong>Diby</strong><span class="badge bg-light text-dark border">assistente virtuale</span></span></div>
+                <div class="fw-bold"><?php echo $avvio ? 'Chiedi a Diby' : $h($Cost::nomeArgomento((string)$conv['argomento'])); ?></div>
                 <div class="small text-secondary" id="ac-stato" role="status"></div>
             </div>
             <div class="d-flex gap-1">
@@ -275,7 +275,7 @@ if (!$servizio_attivo): ?>
         <?php if ($did_attivo): ?>
             <div class="d-flex align-items-start gap-2 p-2 rounded border bg-light mb-2">
                 <img src="didacticus_file.php?avatar=1" alt="" width="40" height="40" class="rounded-circle flex-shrink-0 ui-of-cover">
-                <div class="small"><strong>Ti risponde prima Didacticus</strong>, l'assistente virtuale del Dipartimento: conosce le domande più comuni e ti risponde subito. Se non basta, ti mette in contatto con una persona dell'ufficio.
+                <div class="small"><strong>Ti risponde prima Diby</strong>, l'assistente virtuale del Dipartimento: conosce le domande più comuni e ti risponde subito. Se non basta, ti mette in contatto con una persona dell'ufficio.
                     <div class="form-check mt-1"><input class="form-check-input" type="checkbox" name="con_operatore" value="1" id="as-conop" <?php echo !empty($_POST['con_operatore']) ? 'checked' : ''; ?>><label class="form-check-label" for="as-conop">Preferisco scrivere subito a un operatore</label></div></div>
             </div>
         <?php endif; ?>

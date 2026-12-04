@@ -107,7 +107,7 @@ final class CatalogoPagineMenu
         'calendario.php' => 'Eventi prenotati, aule, ricevimento e scadenze in un calendario, con file .ics (serve l’accesso).',
         'miei_eventi.php' => 'Prenotazioni, storico con attestati, sondaggi e aule prenotate (serve l’accesso).',
         'il_mio_tutorato.php' => 'A che punto è ogni incarico di tutorato e i suoi documenti (per i tutor).',
-        'assistenza_storico.php' => 'Le conversazioni passate con Didacticus e l’assistenza, da riaprire (serve l’accesso).',
+        'assistenza_storico.php' => 'Le conversazioni passate con Diby e l’assistenza, da riaprire (serve l’accesso).',
         'pagamenti_tutorato.php' => 'L’ufficio pagamenti lavora le pratiche di tutorato validate (per gli uffici associati).',
         'profilo.php' => 'I dati della persona, le notifiche e il tema (serve l’accesso).',
         'i_miei_dati.php' => 'Tutto ciò che il portale ha sulla persona, da vedere e scaricare (serve l’accesso).',

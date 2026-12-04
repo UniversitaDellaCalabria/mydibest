@@ -115,7 +115,7 @@
             var riga = crea('div', 'd-flex mb-2 ' + (sistema ? 'justify-content-center' : (mio ? 'justify-content-end' : 'justify-content-start')));
             var blocco = crea('div', sistema ? 'text-center small text-secondary' : '');
             blocco.style.maxWidth = sistema ? '90%' : '80%';
-            if (!sistema) blocco.appendChild(crea('div', 'small text-muted mb-1' + (mio ? ' text-end' : ''), (bot ? 'Didacticus (assistente virtuale)' : (m.autore || (mio ? 'Operatore' : 'Utente'))) + ' · ' + quando(m.quando) + (m.tipo === 'nota' ? ' · nota interna' : '')));
+            if (!sistema) blocco.appendChild(crea('div', 'small text-muted mb-1' + (mio ? ' text-end' : ''), (bot ? 'Diby (assistente virtuale)' : (m.autore || (mio ? 'Operatore' : 'Utente'))) + ' · ' + quando(m.quando) + (m.tipo === 'nota' ? ' · nota interna' : '')));
             var fumetto = crea('div', sistema ? 'fst-italic' : 'p-2 rounded-3 shadow-sm ' + (m.tipo === 'nota' ? 'bg-warning-subtle border border-warning' : (mio ? 'text-white' : (bot ? 'bg-info-subtle border border-info' : 'bg-white border'))), m.testo);
             fumetto.style.whiteSpace = 'pre-wrap';
             fumetto.style.overflowWrap = 'anywhere';

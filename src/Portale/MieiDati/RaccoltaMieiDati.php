@@ -243,7 +243,7 @@ final class RaccoltaMieiDati
     {
         $righe = $this->dati->conversazioni($uid);
         $messaggi = self::perChiave($this->dati->messaggiAssistenza(self::ids($righe)), 'conversazione_id');
-        $chi = [Assistenza::DA_UTENTE => 'Tu', Assistenza::DA_BOT => 'Didacticus', Assistenza::DA_OPERATORE => 'Operatore'];
+        $chi = [Assistenza::DA_UTENTE => 'Tu', Assistenza::DA_BOT => 'Diby', Assistenza::DA_OPERATORE => 'Operatore'];
 
         return array_map(static fn (array $c): array => self::pieni([
             'Argomento' => Assistenza::nomeArgomento((string) $c['argomento']),

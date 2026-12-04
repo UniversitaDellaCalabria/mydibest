@@ -12,7 +12,7 @@ try { $assist_on = $app->get(\App\Assistenza\OrariAssistenza::class)->attiva(); 
 
 // Come lo stato appare a chi ha chiesto aiuto (colore del distintivo, parole)
 $stati = [
-    $Cost::STATO_BOT => ['Con Didacticus', 'bg-info text-dark'],
+    $Cost::STATO_BOT => ['Con Diby', 'bg-info text-dark'],
     $Cost::STATO_NUOVA => ['In attesa dell\'ufficio', 'bg-warning text-dark'],
     $Cost::STATO_ASSEGNATA => ['In carico all\'ufficio', 'bg-primary'],
     $Cost::STATO_CHIUSA => ['Chiusa', 'bg-secondary'],
@@ -28,7 +28,7 @@ require_once 'header.php';
         <h1 class="h3 fw-bold mb-0 me-auto"><i class="fa fa-clock-rotate-left text-danger me-2" aria-hidden="true"></i>Le mie conversazioni</h1>
         <?php if ($assist_on): ?><a class="btn btn-danger fw-bold" style="background-color:#B80000;border:none;" href="assistenza.php"><i class="fa fa-plus me-1" aria-hidden="true"></i>Nuova richiesta</a><?php endif; ?>
     </div>
-    <p class="text-secondary">Qui trovi le chat che hai fatto con Didacticus e con l'assistenza. Ogni volta che apri la chat si parte da una conversazione nuova: quelle precedenti restano qui per 12 mesi.</p>
+    <p class="text-secondary">Qui trovi le chat che hai fatto con Diby e con l'assistenza. Ogni volta che apri la chat si parte da una conversazione nuova: quelle precedenti restano qui per 12 mesi.</p>
 
     <?php if (!$conversazioni): ?>
         <div class="alert alert-light border"><i class="fa fa-comments me-1" aria-hidden="true"></i>Non hai ancora fatto nessuna richiesta all'assistenza.</div>

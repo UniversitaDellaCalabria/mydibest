@@ -48,7 +48,7 @@ final class RicercaGlobale
             ['notizie', 'Notizie e pagine', 'fa-newspaper', '#b91c1c', $this->notizie($q)],
             ['guide', 'Come si fa', 'fa-circle-question', '#475569', $this->guide($q, $utente)],
             ['docenti', 'Docenti', 'fa-chalkboard-user', '#7c3aed', $this->docenti($q)],
-            ['didacticus', 'Risposte di Didacticus', 'fa-comments', '#0891b2', $this->didacticus($q, $conLogin)],
+            ['didacticus', 'Risposte di Diby', 'fa-comments', '#0891b2', $this->didacticus($q, $conLogin)],
         ];
         $out = [];
         foreach ($gruppi as [$chiave, $titolo, $icona, $colore, $voci]) {
@@ -192,7 +192,7 @@ final class RicercaGlobale
         $out = [];
         foreach ($this->didacticus->attive($conLogin) as $v) {
             if (self::contiene($v['titolo'] . ' ' . $v['domande'] . ' ' . $v['parole_chiave'] . ' ' . $v['risposta'], $q)) {
-                $out[] = ['titolo' => (string) $v['titolo'], 'testo' => '', 'link' => 'assistenza.php', 'meta' => 'Didacticus', 'risposta' => (string) $v['risposta']];
+                $out[] = ['titolo' => (string) $v['titolo'], 'testo' => '', 'link' => 'assistenza.php', 'meta' => 'Diby', 'risposta' => (string) $v['risposta']];
             }
         }
 

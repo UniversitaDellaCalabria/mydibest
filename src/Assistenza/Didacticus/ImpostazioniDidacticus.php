@@ -12,7 +12,7 @@ final class ImpostazioniDidacticus
     public const SOGLIA_MIN = 20;
     public const SOGLIA_MAX = 90;
     public const SOGLIA_PREDEFINITA = 60;
-    public const SALUTO_PREDEFINITO = "Ciao, sono Didacticus, l'assistente virtuale del Dipartimento! Posso rispondere alle domande più comuni su tirocini, certificati, pratiche, tutorato, tesi ed eventi. Scrivimi cosa ti serve; se non riesco ad aiutarti ti metto subito in contatto con una persona dell'ufficio.";
+    public const SALUTO_PREDEFINITO = "Ciao, sono Diby, l'assistente virtuale del Dipartimento! Posso rispondere alle domande più comuni su tirocini, certificati, pratiche, tutorato, tesi ed eventi. Scrivimi cosa ti serve; se non riesco ad aiutarti ti metto subito in contatto con una persona dell'ufficio.";
 
     public function __construct(private Database $db)
     {
