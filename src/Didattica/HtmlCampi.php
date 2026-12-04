@@ -169,29 +169,33 @@ final class HtmlCampi
         $req = $c['obbligatorio'] ? ' required' : '';
         $stella = $c['obbligatorio'] ? ' <span class="text-danger">*</span>' : '';
         $et = '<label class="form-label fw-bold" for="' . $id . '">' . $h($c['etichetta']) . $stella . '</label>';
-        $aiuto = $c['aiuto'] !== '' ? '<div class="form-text">' . nl2br($h($c['aiuto'])) . '</div>' : '';
+        // L'aiuto sta SOPRA la casella, subito dopo l'etichetta (stesso ordine per chi guarda e per chi ascolta); la casella (o il fieldset) lo richiama con
+        // aria-describedby. Senza aiuto non si stampa né il testo né il collegamento. L'id della casella viene da nome (c1, c2…), sempre valido.
+        $idAiuto = 'aiuto_' . $id;
+        $aiuto = $c['aiuto'] !== '' ? '<div class="form-text" id="' . $idAiuto . '">' . nl2br($h($c['aiuto'])) . '</div>' : '';
+        $desc = $c['aiuto'] !== '' ? ' aria-describedby="' . $idAiuto . '"' : '';
         $testo = is_array($valore) ? '' : (string)$valore;
         switch ($c['tipo']) {
             case 'titolo': return '<h2 class="h5 fw-bold mt-4 mb-2 pb-1 border-bottom">' . $h($c['etichetta']) . '</h2>' . ($c['aiuto'] !== '' ? '<p class="small text-secondary">' . nl2br($h($c['aiuto'])) . '</p>' : '');
             case 'info': return '<div class="alert alert-light border small mb-3"><strong>' . $h($c['etichetta']) . '</strong>' . ($c['aiuto'] !== '' ? '<div class="mt-1">' . nl2br($h($c['aiuto'])) . '</div>' : '') . '</div>';
-            case 'textarea': return '<div class="mb-3">' . $et . '<textarea class="form-control" id="' . $id . '" name="' . $name . '" rows="4"' . $req . '>' . $h($testo) . '</textarea>' . $aiuto . '</div>';
+            case 'textarea': return '<div class="mb-3 ui-campo">' . $et . $aiuto . '<textarea class="form-control" id="' . $id . '" name="' . $name . '" rows="4"' . $req . $desc . '>' . $h($testo) . '</textarea></div>';
             case 'select':
                 $o = '<option value="">--</option>';
                 foreach ($c['opzioni'] as $op) {
                     $o .= '<option' . ($op === $testo ? ' selected' : '') . '>' . $h($op) . '</option>';
                 }
-                return '<div class="mb-3">' . $et . '<select class="form-select" id="' . $id . '" name="' . $name . '"' . $req . '>' . $o . '</select>' . $aiuto . '</div>';
+                return '<div class="mb-3 ui-campo">' . $et . $aiuto . '<select class="form-select" id="' . $id . '" name="' . $name . '"' . $req . $desc . '>' . $o . '</select></div>';
             case 'multicheck':
                 $sel = array_map('trim', explode(',', $testo));
                 $o = '';
                 foreach ($c['opzioni'] as $i => $op) {
                     $o .= '<div class="form-check"><input aria-label="' . $h($op) . '" class="form-check-input" type="checkbox" name="' . $name . '[]" id="' . $id . '_' . $i . '" value="' . $h($op) . '"' . (in_array($op, $sel, true) ? ' checked' : '') . '><label class="form-check-label" for="' . $id . '_' . $i . '">' . $h($op) . '</label></div>';
                 }
-                return '<fieldset class="mb-3"' . ($c['obbligatorio'] ? ' data-almeno-uno="1"' : '') . '><legend class="form-label fw-bold fs-6">' . $h($c['etichetta']) . $stella . '</legend>' . $o . $aiuto . '</fieldset>';
+                return '<fieldset class="mb-3 ui-campo"' . ($c['obbligatorio'] ? ' data-almeno-uno="1"' : '') . $desc . '><legend class="form-label fw-bold fs-6">' . $h($c['etichetta']) . $stella . '</legend>' . $aiuto . $o . '</fieldset>';
             case 'corso_studio':
                 $gruppi = $conAnagrafe ? $this->scelte->per('corso_studio') : [];
                 if (!$gruppi) {
-                    return '<div class="mb-3">' . $et . '<input type="text" class="form-control" id="' . $id . '" name="' . $name . '" value="' . $h($testo) . '"' . $req . '>' . $aiuto . '</div>';
+                    return '<div class="mb-3 ui-campo">' . $et . $aiuto . '<input type="text" class="form-control" id="' . $id . '" name="' . $name . '" value="' . $h($testo) . '"' . $req . $desc . '></div>';
                 }
                 $o = '<option value="">-- scegli il corso --</option>';
                 foreach ($gruppi as $g => $corsi) {
@@ -201,7 +205,7 @@ final class HtmlCampi
                     }
                     $o .= '</optgroup>';
                 }
-                return '<div class="mb-3">' . $et . '<select class="form-select" id="' . $id . '" name="' . $name . '"' . $req . '>' . $o . '</select>' . $aiuto . '</div>';
+                return '<div class="mb-3 ui-campo">' . $et . $aiuto . '<select class="form-select" id="' . $id . '" name="' . $name . '"' . $req . $desc . '>' . $o . '</select></div>';
             case 'azienda_tesi':
                 $gruppi = $this->scelte->per('azienda_tesi');
                 $o = '<option value="">-- scegli l\'azienda o l\'ente --</option>';
@@ -212,24 +216,25 @@ final class HtmlCampi
                     }
                     $o .= '</optgroup>';
                 }
-                return '<div class="mb-3">' . $et . '<select class="form-select" id="' . $id . '" name="' . $name . '"' . $req . '>' . $o . '</select>' . $aiuto . '</div>';
+                return '<div class="mb-3 ui-campo">' . $et . $aiuto . '<select class="form-select" id="' . $id . '" name="' . $name . '"' . $req . $desc . '>' . $o . '</select></div>';
             case 'anno_accademico':
                 $o = '<option value="">--</option>';
                 $sel = $testo !== '' ? $testo : $this->annoCorrente() . '/' . ($this->annoCorrente() + 1);
                 foreach ($this->anniAccademici() as $a) {
                     $o .= '<option' . ($a === $sel ? ' selected' : '') . '>' . $a . '</option>';
                 }
-                return '<div class="mb-3">' . $et . '<select class="form-select" id="' . $id . '" name="' . $name . '"' . $req . ' style="max-width:220px;">' . $o . '</select>' . $aiuto . '</div>';
+                return '<div class="mb-3 ui-campo">' . $et . $aiuto . '<select class="form-select" id="' . $id . '" name="' . $name . '"' . $req . $desc . ' style="max-width:220px;">' . $o . '</select></div>';
             case 'insegnamento':
             case 'docente':
                 $ph = $c['tipo'] === 'docente' ? 'Scrivi il cognome e scegli dall\'elenco' : 'Scrivi il nome e scegli dall\'elenco';
-                return '<div class="mb-3">' . $et . '<input type="text" class="form-control" id="' . $id . '" name="' . $name . '" value="' . $h($testo) . '" list="dl_' . $c['tipo'] . '" autocomplete="off" placeholder="' . $ph . '"' . $req . '>' . $aiuto . '</div>';
+                return '<div class="mb-3 ui-campo">' . $et . $aiuto . '<input type="text" class="form-control" id="' . $id . '" name="' . $name . '" value="' . $h($testo) . '" list="dl_' . $c['tipo'] . '" autocomplete="off" placeholder="' . $ph . '"' . $req . $desc . '></div>';
             case 'insegnamento_ateneo':
                 // Testo scrivibile a mano + scelta guidata dal catalogo di Ateneo (tipo di corso, corso, a.a. di offerta, insegnamento)
-                return '<div class="mb-3">' . $et . '<div class="input-group"><input type="text" class="form-control ins-testo" id="' . $id . '" name="' . $name . '" value="' . $h($testo) . '" placeholder="Scegli dal catalogo o scrivi l\'insegnamento" autocomplete="off"' . $req . '>'
+                return '<div class="mb-3 ui-campo">' . $et
+                     . '<div class="form-text" id="' . $idAiuto . '">Scegli tipo di corso, anno accademico di offerta e corso di studio; se l\'insegnamento non è in elenco scrivilo a mano.' . ($c['aiuto'] !== '' ? ' ' . $h($c['aiuto']) : '') . '</div>'
+                     . '<div class="input-group"><input type="text" class="form-control ins-testo" id="' . $id . '" name="' . $name . '" value="' . $h($testo) . '" placeholder="Scegli dal catalogo o scrivi l\'insegnamento" autocomplete="off"' . $req . ' aria-describedby="' . $idAiuto . '">'
                      . '<button type="button" class="btn btn-outline-primary ins-scegli" data-bersaglio="' . $id . '"><i class="fa fa-magnifying-glass me-1" aria-hidden="true"></i>Scegli</button></div>'
-                     . '<input type="hidden" name="' . $name . '_meta" class="ins-meta" value="">'
-                     . '<div class="form-text">Scegli tipo di corso, anno accademico di offerta e corso di studio; se l\'insegnamento non è in elenco scrivilo a mano.' . ($c['aiuto'] !== '' ? ' ' . $h($c['aiuto']) : '') . '</div></div>';
+                     . '<input type="hidden" name="' . $name . '_meta" class="ins-meta" value=""></div>';
             case 'tabella':
                 $cols = $c['colonne'] ?: CampiModulo::colonne($c['opzioni']);
                 $righe = is_array($valore) ? $valore : [];
@@ -246,7 +251,7 @@ final class HtmlCampi
                     }
                     $tr .= '<td><button type="button" class="btn btn-sm btn-link text-danger p-0 tab-togli" aria-label="Togli la riga"><i class="fa fa-times" aria-hidden="true"></i></button></td></tr>';
                 }
-                return '<fieldset class="mb-3"><legend class="form-label fw-bold fs-6 mb-1">' . $h($c['etichetta']) . $stella . '</legend>' . $aiuto
+                return '<fieldset class="mb-3 ui-campo"' . $desc . '><legend class="form-label fw-bold fs-6 mb-1">' . $h($c['etichetta']) . $stella . '</legend>' . $aiuto
                      . '<div class="table-responsive"><table class="table table-sm table-bordered align-middle mb-1 tab-righe"><thead class="table-light"><tr>' . $th . '<th style="width:28px;"><span class="visually-hidden">Azioni</span></th></tr></thead><tbody>' . $tr . '</tbody></table></div>'
                      . '<button type="button" class="btn btn-sm btn-outline-secondary tab-aggiungi"><i class="fa fa-plus me-1" aria-hidden="true"></i>Aggiungi riga</button>'
                      . (in_array('insegnamento', array_column($cols, 'tipo'), true) ? ' <span class="small text-secondary ms-1"><i class="fa fa-magnifying-glass" aria-hidden="true"></i> sceglie l\'insegnamento dal catalogo di Ateneo e compila CFU e S.S.D.</span>' : '') . '</fieldset>';
@@ -255,17 +260,17 @@ final class HtmlCampi
                 foreach ($c['opzioni'] as $i => $op) {
                     $o .= '<div class="form-check"><input aria-label="' . $h($op) . '" class="form-check-input" type="radio" name="' . $name . '" id="' . $id . '_' . $i . '" value="' . $h($op) . '"' . ($op === $testo ? ' checked' : '') . ($i === 0 ? $req : '') . '><label class="form-check-label" for="' . $id . '_' . $i . '">' . $h($op) . '</label></div>';
                 }
-                return '<fieldset class="mb-3"><legend class="form-label fw-bold fs-6">' . $h($c['etichetta']) . $stella . '</legend>' . $o . $aiuto . '</fieldset>';
-            case 'checkbox': return '<div class="mb-3 form-check"><input aria-label="' . $h($c['etichetta']) . $stella . '" class="form-check-input" type="checkbox" id="' . $id . '" name="' . $name . '" value="1"' . ($testo !== '' ? ' checked' : '') . $req . '><label class="form-check-label fw-bold" for="' . $id . '">' . $h($c['etichetta']) . $stella . '</label>' . $aiuto . '</div>';
+                return '<fieldset class="mb-3 ui-campo"' . $desc . '><legend class="form-label fw-bold fs-6">' . $h($c['etichetta']) . $stella . '</legend>' . $aiuto . $o . '</fieldset>';
+            case 'checkbox': return '<div class="mb-3 form-check ui-campo"><input aria-label="' . $h($c['etichetta']) . '" class="form-check-input" type="checkbox" id="' . $id . '" name="' . $name . '" value="1"' . ($testo !== '' ? ' checked' : '') . $req . $desc . '><label class="form-check-label fw-bold" for="' . $id . '">' . $h($c['etichetta']) . $stella . '</label>' . $aiuto . '</div>';
             case 'dichiarazione':
-                return '<div class="mb-3 p-2 border rounded bg-light">' . ($c['aiuto'] !== '' ? '<div class="small mb-2">' . nl2br($h($c['aiuto'])) . '</div>' : '')
-                     . '<div class="form-check"><input aria-label="' . $h($c['etichetta']) . $stella . '" class="form-check-input" type="checkbox" id="' . $id . '" name="' . $name . '" value="1"' . ($testo !== '' ? ' checked' : '') . $req . '><label class="form-check-label fw-bold" for="' . $id . '">' . $h($c['etichetta']) . $stella . '</label></div></div>';
-            case 'file': return '<div class="mb-3">' . $et . '<input type="file" class="form-control" id="' . $id . '" name="' . $name . '" accept=".pdf,.jpg,.jpeg,.png,.p7m"' . $req . '><div class="form-text">PDF, JPG o PNG, fino a 10 MB.' . ($c['aiuto'] !== '' ? ' ' . $h($c['aiuto']) : '') . '</div></div>';
+                return '<div class="mb-3 ui-campo p-2 border rounded bg-light">' . ($c['aiuto'] !== '' ? '<div class="small mb-2" id="' . $idAiuto . '">' . nl2br($h($c['aiuto'])) . '</div>' : '')
+                     . '<div class="form-check"><input aria-label="' . $h($c['etichetta']) . '" class="form-check-input" type="checkbox" id="' . $id . '" name="' . $name . '" value="1"' . ($testo !== '' ? ' checked' : '') . $req . $desc . '><label class="form-check-label fw-bold" for="' . $id . '">' . $h($c['etichetta']) . $stella . '</label></div></div>';
+            case 'file': return '<div class="mb-3 ui-campo">' . $et . '<div class="form-text" id="' . $idAiuto . '">PDF, JPG o PNG, fino a 10 MB.' . ($c['aiuto'] !== '' ? ' ' . $h($c['aiuto']) : '') . '</div><input type="file" class="form-control" id="' . $id . '" name="' . $name . '" accept=".pdf,.jpg,.jpeg,.png,.p7m"' . $req . ' aria-describedby="' . $idAiuto . '"></div>';
             case 'codice_fiscale':
-                return '<div class="mb-3">' . $et . '<input type="text" class="form-control text-uppercase font-monospace" id="' . $id . '" name="' . $name . '" value="' . $h($testo) . '" maxlength="16" pattern="[A-Za-z0-9]{16}|[0-9]{11}" autocomplete="off" style="max-width:260px;"' . $req . '>' . $aiuto . '</div>';
+                return '<div class="mb-3 ui-campo">' . $et . $aiuto . '<input type="text" class="form-control text-uppercase font-monospace" id="' . $id . '" name="' . $name . '" value="' . $h($testo) . '" maxlength="16" pattern="[A-Za-z0-9]{16}|[0-9]{11}" autocomplete="off" style="max-width:260px;"' . $req . $desc . '></div>';
             default:
                 $tipo = in_array($c['tipo'], ['email', 'tel', 'number', 'date', 'time', 'url'], true) ? $c['tipo'] : 'text';
-                return '<div class="mb-3">' . $et . '<input type="' . $tipo . '" class="form-control" id="' . $id . '" name="' . $name . '" value="' . $h($testo) . '"' . ($tipo === 'number' ? ' step="any"' : '') . $req . '>' . $aiuto . '</div>';
+                return '<div class="mb-3 ui-campo">' . $et . $aiuto . '<input type="' . $tipo . '" class="form-control" id="' . $id . '" name="' . $name . '" value="' . $h($testo) . '"' . ($tipo === 'number' ? ' step="any"' : '') . $req . $desc . '></div>';
         }
     }
 

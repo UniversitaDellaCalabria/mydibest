@@ -88,7 +88,7 @@ require_once 'header.php';
         <?php endif; ?>
     <?php else: ?>
         <?php if ($errori): ?><div class="alert alert-danger" role="alert"><strong>Controlla i dati:</strong><ul class="mb-0"><?php foreach ($errori as $e): ?><li><?php echo $h($e); ?></li><?php endforeach; ?></ul></div><?php endif; ?>
-        <form method="POST" enctype="multipart/form-data" class="card border-0 shadow-sm p-3 p-md-4" style="border-radius:12px;">
+        <form method="POST" enctype="multipart/form-data" class="ui-modulo card border-0 shadow-sm p-3 p-md-4" style="border-radius:12px;">
             <?php csrf_field(); ?>
             <div class="bg-light rounded p-2 small mb-3"><i class="fa fa-user me-1" aria-hidden="true"></i>Richiesta di <strong><?php echo $h(trim($user_info['nome'] . ' ' . $user_info['cognome'])); ?></strong> · <?php echo $h($user_info['email']); ?><?php $matr = ($user_info['matricola_studente'] ?? '') ?: ($user_info['matricola_dipendente'] ?? ''); echo $matr ? ' · matricola ' . $h($matr) : ''; ?>
                 <div class="text-secondary">Le comunicazioni arrivano a questa email; puoi cambiarla dal tuo Profilo.</div></div>

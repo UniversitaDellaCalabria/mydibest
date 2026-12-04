@@ -165,7 +165,7 @@ $con_tabelle = in_array('tabella', array_column($campi, 'tipo'), true);
         <?php if (isset($_GET['modificato']) && !$e_post): ?><div class="alert alert-success" role="status"><i class="fa fa-circle-check me-1" aria-hidden="true"></i>Modifiche salvate. Hai ancora tempo per correggere la risposta finché il modulo è aperto.</div><?php endif; ?>
         <?php if ($errori): ?><div class="alert alert-danger" role="alert"><strong>Controlla i dati:</strong><ul class="mb-0"><?php foreach ($errori as $e): ?><li><?php echo $h($e); ?></li><?php endforeach; ?></ul></div><?php endif; ?>
         <?php if (!empty($form['aperta_al'])): ?><p class="small text-secondary"><i class="fa fa-calendar me-1" aria-hidden="true"></i>Puoi rispondere fino al <?php echo $h($dataOra($form['aperta_al'])); ?>.</p><?php endif; ?>
-        <form method="POST" action="<?php echo $h($url_form); ?>" enctype="multipart/form-data" class="card border-0 shadow-sm p-3 p-md-4" style="border-radius:12px;">
+        <form method="POST" action="<?php echo $h($url_form); ?>" enctype="multipart/form-data" class="ui-modulo card border-0 shadow-sm p-3 p-md-4" style="border-radius:12px;">
             <?php csrf_field(); ?>
             <?php if ($loggato): ?>
                 <div class="bg-light rounded p-2 small mb-3"><i class="fa fa-user me-1" aria-hidden="true"></i>Stai rispondendo come <strong><?php echo $h(trim($utente['nome'] . ' ' . $utente['cognome'])); ?></strong><?php echo trim((string)$utente['email']) !== '' ? ' · ' . $h($utente['email']) : ''; ?>
@@ -191,9 +191,9 @@ $con_tabelle = in_array('tabella', array_column($campi, 'tipo'), true);
                 <!-- Controllo anti-robot: solo per chi non ha fatto l'accesso -->
                 <div class="mt-3 p-3 rounded border bg-light">
                     <label for="captcha_form" class="form-label small fw-bold mb-1"><i class="fa fa-shield-halved me-1" aria-hidden="true"></i>Controllo anti-robot: <?php echo $h($cap['domanda']); ?> <span class="text-danger">*</span></label>
-                    <input type="text" name="captcha_risposta" id="captcha_form" class="form-control form-control-sm" style="max-width:140px;" inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off" required>
+                    <div class="form-text" id="aiuto_captcha_form">Con l'accesso (SPID, CIE o credenziali Unical) questa domanda non viene chiesta.</div>
+                    <input type="text" name="captcha_risposta" id="captcha_form" class="form-control form-control-sm" style="max-width:140px;" inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off" required aria-describedby="aiuto_captcha_form">
                     <input type="hidden" name="captcha_id" value="<?php echo $h($cap['id']); ?>">
-                    <div class="form-text">Con l'accesso (SPID, CIE o credenziali Unical) questa domanda non viene chiesta.</div>
                 </div>
                 <!-- Campo trappola: invisibile alle persone, i robot lo compilano -->
                 <div style="position:absolute; left:-10000px; width:1px; height:1px; overflow:hidden;" aria-hidden="true">

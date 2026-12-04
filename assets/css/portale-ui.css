@@ -764,3 +764,53 @@ html[data-tema="scuro"] body.ui-scuro-ok .ui-sos-linguette a:not(.btn):not(.nav-
 #firma-qui-riquadro { min-height: 160px; padding: 6px; background: var(--ui-lieve); border: 2px solid var(--ui-bordo); border-radius: 12px; }
 /* la pagina di Cineca è chiara: sotto resta bianco anche nel tema scuro, altrimenti le scritte non si leggono */
 #firma-qui-riquadro iframe { display: block; width: 100%; height: 640px; border: 0; border-radius: 8px; background: white; color-scheme: light; }
+
+/* =========================================================================
+   Moduli leggibili (ui-modulo)
+   Si accende mettendo la classe ui-modulo sul <form>: ogni campo diventa «etichetta, aiuto, casella con cornice, contatore ed errore»,
+   nell'ordine in cui è scritto nel markup (lo stesso che leggono gli screen reader). La testata, il pannello e le altre pagine non cambiano.
+   Bootstrap Italia disegna le caselle solo con una riga sotto: qui hanno la cornice su quattro lati (bordo --ui-testo-2, almeno 3:1: WCAG 1.4.11).
+   In alto contrasto non si applica niente (restano le regole di prima).
+   ========================================================================= */
+body:not(.high-contrast) .ui-modulo .form-control,
+body:not(.high-contrast) .ui-modulo .form-select {
+    border: 1px solid var(--ui-testo-2); border-radius: 8px; padding: .6rem .8rem; min-height: 44px; height: auto;
+    font-size: 1rem; /* 16px: sul telefono il browser non ingrandisce la pagina quando ci si clicca */
+    background-color: var(--ui-card); color: var(--ui-testo); box-shadow: none;
+}
+body:not(.high-contrast) .ui-modulo textarea.form-control { min-height: 6rem; }
+/* il menu a tendina tiene lo spazio a destra per la freccia di Bootstrap Italia (altrimenti una scelta lunga ci passa sopra) */
+body:not(.high-contrast) .ui-modulo .form-select { padding-right: 2.5rem; }
+body:not(.high-contrast) .ui-modulo .form-control:focus,
+body:not(.high-contrast) .ui-modulo .form-select:focus {
+    border-color: var(--ui-rosso); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-rosso) 30%, transparent);
+    outline: 2px solid transparent; outline-offset: 2px; /* il contorno trasparente si vede nei colori forzati di Windows, dove l'alone sparisce */
+}
+body:not(.high-contrast) .ui-modulo .form-control[readonly],
+body:not(.high-contrast) .ui-modulo .form-control:disabled,
+body:not(.high-contrast) .ui-modulo .form-select:disabled { background-color: var(--ui-lieve); }
+body:not(.high-contrast) .ui-modulo .form-control:disabled,
+body:not(.high-contrast) .ui-modulo .form-select:disabled { color: var(--ui-testo-2); cursor: not-allowed; }
+body:not(.high-contrast) .ui-modulo .form-label,
+body:not(.high-contrast) .ui-modulo legend.form-label {
+    display: block; width: 100%; float: none; font-size: 1.05rem; font-weight: 700; line-height: 1.35; margin: 0 0 2px; padding: 0; color: var(--ui-testo);
+}
+body:not(.high-contrast) .ui-modulo .form-text { font-size: .9rem; color: var(--ui-testo-2); margin: 0 0 6px; }
+body:not(.high-contrast) .ui-modulo .ui-campo { margin-bottom: 1.6rem; }
+body:not(.high-contrast) .ui-modulo .ui-campo.mb-3 { margin-bottom: 1.6rem !important; } /* batte l'utility .mb-3 di Bootstrap, che ha !important */
+body:not(.high-contrast) .ui-modulo legend.form-label.fs-6 { font-size: 1.05rem !important; } /* batte l'utility .fs-6 di Bootstrap, che ha !important */
+body:not(.high-contrast) .ui-modulo .ui-contatore { font-size: .85rem; font-weight: 400; color: var(--ui-testo-2); text-align: right; margin-top: 4px; }
+body:not(.high-contrast) .ui-modulo .ui-contatore.rp-oltre { color: var(--ui-azione-fg, #b91c1c); font-weight: 700; } /* oltre il limite: rosso e in grassetto */
+/* titolo di ogni passo: una riga sottile sotto, senza riquadro (il modulo sta già in una scheda e i passi si vedono uno alla volta) */
+body:not(.high-contrast) .ui-modulo .rp-passo > h2 { padding-bottom: .5rem; border-bottom: 1px solid var(--ui-bordo); }
+/* Tema scuro: le regole generali del tema (più in alto) colorano le caselle con --ui-bordo e lo sfondo del sito; qui hanno la stessa cornice del tema chiaro.
+   Il selettore :is() ripete i :not() di quelle regole, così pesa uguale o di più. */
+html[data-tema="scuro"] body.ui-scuro-ok:not(.high-contrast) .ui-modulo :is(.form-control, .form-select, textarea, input:not([type=checkbox]):not([type=radio]):not([type=hidden])) {
+    background-color: var(--ui-card); border-color: var(--ui-testo-2); color: var(--ui-testo);
+}
+html[data-tema="scuro"] body.ui-scuro-ok:not(.high-contrast) .ui-modulo :is(.form-control, .form-select, textarea, input:not([type=checkbox]):not([type=radio]):not([type=hidden])):focus { border-color: var(--ui-rosso); }
+/* la freccia del menu a tendina è grigio scuro: sul fondo scuro sparisce, quindi nel tema scuro si disegna chiara (stessa forma di Bootstrap Italia) */
+html[data-tema="scuro"] body.ui-scuro-ok:not(.high-contrast) .ui-modulo .form-select {
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23e2e8f0' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e");
+}
+html[data-tema="scuro"] body.ui-scuro-ok:not(.high-contrast) .ui-modulo :is(.form-control[readonly], .form-control:disabled, .form-select:disabled, input[readonly]:not([type=checkbox]):not([type=radio]):not([type=hidden])) { background-color: var(--ui-lieve); }

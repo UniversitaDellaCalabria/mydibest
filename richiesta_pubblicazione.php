@@ -93,7 +93,6 @@ $url_accedi = 'saml_login.php?redirect=' . urlencode($pagina);
     .rp-note { background: var(--ui-lieve, #f1f5f9); border: 1px solid var(--ui-bordo, transparent); border-radius: 8px; padding: 12px 16px; }
     .rp-passo { margin-bottom: 1.75rem; padding-bottom: 1.25rem; border-bottom: 1px solid var(--ui-bordo, #e2e8f0); }
     .rp-passo:last-of-type { border-bottom: 0; }
-    .rp-campo { margin-bottom: 1.1rem; }
     .rp-riep-sezione { border: 1px solid var(--ui-bordo, #e2e8f0); border-radius: 8px; padding: 10px 14px; margin-bottom: 10px; }
     .rp-riep-sezione dt { color: var(--ui-testo-2, #475569); font-weight: 600; font-size: .85rem; }
     .rp-riep-sezione dd { margin: 0 0 .5rem 0; overflow-wrap: anywhere; }
@@ -168,6 +167,14 @@ $url_accedi = 'saml_login.php?redirect=' . urlencode($pagina);
         $obb_rp = fn(string $k): bool => $k === 'locandina' ? true : ($k === 'allegati' ? (bool)$lim['allegati_obbligatori'] : ($k === 'immagini' ? false : $cfg_rp->obbligatorio($k)));
         $marca_rp = fn(bool $obbligatorio): string => $obbligatorio ? ' <span class="text-danger">*</span>' : ' <span class="fw-normal text-secondary">(facoltativo)</span>';
         $etic_rp = fn(string $k): string => $h($cfg_rp->etichetta($k));
+        // L'aiuto sta SOPRA la casella, subito dopo l'etichetta (stesso ordine per chi guarda e per chi ascolta): id aiuto-<chiave> e, sulla casella o sul fieldset,
+        // aria-describedby con quell'id. Un aiuto vuoto non si stampa e allora aria-describedby non c'è (o resta solo il contatore).
+        $id_aiuto_rp = fn(string $k): string => 'aiuto-' . str_replace('_', '-', $k);
+        $aiuto_div_rp = fn(string $k, string $testo): string => $testo === '' ? '' : '<div class="form-text" id="' . $id_aiuto_rp($k) . '">' . $testo . '</div>';
+        $descr_rp = function (string $k, string $testo, string ...$altri) use ($id_aiuto_rp): string {
+            $ids = array_merge($testo === '' ? [] : [$id_aiuto_rp($k)], $altri);
+            return $ids ? ' aria-describedby="' . implode(' ', $ids) . '"' : '';
+        };
         // L'aiuto scritto dall'amministratore (o quello di partenza) con, dove serve, la frase che dipende dalle Impostazioni (battute, numero di file, anticipo)
         $aiuto_rp = function (string $k, string $prima = '', string $dopo = '') use ($cfg_rp, $h): string {
             return $h(trim(implode(' ', array_filter([$prima, trim((string)($cfg_rp->campo($k)['aiuto'] ?? '')), $dopo], fn($t) => $t !== ''))));
@@ -178,147 +185,150 @@ $url_accedi = 'saml_login.php?redirect=' . urlencode($pagina);
         $H = []; // il codice HTML di ogni campo: ogni passo li stampa nell'ordine scelto
 
         ob_start(); ?>
-                <div class="rp-campo">
+                <div class="rp-campo ui-campo">
                     <label class="form-label fw-bold" for="richiedente"><?php echo $etic_rp('richiedente'); ?></label>
-                    <input type="text" class="form-control" id="richiedente" value="<?php echo $h(ServizioPubblicazioni::nomeCognome($utente)); ?>" readonly aria-readonly="true">
-                    <?php if ($aiuto_rp('richiedente') !== ''): ?><div class="form-text"><?php echo $aiuto_rp('richiedente'); ?></div><?php endif; ?>
+                    <?php $ai = $aiuto_rp('richiedente'); echo $aiuto_div_rp('richiedente', $ai); ?>
+                    <input type="text" class="form-control" id="richiedente" value="<?php echo $h(ServizioPubblicazioni::nomeCognome($utente)); ?>" readonly aria-readonly="true"<?php echo $descr_rp('richiedente', $ai); ?>>
                 </div>
         <?php $H['richiedente'] = ob_get_clean();
 
         ob_start(); ?>
-                <div class="rp-campo">
+                <div class="rp-campo ui-campo">
                     <label class="form-label fw-bold" for="data_evento"><?php echo $etic_rp('data_evento'); ?> <span class="text-danger">*</span></label>
-                    <input type="date" class="form-control" style="max-width:220px;" name="data_evento" id="data_evento" value="<?php echo $p('data_evento'); ?>" required>
-                    <?php if ($aiuto_rp('data_evento') !== ''): ?><div class="form-text"><?php echo $aiuto_rp('data_evento'); ?></div><?php endif; ?>
+                    <?php $ai = $aiuto_rp('data_evento'); echo $aiuto_div_rp('data_evento', $ai); ?>
+                    <input type="date" class="form-control" style="max-width:220px;" name="data_evento" id="data_evento" value="<?php echo $p('data_evento'); ?>" required<?php echo $descr_rp('data_evento', $ai); ?>>
                     <?php echo $err('data_evento'); ?>
                 </div>
         <?php $H['data_evento'] = ob_get_clean();
 
         ob_start(); ?>
-                <fieldset class="rp-campo">
-                    <legend class="form-label fw-bold fs-6 mb-1"><?php echo $etic_rp('modalita'); ?><?php echo $marca_rp($obb_rp('modalita')); ?></legend>
+                <?php $ai = $aiuto_rp('modalita'); ?>
+                <fieldset class="rp-campo ui-campo"<?php echo $descr_rp('modalita', $ai); ?>>
+                    <legend class="form-label fw-bold"><?php echo $etic_rp('modalita'); ?><?php echo $marca_rp($obb_rp('modalita')); ?></legend>
+                    <?php echo $aiuto_div_rp('modalita', $ai); ?>
                     <?php foreach (Costanti::MODALITA as $chiave => $etichetta): ?>
                         <div class="form-check form-check-inline">
                             <input class="form-check-input" type="radio" name="modalita" id="modalita_<?php echo $h($chiave); ?>" value="<?php echo $h($chiave); ?>" <?php echo $modalita_scelta === $chiave ? 'checked' : ''; ?><?php echo $obb_rp('modalita') ? ' required' : ''; ?>>
                             <label class="form-check-label" for="modalita_<?php echo $h($chiave); ?>"><?php echo $h($etichetta); ?></label>
                         </div>
                     <?php endforeach; ?>
-                    <?php if ($aiuto_rp('modalita') !== ''): ?><div class="form-text"><?php echo $aiuto_rp('modalita'); ?></div><?php endif; ?>
                     <?php echo $err('modalita'); ?>
                 </fieldset>
         <?php $H['modalita'] = ob_get_clean();
 
         ob_start(); ?>
                 <?php if ($pagine_rp === []): ?>
-                <div class="rp-campo">
+                <div class="rp-campo ui-campo">
                     <label class="form-label fw-bold" for="url_docente"><?php echo $etic_rp('url_docente'); ?><?php echo $marca_rp($obb_rp('url_docente')); ?></label>
-                    <input type="url" class="form-control" name="url_docente" id="url_docente" value="<?php echo $p('url_docente'); ?>" placeholder="https://"<?php echo $obb_rp('url_docente') ? ' required' : ''; ?>>
-                    <?php if ($aiuto_rp('url_docente') !== ''): ?><div class="form-text"><?php echo $aiuto_rp('url_docente'); ?></div><?php endif; ?>
+                    <?php $ai = $aiuto_rp('url_docente'); echo $aiuto_div_rp('url_docente', $ai); ?>
+                    <input type="url" class="form-control" name="url_docente" id="url_docente" value="<?php echo $p('url_docente'); ?>" placeholder="https://"<?php echo $obb_rp('url_docente') ? ' required' : ''; ?><?php echo $descr_rp('url_docente', $ai); ?>>
                     <?php echo $err('url_docente'); ?>
                 </div>
                 <?php else: ?>
-                <?php $domanda_pagine = $cfg_rp->etichetta('url_docente') === 'URL' ? 'Dove vuoi che si pubblichi?' : $cfg_rp->etichetta('url_docente'); ?>
-                <fieldset class="rp-campo" id="rp-pagine" data-etichetta="<?php echo $h($domanda_pagine); ?>">
-                    <legend class="form-label fw-bold fs-6 mb-1"><?php echo $h($domanda_pagine); ?><?php echo $marca_rp($obb_rp('url_docente')); ?></legend>
+                <?php $domanda_pagine = $cfg_rp->etichetta('url_docente') === 'URL' ? 'Dove vuoi che si pubblichi?' : $cfg_rp->etichetta('url_docente'); $ai = $aiuto_rp('url_docente'); ?>
+                <fieldset class="rp-campo ui-campo" id="rp-pagine" data-etichetta="<?php echo $h($domanda_pagine); ?>"<?php echo $descr_rp('url_docente', $ai); ?>>
+                    <legend class="form-label fw-bold"><?php echo $h($domanda_pagine); ?><?php echo $marca_rp($obb_rp('url_docente')); ?></legend>
+                    <?php echo $aiuto_div_rp('url_docente', $ai); ?>
                     <?php foreach ($pagine_rp as $i_pg => $pg): ?>
                         <div class="form-check">
                             <input class="form-check-input rp-pagina" type="checkbox" name="pagine_scelte[]" id="pagina_<?php echo (int)$i_pg; ?>" value="<?php echo $h($pg['indirizzo']); ?>" <?php echo in_array($pg['indirizzo'], $pagine_scelte, true) ? 'checked' : ''; ?>>
                             <label class="form-check-label" for="pagina_<?php echo (int)$i_pg; ?>"><?php echo $h($pg['nome']); ?></label>
                         </div>
                     <?php endforeach; ?>
-                    <div class="mt-2">
-                        <label class="form-label mb-1" for="altra_pagina">Altra pagina del sito DiBEST <span class="fw-normal text-secondary">(facoltativo)</span></label>
-                        <input type="url" class="form-control" name="altra_pagina" id="altra_pagina" value="<?php echo $p('altra_pagina'); ?>" placeholder="https://dibest.unical.it/…" aria-describedby="aiuto-altra-pagina">
+                    <div class="mt-3">
+                        <label class="form-label" for="altra_pagina">Altra pagina del sito DiBEST <span class="fw-normal text-secondary">(facoltativo)</span></label>
                         <div class="form-text" id="aiuto-altra-pagina">L'indirizzo completo, su dibest.unical.it o su un sito di Unical con «dibest» nel nome.</div>
+                        <input type="url" class="form-control" name="altra_pagina" id="altra_pagina" value="<?php echo $p('altra_pagina'); ?>" placeholder="https://dibest.unical.it/…" aria-describedby="aiuto-altra-pagina">
                     </div>
-                    <?php if ($aiuto_rp('url_docente') !== ''): ?><div class="form-text"><?php echo $aiuto_rp('url_docente'); ?></div><?php endif; ?>
                     <?php echo $err('url_docente'); ?>
                 </fieldset>
                 <?php endif; ?>
         <?php $H['url_docente'] = ob_get_clean();
 
         ob_start(); ?>
-                <div class="rp-campo">
+                <div class="rp-campo ui-campo">
                     <label class="form-label fw-bold" for="altri_link_docente"><?php echo $etic_rp('altri_link_docente'); ?><?php echo $marca_rp($obb_rp('altri_link_docente')); ?></label>
-                    <textarea class="form-control" name="altri_link_docente" id="altri_link_docente" rows="3" placeholder="https://"<?php echo $obb_rp('altri_link_docente') ? ' required' : ''; ?>><?php echo $p('altri_link_docente'); ?></textarea>
-                    <?php if ($aiuto_rp('altri_link_docente') !== ''): ?><div class="form-text"><?php echo $aiuto_rp('altri_link_docente'); ?></div><?php endif; ?>
+                    <?php $ai = $aiuto_rp('altri_link_docente'); echo $aiuto_div_rp('altri_link_docente', $ai); ?>
+                    <textarea class="form-control" name="altri_link_docente" id="altri_link_docente" rows="3" placeholder="https://"<?php echo $obb_rp('altri_link_docente') ? ' required' : ''; ?><?php echo $descr_rp('altri_link_docente', $ai); ?>><?php echo $p('altri_link_docente'); ?></textarea>
                     <?php echo $err('altri_link_docente'); ?>
                 </div>
         <?php $H['altri_link_docente'] = ob_get_clean();
 
         ob_start(); ?>
-                <div class="rp-campo">
+                <div class="rp-campo ui-campo">
                     <label class="form-label fw-bold" for="titolo"><?php echo $etic_rp('titolo'); ?> <span class="text-danger">*</span></label>
-                    <input type="text" class="form-control" name="titolo" id="titolo" value="<?php echo $p('titolo'); ?>" required>
-                    <?php if ($aiuto_rp('titolo') !== ''): ?><div class="form-text"><?php echo $aiuto_rp('titolo'); ?></div><?php endif; ?>
+                    <?php $ai = $aiuto_rp('titolo'); echo $aiuto_div_rp('titolo', $ai); ?>
+                    <input type="text" class="form-control" name="titolo" id="titolo" value="<?php echo $p('titolo'); ?>" required<?php echo $descr_rp('titolo', $ai); ?>>
                     <?php echo $err('titolo'); ?>
                 </div>
         <?php $H['titolo'] = ob_get_clean();
 
         ob_start(); ?>
-                <div class="rp-campo">
+                <div class="rp-campo ui-campo">
                     <label class="form-label fw-bold" for="sottotitolo"><?php echo $etic_rp('sottotitolo'); ?><?php echo $marca_rp($obb_rp('sottotitolo')); ?></label>
-                    <input type="text" class="form-control" name="sottotitolo" id="sottotitolo" value="<?php echo $p('sottotitolo'); ?>" aria-describedby="aiuto-sottotitolo conta-sottotitolo"<?php echo $obb_rp('sottotitolo') ? ' required' : ''; ?>>
-                    <div class="form-text" id="aiuto-sottotitolo"><?php echo $aiuto_rp('sottotitolo', '', 'Al massimo ' . (int)$lim['max_sottotitolo'] . ' battute, spazi inclusi.'); ?></div>
-                    <div class="small fw-bold" id="conta-sottotitolo" aria-live="polite" hidden><span class="rp-n">0</span> / <?php echo (int)$lim['max_sottotitolo']; ?></div>
+                    <?php $ai = $aiuto_rp('sottotitolo', '', 'Al massimo ' . (int)$lim['max_sottotitolo'] . ' battute, spazi inclusi.'); echo $aiuto_div_rp('sottotitolo', $ai); ?>
+                    <input type="text" class="form-control" name="sottotitolo" id="sottotitolo" value="<?php echo $p('sottotitolo'); ?>"<?php echo $descr_rp('sottotitolo', $ai, 'conta-sottotitolo'); ?><?php echo $obb_rp('sottotitolo') ? ' required' : ''; ?>>
+                    <div class="ui-contatore" id="conta-sottotitolo" aria-live="polite" hidden><span class="rp-n">0</span> / <?php echo (int)$lim['max_sottotitolo']; ?></div>
                     <?php echo $err('sottotitolo'); ?>
                 </div>
         <?php $H['sottotitolo'] = ob_get_clean();
 
         ob_start(); ?>
-                <div class="rp-campo">
+                <div class="rp-campo ui-campo">
                     <label class="form-label fw-bold" for="contenuto"><?php echo $etic_rp('contenuto'); ?><?php echo $marca_rp($obb_rp('contenuto')); ?></label>
-                    <textarea class="form-control" name="contenuto" id="contenuto" rows="10" aria-describedby="aiuto-contenuto conta-contenuto"<?php echo $obb_rp('contenuto') ? ' required' : ''; ?>><?php echo $p('contenuto'); ?></textarea>
-                    <div class="form-text" id="aiuto-contenuto"><?php echo $aiuto_rp('contenuto', '', 'Al massimo ' . (int)$lim['max_contenuto'] . ' battute, spazi inclusi.'); ?></div>
-                    <div class="small fw-bold" id="conta-contenuto" aria-live="polite" hidden><span class="rp-n">0</span> / <?php echo (int)$lim['max_contenuto']; ?></div>
+                    <?php $ai = $aiuto_rp('contenuto', '', 'Al massimo ' . (int)$lim['max_contenuto'] . ' battute, spazi inclusi.'); echo $aiuto_div_rp('contenuto', $ai); ?>
+                    <textarea class="form-control" name="contenuto" id="contenuto" rows="10"<?php echo $descr_rp('contenuto', $ai, 'conta-contenuto'); ?><?php echo $obb_rp('contenuto') ? ' required' : ''; ?>><?php echo $p('contenuto'); ?></textarea>
+                    <div class="ui-contatore" id="conta-contenuto" aria-live="polite" hidden><span class="rp-n">0</span> / <?php echo (int)$lim['max_contenuto']; ?></div>
                     <?php echo $err('contenuto'); ?>
                 </div>
         <?php $H['contenuto'] = ob_get_clean();
 
         ob_start(); ?>
-                <fieldset class="rp-campo">
-                    <legend class="form-label fw-bold fs-6 mb-1"><?php echo $etic_rp('destinatari'); ?> <span class="text-danger">*</span> <span class="fw-normal text-secondary">(scegline almeno uno)</span></legend>
+                <?php $ai = $aiuto_rp('destinatari'); ?>
+                <fieldset class="rp-campo ui-campo"<?php echo $descr_rp('destinatari', $ai); ?>>
+                    <legend class="form-label fw-bold"><?php echo $etic_rp('destinatari'); ?> <span class="text-danger">*</span> <span class="fw-normal text-secondary">(scegline almeno uno)</span></legend>
+                    <?php echo $aiuto_div_rp('destinatari', $ai); ?>
                     <?php foreach (['per_cittadinanza' => 'Cittadinanza', 'per_studenti' => 'Studenti universitari', 'per_docenti' => 'Docenti', 'per_pta' => 'PTA (personale tecnico amministrativo)'] as $chiave => $etichetta): ?>
                         <div class="form-check">
                             <input class="form-check-input rp-destinatario" type="checkbox" name="<?php echo $h($chiave); ?>" id="<?php echo $h($chiave); ?>" value="1" <?php echo $spuntato($chiave) ? 'checked' : ''; ?>>
                             <label class="form-check-label" for="<?php echo $h($chiave); ?>"><?php echo $h($etichetta); ?></label>
                         </div>
                     <?php endforeach; ?>
-                    <?php if ($aiuto_rp('destinatari') !== ''): ?><div class="form-text"><?php echo $aiuto_rp('destinatari'); ?></div><?php endif; ?>
                     <?php echo $err('destinatari'); ?>
                 </fieldset>
         <?php $H['destinatari'] = ob_get_clean();
 
         ob_start(); ?>
-                <div class="rp-campo">
+                <div class="rp-campo ui-campo">
                     <label class="form-label fw-bold" for="locandina"><?php echo $etic_rp('locandina'); ?> <span class="text-danger">*</span></label>
-                    <input type="file" class="form-control" name="locandina" id="locandina" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" aria-describedby="aiuto-locandina" required>
-                    <div class="form-text" id="aiuto-locandina"><?php echo $aiuto_rp('locandina'); ?></div>
+                    <?php $ai = $aiuto_rp('locandina'); echo $aiuto_div_rp('locandina', $ai); ?>
+                    <input type="file" class="form-control" name="locandina" id="locandina" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"<?php echo $descr_rp('locandina', $ai); ?> required>
                     <?php echo $err('locandina'); ?>
                 </div>
         <?php $H['locandina'] = ob_get_clean();
 
         // I social (v160): testo e copertina si chiedono solo con il Sì. Li mostra e li nasconde il JavaScript (data-solo-social); senza JavaScript si vedono sempre
         ob_start(); ?>
-                <fieldset class="rp-campo">
-                    <legend class="form-label fw-bold fs-6 mb-1"><?php echo $etic_rp('social'); ?><?php echo $marca_rp($obb_rp('social')); ?></legend>
+                <?php $ai = $aiuto_rp('social'); ?>
+                <fieldset class="rp-campo ui-campo"<?php echo $descr_rp('social', $ai); ?>>
+                    <legend class="form-label fw-bold"><?php echo $etic_rp('social'); ?><?php echo $marca_rp($obb_rp('social')); ?></legend>
+                    <?php echo $aiuto_div_rp('social', $ai); ?>
                     <?php foreach (['1' => 'Sì', '0' => 'No'] as $v_s => $t_s): ?>
                         <div class="form-check form-check-inline">
                             <input class="form-check-input" type="radio" name="social" id="social_<?php echo (int)$v_s; ?>" value="<?php echo (int)$v_s; ?>" <?php echo $social_scelto === (string)$v_s ? 'checked' : ''; ?><?php echo $obb_rp('social') ? ' required' : ''; ?>>
                             <label class="form-check-label" for="social_<?php echo (int)$v_s; ?>"><?php echo $h($t_s); ?></label>
                         </div>
                     <?php endforeach; ?>
-                    <?php if ($aiuto_rp('social') !== ''): ?><div class="form-text"><?php echo $aiuto_rp('social'); ?></div><?php endif; ?>
                     <?php echo $err('social'); ?>
                 </fieldset>
         <?php $H['social'] = ob_get_clean();
 
         ob_start(); ?>
-                <div class="rp-campo" data-solo-social>
+                <div class="rp-campo ui-campo" data-solo-social>
                     <label class="form-label fw-bold" for="social_testo"><?php echo $etic_rp('social_testo'); ?> <span class="text-danger">*</span></label>
-                    <textarea class="form-control" name="social_testo" id="social_testo" rows="4" aria-describedby="aiuto-social-testo conta-social_testo"><?php echo $p('social_testo'); ?></textarea>
-                    <div class="form-text" id="aiuto-social-testo"><?php echo $aiuto_rp('social_testo', '', 'Al massimo ' . (int)$lim['max_social_testo'] . ' battute, spazi inclusi.'); ?></div>
-                    <div class="small fw-bold" id="conta-social_testo" aria-live="polite" hidden><span class="rp-n">0</span> / <?php echo (int)$lim['max_social_testo']; ?></div>
+                    <?php $ai = $aiuto_rp('social_testo', '', 'Al massimo ' . (int)$lim['max_social_testo'] . ' battute, spazi inclusi.'); echo $aiuto_div_rp('social_testo', $ai); ?>
+                    <textarea class="form-control" name="social_testo" id="social_testo" rows="4"<?php echo $descr_rp('social_testo', $ai, 'conta-social_testo'); ?>><?php echo $p('social_testo'); ?></textarea>
+                    <div class="ui-contatore" id="conta-social_testo" aria-live="polite" hidden><span class="rp-n">0</span> / <?php echo (int)$lim['max_social_testo']; ?></div>
                     <!-- Lo accende JavaScript (se il modulo chiede il sottotitolo o il contenuto) -->
                     <button type="button" class="btn btn-sm btn-outline-primary fw-bold mt-1" id="rp-dal-contenuto" hidden><i class="fa fa-wand-magic-sparkles me-1" aria-hidden="true"></i>Parti dal contenuto</button>
                     <div class="small text-secondary mt-1" id="rp-dal-contenuto-esito" role="status"></div>
@@ -327,14 +337,14 @@ $url_accedi = 'saml_login.php?redirect=' . urlencode($pagina);
         <?php $H['social_testo'] = ob_get_clean();
 
         ob_start(); ?>
-                <div class="rp-campo" data-solo-social>
+                <div class="rp-campo ui-campo" data-solo-social>
                     <label class="form-label fw-bold" for="social_copertina"><?php echo $etic_rp('social_copertina'); ?> <span class="fw-normal text-secondary">(facoltativo se la locandina è un'immagine)</span></label>
-                    <input type="file" class="form-control" name="social_copertina" id="social_copertina" accept=".jpg,.jpeg,.png,image/jpeg,image/png" aria-describedby="aiuto-social-copertina">
                     <div class="form-text" id="aiuto-social-copertina">
                         <?php echo $aiuto_rp('social_copertina'); ?>
                         Non serve prepararla: il portale la mette da solo nel formato giusto (1080 × 1350, bordi bianchi). Preferisci farla tu?
                         <a href="assets/modelli/Guida_locandina_social.pptx" download>Scarica la guida</a>.
                     </div>
+                    <input type="file" class="form-control" name="social_copertina" id="social_copertina" accept=".jpg,.jpeg,.png,image/jpeg,image/png" aria-describedby="aiuto-social-copertina">
                     <?php echo $err('social_copertina'); ?>
                     <!-- Solo un'anteprima disegnata dal browser (niente si invia da qui: il file vero lo fa il server). Senza JavaScript resta nascosta -->
                     <div class="mt-2" id="rp-anteprima" hidden>
@@ -346,46 +356,46 @@ $url_accedi = 'saml_login.php?redirect=' . urlencode($pagina);
         <?php $H['social_copertina'] = ob_get_clean();
 
         ob_start(); ?>
-                <div class="rp-campo">
+                <div class="rp-campo ui-campo">
                     <label class="form-label fw-bold" for="allegati"><?php echo $etic_rp('allegati'); ?><?php echo $lim['allegati_obbligatori'] ? ' <span class="text-danger">*</span>' : ' <span class="fw-normal text-secondary">(facoltativo)</span>'; ?></label>
-                    <input type="file" class="form-control" name="allegati[]" id="allegati" multiple accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" aria-describedby="aiuto-allegati"<?php echo $lim['allegati_obbligatori'] ? ' required' : ''; ?>>
-                    <div class="form-text" id="aiuto-allegati"><?php echo $aiuto_rp('allegati', 'File PDF, JPG o PNG, ' . ($lim['allegati_obbligatori'] ? 'da 1 a ' : 'fino a ') . (int)$lim['max_allegati'] . '.'); ?></div>
+                    <?php $ai = $aiuto_rp('allegati', 'File PDF, JPG o PNG, ' . ($lim['allegati_obbligatori'] ? 'da 1 a ' : 'fino a ') . (int)$lim['max_allegati'] . '.'); echo $aiuto_div_rp('allegati', $ai); ?>
+                    <input type="file" class="form-control" name="allegati[]" id="allegati" multiple accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"<?php echo $descr_rp('allegati', $ai); ?><?php echo $lim['allegati_obbligatori'] ? ' required' : ''; ?>>
                     <?php echo $err('allegati'); ?>
                 </div>
         <?php $H['allegati'] = ob_get_clean();
 
         ob_start(); ?>
-                <div class="rp-campo">
+                <div class="rp-campo ui-campo">
                     <label class="form-label fw-bold" for="immagini"><?php echo $etic_rp('immagini'); ?> <span class="fw-normal text-secondary">(facoltativo)</span></label>
-                    <input type="file" class="form-control" name="immagini[]" id="immagini" multiple accept=".jpg,.jpeg,.png,image/jpeg,image/png" aria-describedby="aiuto-immagini">
-                    <div class="form-text" id="aiuto-immagini"><?php echo $aiuto_rp('immagini', 'File JPG o PNG, fino a ' . (int)$lim['max_immagini'] . '.'); ?></div>
+                    <?php $ai = $aiuto_rp('immagini', 'File JPG o PNG, fino a ' . (int)$lim['max_immagini'] . '.'); echo $aiuto_div_rp('immagini', $ai); ?>
+                    <input type="file" class="form-control" name="immagini[]" id="immagini" multiple accept=".jpg,.jpeg,.png,image/jpeg,image/png"<?php echo $descr_rp('immagini', $ai); ?>>
                     <?php echo $err('immagini'); ?>
                 </div>
         <?php $H['immagini'] = ob_get_clean();
 
         ob_start(); ?>
-                <div class="rp-campo">
+                <div class="rp-campo ui-campo">
                     <label class="form-label fw-bold" for="tag"><?php echo $etic_rp('tag'); ?><?php echo $marca_rp($obb_rp('tag')); ?></label>
-                    <input type="text" class="form-control" name="tag" id="tag" value="<?php echo $p('tag'); ?>" placeholder="DIBEST, notizie, avvisi"<?php echo $obb_rp('tag') ? ' required' : ''; ?>>
-                    <?php if ($aiuto_rp('tag') !== ''): ?><div class="form-text"><?php echo $aiuto_rp('tag'); ?></div><?php endif; ?>
+                    <?php $ai = $aiuto_rp('tag'); echo $aiuto_div_rp('tag', $ai); ?>
+                    <input type="text" class="form-control" name="tag" id="tag" value="<?php echo $p('tag'); ?>" placeholder="DIBEST, notizie, avvisi"<?php echo $obb_rp('tag') ? ' required' : ''; ?><?php echo $descr_rp('tag', $ai); ?>>
                     <?php echo $err('tag'); ?>
                 </div>
         <?php $H['tag'] = ob_get_clean();
 
         ob_start(); ?>
-                <div class="rp-campo">
+                <div class="rp-campo ui-campo">
                     <label class="form-label fw-bold" for="data_inizio_pubblicazione"><?php echo $etic_rp('data_inizio_pubblicazione'); ?><?php echo $marca_rp($obb_rp('data_inizio_pubblicazione')); ?></label>
-                    <input type="date" class="form-control" style="max-width:220px;" name="data_inizio_pubblicazione" id="data_inizio_pubblicazione" value="<?php echo $p('data_inizio_pubblicazione'); ?>" min="<?php echo $h($prima_inizio); ?>"<?php echo $obb_rp('data_inizio_pubblicazione') ? ' required' : ''; ?>>
-                    <div class="form-text"><?php echo $aiuto_rp('data_inizio_pubblicazione', '', $frase_inizio_rp); ?></div>
+                    <?php $ai = $aiuto_rp('data_inizio_pubblicazione', '', $frase_inizio_rp); echo $aiuto_div_rp('data_inizio_pubblicazione', $ai); ?>
+                    <input type="date" class="form-control" style="max-width:220px;" name="data_inizio_pubblicazione" id="data_inizio_pubblicazione" value="<?php echo $p('data_inizio_pubblicazione'); ?>" min="<?php echo $h($prima_inizio); ?>"<?php echo $obb_rp('data_inizio_pubblicazione') ? ' required' : ''; ?><?php echo $descr_rp('data_inizio_pubblicazione', $ai); ?>>
                     <?php echo $err('data_inizio_pubblicazione'); ?>
                 </div>
         <?php $H['data_inizio_pubblicazione'] = ob_get_clean();
 
         ob_start(); ?>
-                <div class="rp-campo">
+                <div class="rp-campo ui-campo">
                     <label class="form-label fw-bold" for="note"><?php echo $etic_rp('note'); ?><?php echo $marca_rp($obb_rp('note')); ?></label>
-                    <textarea class="form-control" name="note" id="note" rows="3"<?php echo $obb_rp('note') ? ' required' : ''; ?>><?php echo $p('note'); ?></textarea>
-                    <?php if ($aiuto_rp('note') !== ''): ?><div class="form-text"><?php echo $aiuto_rp('note'); ?></div><?php endif; ?>
+                    <?php $ai = $aiuto_rp('note'); echo $aiuto_div_rp('note', $ai); ?>
+                    <textarea class="form-control" name="note" id="note" rows="3"<?php echo $obb_rp('note') ? ' required' : ''; ?><?php echo $descr_rp('note', $ai); ?>><?php echo $p('note'); ?></textarea>
                     <?php echo $err('note'); ?>
                 </div>
         <?php $H['note'] = ob_get_clean();
@@ -398,8 +408,10 @@ $url_accedi = 'saml_login.php?redirect=' . urlencode($pagina);
             $req = $x_rp['obbligatorio'] ? ' required' : '';
             ob_start(); ?>
                 <?php if (in_array($x_rp['tipo'], ['radio', 'multicheck'], true)): ?>
-                <fieldset class="rp-campo" data-extra="<?php echo $h($k); ?>" data-tipo="<?php echo $h($x_rp['tipo']); ?>">
-                    <legend class="form-label fw-bold fs-6 mb-1"><?php echo $h($x_rp['etichetta']); ?><?php echo $marca_rp($x_rp['obbligatorio']); ?></legend>
+                <?php $ai = $aiuto_rp($k); ?>
+                <fieldset class="rp-campo ui-campo" data-extra="<?php echo $h($k); ?>" data-tipo="<?php echo $h($x_rp['tipo']); ?>"<?php echo $descr_rp($k, $ai); ?>>
+                    <legend class="form-label fw-bold"><?php echo $h($x_rp['etichetta']); ?><?php echo $marca_rp($x_rp['obbligatorio']); ?></legend>
+                    <?php echo $aiuto_div_rp($k, $ai); ?>
                     <?php foreach ($x_rp['opzioni'] as $i_rp => $o_rp):
                         $id_rp = $k . '_' . ($i_rp + 1);
                         $on = $x_rp['tipo'] === 'radio' ? (!is_array($scelto) && (string)$scelto === $o_rp) : (is_array($scelto) && in_array($o_rp, array_map('strval', $scelto), true)); ?>
@@ -408,27 +420,27 @@ $url_accedi = 'saml_login.php?redirect=' . urlencode($pagina);
                             <label class="form-check-label" for="<?php echo $h($id_rp); ?>"><?php echo $h($o_rp); ?></label>
                         </div>
                     <?php endforeach; ?>
-                    <?php if ($aiuto_rp($k) !== ''): ?><div class="form-text"><?php echo $aiuto_rp($k); ?></div><?php endif; ?>
                     <?php echo $err($k); ?>
                 </fieldset>
                 <?php elseif ($x_rp['tipo'] === 'checkbox'): ?>
-                <div class="rp-campo" data-extra="<?php echo $h($k); ?>" data-tipo="checkbox">
+                <div class="rp-campo ui-campo" data-extra="<?php echo $h($k); ?>" data-tipo="checkbox">
                     <div class="form-check">
-                        <input class="form-check-input" type="checkbox" name="<?php echo $h($k); ?>" id="<?php echo $h($k); ?>" value="1" <?php echo !is_array($scelto) && $scelto !== '' ? 'checked' : ''; ?><?php echo $req; ?>>
+                        <?php $ai = $aiuto_rp($k); ?>
+                        <input class="form-check-input" type="checkbox" name="<?php echo $h($k); ?>" id="<?php echo $h($k); ?>" value="1" <?php echo !is_array($scelto) && $scelto !== '' ? 'checked' : ''; ?><?php echo $req; ?><?php echo $descr_rp($k, $ai); ?>>
                         <label class="form-check-label fw-bold" for="<?php echo $h($k); ?>"><?php echo $h($x_rp['etichetta']); ?><?php echo $marca_rp($x_rp['obbligatorio']); ?></label>
                     </div>
-                    <?php if ($aiuto_rp($k) !== ''): ?><div class="form-text"><?php echo $aiuto_rp($k); ?></div><?php endif; ?>
+                    <?php echo $aiuto_div_rp($k, $ai); ?>
                     <?php echo $err($k); ?>
                 </div>
                 <?php else: ?>
-                <div class="rp-campo" data-extra="<?php echo $h($k); ?>" data-tipo="<?php echo $h($x_rp['tipo']); ?>">
+                <div class="rp-campo ui-campo" data-extra="<?php echo $h($k); ?>" data-tipo="<?php echo $h($x_rp['tipo']); ?>">
                     <label class="form-label fw-bold" for="<?php echo $h($k); ?>"><?php echo $h($x_rp['etichetta']); ?><?php echo $marca_rp($x_rp['obbligatorio']); ?></label>
+                    <?php $ai = $aiuto_rp($k); echo $aiuto_div_rp($k, $ai); ?>
                     <?php if ($x_rp['tipo'] === 'textarea'): ?>
-                        <textarea class="form-control" name="<?php echo $h($k); ?>" id="<?php echo $h($k); ?>" rows="3"<?php echo $req; ?>><?php echo $p($k); ?></textarea>
+                        <textarea class="form-control" name="<?php echo $h($k); ?>" id="<?php echo $h($k); ?>" rows="3"<?php echo $req; ?><?php echo $descr_rp($k, $ai); ?>><?php echo $p($k); ?></textarea>
                     <?php else: ?>
-                        <input type="<?php echo $x_rp['tipo'] === 'date' ? 'date' : ($x_rp['tipo'] === 'number' ? 'number' : ($x_rp['tipo'] === 'url' ? 'url' : 'text')); ?>" class="form-control"<?php echo in_array($x_rp['tipo'], ['date', 'number'], true) ? ' style="max-width:220px;"' : ''; ?><?php echo $x_rp['tipo'] === 'number' ? ' step="any"' : ''; ?><?php echo $x_rp['tipo'] === 'url' ? ' placeholder="https://"' : ''; ?> name="<?php echo $h($k); ?>" id="<?php echo $h($k); ?>" value="<?php echo $p($k); ?>"<?php echo $req; ?>>
+                        <input type="<?php echo $x_rp['tipo'] === 'date' ? 'date' : ($x_rp['tipo'] === 'number' ? 'number' : ($x_rp['tipo'] === 'url' ? 'url' : 'text')); ?>" class="form-control"<?php echo in_array($x_rp['tipo'], ['date', 'number'], true) ? ' style="max-width:220px;"' : ''; ?><?php echo $x_rp['tipo'] === 'number' ? ' step="any"' : ''; ?><?php echo $x_rp['tipo'] === 'url' ? ' placeholder="https://"' : ''; ?> name="<?php echo $h($k); ?>" id="<?php echo $h($k); ?>" value="<?php echo $p($k); ?>"<?php echo $req; ?><?php echo $descr_rp($k, $ai); ?>>
                     <?php endif; ?>
-                    <?php if ($aiuto_rp($k) !== ''): ?><div class="form-text"><?php echo $aiuto_rp($k); ?></div><?php endif; ?>
                     <?php echo $err($k); ?>
                 </div>
                 <?php endif; ?>
@@ -450,7 +462,7 @@ $url_accedi = 'saml_login.php?redirect=' . urlencode($pagina);
                 </div>
         <?php $dopo_rp[4] = ob_get_clean();
         ?>
-        <form method="POST" action="<?php echo $h($pagina); ?>" enctype="multipart/form-data" id="rp-form" class="card border-0 shadow-sm p-3 p-md-4" style="border-radius:12px;"
+        <form method="POST" action="<?php echo $h($pagina); ?>" enctype="multipart/form-data" id="rp-form" class="ui-modulo card border-0 shadow-sm p-3 p-md-4" style="border-radius:12px;"
               data-passo-iniziale="<?php echo (int)$passo_iniziale; ?>" data-oggi="<?php echo $h($oggi); ?>"
               data-max-allegati="<?php echo (int)$lim['max_allegati']; ?>" data-max-immagini="<?php echo (int)$lim['max_immagini']; ?>"
               data-max-byte="<?php echo (int)$limiti->fileMax(); ?>" data-max-contenuto="<?php echo (int)$lim['max_contenuto']; ?>"
@@ -480,7 +492,7 @@ $url_accedi = 'saml_login.php?redirect=' . urlencode($pagina);
                         <?php endforeach; ?>
                     </ul>
                 </div>
-                <div class="rp-campo">
+                <div class="rp-campo ui-campo">
                     <div class="form-check">
                         <input class="form-check-input" type="checkbox" name="ho_letto" id="ho_letto" value="1" <?php echo $spuntato('ho_letto') ? 'checked' : ''; ?> required>
                         <label class="form-check-label fw-bold" for="ho_letto">Ho letto le note operative <span class="text-danger">*</span></label>

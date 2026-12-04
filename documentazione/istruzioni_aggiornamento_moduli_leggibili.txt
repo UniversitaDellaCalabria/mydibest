@@ -1,0 +1,70 @@
+AGGIORNAMENTO DEL PORTALE IN DUE TEMPI - prima la COPIA DI PROVA, poi il SITO VERO
+Moduli leggibili: etichetta, aiuto e casella con cornice (modulistica, MyForms, Richiesta di pubblicazione)
+Pacchetto: aggiornamento_completo.tgz (strumenti/crea_pacchetto.sh)  -  commit: ________  -  creato il: ________
+====================================================================================================
+SCHEMA DEL DATABASE: resta v161. Nessun comando SQL, nessun .env da toccare, nessun crontab.
+Cambiano solo l'aspetto e l'ordine dei campi dei moduli: nessun dato, tabella o colonna.
+File che cambiano: assets/css/portale-ui.css, src/Didattica/HtmlCampi.php, richiesta_pubblicazione.php, modulo.php, form.php.
+
+PREPARAZIONE (dal tuo computer, rete di Ateneo o VPN)
+ P0) Il commit (lo fai tu): i comandi sono scritti in cima a documentazione/commit_moduli_leggibili.txt.
+ P1) Crea il pacchetto da una COPIA PULITA del commit, fuori da Google Drive (non dalla cartella del portale: li' ci sono
+     modifiche a meta' di altri lavori). In PowerShell, dalla cartella del portale, dopo il commit:
+      git worktree add --detach C:\Temp\mydibest_moduli HEAD
+     Poi in Git Bash (deve finire con "Commit incluso: ..." e NON deve avvisare di modifiche non committate):
+      bash /c/Temp/mydibest_moduli/strumenti/crea_pacchetto.sh
+     Controlla che i cinque file ci siano (devono uscire cinque righe):
+      tar tzf /c/Temp/mydibest_moduli/aggiornamento_completo.tgz | grep -E 'portale-ui\.css|HtmlCampi\.php|richiesta_pubblicazione\.php|/modulo\.php|/form\.php'
+ P2) Copia sul server (PowerShell):
+      scp C:\Temp\mydibest_moduli\aggiornamento_completo.tgz dodaroe@160.97.37.188:~/
+
+All'inizio di ogni tempo, sul server:
+      P=/opt/lampp/htdocs/mydibest_pp; U=https://dibest2.unical.it/mydibest_pp     (tempo 1: copia di prova)
+      P=/opt/lampp/htdocs/mydibest;    U=https://dibest2.unical.it/mydibest        (tempo 2: sito vero)
+      DATA=$(date +%Y%m%d_%H%M)
+
+ K1) COPIA DEI FILE che stai per sostituire (l'avviso di tar sui file nuovi e' normale; il database non cambia, non serve il dump):
+      tar tzf ~/aggiornamento_completo.tgz > ~/elenco_file_$DATA.txt
+      (cd $P && sudo tar czf ~/backup_file_prima_$DATA.tgz --ignore-failed-read -T ~/elenco_file_$DATA.txt)
+
+TEMPO 1 - COPIA DI PROVA (mydibest_pp)
+ 1) K1.
+ 2) Solo il codice della copia (deve finire con "CODICE DELLA COPIA AGGIORNATO"; se finisce con un ERRORE la copia e' in
+    pausa: NON passare al tempo 2):
+      sudo bash ~/crea_ambiente_prova.sh aggiorna-codice --pacchetto ~/aggiornamento_completo.tgz
+ 3) Controllo dei file (deve finire con TUTTO_OK):
+      cd $P && sha256sum -c --quiet inc/SHA256SUMS_pacchetto.txt && echo TUTTO_OK
+ 4) CONTROLLI QUI SOTTO, sulla copia di prova.
+
+TEMPO 2 - SITO VERO (mydibest), solo se il tempo 1 e' andato bene
+ A) K1.
+ B) Codice e OPcache:
+      tar xzf ~/aggiornamento_completo.tgz -C $P --no-same-owner
+      sudo systemctl reload php84-fpm
+ C) Controllo dei file (deve finire con TUTTO_OK):
+      cd $P && sha256sum -c --quiet inc/SHA256SUMS_pacchetto.txt && echo TUTTO_OK
+ D) Dal tuo computer:   bash strumenti/verifica_sito.sh https://dibest2.unical.it/mydibest
+    Poi i CONTROLLI.
+
+CONTROLLI (non si invia niente: si apre, si guarda, si chiude)
+ 1) Richiesta di pubblicazione (con un docente o un amministratore): campi ben distanziati, l'aiuto sta SOTTO l'etichetta e
+    SOPRA la casella, le scelte («Evento rivolto a», «Da pubblicare sui social») hanno il titolo grande come le altre
+    etichette. In tema chiaro, in tema scuro e da telefono.
+ 2) Un modulo della modulistica che abbia una dichiarazione obbligatoria (una casella di spunta): nella pagina NON deve piu'
+    comparire codice (prima, accanto alla casella, si vedevano pezzi di codice). Scelte e caselle multiple con il titolo
+    grande come le altre etichette, campi distanziati. Chiaro e telefono.
+ 3) Un modulo MyForms pubblicato: stesso aspetto; la domanda anti-robot (per chi non ha fatto l'accesso) ha l'aiuto sopra la casella.
+ 4) Il pannello di gestione (per esempio un'anteprima di modulo in Didattica -> Moduli) funziona e non e' cambiato di molto.
+ 5) La testata del sito e' identica a prima, in tutte e tre le pagine.
+ Il CSS ha gia' ?v= con la data del file: non serve svuotare la cache del browser.
+
+DIDACTICUS
+ Nessuna voce da importare per questo aggiornamento.
+
+DOPO
+ - Quando il sito vero e' a posto, togli la copia pulita:   git worktree remove --force C:\Temp\mydibest_moduli
+ - GitHub (dal tuo computer):   git push tutti main
+
+COME TORNARE INDIETRO
+ I FILE (nessun cambio al database, non serve altro):
+      cd $P && sudo tar xzf ~/backup_file_prima_$DATA.tgz && sudo systemctl reload php84-fpm

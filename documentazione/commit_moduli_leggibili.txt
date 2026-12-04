@@ -1,0 +1,41 @@
+# commit_moduli_leggibili.txt - un commit solo. Le righe che iniziano con # non entrano nel messaggio.
+# NESSUNA attribuzione a strumenti: ne' Co-Authored-By ne' «Generated with».
+#
+# I COMANDI, dalla cartella del portale (PowerShell), uno per volta:
+#
+#   git diff --cached --name-only          (deve essere vuoto: nessun file gia' preparato)
+#
+#   git add -- assets/css/portale-ui.css richiesta_pubblicazione.php src/Didattica/HtmlCampi.php modulo.php form.php tests/Integration/Didattica/ModuliTest.php documentazione/comandi_sonnet_moduli_leggibili.md documentazione/commit_moduli_leggibili.txt documentazione/istruzioni_aggiornamento_moduli_leggibili.txt "documentazione/schermate_moduli_leggibili/*.png"
+#
+#   git diff --cached --stat               (devono essere 9 file di codice e note piu' le schermate .png: NON deve comparire desktop.ini)
+#
+#   git commit --cleanup=strip -F documentazione/commit_moduli_leggibili.txt
+#
+# MAI «git add -A», «git add -u», «git add .» o «git commit -a»: nella cartella ci sono file non tracciati di altri lavori
+# (PASSAGGIO_GATEWAY.txt, RIPRENDI_DA_QUI.md, comandi_server_unico.txt, istruzioni_aggiornamento_firma_qui.txt,
+# istruzioni_email_vere_prova.txt, mappa/.htaccess, prova_titulus/, le altre schermate_*/, schizzo_*.html, strumenti/locale/*.ps1).
+# Il desktop.ini dentro schermate_moduli_leggibili/ e' di Google Drive e NON va aggiunto (per questo si aggiungono solo i .png).
+#
+# I file del commit:
+#F assets/css/portale-ui.css
+#F richiesta_pubblicazione.php
+#F src/Didattica/HtmlCampi.php
+#F modulo.php
+#F form.php
+#F tests/Integration/Didattica/ModuliTest.php
+#F documentazione/comandi_sonnet_moduli_leggibili.md
+#F documentazione/commit_moduli_leggibili.txt
+#F documentazione/istruzioni_aggiornamento_moduli_leggibili.txt
+#F documentazione/schermate_moduli_leggibili/*.png   (35 schermate)
+#
+# Il messaggio comincia alla riga qui sotto.
+Moduli leggibili: etichetta, aiuto e casella con cornice nei moduli del portale
+
+Corretto: l'aria-label delle caselle di spunta obbligatorie (checkbox e dichiarazione) non stampa più pezzi di codice nella pagina dei moduli.
+
+- Stile comune «ui-modulo» (assets/css/portale-ui.css): per ogni campo etichetta, aiuto, casella con cornice su quattro lati, contatore ed errore; titolo del passo con riga sottile; vale solo dentro .ui-modulo, non in alto contrasto; tema scuro compreso (anche la freccia del menu a tendina).
+- Le utility .mb-3 e .fs-6 di Bootstrap, che hanno !important, non battono più lo stile dei moduli: campi a 1,6 rem di distanza e legend di scelte e caselle grandi come le altre etichette.
+- Richiesta di pubblicazione: il modulo prende la classe ui-modulo; in ogni campo l'aiuto sta subito dopo l'etichetta e prima della casella, con id e aria-describedby (solo se l'aiuto c'è); contatori con ui-contatore; tolto lo stile in linea.
+- Modulistica e MyForms (HtmlCampi, modulo.php, form.php): stesso ordine (etichetta, aiuto, casella) con id aiuto_<campo> e aria-describedby sulla casella o sul fieldset; i contenitori prendono anche ui-campo (mb-3 resta per il pannello). In form.php la domanda anti-robot ha l'aiuto sopra la casella.
+- Prove: ModuliTest controlla l'id nuovo dell'aiuto, che stia prima della casella e che la casella lo richiami.
+- Schermate prima e dopo in documentazione/schermate_moduli_leggibili/; note di lavoro e istruzioni di aggiornamento in documentazione/.
