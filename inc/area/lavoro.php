@@ -11,7 +11,7 @@ $lav_num = [];
 $lav_conta = function (string $chiave, callable $f) use (&$lav_num) {
     try { $f(); } catch (\Throwable $e) { error_log("Il mio lavoro ($chiave): " . $e->getMessage()); }
 };
-if ($lav_perm['didattica_tutto']) {
+if ($lav_perm['did_pratiche']) {
     $lav_conta('pratiche', function () use (&$lav_num, $lav_cose) {
         $sm = $lav_cose->praticheDaSmistare(); $lav_num['smistare'] = $sm['n']; $lav_num['smistare_giorni'] = $sm['giorni'];
         $lav_num['protocollare'] = $lav_cose->praticheDaProtocollare();

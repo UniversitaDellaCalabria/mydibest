@@ -1,13 +1,13 @@
 <?php
 // amministrazione_modulistica.php - Modulistica amministrativa: le procedure online del personale (per ora la Richiesta di pubblicazione) e i documenti
 // da scaricare e i link, divisi per categoria, come li vede chi apre la pagina pubblica modulistica_amministrativa.php.
-// Scheda del pannello Amministrazione: si apre da amministrazione.php?tab=modulistica, mai direttamente. Solo per chi può tutto il modulo
-// (PermessiAmministrazione::puoTutto), ricontrollato qui anche per i POST. Usa gli stessi servizi della Didattica (ServizioModuli, ModuloRepository) con
+// Scheda del pannello Amministrazione: si apre da amministrazione.php?tab=modulistica, mai direttamente. Per chi può tutto il modulo o ha la sola
+// «Amministrazione · Modulistica» (PermessiAmministrazione::puoModulistica), ricontrollato qui anche per i POST. Usa gli stessi servizi della Didattica (ServizioModuli, ModuloRepository) con
 // l'ambito «amministrazione»: dalla scheda non si toccano i moduli della Didattica, anche cambiando l'id a mano, e non si crea un modulo online
 // (quelli che aprono una pratica arriveranno più avanti: il server li rifiuta).
 // $fase = 'azioni': gestisce i POST (ognuno risponde con un rimando e termina); $fase = 'vista': la pagina.
 if (!defined('AMMINISTRAZIONE_PANNELLO')) { http_response_code(403); exit('Accesso negato.'); }
-if (!$perm_amm->puoTutto($utente_admin)) nega_accesso();
+if (!$perm_amm->puoModulistica($utente_admin)) nega_accesso();
 
 $ambito_am = \App\Didattica\ModuloRepository::AMBITO_AMMINISTRAZIONE;
 
@@ -58,8 +58,9 @@ $f = $mod_m ?: ['id' => 0, 'titolo' => '', 'categoria' => '', 'descrizione' => '
         <span class="text-secondary">Chi può inviarla: <?php echo $h($proc['chi']); ?></span>
         <span class="ms-auto d-flex flex-wrap gap-1">
             <a class="btn btn-sm btn-outline-secondary py-0" href="../<?php echo $h($proc['pagina']); ?>" target="_blank" rel="noopener"><i class="fa fa-up-right-from-square me-1" aria-hidden="true"></i>Pagina pubblica<span class="visually-hidden"> (si apre in una nuova scheda)</span></a>
-            <a class="btn btn-sm btn-outline-primary py-0" href="<?php echo $h($proc['gestione']); ?>"><i class="fa fa-bullhorn me-1" aria-hidden="true"></i><?php echo $h($proc['gestione_nome']); ?></a>
-            <a class="btn btn-sm btn-outline-secondary py-0" href="<?php echo $h($proc['impostazioni']); ?>"><i class="fa fa-sliders me-1" aria-hidden="true"></i>Impostazioni</a>
+            <?php // ognuno il suo permesso: chi cura solo la modulistica non apre le richieste né le loro impostazioni ?>
+            <?php if ($puo_pubblicazioni): ?><a class="btn btn-sm btn-outline-primary py-0" href="<?php echo $h($proc['gestione']); ?>"><i class="fa fa-bullhorn me-1" aria-hidden="true"></i><?php echo $h($proc['gestione_nome']); ?></a><?php endif; ?>
+            <?php if ($puo_amministrazione): ?><a class="btn btn-sm btn-outline-secondary py-0" href="<?php echo $h($proc['impostazioni']); ?>"><i class="fa fa-sliders me-1" aria-hidden="true"></i>Impostazioni</a><?php endif; ?>
         </span>
     </li>
     <?php endforeach; ?>

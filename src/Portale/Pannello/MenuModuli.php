@@ -64,15 +64,15 @@ final class MenuModuli
         'calendari' => [],
         'didattica' => [
             ['id' => 'cose', 'href' => 'didattica.php?tab=home', 'icona' => 'fa-list-check', 'testo' => 'Cosa devo fare', 'permessi' => ['puo_didattica_tutto'], 'pagine' => [], 'tab' => 'home', 'gruppo' => 'pratiche'],
-            ['id' => 'pratiche', 'href' => 'didattica.php?tab=pratiche', 'icona' => 'fa-inbox', 'testo' => 'Pratiche degli studenti', 'permessi' => ['puo_didattica_tutto'], 'pagine' => [], 'tab' => 'pratiche', 'gruppo' => 'pratiche',
+            ['id' => 'pratiche', 'href' => 'didattica.php?tab=pratiche', 'icona' => 'fa-inbox', 'testo' => 'Pratiche degli studenti', 'permessi' => ['puo_did_pratiche'], 'pagine' => [], 'tab' => 'pratiche', 'gruppo' => 'pratiche',
                 'descr' => 'Moduli online, pratiche con stato, istruttoria e messaggi'],
-            ['id' => 'sedute', 'href' => 'didattica.php?tab=sedute', 'icona' => 'fa-gavel', 'testo' => 'Sedute e verbali', 'testo_se_no' => ['puo_didattica_tutto', 'Sedute del consiglio'], 'permessi' => ['puo_didattica'], 'pagine' => [], 'tab' => 'sedute', 'gruppo' => 'pratiche',
+            ['id' => 'sedute', 'href' => 'didattica.php?tab=sedute', 'icona' => 'fa-gavel', 'testo' => 'Sedute e verbali', 'testo_se_no' => ['puo_didattica_tutto', 'Sedute del consiglio'], 'permessi' => ['puo_did_sedute'], 'pagine' => [], 'tab' => 'sedute', 'gruppo' => 'pratiche',
                 'descr' => 'Consigli dei corsi di studio, presenze, convalide e piani di studio, verbale in Word ed Excel'],
-            ['id' => 'moduli', 'href' => 'didattica.php?tab=moduli', 'icona' => 'fa-file-lines', 'testo' => 'Moduli e documenti', 'permessi' => ['puo_didattica_tutto'], 'pagine' => [], 'tab' => 'moduli', 'gruppo' => 'pratiche',
+            ['id' => 'moduli', 'href' => 'didattica.php?tab=moduli', 'icona' => 'fa-file-lines', 'testo' => 'Moduli e documenti', 'permessi' => ['puo_did_pratiche'], 'pagine' => [], 'tab' => 'moduli', 'gruppo' => 'pratiche',
                 'descr' => 'Modulistica: documenti da scaricare e moduli online guidati'],
-            ['id' => 'statistiche', 'href' => 'didattica.php?tab=statistiche', 'icona' => 'fa-chart-column', 'testo' => 'Statistiche', 'permessi' => ['puo_didattica_tutto'], 'pagine' => [], 'tab' => 'statistiche', 'gruppo' => 'pratiche'],
+            ['id' => 'statistiche', 'href' => 'didattica.php?tab=statistiche', 'icona' => 'fa-chart-column', 'testo' => 'Statistiche', 'permessi' => ['puo_did_pratiche'], 'pagine' => [], 'tab' => 'statistiche', 'gruppo' => 'pratiche'],
 
-            ['id' => 'tirocini', 'href' => 'tirocini.php', 'icona' => 'fa-briefcase', 'testo' => 'Tirocini', 'permessi' => ['puo_didattica_tutto'], 'pagine' => ['tirocini.php'], 'gruppo' => 'tirocini'],
+            ['id' => 'tirocini', 'href' => 'tirocini.php', 'icona' => 'fa-briefcase', 'testo' => 'Tirocini', 'permessi' => ['puo_tirocini'], 'pagine' => ['tirocini.php'], 'gruppo' => 'tirocini'],
             ['id' => 'tirocini_motorie', 'href' => 'tirocini_motorie.php', 'icona' => 'fa-person-running', 'testo' => 'Tirocini Scienze motorie', 'permessi' => ['puo_tir_motorie'], 'pagine' => ['tirocini_motorie.php'], 'gruppo' => 'tirocini'],
             ['id' => 'convenzioni_tesi', 'href' => 'convenzioni_tesi.php', 'icona' => 'fa-handshake', 'testo' => 'Convenzioni di tesi', 'permessi' => ['puo_conv_tesi'], 'pagine' => ['convenzioni_tesi.php'], 'gruppo' => 'tirocini',
                 'descr' => 'Convenzioni con enti e aziende per svolgere la tesi: modifiche agli articoli, protocollo, firma del Direttore, archivio ed elenco pubblico'],
@@ -93,13 +93,15 @@ final class MenuModuli
         ],
         'amministrazione' => [
             ['id' => 'cose', 'href' => 'amministrazione.php?tab=home', 'icona' => 'fa-list-check', 'testo' => 'Cosa devo fare', 'permessi' => ['puo_amm_entrare'], 'pagine' => [], 'a_mano' => true],
-            ['id' => 'modulistica', 'href' => 'amministrazione.php?tab=modulistica', 'icona' => 'fa-file-lines', 'testo' => 'Modulistica', 'permessi' => ['puo_amministrazione'], 'pagine' => [], 'a_mano' => true],
+            ['id' => 'modulistica', 'href' => 'amministrazione.php?tab=modulistica', 'icona' => 'fa-file-lines', 'testo' => 'Modulistica', 'permessi' => ['puo_amm_modulistica'], 'pagine' => [], 'a_mano' => true],
             ['id' => 'pubblicazioni', 'href' => 'pubblicazioni.php?vista=arrivate', 'icona' => 'fa-bullhorn', 'testo' => 'Richieste di pubblicazione', 'permessi' => ['puo_pubblicazioni'], 'pagine' => ['pubblicazioni.php'], 'a_mano' => true],
-            ['id' => 'sos_aule', 'href' => 'sos_aule.php', 'icona' => 'fa-life-ring', 'testo' => 'SOS aule', 'permessi' => ['puo_amministrazione'], 'pagine' => ['sos_aule.php', 'sos_cartello.php'], 'a_mano' => true],
+            ['id' => 'sos_aule', 'href' => 'sos_aule.php', 'icona' => 'fa-life-ring', 'testo' => 'SOS aule', 'permessi' => ['puo_amm_sos'], 'pagine' => ['sos_aule.php', 'sos_cartello.php'], 'a_mano' => true],
         ],
         'persone' => [
-            ['id' => 'utenti', 'href' => 'utenti.php', 'icona' => 'fa-users-cog', 'testo' => 'Utenti e abilitazioni', 'permessi' => ['is_full_admin'], 'pagine' => ['utenti.php'],
-                'descr' => 'Amministratori, abilitati per area, per modulo e per la FSL'],
+            ['id' => 'gestori', 'href' => 'gestori.php', 'icona' => 'fa-user-check', 'testo' => 'Chi gestisce cosa', 'permessi' => ['is_full_admin'], 'pagine' => ['gestori.php'],
+                'descr' => 'Cerca una persona e spunta cosa può gestire, in tutti i moduli'],
+            ['id' => 'utenti', 'href' => 'utenti.php', 'icona' => 'fa-users-cog', 'testo' => 'Utenti', 'permessi' => ['is_full_admin'], 'pagine' => ['utenti.php'],
+                'descr' => 'Chi è entrato nel portale: anagrafica, ruolo e gruppi, email'],
             // L'ha anche chi lavora in tutta la Didattica senza essere amministratore (prima era una voce del menu della Didattica)
             ['id' => 'uffici', 'href' => 'uffici.php', 'icona' => 'fa-sitemap', 'testo' => 'Uffici e persone', 'permessi' => ['is_full_admin', 'puo_didattica_tutto'], 'pagine' => ['uffici.php', 'uffici_ateneo.php'],
                 'descr' => 'Uffici del Dipartimento e di Ateneo (Direzione, protocollo, corsi di studio, pagamenti…) con le persone scelte dall’anagrafe: si richiamano in pratiche, tutorato, risorse e convenzioni'],
@@ -111,15 +113,15 @@ final class MenuModuli
             ['id' => 'strutture', 'href' => 'anagrafe_personale.php?vista=strutture', 'icona' => 'fa-sitemap', 'testo' => 'Strutture e aggiornamento', 'permessi' => ['is_full_admin'], 'pagine' => [], 'vista' => ['strutture', 'altro']],
         ],
         'sito' => [
-            ['id' => 'testata', 'href' => 'testata.php', 'icona' => 'fa-image', 'testo' => 'Testata e home', 'permessi' => ['is_full_admin'], 'pagine' => ['testata.php'],
+            ['id' => 'testata', 'href' => 'testata.php', 'icona' => 'fa-image', 'testo' => 'Testata e home', 'permessi' => ['puo_sito_menu'], 'pagine' => ['testata.php'],
                 'descr' => 'Logo, testata, carosello e widget della home'],
-            ['id' => 'menu', 'href' => 'menu.php', 'icona' => 'fa-link', 'testo' => 'Menu', 'permessi' => ['is_full_admin'], 'pagine' => ['menu.php'],
+            ['id' => 'menu', 'href' => 'menu.php', 'icona' => 'fa-link', 'testo' => 'Menu', 'permessi' => ['puo_sito_menu'], 'pagine' => ['menu.php'],
                 'descr' => 'Voci del menu di navigazione del sito pubblico'],
-            ['id' => 'comunicazioni', 'href' => 'comunicazioni.php', 'icona' => 'fa-bullhorn', 'testo' => 'Notizie e pagine', 'permessi' => ['is_full_admin'], 'pagine' => ['comunicazioni.php'],
+            ['id' => 'comunicazioni', 'href' => 'comunicazioni.php', 'icona' => 'fa-bullhorn', 'testo' => 'Notizie e pagine', 'permessi' => ['puo_sito_notizie'], 'pagine' => ['comunicazioni.php'],
                 'descr' => 'Pubblica una notizia per studenti, scuole, aziende o docenti: titolo, testo e a chi si rivolge'],
-            ['id' => 'contatti', 'href' => 'contatti.php', 'icona' => 'fa-address-card', 'testo' => 'Contatti per gli studenti', 'permessi' => ['is_full_admin'], 'pagine' => ['contatti.php'],
+            ['id' => 'contatti', 'href' => 'contatti.php', 'icona' => 'fa-address-card', 'testo' => 'Contatti per gli studenti', 'permessi' => ['puo_sito_contatti'], 'pagine' => ['contatti.php'],
                 'descr' => 'La pagina «Chi contattare per cosa»: recapiti, orari e dove si trovano gli uffici'],
-            ['id' => 'area_personale', 'href' => 'area_personale.php', 'icona' => 'fa-table-cells-large', 'testo' => 'Area personale (riquadri)', 'permessi' => ['is_full_admin'], 'pagine' => ['area_personale.php'],
+            ['id' => 'area_personale', 'href' => 'area_personale.php', 'icona' => 'fa-table-cells-large', 'testo' => 'Area personale (riquadri)', 'permessi' => ['puo_sito_area'], 'pagine' => ['area_personale.php'],
                 'descr' => 'Cosa trova ogni profilo (studente, docente, Direttore, personale, gestore, amministratore, esterno) nella sua Area personale: riquadri da accendere, spostare e scrivere'],
             ['id' => 'aree', 'href' => 'aree.php', 'icona' => 'fa-layer-group', 'testo' => 'Aree di tutti i moduli', 'permessi' => ['is_full_admin'], 'pagine' => ['aree.php', 'nuova_area.php'],
                 'descr' => 'Crea, nascondi o elimina le aree e scegli il loro tipo'],
@@ -211,7 +213,8 @@ final class MenuModuli
         if (self::ha($permessi, 'puo_fsl_convenzioni') || self::ha($permessi, 'puo_fsl_scuole')) {
             $m['fsl'] = true;
         }
-        if (self::ha($permessi, 'puo_didattica') || self::ha($permessi, 'puo_conv_tesi') || self::ha($permessi, 'puo_assistenza') || self::ha($permessi, 'puo_tir_motorie')) {
+        if (self::ha($permessi, 'puo_didattica') || self::ha($permessi, 'puo_conv_tesi') || self::ha($permessi, 'puo_assistenza') || self::ha($permessi, 'puo_tir_motorie')
+            || self::ha($permessi, 'puo_tutorato') || self::ha($permessi, 'puo_tirocini')) {
             $m['didattica'] = true;
         }
         if (self::ha($permessi, 'puo_forms_vedere')) {

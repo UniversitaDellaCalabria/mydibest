@@ -35,13 +35,6 @@ prova($pa->puoScheda($riga_u(9702), 'home') && !$pa->puoScheda($riga_u(9702), 'm
 prova($pa->puoScheda($riga_u(9703), 'modulistica') && $pa->puoScheda($riga_u(9701), 'impostazioni') && !$pa->puoScheda($riga_u(9704), 'home'), "tutto il modulo e amministratore: tutte le schede; nessuno: neppure la home");
 prova(ha_modulo($conn, 9703, 'amministrazione') && !ha_modulo($conn, 9702, 'amministrazione') && ha_modulo($conn, 9702, 'pubblicazioni'), "ha_modulo(): amministrazione e pubblicazioni sono perimetri distinti");
 
-// Riepilogo di Utenti: la parte «Richieste di pubblicazione» si dice con il suo nome
-$p_ric = \App\Auth\Abilitazioni\Perimetri::daModulo(['moduli' => ['pubblicazioni']]);
-$p_tut = \App\Auth\Abilitazioni\Perimetri::daModulo(['moduli' => ['amministrazione']]);
-prova($p_ric['moduli'] === ['pubblicazioni'] && $p_tut['moduli'] === ['amministrazione']
-    && \App\Auth\Abilitazioni\Perimetri::testo($p_ric, [], MODULI_PORTALE) === 'Amministrazione · Richieste di pubblicazione'
-    && \App\Auth\Abilitazioni\Perimetri::testo($p_tut, [], MODULI_PORTALE) === 'modulo Amministrazione', "Utenti: i due moduli si scelgono e si raccontano nel riepilogo");
-
 // Pagine: i file ci sono e i rimandi stanno nell'intestazione (le prove HTTP sono in oop/pagine_amministrazione.php)
 $ah_am = (string) file_get_contents(__DIR__ . '/../../../admin/admin_header.php');
 prova(is_file(__DIR__ . '/../../../admin/amministrazione.php') && is_file(__DIR__ . '/../../../admin/amministrazione_home.php')
@@ -67,7 +60,7 @@ $guide_gu = \App\Portale\GuidePerRuolo::tutte();
 $t_pub = $testo_guida($guide_gu['pubblicazione']);
 $t_ges = $testo_guida($guide_gu['pubblicazioni']);
 $t_amm = $testo_guida($guide_gu['amministrazione']);
-prova(isset($guide_gu['amministrazione']) && count($guide_gu['amministrazione']['sezioni']) >= 4 && str_contains($t_amm, 'Modulistica amministrativa') && str_contains($t_amm, 'Modulo Amministrazione') && str_contains($t_amm, 'Amministrazione · Richieste di pubblicazione'),
+prova(isset($guide_gu['amministrazione']) && count($guide_gu['amministrazione']['sezioni']) >= 4 && str_contains($t_amm, 'Modulistica amministrativa') && str_contains($t_amm, 'Chi gestisce cosa') && str_contains($t_amm, 'Tutto il modulo') && str_contains($t_amm, 'Richieste di pubblicazione'),
     "guida «amministrazione»: cos'è il modulo, la Modulistica amministrativa e chi abilita cosa");
 prova(!str_contains($t_ges, 'modulo a sé') && str_contains($t_ges, 'modulo Amministrazione') && str_contains($t_ges, 'Campi e colonne') && str_contains($t_ges, 'Torna all’originale') && str_contains($t_ges, 'Impostazioni') && str_contains($t_ges, 'nasconderlo'),
     "guida «pubblicazioni»: modulo Amministrazione, due permessi, Impostazioni e Campi e colonne (cosa si può cambiare, «Torna all'originale», eliminare solo senza valori)");

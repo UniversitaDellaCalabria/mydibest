@@ -38,7 +38,7 @@ $chi_senza = array_values(array_filter($chi_operatori, fn(array $o): bool => !$o
     <?php endif; ?>
 
     <?php if (!$chi_operatori): ?>
-        <p class="small text-secondary mb-0">Nessuno può ancora lavorare le richieste: l'abilitazione «Amministrazione · Richieste di pubblicazione» si dà da «Utenti e abilitazioni».</p>
+        <p class="small text-secondary mb-0">Nessuno può ancora lavorare le richieste: l'abilitazione «Amministrazione · Richieste di pubblicazione» si dà da «Chi gestisce cosa».</p>
     <?php else: ?>
         <div class="table-responsive chi-scorri"><table class="table table-sm align-middle mb-0 small chi-tab">
             <thead><tr>

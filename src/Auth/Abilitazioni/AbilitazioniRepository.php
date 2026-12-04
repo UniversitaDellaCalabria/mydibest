@@ -41,6 +41,29 @@ final class AbilitazioniRepository
         return $this->db->righe('SELECT gestori_utenti_ids, permessi_gestori_json FROM eventi WHERE archiviato = 0');
     }
 
+    /** @return list<array<string, mixed>> gestori di tutte le attività, anche archiviate, con id e area */
+    public function gestoriTutteLeAttivita(): array
+    {
+        return $this->db->righe('SELECT id, pagina_id, gestori_utenti_ids, permessi_gestori_json FROM eventi');
+    }
+
+    /** @return list<array<string, mixed>> tutte le attività (titolo, area, archiviato) con i loro gestori, le attive prima: per le schermate di «Chi gestisce» */
+    public function tutteLeAttivitaConTitolo(): array
+    {
+        return $this->db->righe("SELECT id, pagina_id, titolo, IFNULL(tipo, 'evento') AS tipo, archiviato, gestori_utenti_ids, permessi_gestori_json FROM eventi ORDER BY archiviato ASC, ordine ASC, id DESC");
+    }
+
+    /** @return list<array{utente_id: int, tipo: string, pagina_id: int}> i perimetri di tutti, in una lettura sola */
+    public function tuttiIPerimetri(): array
+    {
+        $out = [];
+        foreach ($this->db->righe('SELECT utente_id, tipo, pagina_id FROM abilitazioni_ambito') as $x) {
+            $out[] = ['utente_id' => (int) $x['utente_id'], 'tipo' => (string) $x['tipo'], 'pagina_id' => (int) $x['pagina_id']];
+        }
+
+        return $out;
+    }
+
     /** @return array<string, mixed>|null gestori dell'attività (ev_csv, ev_json) e della sua area (p_csv, p_json), con pagina_id */
     public function gestoriAttivita(int $eventoId): ?array
     {

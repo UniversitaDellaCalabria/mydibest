@@ -31,6 +31,21 @@ final class TestoSemplice
         return $out;
     }
 
+    /**
+     * L'annuncio della home scritto da chi cura il sito senza essere amministratore (è l'unico testo stampato come HTML): passa solo ciò che
+     * passa anche nelle notizie. Un testo senza tag torna com'è.
+     */
+    public static function ripulisci(string $testo): string
+    {
+        return str_contains($testo, '<') ? self::pulisci($testo) : $testo;
+    }
+
+    /** L'indirizzo scritto da chi non è amministratore: niente javascript:, data: o vbscript:, niente apici, parentesi angolari o caratteri di controllo. */
+    public static function indirizzoSicuro(string $url): bool
+    {
+        return !preg_match('#[<>"\'\x00-\x1F]#', $url) && !preg_match('#^\s*(javascript|data|vbscript):#i', $url);
+    }
+
     /** Un'estratto in testo semplice (senza formattazione) per elenchi e feed. */
     public static function estratto(string $testo, int $max = 220): string
     {

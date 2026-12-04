@@ -20,7 +20,7 @@ use App\Portale\Pannello\ContestoPannello;
  * Sito pubblico › Contatti (admin/contatti.php): «Chi contattare per cosa», i recapiti istituzionali mostrati agli studenti nella pagina
  * pubblica (PaginaContatti). Si scrivono a mano (nessun dato personale preso dagli uffici o dall'anagrafe). Logica in ContattiRepository.
  *
- * Solo amministratori globali: lo decide il Nucleo (PermessiPagine, `contatti.php`) PRIMA che questa classe venga costruita, quindi qui non c'è
+ * Amministratori, «Modulo Sito pubblico» o «Contatti per gli studenti»: lo decide il Nucleo (PermessiPagine, `contatti.php`) PRIMA che questa classe venga costruita, quindi qui non c'è
  * più `if (!$is_full_admin) nega_accesso();` e la logica di un POST non gira mai per chi non ha il permesso. Neppure il token CSRF si verifica qui:
  * lo fa il Nucleo per ogni POST (la classe usa Csrf solo per scrivere il campo nei moduli), e il messaggio dopo il salvataggio lo mostra il layout
  * che il Nucleo serve (qui si imposta soltanto). Il disegno è in viste/pannello/contatti.php.

@@ -16,7 +16,7 @@ final class PostazioniLavoro
     public const GIORNI_FERMA = 7;
 
     /** Permessi e numeri che il chiamante deve passare (le chiavi mancanti valgono falso e zero). */
-    public const PERMESSI = ['admin', 'didattica_tutto', 'didattica', 'conv_tesi', 'tutorato', 'fsl_convenzioni', 'assistenza', 'sos', 'pubblicazioni', 'pubblicazioni_approva', 'aree'];
+    public const PERMESSI = ['admin', 'didattica_tutto', 'did_pratiche', 'didattica', 'conv_tesi', 'tutorato', 'fsl_convenzioni', 'assistenza', 'sos', 'pubblicazioni', 'pubblicazioni_approva', 'aree'];
     public const NUMERI = ['smistare', 'smistare_giorni', 'protocollare', 'verbali', 'conv_tesi', 'tutorato', 'conv_fsl', 'assistenza_prendere', 'assistenza_mie', 'sos_da_fare', 'pubblicazioni_da_guardare', 'pubblicazioni_giorni', 'pubblicazioni_da_completare', 'pubblicazioni_da_approvare', 'pubblicazioni_da_inoltrare'];
 
     /**
@@ -34,18 +34,18 @@ final class PostazioniLavoro
         $n += array_fill_keys(self::NUMERI, 0);
         $out = [];
 
-        if ($p['didattica_tutto']) {
+        if ($p['didattica_tutto'] || $p['did_pratiche']) {
             $ferma = $n['smistare_giorni'] >= self::GIORNI_FERMA;
             $out[] = self::voce('pratiche', 'Pratiche degli studenti', 'Le domande arrivate con i moduli online: da assegnare, da lavorare, da portare in consiglio.', 'fa-inbox', '#047857',
-                'admin/didattica.php?tab=pratiche', $n['smistare'], 'da assegnare', [
+                'admin/didattica.php?tab=pratiche', $n['smistare'], 'da assegnare', array_merge([
                     ['Da assegnare', 'admin/didattica.php?tab=pratiche&carico=smistare', false, $ferma, $n['smistare']],
                     ['Assegnate a me', 'admin/didattica.php?tab=pratiche&carico=me'],
                     ['Seguite da me', 'admin/didattica.php?tab=pratiche&carico=seguite'],
                     ['Tutte', 'admin/didattica.php?tab=pratiche&stato=tutte'],
                     ['Moduli e documenti', 'admin/didattica.php?tab=moduli'],
-                    ['Ricevimento', 'admin/didattica.php?tab=ufficio'],
+                ], $p['didattica_tutto'] ? [['Ricevimento', 'admin/didattica.php?tab=ufficio']] : [], [
                     ['Statistiche', 'admin/didattica.php?tab=statistiche'],
-                ]);
+                ]));
             if ($n['protocollare'] > 0) {
                 $out[] = self::voce('protocollo', 'Ufficio protocollo', 'Pratiche arrivate all\'ufficio protocollo: registra il numero e la data e la pratica prosegue.', 'fa-stamp', '#b45309',
                     'admin/didattica.php?tab=pratiche&carico=ufficio', $n['protocollare'], 'da protocollare', [
@@ -131,9 +131,10 @@ final class PostazioniLavoro
                 ]);
         }
         if ($p['aree'] && ($p['admin'] || !$aree)) {
-            $out[] = self::voce('aree', $p['admin'] ? 'Pannello di gestione' : 'Eventi e aree che gestisci', $p['admin']
+            // chi non ha aree può avere solo una parte di un modulo (tirocini, notizie del sito…): la tessera non parla di eventi
+            $out[] = self::voce('aree', 'Pannello di gestione', $p['admin']
                 ? 'Aree, eventi, iscritti, utenti, sistema e tutto il resto della gestione.'
-                : 'Gli eventi, i progetti e le aree per cui sei abilitato: iscritti, presenze, messaggi.', 'fa-screwdriver-wrench', '#475569', 'admin/inizio.php', 0, '');
+                : 'Le parti del portale che puoi gestire.', 'fa-screwdriver-wrench', '#475569', 'admin/inizio.php', 0, '');
         }
 
         foreach ($aree as $a) {

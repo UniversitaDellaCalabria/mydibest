@@ -2,7 +2,8 @@
 // menu.php - Gestione Voci di Menu e Navigazione Portale (Supporto 3 Livelli)
 require_once 'admin_header.php';
 
-if (!$is_full_admin) nega_accesso_pannello("Accesso negato. Riservato agli amministratori globali.");
+// Amministratori, «Modulo Sito pubblico» o «Menu, testata e home» (vale anche per i POST)
+if (!$puo_sito_menu) nega_accesso_pannello("Accesso negato. Riservato a chi cura menu, testata e home del sito.");
 
 function admin_redirect($url) { vai_a($url); }
 
@@ -49,6 +50,9 @@ if (isset($_POST['add_menu_voce'])) {
     $genitore_id  = (int)($_POST['genitore_id'] ?? 0);
     $visibilita_id = (int)($_POST['ruolo_visibilita_id'] ?? 0);
     $scheda       = isset($_POST['apri_nuova_scheda']) ? 1 : 0;
+    if (!$is_full_admin) { // come in testata.php: niente indirizzi che facciano girare codice (le etichette escono con l'escape)
+        if (!\App\Portale\TestoSemplice::indirizzoSicuro((string)$url)) { flash_set("Indirizzo non ammesso: la voce non è stata aggiunta.", 'danger'); admin_redirect("menu.php?p_id=$filtro_p"); }
+    }
     \App\Core\App::get(\App\Portale\MenuRepository::class)->inserisciDaPannello($genitore_id, (string)$label, (string)$url, $ord, $scheda === 1, $visibilita_id);
     flash_set("Voce di menu aggiunta!");
     admin_redirect("menu.php?p_id=$filtro_p");
@@ -63,6 +67,9 @@ if (isset($_POST['edit_menu_voce'])) {
     $genitore_id  = (int)($_POST['genitore_id'] ?? 0);
     $visibilita_id = (int)($_POST['ruolo_visibilita_id'] ?? 0);
     $scheda       = isset($_POST['apri_nuova_scheda']) ? 1 : 0;
+    if (!$is_full_admin) {
+        if (!\App\Portale\TestoSemplice::indirizzoSicuro((string)$url)) { flash_set("Indirizzo non ammesso: la voce non è cambiata.", 'danger'); admin_redirect("menu.php?p_id=$filtro_p"); }
+    }
     \App\Core\App::get(\App\Portale\MenuRepository::class)->aggiornaDaPannello($id, $genitore_id, (string)$label, (string)$url, $ord, $scheda === 1, $visibilita_id);
     flash_set("Voce aggiornata!");
     admin_redirect("menu.php?p_id=$filtro_p");
@@ -114,11 +121,11 @@ function getGenitoriOptions($conn, $selected_id = 0, $exclude_id = 0) {
     foreach ($menu_repo->figli(0) as $m0) {
         if ($m0['id'] == $exclude_id) continue;
         $sel0 = ($m0['id'] == $selected_id) ? 'selected' : '';
-        $html .= "<option value='{$m0['id']}' $sel0>📂 {$m0['etichetta']} (Livello 1)</option>";
+        $html .= "<option value='{$m0['id']}' $sel0>📂 " . htmlspecialchars((string)$m0['etichetta']) . " (Livello 1)</option>";
         foreach ($menu_repo->figli((int)$m0['id']) as $m1) {
             if ($m1['id'] == $exclude_id) continue;
             $sel1 = ($m1['id'] == $selected_id) ? 'selected' : '';
-            $html .= "<option value='{$m1['id']}' $sel1>&nbsp;&nbsp;&nbsp;↳ Sotto: {$m1['etichetta']}</option>";
+            $html .= "<option value='{$m1['id']}' $sel1>&nbsp;&nbsp;&nbsp;↳ Sotto: " . htmlspecialchars((string)$m1['etichetta']) . "</option>";
         }
     }
     return $html;

@@ -5,10 +5,11 @@ sezione("Pannello utenti: schede caricate all'apertura");
 $src = (string) file_get_contents(__DIR__ . '/../../../admin/utenti.php');
 $elenco = substr($src, (int) strpos($src, '<div id="listaUtenti">'), (int) strpos($src, '<!-- /listaUtenti -->') - (int) strpos($src, '<div id="listaUtenti">'));
 prova(str_contains($src, "isset(\$_GET['scheda'])") && str_contains($src, '$corpo_utente'), "utenti: la scheda di una persona ha un suo indirizzo (?scheda=ID)");
-prova(!str_contains($elenco, 'salva_abilitazioni') && !str_contains($elenco, 'select2-sec-role') && !str_contains($elenco, 'html_perimetro'), "utenti: l'elenco non contiene più i moduli di ogni persona (anagrafica, gruppi, abilitazioni)");
+prova(!str_contains($elenco, 'ServizioGestori') && !str_contains($elenco, 'select2-sec-role'), "utenti: l'elenco non contiene la scheda di ogni persona (anagrafica, gruppi, cosa può gestire)");
 prova(str_contains($elenco, 'data-scheda="<?php echo $uid; ?>"'), "utenti: ogni riga ha il segnaposto da riempire all'apertura");
 prova(str_contains($src, "show.bs.collapse") && str_contains($src, 'iniziaSelect2(c)') && str_contains($src, "encodeURIComponent(c.dataset.scheda)"), "utenti: il browser scarica la scheda alla prima apertura e avvia i menu a tendina");
-prova(strpos($src, "isset(\$_GET['scheda'])") > strpos($src, '$perimetri = []') && strpos($src, "isset(\$_GET['scheda'])") < strpos($src, '<style>'), "utenti: la scheda si scrive dopo aver calcolato i permessi e prima della pagina intera");
+prova(strpos($src, "isset(\$_GET['scheda'])") > strpos($src, '$corpo_utente = function') && strpos($src, "isset(\$_GET['scheda'])") < strpos($src, '<style>'), "utenti: la scheda si scrive dopo averla definita e prima della pagina intera");
+prova(!str_contains($src, 'salva_abilitazioni') && !str_contains($src, 'abilita_da_anagrafe') && !str_contains($src, 'toggle_notifiche') && str_contains($src, 'gestori.php?p_id='), "utenti: le abilitazioni si danno in «Chi gestisce cosa», non più qui");
 
 // Chi non ha l'email: invito in area personale e filtro nel pannello
 $src_ap = (string) file_get_contents(__DIR__ . '/../../../area_personale.php');

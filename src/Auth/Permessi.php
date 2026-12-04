@@ -44,15 +44,24 @@ final class Permessi
         'puo_fsl_scuole' => 'fslScuole',
         'puo_didattica' => 'didattica',
         'puo_didattica_tutto' => 'didatticaTutto',
+        'puo_did_pratiche' => 'didatticaPratiche',
+        'puo_did_sedute' => 'didatticaSedute',
         'puo_conv_tesi' => 'convenzioniTesi',
         'puo_tir_motorie' => 'tirociniMotorie',
         'puo_tutorato' => 'tutorato',
+        'puo_tirocini' => 'tirocini',
         'puo_forms' => 'forms',
         'puo_forms_cogestore' => 'formsCogestore',
         'puo_forms_vedere' => 'formsVedere',
         'puo_amministrazione' => 'amministrazione',
         'puo_pubblicazioni' => 'pubblicazioni',
         'puo_amm_entrare' => 'ammEntrare',
+        'puo_amm_modulistica' => 'ammModulistica',
+        'puo_amm_sos' => 'ammSos',
+        'puo_sito_notizie' => 'sitoNotizie',
+        'puo_sito_contatti' => 'sitoContatti',
+        'puo_sito_menu' => 'sitoMenu',
+        'puo_sito_area' => 'sitoArea',
         'puo_assistenza' => 'assistenza',
         'puo_orientamento' => 'orientamento',
         'ha_caselle' => 'haCaselle',
@@ -197,28 +206,73 @@ final class Permessi
         return $this->una('consigli_referente', fn (): array => $this->didatticaTutto() ? [] : $this->f->consigli->referenteDi($this->utente));
     }
 
+    /** Può aprire didattica.php: ha almeno una delle sue schede ({@see self::schedeDidattica()}). */
     public function didattica(): bool
     {
-        return $this->una('puo_didattica', fn (): bool => $this->didatticaTutto() || (bool) $this->consigliReferente());
+        return $this->una('puo_didattica', fn (): bool => $this->didatticaPratiche() || $this->didatticaSedute());
     }
 
-    /** Convenzioni di tesi: chi lavora in Didattica e le persone dell'ufficio «Ufficio convenzioni di tesi». */
+    /** Pratiche, moduli e statistiche: tutta la Didattica, o la funzionalità «did_pratiche». */
+    public function didatticaPratiche(): bool
+    {
+        return $this->una('puo_did_pratiche', fn (): bool => $this->didatticaTutto() || $this->haFunzione('did_pratiche'));
+    }
+
+    /** Sedute e verbali: tutta la Didattica, i referenti dei consigli, o la funzionalità «did_sedute» (referente di tutti i consigli). */
+    public function didatticaSedute(): bool
+    {
+        return $this->una('puo_did_sedute', fn (): bool => $this->didatticaTutto() || $this->haFunzione('did_sedute') || (bool) $this->consigliReferente());
+    }
+
+    /**
+     * Le schede di didattica.php che la persona può usare. È l'unico elenco: decide le linguette, le azioni inviate e le esportazioni.
+     * «Cosa devo fare» e «Ufficio didattico» sono solo di chi ha tutta la Didattica.
+     *
+     * @return list<string>
+     */
+    public function schedeDidattica(): array
+    {
+        if ($this->didatticaTutto()) {
+            return ['home', 'pratiche', 'sedute', 'moduli', 'ufficio', 'statistiche'];
+        }
+
+        return array_merge(
+            $this->didatticaPratiche() ? ['pratiche', 'moduli', 'statistiche'] : [],
+            $this->didatticaSedute() ? ['sedute'] : [],
+        );
+    }
+
+    private function haFunzione(string $tipo): bool
+    {
+        return $this->f->abilitazioni->haAmbito($this->uid, $tipo);
+    }
+
+    /** Convenzioni di tesi: chi lavora in Didattica, le persone dell'ufficio «Ufficio convenzioni di tesi» e la funzionalità «did_conv_tesi». */
     public function convenzioniTesi(): bool
     {
-        return $this->una('puo_conv_tesi', fn (): bool => $this->didatticaTutto() || $this->f->convenzioniTesi->utenteDellUfficio($this->utente));
+        return $this->una('puo_conv_tesi', fn (): bool => $this->didatticaTutto() || $this->haFunzione('did_conv_tesi')
+            || $this->f->convenzioniTesi->utenteDellUfficio($this->utente));
     }
 
-    /** Tirocini di Scienze motorie: chi lavora in Didattica e le persone dell'ufficio «Ufficio tirocini (Scienze motorie)». */
+    /** Tirocini di Scienze motorie: chi lavora in Didattica, le persone dell'ufficio «Ufficio tirocini (Scienze motorie)» e la funzionalità «did_motorie». */
     public function tirociniMotorie(): bool
     {
-        return $this->una('puo_tir_motorie', fn (): bool => $this->didatticaTutto() || $this->f->uffici->utenteMembro($this->utente, 'tirocini_motorie'));
+        return $this->una('puo_tir_motorie', fn (): bool => $this->didatticaTutto() || $this->haFunzione('did_motorie')
+            || $this->f->uffici->utenteMembro($this->utente, 'tirocini_motorie'));
     }
 
     public function tutorato(): bool
     {
         return $this->una('puo_tutorato', fn (): bool => $this->eAmministratore()
             || $this->f->abilitazioni->haModulo($this->uid, 'didattica')
+            || $this->haFunzione('did_tutorato')
             || $this->f->ufficiDidattica->utenteOperatore($this->utente, 'bandi'));
+    }
+
+    /** La pagina dei tirocini: tutta la Didattica, o la funzionalità «did_tirocini». */
+    public function tirocini(): bool
+    {
+        return $this->una('puo_tirocini', fn (): bool => $this->didatticaTutto() || $this->haFunzione('did_tirocini'));
     }
 
     // ───────────────────────── MyForms ─────────────────────────
@@ -255,10 +309,53 @@ final class Permessi
         return $this->una('puo_pubblicazioni', fn (): bool => $this->f->amministrazione->puoPubblicazioni($this->utente));
     }
 
-    /** Una delle due: entra nel modulo Amministrazione. */
+    /** Almeno una parte: entra nel modulo Amministrazione. */
     public function ammEntrare(): bool
     {
         return $this->una('puo_amm_entrare', fn (): bool => $this->f->amministrazione->puoEntrare($this->utente));
+    }
+
+    /** La Modulistica amministrativa: tutto il modulo, o la funzionalità «amm_modulistica». */
+    public function ammModulistica(): bool
+    {
+        return $this->una('puo_amm_modulistica', fn (): bool => $this->f->amministrazione->puoModulistica($this->utente));
+    }
+
+    /** La configurazione di SOS aule: tutto il modulo, o la funzionalità «amm_sos». */
+    public function ammSos(): bool
+    {
+        return $this->una('puo_amm_sos', fn (): bool => $this->f->amministrazione->puoSos($this->utente));
+    }
+
+    // ───────────────────────── Sito pubblico ─────────────────────────
+    // Ogni parte: amministratori, «Modulo Sito pubblico» o la sua spunta. Nessuna dà utenti, permessi, sistema o aree.
+
+    /** Notizie e pagine (anche anteprime delle bozze e immagini dell'editor). */
+    public function sitoNotizie(): bool
+    {
+        return $this->partePubblica('puo_sito_notizie', 'sito_notizie');
+    }
+
+    public function sitoContatti(): bool
+    {
+        return $this->partePubblica('puo_sito_contatti', 'sito_contatti');
+    }
+
+    /** Menu, testata e home (non il backup, che resta degli amministratori). */
+    public function sitoMenu(): bool
+    {
+        return $this->partePubblica('puo_sito_menu', 'sito_menu');
+    }
+
+    /** I riquadri dell'area personale. */
+    public function sitoArea(): bool
+    {
+        return $this->partePubblica('puo_sito_area', 'sito_area');
+    }
+
+    private function partePubblica(string $chiave, string $funzione): bool
+    {
+        return $this->una($chiave, fn (): bool => $this->eAmministratore() || $this->haFunzione('modulo_sito') || $this->haFunzione($funzione));
     }
 
     /** Le persone dell'ufficio fisso «Assistenza» e gli amministratori rispondono alle chat. */

@@ -574,3 +574,17 @@ input.sc-manca { border-color: var(--bs-danger, #b02a37); }
 .nr-barra { height: 10px; background: #e2e8f0; border-radius: 6px; overflow: hidden; min-width: 120px; }
 .nr-barra > span { display: block; height: 100%; background: var(--dibest-rosso); }
 [data-bs-theme="dark"] .nr-barra { background-color: var(--dibest-neutro-sfondo); }
+
+/* ── Persone e permessi › Chi gestisce cosa (admin/gestori.php) ── */
+.pn-gst-modulo { border-left: 4px solid var(--mc); }
+.pn-gst-scelto { outline: 2px solid var(--mc); }
+/* le caselle non spuntate si devono vedere, in chiaro e in scuro */
+.pn-gst-modulo .form-check-input:not(:checked), [data-bs-theme="dark"] .pn-gst-modulo .form-check-input:not(:checked) { border: 1px solid var(--dibest-testo-secondario); }
+.pn-gst-nome { min-width: 18rem; }
+.pn-gst-elenco { max-height: 16rem; overflow: auto; }
+.pn-gst-salva { position: sticky; bottom: 0; z-index: 5; margin-top: 1rem; padding: .75rem 1rem; background: var(--dibest-sfondo-scheda); border: 1px solid var(--dibest-bordo-scheda); border-radius: 12px; }
+/* «Solo una parte» e le email compaiono secondo la scelta; senza :has() resta tutto visibile */
+@supports selector(:has(a)) {
+    .pn-gst-area:not(:has(.pn-gst-parte:checked)) .pn-gst-parte-corpo { display: none; }
+    .pn-gst-area:not(:has(.pn-gst-tutta:checked, .pn-gst-parte:checked)) .pn-gst-email { display: none; }
+}

@@ -22,15 +22,18 @@ $funzioni_modulo = [
     'fsl'          => $schede_da_menu('fsl'),
     'calendari'    => [],
     // Referenti dei consigli: solo le sedute; Tutorato a chi ha il compito «Bandi» (o gestisce tutta la Didattica)
-    'didattica'    => ($puo_didattica || $puo_conv_tesi || $puo_assistenza) ? array_values(array_filter([
+    'didattica'    => ($puo_didattica || $puo_conv_tesi || $puo_assistenza || $puo_tutorato || $puo_tirocini || $puo_tir_motorie) ? array_values(array_filter([
         $puo_assistenza ? ['Assistenza', 'Le chat di studenti, personale e utenti esterni: da prendere, in carico a te, chiuse', 'fa-headset', 'assistenza.php'] : null,
         $puo_assistenza ? ['Domande e risposte', 'Le domande frequenti del sito e le risposte dell’assistente virtuale: argomenti, pubblico, link, allegati e domande a cui non ha saputo rispondere', 'fa-robot', 'didacticus.php'] : null,
-        $puo_didattica_tutto ? ['Pratiche degli studenti', 'Moduli online, pratiche con stato, istruttoria e messaggi', 'fa-inbox', 'didattica.php?tab=pratiche'] : null,
-        $puo_didattica ? ['Sedute e verbali', 'Consigli dei corsi di studio, presenze, convalide e piani di studio, verbale in Word ed Excel', 'fa-gavel', 'didattica.php?tab=sedute'] : null,
-        $puo_didattica_tutto ? ['Moduli e documenti', 'Modulistica: documenti da scaricare e moduli online guidati', 'fa-file-lines', 'didattica.php?tab=moduli'] : null,
+        $puo_did_pratiche ? ['Pratiche degli studenti', 'Moduli online, pratiche con stato, istruttoria e messaggi', 'fa-inbox', 'didattica.php?tab=pratiche'] : null,
+        $puo_did_sedute ? ['Sedute e verbali', 'Consigli dei corsi di studio, presenze, convalide e piani di studio, verbale in Word ed Excel', 'fa-gavel', 'didattica.php?tab=sedute'] : null,
+        $puo_did_pratiche ? ['Moduli e documenti', 'Modulistica: documenti da scaricare e moduli online guidati', 'fa-file-lines', 'didattica.php?tab=moduli'] : null,
         $puo_didattica_tutto ? ['Ricevimento', 'Sportello a appuntamenti dell’Ufficio didattico', 'fa-user-clock', 'didattica.php?tab=ufficio'] : null,
         $puo_conv_tesi ? ['Convenzioni di tesi', 'Convenzioni con enti e aziende per svolgere la tesi: modifiche agli articoli, protocollo, firma del Direttore, archivio ed elenco pubblico', 'fa-handshake', 'convenzioni_tesi.php'] : null,
         $puo_tutorato ? ['Tutorato · lettere di incarico', 'Bandi e lettere dei vincitori: conferma con SPID/CIE, firme PAdES del docente e del direttore, protocollo', 'fa-user-graduate', 'tutorato.php'] : null,
+        // chi ha tutta la Didattica li apre dal menu; qui servono a chi ha solo quella parte
+        $puo_tirocini && !$puo_didattica_tutto ? ['Tirocini', 'I posti dove si svolgono i tirocini curriculari: aziende e laboratori', 'fa-briefcase', 'tirocini.php'] : null,
+        $puo_tir_motorie && !$puo_didattica_tutto ? ['Tirocini Scienze motorie', 'Posti per azienda e tirocini in corso di Scienze motorie', 'fa-person-running', 'tirocini_motorie.php'] : null,
     ])) : [],
     // Persone e permessi, Sito pubblico e Sistema: le schede vengono dalle voci di MenuModuli (stesso permesso del menu)
     'persone'      => $schede_da_menu('persone'),
@@ -62,7 +65,7 @@ try {
     $sicuro = function (string $nome, callable $f) {
         try { $f(); } catch (\Throwable $e) { error_log("Scrivania, cose da fare ($nome): " . $e->getMessage()); }
     };
-    if ($puo_didattica_tutto) $sicuro('pratiche', function () use (&$cose, $cdf) {
+    if ($puo_did_pratiche) $sicuro('pratiche', function () use (&$cose, $cdf) {
         $sm = $cdf->praticheDaSmistare();
         if ($sm['n'] > 0) $cose[] = ['didattica', $sm['n'], $sm['n'] === 1 ? 'Pratica da assegnare' : 'Pratiche da assegnare',
             'Didattica · ' . ($sm['giorni'] >= 3 ? 'la più vecchia aspetta da ' . $sm['giorni'] . ' giorni' : 'arrivate da poco'), 'didattica.php?tab=pratiche&carico=smistare', $sm['giorni'] >= 7];
@@ -76,7 +79,7 @@ try {
         $n_ct = \App\Core\App::per($conn)->get(\App\ConvenzioniTesi\ServizioConvenzioniTesi::class)->daFare();
         if ($n_ct > 0) $cose[] = ['didattica', $n_ct, $n_ct === 1 ? 'Convenzione di tesi da seguire' : 'Convenzioni di tesi da seguire', 'Didattica · modifiche agli articoli e protocollo', 'convenzioni_tesi.php', false];
     });
-    if ($puo_didattica) $sicuro('verbali', function () use (&$cose, $cdf, $puo_didattica_tutto, $consigli_referente) {
+    if ($puo_did_sedute) $sicuro('verbali', function () use (&$cose, $cdf, $puo_didattica_tutto, $consigli_referente) {
         $vf = $cdf->verbaliInFirma($puo_didattica_tutto ? null : $consigli_referente);
         if ($vf > 0) $cose[] = ['didattica', $vf, $vf === 1 ? 'Verbale in attesa di firma' : 'Verbali in attesa di firma', 'Didattica · sedute dei consigli', 'didattica.php?tab=sedute', false];
     });
@@ -92,8 +95,8 @@ try {
         if ($pb['da_completare'] > 0) $cose[] = ['amministrazione', $pb['da_completare'], $pb['da_completare'] === 1 ? 'Riga del file Excel da completare' : 'Righe del file Excel da completare',
             'Amministrazione · richieste di pubblicazione con colonne ancora vuote', 'pubblicazioni.php?vista=monitoraggio', false];
     });
-    // SOS aule · «non risolte» ferme da più di un giorno (solo chi può tutto nell'Amministrazione)
-    if ($puo_amministrazione) $sicuro('sos aule', function () use (&$cose, $conn) {
+    // SOS aule · «non risolte» ferme da più di un giorno (solo chi può aprire SOS aule)
+    if ($puo_amm_sos) $sicuro('sos aule', function () use (&$cose, $conn) {
         $n_sos = \App\Core\App::per($conn)->get(\App\Amministrazione\CoseDaFareAmministrazione::class)->sosFerme();
         if ($n_sos > 0) $cose[] = ['amministrazione', $n_sos, $n_sos === 1 ? 'Segnalazione SOS non risolta' : 'Segnalazioni SOS non risolte', 'Amministrazione · SOS aule: ferme da più di un giorno', 'sos_aule.php?scheda=registro&stato=non_risolta&dal=&al=', true];
     });
@@ -179,8 +182,8 @@ $nome_u = trim((string)($utente_admin['nome'] ?? ''));
 // «Cosa vuoi fare?»: i pulsanti grandi per le cose più comuni, solo quelle che la persona può fare (al massimo sei)
 $azioni_rapide = array_slice(array_values(array_filter([
     $puo_assistenza ? ['Rispondere a una chat', 'Studenti e utenti che hanno scritto', 'fa-comments', 'assistenza.php'] : null,
-    $puo_didattica_tutto ? ['Controllare le pratiche', 'Moduli degli studenti da guardare', 'fa-inbox', 'didattica.php?tab=pratiche'] : null,
-    $is_full_admin ? ['Pubblicare una notizia', 'Titolo, testo e a chi si rivolge', 'fa-bullhorn', 'comunicazioni.php?modifica=0'] : null,
+    $puo_did_pratiche ? ['Controllare le pratiche', 'Moduli degli studenti da guardare', 'fa-inbox', 'didattica.php?tab=pratiche'] : null,
+    $puo_sito_notizie ? ['Pubblicare una notizia', 'Titolo, testo e a chi si rivolge', 'fa-bullhorn', 'comunicazioni.php?modifica=0'] : null,
     $puo_assistenza ? ['Scrivere una risposta frequente', 'Le domande che gli studenti fanno spesso', 'fa-book-open', 'didacticus.php?scheda=voci&voce=nuova'] : null,
     $pagine_disponibili ? ['Vedere gli iscritti', 'Chi si è iscritto agli eventi', 'fa-users', 'iscritti.php'] : null,
     $pagine_disponibili ? ['Creare un evento', 'Seminario, incontro, attività', 'fa-calendar-plus', 'eventi.php'] : null,
@@ -256,7 +259,7 @@ $azioni_rapide = array_slice(array_values(array_filter([
             $compiti_portale = [
                 ['numero' => $n_problemi, 'titolo' => 'Controlli del sito da guardare', 'testo' => 'Qualcosa non va (backup, spazio, pagine): il dettaglio è in Sistema.', 'href' => 'sistema.php?p_id=' . (int)$filtro_p . '#controllo', 'bottone' => 'Apri', 'tono' => 'tuo', 'vuoto' => 'Tutti i controlli sono a posto.'],
                 ['numero' => (int)$em7['ko'], 'titolo' => 'Email non partite', 'testo' => 'Negli ultimi 7 giorni: controlla le impostazioni di invio.', 'href' => 'sistema.php?p_id=' . (int)$filtro_p, 'bottone' => 'Apri', 'tono' => 'tuo', 'vuoto' => 'Tutte le email sono partite.'],
-                ['numero' => $n_pers, 'titolo' => 'Persone non più in anagrafe', 'testo' => 'Gestori o referenti che l\'Ateneo non elenca più: controlla le abilitazioni.', 'href' => 'utenti.php?p_id=' . (int)$filtro_p, 'bottone' => 'Apri', 'tono' => 'tuo', 'vuoto' => 'Nessuna persona da controllare.'],
+                ['numero' => $n_pers, 'titolo' => 'Persone non più in anagrafe', 'testo' => 'Gestori o referenti che l\'Ateneo non elenca più: controlla le abilitazioni.', 'href' => 'gestori.php?p_id=' . (int)$filtro_p, 'bottone' => 'Apri', 'tono' => 'tuo', 'vuoto' => 'Nessuna persona da controllare.'],
                 ['numero' => $senza_dir ? 1 : 0, 'titolo' => 'Direttore da indicare', 'testo' => 'Serve per le firme delle convenzioni e delle pratiche.', 'href' => 'uffici.php?u=direzione&p_id=' . (int)$filtro_p, 'bottone' => 'Indicalo', 'tono' => 'tuo', 'vuoto' => 'Il Direttore è indicato.'],
             ];
             // I primi due riguardano il sistema, gli altri due le persone

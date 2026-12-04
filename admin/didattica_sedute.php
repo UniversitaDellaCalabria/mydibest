@@ -758,7 +758,7 @@ if ($fase === 'azioni') {
                     <h6 class="fw-bold mb-0"><i class="fa fa-folder-open me-1 text-primary" aria-hidden="true"></i>Pratiche in seduta (<?php echo count($pr_sel); ?>)</h6>
                     <?php if ($con_esito): ?><a class="btn btn-sm btn-outline-success fw-bold ms-auto" href="#ps-esiti">Passo successivo: esiti agli studenti <i class="fa fa-arrow-right ms-1" aria-hidden="true"></i></a><?php endif; ?>
                 </div>
-                <?php if (!$pr_sel): ?><p class="small text-muted mb-0">Nessuna: aggiungile dall'elenco a destra<?php echo $solo_ref ? '' : ' o dalla scheda Pratiche'; ?>.</p><?php endif; ?>
+                <?php if (!$pr_sel): ?><p class="small text-muted mb-0">Nessuna: aggiungile dall'elenco a destra<?php echo $vede_pratiche ? ' o dalla scheda Pratiche' : ''; ?>.</p><?php endif; ?>
                 <?php $mod_corr = null; foreach ($pr_sel as $x):
                     if ($mod_corr !== $x['modulo_titolo']): $mod_corr = $x['modulo_titolo']; ?><div class="small fw-bold text-secondary text-uppercase mt-3 ui-fs-80"><?php echo $h($mod_corr); ?></div><?php endif;
                     $m_x = ['verbale_json' => $x['verbale_json']]; $tipo_d = decisione_modulo($m_x); $campi_x = campi_modulo($x['campi_json']);
@@ -776,7 +776,7 @@ if ($fase === 'azioni') {
                                     <dd class="col-sm-8"><?php if (!empty($r['file'])): ?><a href="../allegato_pratica.php?p=<?php echo (int)$x['id']; ?>&amp;r=<?php echo $i; ?>"><i class="fa fa-paperclip me-1" aria-hidden="true"></i><?php echo $h($r['nome_file']); ?></a><?php else: echo html_risposta_pratica($r); endif; ?></dd>
                                 <?php endforeach; ?>
                             </dl>
-                            <?php if (!$solo_ref): ?><p class="small mb-2"><a href="<?php echo $base; ?>&amp;tab=pratiche&amp;id=<?php echo (int)$x['id']; ?>">Apri la pratica completa</a></p><?php endif; ?>
+                            <?php if ($vede_pratiche): ?><p class="small mb-2"><a href="<?php echo $base; ?>&amp;tab=pratiche&amp;id=<?php echo (int)$x['id']; ?>">Apri la pratica completa</a></p><?php endif; ?>
                             <form method="POST" class="bg-light rounded p-2 dd-dec" data-tipo="<?php echo $h($tipo_d); ?>"><?php csrf_field(); ?><input type="hidden" name="pratica_id" value="<?php echo (int)$x['id']; ?>">
                                 <div class="d-flex flex-wrap gap-3 small mb-2"><span class="fw-bold">Esito in seduta:</span>
                                     <?php foreach (ESITI_SEDUTA as $k => [$n]): ?><label class="form-check m-0"><input class="form-check-input" type="radio" name="esito_seduta" value="<?php echo $k; ?>"<?php echo ($x['esito_seduta'] ?? '') === $k ? ' checked' : ''; ?>> <?php echo $h($n); ?></label><?php endforeach; ?>
@@ -965,7 +965,7 @@ if ($fase === 'azioni') {
         <h2 class="h5 fw-bold mb-0"><i class="fa fa-landmark me-1 ui-c-pn-mod" aria-hidden="true"></i>Consigli dei corsi di studio</h2>
         <?php if (!$solo_ref && $consigli_vis): ?><span class="ms-auto"><?php echo pn_menu_riga([pn_voce_link($base . '&tab=sedute&consiglio=0', 'Nuovo consiglio', 'fa-plus')]); ?></span><?php endif; ?>
     </div>
-    <p class="small text-secondary mb-2"><?php echo $solo_ref ? 'Sei referente di questi consigli: inserisci i componenti una volta sola, crea le sedute, segna le presenze e decidi sulle pratiche.' : "L'Ufficio didattico sceglie i referenti di ogni consiglio; i referenti inseriscono i componenti e gestiscono le sedute."; ?></p>
+    <p class="small text-secondary mb-2"><?php echo $solo_ref ? ($tutte_le_sedute ? 'Segui tutti i consigli dei corsi di studio' : 'Sei referente di questi consigli') . ': inserisci i componenti una volta sola, crea le sedute, segna le presenze e decidi sulle pratiche.' : "L'Ufficio didattico sceglie i referenti di ogni consiglio; i referenti inseriscono i componenti e gestiscono le sedute."; ?></p>
     <div class="row g-3 mb-4">
     <?php foreach ($consigli_vis as $k => $c):
         $nr = count(persone_consiglio($conn, $k, 'referente')); $nc = count(persone_consiglio($conn, $k));
@@ -988,9 +988,11 @@ if ($fase === 'azioni') {
             </div></div>
         </div>
     <?php endforeach; ?>
-    <?php if (!$consigli_vis): ?><div class="col-12"><?php echo $solo_ref
+    <?php if (!$consigli_vis): ?><div class="col-12"><?php echo $solo_ref && $tutte_le_sedute
+        ? ui_vuoto('fa-landmark', 'Non ci sono ancora consigli', "Quando l'Ufficio didattico crea un consiglio, lo trovi qui con le sue sedute.")
+        : ($solo_ref
         ? ui_vuoto('fa-landmark', 'Non sei ancora referente di nessun consiglio', "Quando l'Ufficio didattico ti sceglie come referente di un consiglio, lo trovi qui con le sue sedute.")
-        : ui_vuoto('fa-landmark', 'Non ci sono ancora consigli', 'Crea il primo consiglio, poi aggiungi i componenti e fissa le sedute.', $base . '&tab=sedute&consiglio=0', 'Crea il primo consiglio'); ?></div><?php endif; ?>
+        : ui_vuoto('fa-landmark', 'Non ci sono ancora consigli', 'Crea il primo consiglio, poi aggiungi i componenti e fissa le sedute.', $base . '&tab=sedute&consiglio=0', 'Crea il primo consiglio')); ?></div><?php endif; ?>
     </div>
 
     <div class="d-flex flex-wrap gap-2 align-items-center mb-2" id="sedute-elenco">

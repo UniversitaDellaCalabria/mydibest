@@ -3,7 +3,7 @@
 ini_set('display_errors', 0);
 
 require_once '../config.php';
-require_once '../src/bootstrap.php'; // solo le classi: questo endpoint leggero non carica functions.php
+require_once '../functions.php'; // servono le classi e le costanti del portale (TIPI_AREA): con le sole classi chi non è amministratore riceveva 500
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');

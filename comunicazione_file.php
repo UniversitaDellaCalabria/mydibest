@@ -1,6 +1,6 @@
 <?php
 // comunicazione_file.php - Gli allegati delle comunicazioni (?c=ID&i=posizione). I file stanno in uploads/comunicazioni/, chiusa al web: si scaricano solo da qui,
-// e solo se la comunicazione è visibile ai visitatori (o, per l'anteprima, all'amministratore).
+// e solo se la comunicazione è visibile ai visitatori (o, per l'anteprima, a chi scrive le notizie).
 define('PAGINA_SENZA_SSO', true);
 require_once 'config.php';
 require_once 'functions.php';
@@ -22,7 +22,7 @@ $id = (int)($_GET['c'] ?? 0);
 $c = $rep->visibilePerId($id);
 if (!$c && !empty($_GET['anteprima']) && !empty($_SESSION['utente_id'])) {
     $u = $app->get(\App\Auth\UtenteRepository::class)->perId((int)$_SESSION['utente_id']);
-    if ($u && ((int)$u['ruolo_id'] === 1 || in_array('1', array_filter(explode(',', (string)($u['ruoli_secondari'] ?? ''))), true))) { $c = $rep->perId($id); }
+    if ($u && $app->get(\App\Auth\PermessiFabbrica::class)->per($u)->sitoNotizie()) { $c = $rep->perId($id); }
 }
 if (!$c) $non_trovato();
 $a = \App\Assistenza\Didacticus\VociRepository::allegati($c)[(int)($_GET['i'] ?? -1)] ?? null;

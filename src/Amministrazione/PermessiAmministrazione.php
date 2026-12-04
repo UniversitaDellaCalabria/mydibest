@@ -14,9 +14,11 @@ use App\Auth\Pubblico;
  * - puoTutto: gli amministratori e chi ha l'abilitazione «Modulo Amministrazione» (tutto il modulo: modulistica, impostazioni, richieste);
  * - puoPubblicazioni: chi può tutto e chi ha solo «Amministrazione · Richieste di pubblicazione» (abilitazione parziale, quella che
  *   esisteva già quando le richieste erano un modulo a sé);
- * - puoEntrare: chi ha almeno una delle due;
+ * - puoModulistica: chi può tutto e chi ha solo «Amministrazione · Modulistica» (i documenti e le procedure del personale);
+ * - puoSos: chi può tutto e chi ha solo «Amministrazione · SOS aule»;
+ * - puoEntrare: chi ha almeno una di queste;
  * - puoScheda: le schede di amministrazione.php. «home» (Cosa devo fare) si apre a chi può entrare, ma ci vede solo le voci delle
- *   richieste di pubblicazione; tutte le altre schede (le prossime) sono solo per chi può tutto.
+ *   sue parti; «modulistica» a chi può la modulistica; tutte le altre schede sono solo per chi può tutto.
  *
  * Le abilitazioni sono perimetri «modulo_…» con pagina_id 0 (come gli altri moduli, ServizioAbilitazioni::haModulo): lo stesso nome
  * legato a un'area non vale. valuta() è la regola vera, senza database: si prova da sola.
@@ -27,6 +29,10 @@ final class PermessiAmministrazione
     public const MODULO = 'modulo_amministrazione';
     /** L'abilitazione parziale: solo le richieste di pubblicazione. */
     public const MODULO_PUBBLICAZIONI = 'modulo_pubblicazioni';
+    /** L'abilitazione parziale: solo la Modulistica amministrativa. */
+    public const MODULISTICA = 'amm_modulistica';
+    /** L'abilitazione parziale: solo SOS aule. */
+    public const SOS = 'amm_sos';
     /** Le schede di amministrazione.php aperte anche a chi ha solo le richieste di pubblicazione. */
     public const SCHEDE_PARZIALE = ['home'];
 
@@ -46,12 +52,22 @@ final class PermessiAmministrazione
         return $this->calcola($utente)['pubblicazioni'];
     }
 
-    /** Entra nel modulo (almeno una delle due abilitazioni). @param array<string, mixed>|null $utente */
+    /** La Modulistica amministrativa: chi può tutto e chi ha la sola abilitazione parziale. @param array<string, mixed>|null $utente */
+    public function puoModulistica(?array $utente): bool
+    {
+        return $this->calcola($utente)['modulistica'];
+    }
+
+    /** SOS aule (la configurazione nel pannello): chi può tutto e chi ha la sola abilitazione parziale. @param array<string, mixed>|null $utente */
+    public function puoSos(?array $utente): bool
+    {
+        return $this->calcola($utente)['sos'];
+    }
+
+    /** Entra nel modulo (almeno una delle abilitazioni). @param array<string, mixed>|null $utente */
     public function puoEntrare(?array $utente): bool
     {
-        $x = $this->calcola($utente);
-
-        return $x['tutto'] || $x['pubblicazioni'];
+        return in_array(true, $this->calcola($utente), true);
     }
 
     /**
@@ -61,7 +77,11 @@ final class PermessiAmministrazione
      */
     public function puoScheda(?array $utente, string $scheda): bool
     {
-        return in_array($scheda, self::SCHEDE_PARZIALE, true) ? $this->puoEntrare($utente) : $this->puoTutto($utente);
+        if (in_array($scheda, self::SCHEDE_PARZIALE, true)) {
+            return $this->puoEntrare($utente);
+        }
+
+        return $scheda === 'modulistica' ? $this->puoModulistica($utente) : $this->puoTutto($utente);
     }
 
     /**
@@ -69,27 +89,34 @@ final class PermessiAmministrazione
      *
      * @param array<string, mixed>|null $utente la riga di utenti
      * @param list<array{tipo: string, pagina_id: int}> $ambiti i perimetri dell'utente (AbilitazioniRepository::ambitiDi)
-     * @return array{tutto: bool, pubblicazioni: bool}
+     * @return array{tutto: bool, pubblicazioni: bool, modulistica: bool, sos: bool}
      */
     public static function valuta(?array $utente, array $ambiti): array
     {
         if ($utente === null || empty($utente['id'])) {
-            return ['tutto' => false, 'pubblicazioni' => false];
+            return self::niente();
         }
         $tutto = self::eAmministratore($utente);
-        $pubblicazioni = false;
+        $interi = []; // i perimetri «interi» (pagina_id 0) che la persona ha
         foreach ($ambiti as $a) {
-            if ($a['pagina_id'] !== 0) {
-                continue;
-            }
-            if ($a['tipo'] === self::MODULO) {
-                $tutto = true;
-            } elseif ($a['tipo'] === self::MODULO_PUBBLICAZIONI) {
-                $pubblicazioni = true;
+            if ($a['pagina_id'] === 0) {
+                $interi[$a['tipo']] = true;
             }
         }
+        $tutto = $tutto || isset($interi[self::MODULO]);
 
-        return ['tutto' => $tutto, 'pubblicazioni' => $tutto || $pubblicazioni];
+        return [
+            'tutto' => $tutto,
+            'pubblicazioni' => $tutto || isset($interi[self::MODULO_PUBBLICAZIONI]),
+            'modulistica' => $tutto || isset($interi[self::MODULISTICA]),
+            'sos' => $tutto || isset($interi[self::SOS]),
+        ];
+    }
+
+    /** @return array{tutto: bool, pubblicazioni: bool, modulistica: bool, sos: bool} */
+    private static function niente(): array
+    {
+        return ['tutto' => false, 'pubblicazioni' => false, 'modulistica' => false, 'sos' => false];
     }
 
     /** @param array<string, mixed> $utente */
@@ -101,12 +128,12 @@ final class PermessiAmministrazione
 
     /**
      * @param array<string, mixed>|null $utente
-     * @return array{tutto: bool, pubblicazioni: bool}
+     * @return array{tutto: bool, pubblicazioni: bool, modulistica: bool, sos: bool}
      */
     private function calcola(?array $utente): array
     {
         if ($utente === null || empty($utente['id'])) {
-            return ['tutto' => false, 'pubblicazioni' => false];
+            return self::niente();
         }
         // Gli amministratori hanno già tutto: niente interrogazione del database
         $ambiti = self::eAmministratore($utente) ? [] : $this->abilitazioni->ambitiDi((int) $utente['id']);

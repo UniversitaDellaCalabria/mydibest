@@ -2,8 +2,13 @@
 // testata.php - Personalizzazione Testata, Logo e Firma Attestati
 require_once 'admin_header.php';
 
-// Controllo Permessi RBAC
-if (!$is_full_admin) nega_accesso_pannello("Accesso negato. Questa sezione è riservata agli amministratori globali.");
+// Controllo Permessi RBAC (vale anche per i POST): amministratori, «Modulo Sito pubblico» o «Menu, testata e home».
+// L'organizzazione proposta e il Backup restano degli amministratori.
+if (!$puo_sito_menu) nega_accesso_pannello("Accesso negato. Questa sezione è riservata a chi cura menu, testata e home del sito.");
+
+// L'annuncio della home è l'unico testo stampato come HTML (index.php): chi non è amministratore non può farci girare codice nel browser di un
+// amministratore, quindi ciò che cambia passa dalla lista ammessa. Gli altri testi di testata e piè di pagina escono già con l'escape.
+$ripulito = static fn (string $nuovo, string $prima): string => $is_full_admin || $nuovo === $prima ? $nuovo : \App\Portale\TestoSemplice::ripulisci($nuovo);
 
 function admin_redirect($url) {
     vai_a($url);
@@ -64,7 +69,7 @@ if (isset($_POST['save_widgets_home'])) {
     // Normalizza (valori ammessi, ordine valido) prima di salvare
     $widgets_arr = get_widgets_home(['widgets_home' => json_encode($widgets_arr)]);
     $wj  = json_encode($widgets_arr);
-    $ann = trim($_POST['annuncio_home'] ?? '');
+    $ann = $ripulito(trim($_POST['annuncio_home'] ?? ''), trim((string)($cfg_p['annuncio_home'] ?? '')));
     $ann_col = preg_replace('/[^a-z]/', '', $_POST['annuncio_colore'] ?? 'info');
     \App\Core\App::get(\App\Portale\ConfigurazioneRepository::class)->salvaHome((string)$wj, $ann, (string)$ann_col);
     if (function_exists('invalidate_configurazione_portale_cache')) invalidate_configurazione_portale_cache();
@@ -80,8 +85,10 @@ if (isset($_POST['add_slide'])) {
         $fn = secure_upload($_FILES['slide_img'], $upload_dir, ['jpg','jpeg','png','gif','webp'], ['image/jpeg','image/png','image/gif','image/webp']);
         if ($fn) {
             \App\Core\App::get(\App\Infrastructure\Storage\Immagini::class)->riduci($upload_dir . $fn); // foto più leggere: la home le carica tutte
-            \App\Core\App::get(\App\Portale\ConfigurazioneRepository::class)->aggiungiSlide('uploads/slide_home/' . $fn, trim($_POST['slide_titolo'] ?? ''), trim($_POST['slide_sottotitolo'] ?? ''), trim($_POST['slide_link'] ?? ''));
-            flash_set("Slide aggiunta!");
+            $link_slide = trim($_POST['slide_link'] ?? '');
+            $link_tolto = !$is_full_admin && !\App\Portale\TestoSemplice::indirizzoSicuro($link_slide);
+            \App\Core\App::get(\App\Portale\ConfigurazioneRepository::class)->aggiungiSlide('uploads/slide_home/' . $fn, trim($_POST['slide_titolo'] ?? ''), trim($_POST['slide_sottotitolo'] ?? ''), $link_tolto ? '' : $link_slide);
+            flash_set($link_tolto ? "Slide aggiunta senza il link: l'indirizzo non è ammesso." : "Slide aggiunta!", $link_tolto ? 'warning' : 'success');
         } else {
             flash_set("Errore upload immagine.", 'danger');
         }
@@ -157,6 +164,11 @@ if (isset($_POST['save_portal_header'])) {
     } else {
         flash_set("Il link alla dichiarazione di accessibilità non è un indirizzo valido (deve cominciare con https://): non l'ho salvato.", 'warning');
     }
+    if (!$is_full_admin) {
+        // i due colori finiscono nello stile della pagina: solo colori veri
+        $testi_testata['colore_menu_bg'] = colore_valido($testi_testata['colore_menu_bg'], colore_valido($cfg_p['colore_menu_bg'] ?? '', '#ffffff'));
+        $testi_testata['colore_menu_testo'] = colore_valido($testi_testata['colore_menu_testo'], colore_valido($cfg_p['colore_menu_testo'] ?? '', '#334155'));
+    }
     $immagini_testata = [];
     $upload_dir = dirname(__DIR__) . '/uploads/';
     if (isset($_FILES['logo_file'])) {
@@ -193,7 +205,7 @@ if (isset($_POST['save_portal_header'])) {
 <!-- FRONT-END DELLA PAGINA -->
 <?php
 $_st = $_GET['sezione'] ?? 'testata';
-$_tmap = ['testata'=>'','slideshow'=>'','widgets'=>'','backup'=>''];
+$_tmap = ['testata'=>'','slideshow'=>'','widgets'=>''] + ($is_full_admin ? ['backup'=>''] : []); // il Backup è solo degli amministratori
 $_tmap[array_key_exists($_st, $_tmap) ? $_st : 'testata'] = 'active show';
 ?>
 <div class="d-flex align-items-center mb-3 gap-2">
@@ -204,7 +216,7 @@ $_tmap[array_key_exists($_st, $_tmap) ? $_st : 'testata'] = 'active show';
     <li class="nav-item"><a class="nav-link <?php echo strpos($_tmap['testata'],'active')!==false?'active':''; ?>" data-bs-toggle="tab" href="#tab-testata" role="tab"><i class="fa fa-heading me-1"></i>Testata &amp; Footer</a></li>
     <li class="nav-item"><a class="nav-link <?php echo strpos($_tmap['slideshow'],'active')!==false?'active':''; ?>" data-bs-toggle="tab" href="#tab-slideshow" role="tab"><i class="fa fa-images me-1"></i>Slideshow</a></li>
     <li class="nav-item"><a class="nav-link <?php echo strpos($_tmap['widgets'],'active')!==false?'active':''; ?>" data-bs-toggle="tab" href="#tab-widgets" role="tab"><i class="fa fa-puzzle-piece me-1"></i>Widget Home</a></li>
-    <li class="nav-item"><a class="nav-link <?php echo strpos($_tmap['backup'],'active')!==false?'active':''; ?>" data-bs-toggle="tab" href="#tab-backup" role="tab"><i class="fa fa-database me-1"></i>Backup</a></li>
+    <?php if ($is_full_admin): ?><li class="nav-item"><a class="nav-link <?php echo strpos($_tmap['backup'],'active')!==false?'active':''; ?>" data-bs-toggle="tab" href="#tab-backup" role="tab"><i class="fa fa-database me-1"></i>Backup</a></li><?php endif; ?>
 </ul>
 
 <div class="tab-content border border-top-0 rounded-bottom bg-white shadow-sm p-4">
@@ -611,6 +623,7 @@ if (window.Sortable) {
 </div><!-- /tab-widgets -->
 
 <!-- ===== TAB: BACKUP ===== -->
+<?php if ($is_full_admin): // l'elenco dei file di backup e l'avvio sono solo degli amministratori ?>
 <div class="tab-pane fade <?php echo $_tmap['backup']; ?>" id="tab-backup" role="tabpanel">
     <h5 class="fw-bold text-danger border-bottom pb-2 mb-4"><i class="fa fa-database me-2"></i>Backup Automatico</h5>
     <p class="text-secondary small mb-3">
@@ -658,6 +671,7 @@ if (window.Sortable) {
     }
     ?>
 </div><!-- /tab-backup -->
+<?php endif; ?>
 
 </div><!-- /tab-content -->
 

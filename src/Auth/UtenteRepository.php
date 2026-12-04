@@ -189,6 +189,98 @@ final class UtenteRepository
         return $this->db->riga("SELECT id FROM utenti WHERE LOWER(email) = ? OR (? <> '' AND persona_id = ?) ORDER BY ultimo_accesso DESC LIMIT 1", [$email, $personaId, $personaId]);
     }
 
+    /**
+     * L'account di una persona dell'anagrafe, per dare permessi: quello collegato a lei (persona_id) oppure quello con la sua email VERIFICATA.
+     * A differenza di perEmailOPersona() un'email scritta a mano e mai confermata non basta: chi si scrive l'email di un collega non è il collega.
+     *
+     * @return array<string, mixed>|null riga completa
+     */
+    public function perPersonaOEmailVerificata(string $personaId, string $email): ?array
+    {
+        if ($personaId !== '') {
+            $u = $this->db->riga('SELECT * FROM utenti WHERE persona_id = ? ORDER BY ultimo_accesso DESC, id DESC LIMIT 1', [$personaId]);
+            if ($u !== null) {
+                return $u;
+            }
+        }
+        $email = strtolower(trim($email));
+        if ($email === '') {
+            return null;
+        }
+        foreach ($this->db->righe('SELECT * FROM utenti WHERE LOWER(TRIM(email)) = ? ORDER BY ultimo_accesso DESC, id DESC', [$email]) as $u) {
+            if (self::emailVerificata($u) === $email) {
+                return $u;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Account del portale in cui ogni parola cercata compare nel nome, nel cognome o nell'email.
+     *
+     * @return list<array<string, mixed>> righe complete, in ordine di cognome e nome
+     */
+    public function cercaPerNomeOEmail(string $testo, int $limite = 25): array
+    {
+        $parole = array_slice(array_values(array_filter(preg_split('/\s+/u', trim($testo)) ?: [], static fn (string $p): bool => mb_strlen($p) >= 2)), 0, 5);
+        if ($parole === []) {
+            return [];
+        }
+        $dove = [];
+        $par = [];
+        foreach ($parole as $p) {
+            $dove[] = '(nome LIKE ? OR cognome LIKE ? OR email LIKE ?)';
+            $like = '%' . addcslashes($p, '%_\\') . '%';
+            array_push($par, $like, $like, $like);
+        }
+
+        return $this->db->righe('SELECT * FROM utenti WHERE ' . implode(' AND ', $dove) . ' ORDER BY cognome, nome LIMIT ' . max(1, $limite), $par);
+    }
+
+    /**
+     * Gli account che hanno una di queste persone dell'anagrafe o una di queste email (anche non verificata: chi usa il risultato lo controlla).
+     *
+     * @param list<string> $personaIds
+     * @param list<string> $email
+     * @return list<array<string, mixed>> righe complete
+     */
+    public function conPersonaOEmail(array $personaIds, array $email): array
+    {
+        $personaIds = array_values(array_unique(array_filter($personaIds, static fn (string $x): bool => $x !== '')));
+        $email = array_values(array_unique(array_filter(array_map(static fn (string $x): string => strtolower(trim($x)), $email), static fn (string $x): bool => $x !== '')));
+        $dove = [];
+        if ($personaIds !== []) {
+            $dove[] = 'persona_id IN (' . implode(',', array_fill(0, count($personaIds), '?')) . ')';
+        }
+        if ($email !== []) {
+            $dove[] = 'LOWER(TRIM(email)) IN (' . implode(',', array_fill(0, count($email), '?')) . ')';
+        }
+
+        return $dove === [] ? [] : $this->db->righe('SELECT * FROM utenti WHERE ' . implode(' OR ', $dove), array_merge($personaIds, $email));
+    }
+
+    /** @param list<int> $ids @return array<int, array<string, mixed>> righe complete per id */
+    public function perIds(array $ids): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $ids), static fn (int $i): bool => $i > 0)));
+        if ($ids === []) {
+            return [];
+        }
+        $out = [];
+        foreach ($this->db->righe('SELECT * FROM utenti WHERE id IN (' . implode(',', $ids) . ')') as $u) {
+            $out[(int) $u['id']] = $u;
+        }
+
+        return $out;
+    }
+
+    /** @return list<array<string, mixed>> gli amministratori del portale (ruolo principale o secondario 1), in ordine di cognome e nome */
+    public function amministratori(): array
+    {
+        return $this->db->righe("SELECT * FROM utenti WHERE ruolo_id = 1 OR FIND_IN_SET('1', ruoli_secondari) > 0 ORDER BY cognome, nome");
+    }
+
     /** @return string|null email dell'utente (null se non esiste) */
     public function emailDiUtente(int $id): ?string
     {

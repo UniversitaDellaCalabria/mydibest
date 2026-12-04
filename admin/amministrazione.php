@@ -1,12 +1,12 @@
 <?php
 // amministrazione.php - Modulo Amministrazione: modulistica amministrativa e procedure online del personale. Contiene «Cosa devo fare»
-// (la prima schermata), la scheda «Modulistica» (solo per chi può tutto) e, nel menu a sinistra, le Richieste di pubblicazione (pubblicazioni.php, che
+// (la prima schermata), la scheda «Modulistica» (per chi può la modulistica) e, nel menu a sinistra, le Richieste di pubblicazione (pubblicazioni.php, che
 // resta dov'è: i link delle email già partite continuano a funzionare), la scheda «Impostazioni» (solo per chi può tutto: la Richiesta di pubblicazione) e la scheda
 // «Campi e colonne» (solo per chi può tutto: i campi del modulo e le colonne del file Excel della Richiesta di pubblicazione).
 // Le prossime schede si aggiungono a SCHEDE_AMMINISTRAZIONE, ognuna nel suo file
 // admin/amministrazione_<scheda>.php con le sue azioni e la sua pagina; questo file prepara i dati comuni e le include, come didattica.php.
-// Permessi: PermessiAmministrazione (una regola sola). Chi ha solo «Amministrazione · Richieste di pubblicazione» entra, ma apre solo «home»
-// (e lì vede solo le voci delle richieste); le altre schede sono per chi ha tutto il modulo. Controllati a OGNI richiesta, anche GET e POST.
+// Permessi: PermessiAmministrazione (una regola sola). Chi ha una sola parte del modulo (richieste, modulistica, SOS aule) entra in «home»
+// e lì vede le voci della sua parte; «Modulistica» è di chi può la modulistica, le altre schede di chi ha tutto il modulo. Controllati a OGNI richiesta, anche GET e POST.
 require_once 'admin_header.php';
 define('AMMINISTRAZIONE_PANNELLO', true);
 const SCHEDE_AMMINISTRAZIONE = ['home', 'modulistica', 'impostazioni', 'campi'];

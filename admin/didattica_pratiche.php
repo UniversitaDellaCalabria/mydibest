@@ -210,20 +210,6 @@ if ($fase === 'azioni') {
         flash_set(($n ? "$n pratiche inviate alla segreteria studenti con l'estratto e il verbale della seduta." : "Nessuna pratica inviata.") . ($escluse ? ' Non inviate: ' . implode('; ', $escluse) . '.' : ''), $n ? ($escluse ? 'warning' : 'success') : 'danger');
         admin_redirect((string)($_POST['torna'] ?? "$base&tab=pratiche") . '&r=' . time());
     }
-    if (isset($_POST['assegna_seduta'])) {
-        $ids = $ids_post(); $sed = (int)($_POST['seduta_id'] ?? 0);
-        if ($solo_ref) {
-            // Referente: solo verso le sedute del suo consiglio e solo pratiche libere o già nelle sue sedute
-            if ($sed && !$puo_seduta(seduta_didattica($conn, $sed))) nega_accesso();
-            $mie_s = \App\Core\App::per($conn)->get(\App\Didattica\SedutaRepository::class)->idDeiConsigli($consigli_referente);
-            $ids = array_values(array_filter($ids, function ($i) use ($conn, $mie_s, $sed) { $x = pratica($conn, $i); return $x && ($x['seduta_id'] === null ? $sed > 0 : in_array((int)$x['seduta_id'], array_map('intval', $mie_s), true)); }));
-        }
-        if ($ids && ($sed === 0 || seduta_didattica($conn, $sed))) {
-            \App\Core\App::per($conn)->get(\App\Didattica\SedutaRepository::class)->portaPratiche($ids, $sed);
-            flash_set(count($ids) . ($sed ? " pratiche portate alla seduta." : " pratiche tolte dalla seduta."));
-        } else flash_set("Scegli le pratiche e la seduta.", 'warning');
-        admin_redirect((string)($_POST['torna'] ?? "$base&tab=pratiche") . '&r=' . time());
-    }
 
     return;
 }
@@ -270,9 +256,11 @@ $fase_p = \App\Didattica\FasePratica::di($p, (string)($uff_p['tipo'] ?? ''));
 echo pn_testata($p['modulo_titolo'], 'fa-inbox', trim($p['cognome'] . ' ' . $p['nome']) . ' · ' . $p['codice'] . ' · inviata il ' . date('d/m/Y', strtotime($p['creata_il'])),
     pn_stato($et_p, $tono_p, $ico_p) . ' ' . badge_stato_pratica($p['stato']),
     '<a href="' . $base . '&amp;tab=pratiche" class="text-decoration-none"><i class="fa fa-arrow-left me-1" aria-hidden="true"></i>Tutte le pratiche</a>');
-$sed_url_p = !empty($p['seduta_id']) ? $base . '&tab=sedute&id=' . (int)$p['seduta_id'] : '';
+$sed_url_p = $apre_seduta((int)($p['seduta_id'] ?? 0)) ? $base . '&tab=sedute&id=' . (int)$p['seduta_id'] : '';
+// In seduta, ma chi guarda non la può aprire: al posto del pulsante lo si dice
+$btn_no_sed = !empty($p['seduta_id']) && $sed_url_p === '' ? '<span class="small text-secondary">La decisione la registra chi tiene le sedute</span>' : '';
 $btn_p = fn(string $href, string $t) => '<a href="' . $h($href) . '" class="btn fw-bold ui-bg-pn-mod ui-bc-pn-mod ui-c-pn-mod-testo">' . $t . ' <i class="fa fa-arrow-down ms-1" aria-hidden="true"></i></a>';
-$btn_sed = fn(string $t) => $sed_url_p ? '<a href="' . $h($sed_url_p) . '" class="btn fw-bold ui-bg-pn-mod ui-bc-pn-mod ui-c-pn-mod-testo">' . $t . ' <i class="fa fa-arrow-right ms-1" aria-hidden="true"></i></a>' : '';
+$btn_sed = fn(string $t) => $sed_url_p ? '<a href="' . $h($sed_url_p) . '" class="btn fw-bold ui-bg-pn-mod ui-bc-pn-mod ui-c-pn-mod-testo">' . $t . ' <i class="fa fa-arrow-right ms-1" aria-hidden="true"></i></a>' : $btn_no_sed;
 $mio_ufficio_p = $io_operatore && $uff_p && in_array((int)$uff_p['id'], $io_operatore['_uffici'] ?? [], true);
 $btn_prendi = $mio_ufficio_p ? '<form method="POST" class="m-0">' . (new \App\Auth\Csrf(new \App\Auth\SessioneNativa()))->campo() . '<input type="hidden" name="pratica_id" value="' . (int)$p['id'] . '"><button type="submit" name="prendi_pratica" value="1" class="btn fw-bold ui-bg-pn-mod ui-bc-pn-mod ui-c-pn-mod-testo"><i class="fa fa-hand me-1" aria-hidden="true"></i>Prendi in carico</button></form>' : $btn_p('#assegna', 'Assegna');
 $prossima_p = match ($fase_p) {
@@ -520,7 +508,7 @@ echo ui_passi($passi_pr['passi'], $passi_pr['corrente'], 'piccolo', 'Passi della
                     <div class="col-md-5"><label class="form-label small fw-bold" for="ddSed">Seduta del Consiglio</label>
                         <select class="form-select form-select-sm" id="ddSed" name="seduta_id"><option value="0">Nessuna</option>
                             <?php foreach ($sedute as $s): if (!in_array($s, $sedute_future, true) && (int)$s['id'] !== (int)$p['seduta_id']) continue; ?><option value="<?php echo (int)$s['id']; ?>"<?php echo (int)$p['seduta_id'] === (int)$s['id'] ? ' selected' : ''; ?>><?php echo $h(etichetta_seduta($s)); ?></option><?php endforeach; ?></select>
-                        <div class="form-text"><a href="<?php echo $base; ?>&amp;tab=sedute&amp;nuova=1">Nuova seduta</a></div></div>
+                        <?php if ($schede->ha('sedute')): ?><div class="form-text"><a href="<?php echo $base; ?>&amp;tab=sedute&amp;nuova=1">Nuova seduta</a></div><?php endif; ?></div>
                     <div class="col-md-7"><label class="form-label small fw-bold" for="ddDel">Delibera nel verbale</label>
                         <textarea class="form-control form-control-sm" id="ddDel" name="delibera" rows="3" maxlength="5000" placeholder="<?php echo $h($v_m['delibera'] ?: 'Testo della delibera'); ?>"><?php echo $h($p['delibera']); ?></textarea>
                         <div class="form-text">Vuoto = testo predefinito del modulo. Puoi usare {STUDENTE}, {MATRICOLA} e le domande tra graffe.</div></div>
@@ -720,13 +708,17 @@ echo ui_passi($passi_pr['passi'], $passi_pr['corrente'], 'piccolo', 'Passi della
                 $o_x = $x['assegnata_a'] ? operatore_ufficio($conn, (int)$x['assegnata_a']) : null; $u_x = !$o_x && $x['ufficio_id'] ? ($uffici_p[(int)$x['ufficio_id']] ?? null) : null;
                 $dove_x = $o_x ? $h($o_x['nominativo']) . '<div class="text-secondary">' . $h(nome_ufficio_operatore($conn, $o_x)) . '</div>' : ($u_x ? $h($u_x['nome']) : '');
                 $url_x = $base . '&tab=pratiche&id=' . (int)$x['id'];
-                $url_cf = $cf['dove'] === 'seduta' && $x['seduta_id'] ? $base . '&tab=sedute&id=' . (int)$x['seduta_id'] : $url_x; ?>
+                // L'azione si fa nella seduta: chi non la può aprire non ha il pulsante
+                $va_in_seduta = $cf['dove'] === 'seduta' && $x['seduta_id'];
+                $no_sed_x = $va_in_seduta && !$apre_seduta((int)$x['seduta_id']);
+                $url_cf = $va_in_seduta ? $base . '&tab=sedute&id=' . (int)$x['seduta_id'] : $url_x; ?>
                 <tr>
                     <td><input type="checkbox" class="form-check-input dd-sel" name="ids[]" value="<?php echo (int)$x['id']; ?>" aria-label="Seleziona <?php echo $h($x['codice']); ?>"></td>
                     <td><a class="fw-bold text-decoration-none" href="<?php echo $url_x; ?>"><?php echo $h($x['modulo_titolo']); ?></a><div class="font-monospace text-secondary ui-fs-80"><?php echo $h($x['codice']); ?><?php echo $x['seduta_data'] ? ' · seduta ' . date('d/m/Y', strtotime($x['seduta_data'])) : ''; ?></div></td>
                     <td><?php echo $h(trim($x['cognome'] . ' ' . $x['nome'])); ?><div class="text-secondary"><?php echo $h($x['email']); ?><?php echo $x['matricola'] !== '' ? ' · ' . $h($x['matricola']) : ''; ?></div></td>
                     <td><?php echo pn_stato($et_x, $tono_x, $ico_x); ?><?php echo $dove_x !== '' ? '<div class="mt-1">' . $dove_x . '</div>' : ''; ?></td>
-                    <td><?php if ($cf['tipo'] === 'azione'): ?><a class="btn btn-sm fw-bold ui-bg-pn-mod ui-bc-pn-mod ui-c-pn-mod-testo" href="<?php echo $h($url_cf); ?>"><?php echo $h($cf['testo']); ?> <i class="fa fa-arrow-right ms-1" aria-hidden="true"></i></a>
+                    <td><?php if ($no_sed_x): ?><span class="text-secondary">La decisione la registra chi tiene le sedute</span> <a href="<?php echo $url_x; ?>" class="ms-1">Apri</a>
+                        <?php elseif ($cf['tipo'] === 'azione'): ?><a class="btn btn-sm fw-bold ui-bg-pn-mod ui-bc-pn-mod ui-c-pn-mod-testo" href="<?php echo $h($url_cf); ?>"><?php echo $h($cf['testo']); ?> <i class="fa fa-arrow-right ms-1" aria-hidden="true"></i></a>
                         <?php elseif ($cf['tipo'] === 'attesa'): ?><span class="text-secondary"><i class="fa fa-hourglass-half me-1" aria-hidden="true"></i><?php echo $h($cf['testo']); ?></span> <a href="<?php echo $url_x; ?>" class="ms-1">Apri</a>
                         <?php else: ?><a href="<?php echo $url_x; ?>">Apri</a><?php endif; ?></td>
                     <td class="text-nowrap"><?php echo date('d/m/Y H:i', strtotime($x['aggiornata_il'] ?: $x['creata_il'])); ?></td>

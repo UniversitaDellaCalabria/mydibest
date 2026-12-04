@@ -1,10 +1,10 @@
-<?php if (!($d ?? null) instanceof \App\Http\DatiVista) { exit; } // Dati: campoCsrf (HTML), scoperte (nomi), conAnagrafe, aule (record + persone, ricerca HTML), riserva, quantiRiserva, ricercaRiserva (HTML), studenti (record + modulo), nuovo (modulo), filtro, cerca, cercaCorta, trovati ?>
+<?php if (!($d ?? null) instanceof \App\Http\DatiVista) { exit; } // Dati: campoCsrf (HTML), scoperte (nomi), apreAnagrafe, conAnagrafe, aule (record + persone, ricerca HTML), riserva, quantiRiserva, ricercaRiserva (HTML), studenti (record + modulo), nuovo (modulo), filtro, cerca, cercaCorta, trovati ?>
 <?php $csrf = $d->grezzo('campoCsrf'); $scoperte = $d->elenco('scoperte'); $studenti = $d->elenco('studenti'); ?>
 <?php if ($scoperte): ?>
     <div class="alert alert-danger" role="alert"><i class="fa fa-triangle-exclamation me-1" aria-hidden="true"></i><strong>Per queste aule nessuno riceverebbe le segnalazioni:</strong> <?php echo implode(', ', $scoperte); ?>. Aggiungi un referente con email, o un responsabile di riserva.</div>
 <?php endif; ?>
 <?php if (!$d->conAnagrafe): ?>
-    <div class="alert alert-warning">L'anagrafe del personale di Ateneo è vuota: caricala da <a href="anagrafe_personale.php?vista=strutture">Anagrafe personale</a> per poter scegliere i referenti.</div>
+    <div class="alert alert-warning">L'anagrafe del personale di Ateneo è vuota: <?php if ($d->apreAnagrafe): ?>caricala da <a href="anagrafe_personale.php?vista=strutture">Anagrafe personale</a> per poter scegliere i referenti.<?php else: ?>per poter scegliere i referenti deve caricarla un amministratore.<?php endif; ?></div>
 <?php endif; ?>
 
 <h2 class="h5 fw-bold">Referenti delle aule</h2>

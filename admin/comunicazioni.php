@@ -4,7 +4,7 @@
 // Una «data da ricordare» le porta anche in «Scadenze e date utili»; «valida fino al» le toglie da sole dopo quel giorno. Logica in src/Portale/ComunicazioniRepository.php.
 require_once 'admin_header.php';
 
-if (!$is_full_admin) nega_accesso();
+if (!$puo_sito_notizie) nega_accesso(); // amministratori, «Modulo Sito pubblico» o «Notizie e pagine»; vale anche per i POST
 
 function admin_redirect($url) { vai_a($url); }
 

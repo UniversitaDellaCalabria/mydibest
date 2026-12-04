@@ -1,5 +1,5 @@
 <?php
-// utenti.php - Gestione Unificata Utenti, Gruppi e Abilitazioni
+// utenti.php - Utenti e gruppi. Cosa può gestire una persona si assegna in «Chi gestisce cosa» (gestori.php).
 require_once 'admin_header.php';
 
 if (!$is_full_admin) nega_accesso_pannello("Accesso negato. Riservato agli amministratori globali.");
@@ -85,115 +85,9 @@ if (isset($_POST['verifica_email_admin'])) {
 }
 
 // ==============================================================================
-// BACKEND: ABILITAZIONI PER PERIMETRO
-// Nell'area corrente: tutta l'area (anche le impostazioni) oppure una parte: tutti i progetti, tutti gli eventi
-// e/o attività scelte. Formazione Scuola Lavoro (tutte le aree): tutto oppure solo convenzioni / anagrafe scuole.
-// Dentro il perimetro si gestisce tutto (attività, iscritti, sondaggi, moduli, attestati, statistiche).
-// ==============================================================================
-
-// Perimetro scelto nel modulo (scheda dell'utente o "Abilita una persona")
-function leggi_perimetro_post(): array {
-    return \App\Auth\Abilitazioni\Perimetri::daModulo($_POST);
-}
-
-// [[ambito, pagina_id, eventi_ids], …] corrispondenti al perimetro
-function ambiti_da_perimetro(array $p, int $pagina_id): array {
-    return \App\Auth\Abilitazioni\Perimetri::ambiti($p, $pagina_id);
-}
-
-// Sostituisce le abilitazioni dell'utente nell'area e quelle FSL con il perimetro scelto
-function salva_perimetro($conn, int $uid, int $pagina_id, array $p, int $da): void {
-    \App\Core\App::per($conn)->get(\App\Auth\Abilitazioni\ServizioPerimetri::class)->salva($uid, $pagina_id, $p, $da);
-}
-
-// Descrizione breve per riepiloghi e messaggi
-function testo_perimetro(array $p, array $titoli_att = []): string {
-    return \App\Auth\Abilitazioni\Perimetri::testo($p, $titoli_att, MODULI_PORTALE);
-}
-
-if (isset($_POST['salva_abilitazioni'])) {
-    csrf_verify($_POST['csrf_token'] ?? '');
-    $u_id = (int)$_POST['utente_id'];
-    if ($u_id > 0 && $filtro_p > 0) {
-        $p_sc = leggi_perimetro_post();
-        salva_perimetro($conn, $u_id, $filtro_p, $p_sc, (int)$_SESSION['utente_id']);
-        registra_log_audit($conn, "Abilitazioni salvate", ["Utente" => $u_id, "Area" => $filtro_p, "Perimetro" => testo_perimetro($p_sc)]);
-        flash_set("Abilitazioni salvate: " . testo_perimetro($p_sc) . ".");
-    }
-    admin_redirect("utenti.php?p_id=$filtro_p");
-}
-
-// Abilitazione di una persona scelta dall'anagrafe di Ateneo (o indicata per email): se ha già fatto accesso
-// vale subito, altrimenti resta in attesa e si attiva al suo primo login con quell'email
-if (isset($_POST['abilita_da_anagrafe'])) {
-    csrf_verify($_POST['csrf_token'] ?? '');
-    $email_ab = strtolower(trim((string)($_POST['email'] ?? '')));
-    $pid_ab   = trim((string)($_POST['persona_id'] ?? ''));
-    $pers_ab  = persona_ateneo($conn, $pid_ab);
-    $nome_ab  = $pers_ab ? nome_persona($pers_ab) : mb_substr(trim((string)($_POST['nominativo'] ?? '')), 0, 200);
-    $p_ab = leggi_perimetro_post();
-    $ambiti_ab = ambiti_da_perimetro($p_ab, $filtro_p);
-    if ($filtro_p <= 0 || !filter_var($email_ab, FILTER_VALIDATE_EMAIL) || !$ambiti_ab) {
-        flash_set("Abilitazione non salvata: servono un'email valida e almeno una cosa da abilitare.", 'danger');
-        admin_redirect("utenti.php?p_id=$filtro_p");
-    }
-    $u_ab = \App\Core\App::get(\App\Auth\UtenteRepository::class)->perEmailOPersona($email_ab, $pid_ab);
-    if ($u_ab) {
-        salva_perimetro($conn, (int)$u_ab['id'], $filtro_p, $p_ab, (int)$_SESSION['utente_id']);
-        registra_log_audit($conn, "Abilitazioni salvate", ["Utente" => (int)$u_ab['id'], "Area" => $filtro_p, "Perimetro" => testo_perimetro($p_ab), "Da anagrafe" => $nome_ab]);
-        flash_set(($nome_ab ?: $email_ab) . " è abilitato/a: " . testo_perimetro($p_ab) . ".");
-    } else {
-        $pid_s = $pers_ab['id'] ?? null; $da = (int)$_SESSION['utente_id'];
-        \App\Core\App::get(\App\Auth\Abilitazioni\ServizioPerimetri::class)->mettiInAttesa($email_ab, $pid_s, $nome_ab, $filtro_p, $ambiti_ab, $da);
-        registra_log_audit($conn, "Abilitazione in attesa del primo accesso", ["Email" => $email_ab, "Area" => $filtro_p, "Perimetro" => testo_perimetro($p_ab)]);
-        flash_set(($nome_ab ?: $email_ab) . " non ha ancora fatto accesso al portale: l'abilitazione (" . testo_perimetro($p_ab) . ") si attiverà al suo primo accesso con $email_ab.");
-    }
-    admin_redirect("utenti.php?p_id=$filtro_p");
-}
-
-if (isset($_POST['annulla_attesa'])) {
-    csrf_verify($_POST['csrf_token'] ?? '');
-    $id_att = (int)$_POST['annulla_attesa'];
-    $em_att_ann = \App\Core\App::get(\App\Auth\Abilitazioni\ServizioPerimetri::class)->annullaAttesa($id_att, (int)$filtro_p);
-    if ($em_att_ann !== null) {
-        registra_log_audit($conn, "Annullata abilitazione in attesa", ["Email" => $em_att_ann, "Area" => $filtro_p]);
-        flash_set("Abilitazione in attesa annullata.");
-    }
-    admin_redirect("utenti.php?p_id=$filtro_p");
-}
-
-// Attiva / disattiva le email sulle prenotazioni per un gestore dell'area corrente
-if (isset($_POST['toggle_notifiche'])) {
-    csrf_verify($_POST['csrf_token'] ?? '');
-    $u_id   = (int)$_POST['utente_id'];
-    $attiva = ($_POST['toggle_notifiche'] === '1');
-    if ($u_id > 0 && $filtro_p > 0) {
-        set_notifica_gestore($conn, $filtro_p, $u_id, $attiva);
-        registra_log_audit($conn, $attiva ? "Attivate notifiche prenotazioni" : "Disattivate notifiche prenotazioni", ["Utente" => $u_id, "Area" => $filtro_p]);
-        flash_set($attiva ? "Notifiche email sulle prenotazioni attivate." : "Notifiche email sulle prenotazioni disattivate.");
-    }
-    admin_redirect("utenti.php?p_id=$filtro_p");
-}
-
-if (isset($_POST['remove_user_all'])) {
-    csrf_verify($_POST['csrf_token'] ?? '');
-    $u_id = (int)$_POST['utente_id'];
-    if ($filtro_p > 0) {
-        salva_perimetro($conn, $u_id, $filtro_p, ['area' => 'nessuno', 'tipi' => [], 'attivita' => [], 'fsl' => 'nessuno', 'fsl_parti' => [], 'moduli' => []], (int)$_SESSION['utente_id']);
-        registra_log_audit($conn, "Revoca abilitazioni", ["Utente" => $u_id, "Area" => $filtro_p]);
-        flash_set("Abilitazioni revocate (quest'area e Formazione Scuola Lavoro).");
-    }
-    admin_redirect("utenti.php?p_id=$filtro_p");
-}
-
-// ==============================================================================
 // PREPARAZIONE DATI
 // ==============================================================================
 
-$in_attesa = [];
-if ($filtro_p > 0) {
-    $in_attesa = \App\Core\App::get(\App\Auth\Abilitazioni\AbilitazioniAttesaRepository::class)->perArea((int)$filtro_p);
-}
 $ruoli = get_ruoli($conn);
 $ruoli_map = [];
 foreach ($ruoli as $r) $ruoli_map[(int)$r['id']] = $r['nome'];
@@ -212,133 +106,15 @@ foreach (\App\Core\App::get(\App\Auth\UtenteRepository::class)->tutti() as $row)
     $utenti[] = $row;
 }
 
-$eventi_area   = []; $tipo_att = []; $arch_att = [];
-$mappa_gestori = [];
-if ($filtro_p > 0) {
-    $abil_repo = \App\Core\App::get(\App\Auth\Abilitazioni\AbilitazioniRepository::class);
-    foreach ($abil_repo->attivitaDellArea((int)$filtro_p) as $e) { $eventi_area[$e['id']] = $e['titolo']; $tipo_att[$e['id']] = $e['tipo'] === 'progetto' ? 'progetto' : 'evento'; $arch_att[$e['id']] = (int)$e['archiviato']; }
-
-    if ($pr = $abil_repo->gestoriArea((int)$filtro_p)) {
-        $pj = json_decode($pr['permessi_gestori_json'] ?: '{}', true) ?: [];
-        foreach ($pj as $uid => $perms)
-            $mappa_gestori[(int)$uid] = ['ambito' => 'tutti', 'permessi' => $perms, 'eventi_ids' => [], 'eventi' => []];
-        // Gestore principale (campo legacy): riceve le notifiche, quindi deve comparire qui
-        $uid_princ = (int)($pr['gestore_utente_id'] ?? 0);
-        if ($uid_princ > 0 && !isset($mappa_gestori[$uid_princ]))
-            $mappa_gestori[$uid_princ] = ['ambito' => 'tutti', 'permessi' => ['full'], 'eventi_ids' => [], 'eventi' => []];
-        foreach (array_filter(array_map('trim', explode(',', $pr['gestori_utenti_ids'] ?? ''))) as $uid)
-            if (!isset($mappa_gestori[(int)$uid]))
-                $mappa_gestori[(int)$uid] = ['ambito' => 'tutti', 'permessi' => ['eventi','iscritti','sondaggi','form'], 'eventi_ids' => [], 'eventi' => []];
-    }
-    foreach ($abil_repo->gestoriAttivitaAreaConTitolo((int)$filtro_p) as $er) {
-        $eid = $er['id']; $etit = $er['titolo'];
-        $ej  = json_decode($er['permessi_gestori_json'] ?: '{}', true) ?: [];
-        foreach ($ej as $uid => $perms) {
-            $uid = (int)$uid;
-            if (!isset($mappa_gestori[$uid])) $mappa_gestori[$uid] = ['ambito' => 'specifici', 'permessi' => [], 'eventi_ids' => [], 'eventi' => []];
-            if ($mappa_gestori[$uid]['ambito'] !== 'tutti') {
-                if (!in_array($eid, $mappa_gestori[$uid]['eventi_ids'])) { $mappa_gestori[$uid]['eventi_ids'][] = $eid; $mappa_gestori[$uid]['eventi'][] = $etit; }
-                $mappa_gestori[$uid]['permessi'] = array_unique(array_merge($mappa_gestori[$uid]['permessi'], $perms));
-            }
-        }
-        foreach (array_filter(array_map('trim', explode(',', $er['gestori_utenti_ids'] ?? ''))) as $uid) {
-            $uid = (int)$uid;
-            if (!isset($mappa_gestori[$uid])) $mappa_gestori[$uid] = ['ambito' => 'specifici', 'permessi' => ['eventi','iscritti'], 'eventi_ids' => [], 'eventi' => []];
-            if ($mappa_gestori[$uid]['ambito'] !== 'tutti' && !in_array($eid, $mappa_gestori[$uid]['eventi_ids'])) {
-                $mappa_gestori[$uid]['eventi_ids'][] = $eid; $mappa_gestori[$uid]['eventi'][] = $etit;
-            }
-        }
-    }
-    // Chi riceve le email sulle prenotazioni (null = mai configurato → tutti i gestori)
-    $notifiche_attive = get_notifiche_gestori_attive($conn, $filtro_p);
-}
-
-// Perimetro di ciascun utente nell'area corrente e nella FSL (per i riepiloghi e i moduli)
-$PERIMETRO_VUOTO = ['area' => 'nessuno', 'tipi' => [], 'attivita' => [], 'fsl' => 'nessuno', 'fsl_parti' => [], 'moduli' => []];
-$perimetri = [];
-foreach ($mappa_gestori as $uid_m => $g_m) {
-    $p_m = $PERIMETRO_VUOTO;
-    if ($g_m['ambito'] === 'tutti') $p_m['area'] = 'area';
-    else { $p_m['area'] = 'parziale'; $p_m['attivita'] = array_map('intval', $g_m['eventi_ids']); }
-    $perimetri[(int)$uid_m] = $p_m;
-}
-foreach (\App\Core\App::get(\App\Auth\Abilitazioni\AbilitazioniRepository::class)->perimetriArea((int)$filtro_p) as $x_amb) {
-    $uid_m = (int)$x_amb['utente_id'];
-    $p_m = $perimetri[$uid_m] ?? $PERIMETRO_VUOTO;
-    if (in_array($x_amb['tipo'], ['progetti', 'eventi'], true) && (int)$x_amb['pagina_id'] === (int)$filtro_p && $p_m['area'] !== 'area') { $p_m['area'] = 'parziale'; $p_m['tipi'][] = $x_amb['tipo']; }
-    if ($x_amb['tipo'] === 'fsl') { $p_m['fsl'] = 'tutto'; $p_m['fsl_parti'] = []; }
-    if (in_array($x_amb['tipo'], ['fsl_convenzioni', 'fsl_scuole'], true) && $p_m['fsl'] !== 'tutto') { $p_m['fsl'] = 'parziale'; $p_m['fsl_parti'][] = $x_amb['tipo']; }
-    if (str_starts_with($x_amb['tipo'], 'modulo_')) $p_m['moduli'][] = substr($x_amb['tipo'], 7);
-    $perimetri[$uid_m] = $p_m;
-}
-// Abilitati alla FSL (valgono in tutte le aree)
-$abilitati_fsl = array_filter($perimetri, fn($p) => $p['fsl'] !== 'nessuno' || !empty($p['moduli']));
-// Abilitati su qualcosa dell'area corrente
-$abilitati_area = array_filter($perimetri, fn($p) => $p['area'] !== 'nessuno');
-
-// Controlli del perimetro (scheda utente e "Abilita una persona"); $pref rende unici gli id
-function html_perimetro(string $pref, array $p, string $titolo_area, array $eventi_area, array $tipo_att, array $arch_att): string {
-    $h = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
-    $chk = fn($c) => $c ? ' checked' : '';
-    $o = '<div class="row g-3 perimetro" data-pref="' . $h($pref) . '">';
-    // Area corrente
-    $o .= '<div class="col-lg-7"><fieldset class="p-2 border rounded bg-white h-100"><legend class="form-label small fw-bold mb-1 float-none w-auto px-1">In quest\'area: ' . $h($titolo_area) . '</legend>';
-    foreach (['nessuno' => 'Nessuna abilitazione', 'area' => "Tutta l'area (attività, iscritti, sondaggi, moduli, statistiche e impostazioni)", 'parziale' => 'Solo una parte:'] as $v => $l) {
-        $o .= '<div class="form-check"><input class="form-check-input per-area" type="radio" name="area_perimetro" id="' . $pref . 'a_' . $v . '" value="' . $v . '"' . $chk($p['area'] === $v) . '><label class="form-check-label small' . ($v === 'area' ? ' fw-bold' : '') . '" for="' . $pref . 'a_' . $v . '">' . $h($l) . '</label></div>';
-    }
-    $o .= '<div class="per-parziale ms-4 mt-1"' . ($p['area'] === 'parziale' ? '' : ' hidden') . '>'
-        . '<div class="form-check"><input class="form-check-input" type="checkbox" name="area_tipi[]" value="progetti" id="' . $pref . 't_pr"' . $chk(in_array('progetti', $p['tipi'], true)) . '><label class="form-check-label small" for="' . $pref . 't_pr">Tutti i progetti <span class="text-muted">(anche quelli creati dopo)</span></label></div>'
-        . '<div class="form-check"><input class="form-check-input" type="checkbox" name="area_tipi[]" value="eventi" id="' . $pref . 't_ev"' . $chk(in_array('eventi', $p['tipi'], true)) . '><label class="form-check-label small" for="' . $pref . 't_ev">Tutti gli eventi <span class="text-muted">(anche quelli creati dopo)</span></label></div>'
-        . '<label class="form-label small mt-2 mb-1" for="' . $pref . 'att">Attività scelte</label><select name="attivita[]" id="' . $pref . 'att" class="form-select form-select-sm per-att" multiple size="5">';
-    foreach (['progetto' => 'Progetti', 'evento' => 'Eventi'] as $tp => $lbl) {
-        $grp = array_filter($eventi_area, fn($id) => ($tipo_att[$id] ?? 'evento') === $tp, ARRAY_FILTER_USE_KEY);
-        if (!$grp) continue;
-        $o .= '<optgroup label="' . $lbl . '">';
-        foreach ($grp as $id => $tit) $o .= '<option value="' . (int)$id . '"' . (in_array((int)$id, $p['attivita'], true) ? ' selected' : '') . '>' . $h($tit) . (!empty($arch_att[$id]) ? ' (archiviato)' : '') . '</option>';
-        $o .= '</optgroup>';
-    }
-    $o .= '</select></div></fieldset></div>';
-    // Formazione Scuola Lavoro
-    $o .= '<div class="col-lg-5"><fieldset class="p-2 border rounded bg-white h-100"><legend class="form-label small fw-bold mb-1 float-none w-auto px-1">Formazione Scuola Lavoro (tutte le aree)</legend>';
-    foreach (['nessuno' => 'Nessuna abilitazione', 'tutto' => 'Tutto: pannello FSL e attività FSL di tutte le aree, con iscritti, sondaggi e attestati', 'parziale' => 'Solo:'] as $v => $l) {
-        $o .= '<div class="form-check"><input class="form-check-input per-fsl" type="radio" name="fsl_perimetro" id="' . $pref . 'f_' . $v . '" value="' . $v . '"' . $chk($p['fsl'] === $v) . '><label class="form-check-label small' . ($v === 'tutto' ? ' fw-bold' : '') . '" for="' . $pref . 'f_' . $v . '">' . $h($l) . '</label></div>';
-    }
-    $o .= '<div class="per-fsl-parti ms-4 mt-1"' . ($p['fsl'] === 'parziale' ? '' : ' hidden') . '>'
-        . '<div class="form-check"><input class="form-check-input" type="checkbox" name="fsl_parti[]" value="fsl_convenzioni" id="' . $pref . 'fc"' . $chk(in_array('fsl_convenzioni', $p['fsl_parti'], true)) . '><label class="form-check-label small" for="' . $pref . 'fc">Convenzioni</label></div>'
-        . '<div class="form-check"><input class="form-check-input" type="checkbox" name="fsl_parti[]" value="fsl_scuole" id="' . $pref . 'fs"' . $chk(in_array('fsl_scuole', $p['fsl_parti'], true)) . '><label class="form-check-label small" for="' . $pref . 'fs">Anagrafe scuole</label></div>'
-        . '</div></fieldset></div>';
-    // Moduli interi (tutte le aree del modulo, anche quelle create dopo)
-    $o .= '<div class="col-12"><fieldset class="p-2 border rounded bg-white"><legend class="form-label small fw-bold mb-1 float-none w-auto px-1">Moduli interi (tutte le aree del modulo, anche quelle create dopo)</legend><div class="d-flex flex-wrap gap-3">';
-    foreach (['orientamento' => 'Eventi e seminari (comprende anche la Formazione Scuola Lavoro)', 'calendari' => 'Prenotazioni e risorse', 'didattica' => 'Didattica', 'forms' => 'MyForms', 'amministrazione' => 'Amministrazione (tutto il modulo)', 'pubblicazioni' => 'Amministrazione · Richieste di pubblicazione (solo questa parte)'] as $k_m => $l_m) {
-        $o .= '<div class="form-check"><input class="form-check-input" type="checkbox" name="moduli[]" value="' . $k_m . '" id="' . $pref . 'm_' . $k_m . '"' . $chk(in_array($k_m, $p['moduli'] ?? [], true)) . '><label class="form-check-label small" for="' . $pref . 'm_' . $k_m . '">' . $h($l_m) . '</label></div>';
-    }
-    $o .= '</div></fieldset></div></div>';
-    return $o;
-}
-
-// Riepilogo in cima: amministratori del portale e abilitati di ogni area (intera area o singoli eventi)
+// Riepilogo in cima: gli amministratori del portale
 $utenti_per_id = [];
 foreach ($utenti as $u_r) $utenti_per_id[(int)$u_r['id']] = $u_r;
 $amministratori = array_filter($utenti, fn($x) => (int)($x['ruolo_id'] ?? 5) === 1 || in_array('1', array_map('trim', explode(',', $x['ruoli_secondari'] ?? '')), true));
-$ids_amministratori = array_map('intval', array_column($amministratori, 'id'));
-$panoramica_aree = [];
-foreach ($pagine_disponibili as $pa) {
-    $ids_intera = ids_gestori_da_campi($pa['gestore_utente_id'] ?? 0, $pa['gestori_utenti_ids'] ?? '', $pa['permessi_gestori_json'] ?? '');
-    $ids_eventi = [];
-    foreach (\App\Core\App::get(\App\Auth\Abilitazioni\AbilitazioniRepository::class)->gestoriAttivitaArea((int)$pa['id']) as $ge) {
-        foreach (ids_gestori_da_campi(0, $ge['gestori_utenti_ids'], $ge['permessi_gestori_json']) as $id_g) if (!in_array($id_g, $ids_intera, true)) $ids_eventi[$id_g] = true;
-    }
-    foreach (\App\Core\App::get(\App\Auth\Abilitazioni\AbilitazioniRepository::class)->utentiConPerimetriInArea((int)$pa['id']) as $id_ga) if (!in_array($id_ga, $ids_intera, true)) $ids_eventi[$id_ga] = true;
-    $panoramica_aree[] = ['a' => $pa, 'intera' => $ids_intera, 'eventi' => array_keys($ids_eventi)];
-}
 $nome_utente = fn(int $id) => isset($utenti_per_id[$id]) ? trim(mb_strtoupper($utenti_per_id[$id]['cognome'] . ' ' . $utenti_per_id[$id]['nome'])) : "Utente #$id (non più presente)";
-$etichette_perm = ['full' => 'Admin area', 'eventi' => 'Eventi', 'iscritti' => 'Iscritti', 'sondaggi' => 'Sondaggi', 'form' => 'Form'];
-// Scheda di una persona (anagrafica, gruppi, abilitazioni): si scrive solo per chi la apre (richiesta ?scheda=ID dall'elenco), non per tutti nell'elenco
-$corpo_utente = function (array $u) use ($ruoli, $filtro_p, $page_cfg, $eventi_area, $tipo_att, $arch_att, $perimetri, $PERIMETRO_VUOTO): void {
+// Scheda di una persona (anagrafica, gruppi, cosa può gestire): si scrive solo per chi la apre (richiesta ?scheda=ID dall'elenco), non per tutti nell'elenco
+$corpo_utente = function (array $u) use ($ruoli, $filtro_p, $pagine_disponibili): void {
     $uid       = (int)$u['id'];
     $u_sec_arr = array_filter(explode(',', $u['ruoli_secondari'] ?? ''));
-    $is_admin  = (int)($u['ruolo_id'] ?? 5) === 1;
-    $pu        = $perimetri[$uid] ?? null;
 ?>
 <div class="usr-body">
 
@@ -416,37 +192,23 @@ $corpo_utente = function (array $u) use ($ruoli, $filtro_p, $page_cfg, $eventi_a
                         <button type="submit" name="change_user_role" class="btn btn-sm btn-primary fw-bold w-100 ui-h-38">Salva</button>
                     </div>
                 </form>
+                <p class="small text-secondary mt-2 mb-0">Il gruppo «Gestori» non dà permessi nel pannello (serve per le voci di menu riservate). Cosa una persona può gestire si sceglie in «Chi gestisce cosa».</p>
             </div>
 
-            <!-- SEZIONE 3: ABILITAZIONI (area corrente e Formazione Scuola Lavoro) -->
+            <!-- SEZIONE 3: COSA PUÒ GESTIRE (si cambia in «Chi gestisce cosa») -->
             <div class="usr-section">
-                <div class="usr-section-label"><i class="fa fa-key" aria-hidden="true"></i>Abilitazioni
-                    <?php if ($filtro_p > 0): ?>
-                        <span class="ui-fs-80 ui-bg-neutro-sfondo ui-c-testo-secondario ui-p-1-7 ui-r-10 ui-fw-600"><?php echo htmlspecialchars($page_cfg['titolo'] ?? ''); ?> e FSL</span>
-                    <?php endif; ?>
-                </div>
-
-                <?php if ($filtro_p == 0): ?>
-                    <p class="text-muted small mb-0"><i class="fa fa-info-circle me-1" aria-hidden="true"></i>Seleziona un'area dal menu in alto per gestire le abilitazioni di questo utente.</p>
-
-                <?php elseif ($is_admin): ?>
-                    <span class="perm-chip ui-bg-pericolo-sfondo ui-c-pericolo-testo ui-fs-80"><i class="fa fa-shield-alt me-1" aria-hidden="true"></i>Admin Globale — accesso completo a tutte le aree</span>
-
-                <?php else: $p_cur = $pu ?? $PERIMETRO_VUOTO; ?>
-                <form method="POST">
-                    <?php csrf_field(); ?>
-                    <input type="hidden" name="utente_id" value="<?php echo $uid; ?>">
-                    <p class="small text-secondary mb-2">Dentro ciò che abiliti la persona gestisce tutto: attività, iscritti e check-in, sondaggi, moduli, attestati e statistiche.</p>
-                    <?php echo html_perimetro('u' . $uid . '_', $p_cur, (string)($page_cfg['titolo'] ?? ''), $eventi_area, $tipo_att, $arch_att); ?>
-                    <div class="mt-2 d-flex gap-2">
-                        <button type="submit" name="salva_abilitazioni" value="1" class="btn btn-sm btn-primary fw-bold"><i class="fa fa-save me-1" aria-hidden="true"></i>Salva abilitazioni</button>
-                        <?php if ($pu): ?>
-                        <button type="submit" name="remove_user_all" value="1" class="btn btn-sm btn-outline-danger fw-bold" data-confirm="Togliere tutte le abilitazioni di questa persona su quest'area e sulla Formazione Scuola Lavoro?"><i class="fa fa-trash-alt me-1" aria-hidden="true"></i>Revoca tutto</button>
-                        <?php endif; ?>
+                <div class="usr-section-label"><i class="fa fa-key" aria-hidden="true"></i>Cosa può gestire</div>
+                <?php if (\App\Auth\Permessi::eAmministratoreDa($u)): ?>
+                    <p class="small mb-0"><strong>Può gestire:</strong> può tutto (è amministratore).</p>
+                <?php else:
+                    $scelta = \App\Core\App::get(\App\Auth\Abilitazioni\ServizioGestori::class)->leggi($uid);
+                    $in_parole = \App\Auth\Abilitazioni\ElencoGestori::testo($scelta, array_column($pagine_disponibili, 'titolo', 'id'), MODULI_PORTALE); ?>
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <p class="small mb-0 ui-flex-1"><strong>Può gestire:</strong> <?php echo htmlspecialchars($in_parole); ?></p>
+                        <a class="btn btn-sm btn-outline-primary fw-bold" href="gestori.php?p_id=<?php echo (int)$filtro_p; ?>&amp;persona=<?php echo $uid; ?>" aria-label="Cambia cosa può gestire">Cambia</a>
                     </div>
-                </form>
                 <?php endif; ?>
-            </div><!-- /sezione abilitazioni -->
+            </div>
 
         </div><!-- /usr-body -->
 <?php
@@ -475,19 +237,21 @@ if (isset($_GET['scheda'])) {
 .usr-section { padding:14px 18px; border-bottom:1px solid #f1f5f9; }
 .usr-section:last-child { border-bottom:none; }
 .usr-section-label { font-size:.68rem; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:#94a3b8; margin-bottom:10px; display:flex; align-items:center; gap:6px; }
-.perm-chip { display:inline-flex; align-items:center; gap:4px; padding:2px 9px; border-radius:20px; font-size:.72rem; font-weight:700; }
 .chevron-icon { transition:transform .2s; flex-shrink:0; }
 .usr-header[aria-expanded="true"] .chevron-icon { transform:rotate(180deg); }
 </style>
 
 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-    <div><h1 class="pn-titolo"><i class="fa fa-user-shield me-2 text-danger" aria-hidden="true"></i>Utenti, gruppi e abilitazioni</h1><p class="pn-aiuto">Chi può entrare nel pannello e che cosa può gestire: ogni persona ha uno o più gruppi.</p></div>
-    <button class="btn btn-sm btn-outline-danger fw-bold ui-r-8" data-bs-toggle="modal" data-bs-target="#modCreaGruppo">
-        <i class="fa fa-plus me-1"></i>Crea Gruppo
-    </button>
+    <div><h1 class="pn-titolo"><i class="fa fa-users-cog me-2 text-danger" aria-hidden="true"></i>Utenti</h1><p class="pn-aiuto">Chi è entrato nel portale: anagrafica, ruolo e gruppi.</p></div>
+    <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-sm btn-azione fw-bold ui-r-8" href="gestori.php?p_id=<?php echo (int)$filtro_p; ?>"><i class="fa fa-user-check me-1" aria-hidden="true"></i>Chi gestisce cosa</a>
+        <button class="btn btn-sm btn-outline-danger fw-bold ui-r-8" data-bs-toggle="modal" data-bs-target="#modCreaGruppo">
+            <i class="fa fa-plus me-1"></i>Crea Gruppo
+        </button>
+    </div>
 </div>
 
-<!-- Barra cerca + info area -->
+<!-- Barra cerca -->
 <div class="d-flex gap-2 mb-3 flex-wrap align-items-center">
     <div class="input-group input-group-sm ui-maxw-300">
         <span class="input-group-text bg-white"><i class="fa fa-search text-muted"></i></span>
@@ -502,21 +266,9 @@ if (isset($_GET['scheda'])) {
         <?php endforeach; ?>
     </select>
     <small class="text-muted"><span id="contaUtenti"><?php echo count($utenti); ?></span> di <?php echo count($utenti); ?> utenti</small>
-    <?php if ($filtro_p > 0): ?>
-        <label for="selAreaAbil" class="small fw-bold ms-md-auto mb-0 ui-c-viola-testo"><i class="fa fa-key me-1" aria-hidden="true"></i>Abilitazioni sull'area</label>
-        <select id="selAreaAbil" class="form-select form-select-sm fw-bold ui-maxw-280 ui-c-viola-testo" style="border-color:#c4b5fd;" data-vai="utenti.php?p_id=">
-            <?php foreach ($pagine_disponibili as $p_opt): ?>
-                <option value="<?php echo (int)$p_opt['id']; ?>" <?php echo (int)$p_opt['id'] === (int)$filtro_p ? 'selected' : ''; ?>><?php echo htmlspecialchars($p_opt['titolo']); ?><?php echo (int)($p_opt['visibile'] ?? 1) === 0 ? ' (nascosta)' : ''; ?></option>
-            <?php endforeach; ?>
-        </select>
-    <?php else: ?>
-        <span class="badge rounded-pill bg-warning text-dark ui-fs-80">
-            <i class="fa fa-exclamation-triangle me-1"></i>Seleziona un'area per gestire le abilitazioni
-        </span>
-    <?php endif; ?>
 </div>
 
-<!-- Riepilogo: chi amministra il portale e chi è abilitato sull'area -->
+<!-- Riepilogo: chi amministra il portale -->
 <style>
 .riep-card { border:1px solid var(--dibest-bordo-scheda); border-radius:12px; background:var(--dibest-sfondo-scheda); box-shadow:0 1px 5px rgba(0,0,0,.05); height:100%; }
 .riep-card h6 { font-size:.72rem; font-weight:800; text-transform:uppercase; letter-spacing:.06em; color:var(--dibest-testo-secondario); margin:0; }
@@ -526,7 +278,7 @@ if (isset($_GET['scheda'])) {
 .riep-nome:hover { text-decoration:underline; }
 </style>
 <div class="row g-3 mb-3">
-    <div class="col-lg-4">
+    <div class="col-lg-6">
         <div class="riep-card p-3">
             <h6 class="mb-2"><i class="fa fa-crown me-1 text-danger" aria-hidden="true"></i>Amministratori del portale (<?php echo count($amministratori); ?>)</h6>
             <?php foreach ($amministratori as $ad): ?>
@@ -542,89 +294,8 @@ if (isset($_GET['scheda'])) {
             <div class="small text-muted mt-2">Vedono e gestiscono tutte le aree.</div>
         </div>
     </div>
-    <div class="col-lg-8">
-        <div class="riep-card p-3">
-            <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap mb-2">
-                <h6 class="mb-0"><i class="fa fa-key me-1 ui-c-viola-testo" aria-hidden="true"></i>Abilitati su <?php echo htmlspecialchars($page_cfg['titolo'] ?? ''); ?> (<?php echo count($abilitati_area); ?>)</h6>
-                <?php if ($filtro_p > 0): ?><button type="button" class="btn btn-sm fw-bold ui-bg-viola-sfondo ui-c-viola-testo" data-bs-toggle="modal" data-bs-target="#modAbilitaAnagrafe"><i class="fa fa-user-plus me-1" aria-hidden="true"></i>Abilita una persona</button><?php endif; ?>
-            </div>
-            <?php if (!$abilitati_area && !$in_attesa): ?>
-                <div class="text-muted small py-2">Nessuno: in quest'area lavorano solo gli amministratori. Per abilitare qualcuno usa "Abilita una persona" o apri la sua scheda qui sotto.</div>
-            <?php endif; ?>
-            <?php foreach ($abilitati_area as $id_g => $p_g): $notif = $notifiche_attive === null || in_array((int)$id_g, (array)$notifiche_attive); ?>
-                <div class="riep-riga flex-wrap">
-                    <div class="ui-minw-200 ui-flex-1">
-                        <button type="button" class="riep-nome" data-apri="<?php echo (int)$id_g; ?>"><?php echo htmlspecialchars($nome_utente((int)$id_g)); ?></button>
-                        <div class="small text-muted">
-                            <i class="fa <?php echo $p_g['area'] === 'area' ? 'fa-folder-open' : 'fa-crosshairs'; ?> me-1" aria-hidden="true"></i><?php echo htmlspecialchars(ucfirst(testo_perimetro(['fsl' => 'nessuno', 'fsl_parti' => []] + $p_g, $eventi_area))); ?>
-                            <?php if ($p_g['attivita'] && count($p_g['attivita']) > 1): ?><span title="<?php echo htmlspecialchars(implode(', ', array_map(fn($i) => $eventi_area[$i] ?? "#$i", $p_g['attivita']))); ?>"> <i class="fa fa-circle-info" aria-hidden="true"></i><span class="visually-hidden">: <?php echo htmlspecialchars(implode(', ', array_map(fn($i) => $eventi_area[$i] ?? "#$i", $p_g['attivita']))); ?></span></span><?php endif; ?>
-                        </div>
-                    </div>
-                    <div class="d-flex flex-wrap gap-1 align-items-center">
-                        <?php if ($p_g['area'] === 'area'): ?><span class="perm-chip ui-bg-pericolo-sfondo ui-c-pericolo-testo">Tutta l'area</span><?php endif; ?>
-                        <span class="perm-chip" style="<?php echo $notif ? 'background:#dcfce7;color:#166534;' : 'background:#f1f5f9;color:#64748b;'; ?>" title="<?php echo $notif ? 'Riceve le email delle prenotazioni' : 'Non riceve le email delle prenotazioni'; ?>"><i class="fa <?php echo $notif ? 'fa-bell' : 'fa-bell-slash'; ?>" aria-hidden="true"></i></span>
-                    </div>
-                </div>
-            <?php endforeach; ?>
-            <?php
-            // Abilitazioni in attesa del primo accesso: una riga per persona
-            $attesa_per_email = [];
-            foreach ($in_attesa as $att) $attesa_per_email[$att['email']][] = $att;
-            foreach ($attesa_per_email as $em_att => $righe_att):
-                $p_att = $PERIMETRO_VUOTO;
-                foreach ($righe_att as $att) {
-                    $amb_att = (string)($att['ambito'] ?? 'area');
-                    if ($amb_att === 'area' && $att['eventi_ids'] !== '') $amb_att = 'attivita';
-                    if ($amb_att === 'area') $p_att['area'] = 'area';
-                    elseif ($amb_att === 'attivita') { $p_att['area'] = $p_att['area'] === 'area' ? 'area' : 'parziale'; $p_att['attivita'] = array_map('intval', explode(',', $att['eventi_ids'])); }
-                    elseif (in_array($amb_att, ['progetti', 'eventi'], true)) { $p_att['area'] = $p_att['area'] === 'area' ? 'area' : 'parziale'; $p_att['tipi'][] = $amb_att; }
-                    elseif ($amb_att === 'fsl') $p_att['fsl'] = 'tutto';
-                    elseif (str_starts_with($amb_att, 'modulo_')) $p_att['moduli'][] = substr($amb_att, 7);
-                    else { $p_att['fsl'] = $p_att['fsl'] === 'tutto' ? 'tutto' : 'parziale'; $p_att['fsl_parti'][] = $amb_att; }
-                }
-                $att = $righe_att[0]; ?>
-                <div class="riep-riga flex-wrap">
-                    <div class="ui-minw-200 ui-flex-1">
-                        <span class="fw-bold"><?php echo htmlspecialchars($att['nominativo'] ?: $em_att); ?></span>
-                        <span class="badge ms-1 ui-bg-attenzione-sfondo ui-c-attenzione-testo" title="Si attiva al primo accesso con questa email"><i class="fa fa-hourglass-half me-1" aria-hidden="true"></i>in attesa del primo accesso</span>
-                        <div class="small text-muted"><?php echo htmlspecialchars($em_att); ?> · <?php echo htmlspecialchars(testo_perimetro($p_att, $eventi_area)); ?></div>
-                    </div>
-                    <form method="POST" class="m-0"><?php csrf_field(); ?><button type="submit" name="annulla_attesa" value="<?php echo (int)$att['id']; ?>" class="btn btn-sm btn-link text-danger p-0 ms-1" data-confirm="Annullare l'abilitazione in attesa di <?php echo htmlspecialchars($att['nominativo'] ?: $em_att); ?>?" title="Annulla" aria-label="Annulla l'abilitazione in attesa"><i class="fa fa-xmark" aria-hidden="true"></i></button></form>
-                </div>
-            <?php endforeach; ?>
-
-            <div class="mt-3 pt-2 border-top small">
-                <div class="fw-bold text-secondary mb-1"><i class="fa fa-cubes me-1" aria-hidden="true"></i>Moduli interi e Formazione Scuola Lavoro (valgono in tutte le aree)</div>
-                <?php if (!$abilitati_fsl): ?><span class="text-muted">Solo gli amministratori.</span><?php endif; ?>
-                <?php foreach ($abilitati_fsl as $id_f => $p_f): ?>
-                    <div class="mb-1"><button type="button" class="riep-nome" data-apri="<?php echo (int)$id_f; ?>"><?php echo htmlspecialchars($nome_utente((int)$id_f)); ?></button>
-                        <span class="text-muted">· <?php echo htmlspecialchars(testo_perimetro(['area' => 'nessuno', 'tipi' => [], 'attivita' => []] + $p_f)); ?></span></div>
-                <?php endforeach; ?>
-            </div>
-
-            <?php $altre = array_filter($panoramica_aree, fn($x) => (int)$x['a']['id'] !== (int)$filtro_p); if ($altre): ?>
-                <div class="mt-3 pt-2 border-top small">
-                    <div class="fw-bold text-secondary mb-1">Nelle altre aree</div>
-                    <?php foreach ($altre as $pa): $tot = count($pa['intera']) + count($pa['eventi']); ?>
-                        <div class="mb-1">
-                            <a href="utenti.php?p_id=<?php echo (int)$pa['a']['id']; ?>" class="fw-semibold text-decoration-none"><?php echo htmlspecialchars($pa['a']['titolo']); ?></a>:
-                            <?php if ($tot === 0): ?><span class="text-muted">nessun abilitato</span>
-                            <?php else:
-                                $nomi = array_merge(array_map(fn($i) => $nome_utente($i), $pa['intera']), array_map(fn($i) => $nome_utente($i) . ' (parte dell\'area)', $pa['eventi']));
-                                echo htmlspecialchars(implode(', ', $nomi));
-                            endif; ?>
-                        </div>
-                    <?php endforeach; ?>
-                </div>
-            <?php endif; ?>
-        </div>
-    </div>
 </div>
 
-<div class="form-check form-switch mb-2">
-    <input class="form-check-input" type="checkbox" id="soloAbilitati" data-on-change="filtraUtenti" data-args='["@#cercaUtente"]'>
-    <label class="form-check-label small fw-bold" for="soloAbilitati">Mostra solo amministratori e abilitati su quest'area</label>
-</div>
 <?php $n_senza_mail = count(array_filter($utenti, fn($x) => trim((string)($x['email'] ?? '')) === '')); ?>
 <div class="form-check form-switch mb-2">
     <input class="form-check-input" type="checkbox" id="soloSenzaMail" data-on-change="filtraUtenti" data-args='["@#cercaUtente"]'>
@@ -640,11 +311,8 @@ if (isset($_GET['scheda'])) {
     $is_admin  = (int)($u['ruolo_id'] ?? 5) === 1;
     $initials  = strtoupper(substr($u['nome'] ?? 'U', 0, 1) . substr($u['cognome'] ?? '', 0, 1));
     $av_bg     = $is_admin ? '#dc2626' : '#475569';
-
-    // Dati abilitazioni per questo utente
-    $pu = $perimetri[$uid] ?? null;   // perimetro nell'area corrente e nella FSL
 ?>
-<div class="usr-card" id="card<?php echo $uid; ?>" data-gruppi=",<?php echo implode(',', $gruppi_utente($u)); ?>," data-abil="<?php echo ($pu || in_array($uid, $ids_amministratori, true)) ? '1' : '0'; ?>" data-senzamail="<?php echo trim((string)($u['email'] ?? '')) === '' ? '1' : '0'; ?>" data-search="<?php echo htmlspecialchars(strtolower(($u['nome']??'').' '.($u['cognome']??'').' '.($u['email']??'').' '.($u['matricola_studente']??'').' '.($u['matricola_dipendente']??''))); ?>">
+<div class="usr-card" id="card<?php echo $uid; ?>" data-gruppi=",<?php echo implode(',', $gruppi_utente($u)); ?>," data-senzamail="<?php echo trim((string)($u['email'] ?? '')) === '' ? '1' : '0'; ?>" data-search="<?php echo htmlspecialchars(strtolower(($u['nome']??'').' '.($u['cognome']??'').' '.($u['email']??'').' '.($u['matricola_studente']??'').' '.($u['matricola_dipendente']??''))); ?>">
 
     <!-- HEADER (click to expand) -->
     <div class="usr-header" data-bs-toggle="collapse" data-bs-target="#usr<?php echo $uid; ?>" aria-expanded="false">
@@ -676,26 +344,6 @@ if (isset($_GET['scheda'])) {
                 <?php echo htmlspecialchars($u['ruolo_nome']); ?>
             </span>
         </div>
-
-        <!-- Abilitazione area badge -->
-        <?php if ($filtro_p > 0 && $pu): ?>
-        <div class="d-none d-md-block">
-            <?php if ($pu['area'] === 'area'): ?><span class="perm-chip ui-bg-viola-sfondo ui-c-viola-testo"><i class="fa fa-folder-open" aria-hidden="true"></i>Area</span>
-            <?php elseif ($pu['area'] === 'parziale'): ?><span class="perm-chip ui-bg-successo-sfondo ui-c-successo-testo" title="<?php echo htmlspecialchars(testo_perimetro(['fsl' => 'nessuno', 'fsl_parti' => []] + $pu, $eventi_area)); ?>"><i class="fa fa-crosshairs" aria-hidden="true"></i>Parte dell'area</span><?php endif; ?>
-            <?php if ($pu['fsl'] !== 'nessuno'): ?><span class="perm-chip ui-c-arancio-testo" style="background:#ffedd5;"><i class="fa fa-briefcase" aria-hidden="true"></i>FSL</span><?php endif; ?>
-        </div>
-        <?php $notif_on = ($notifiche_attive === null || in_array($uid, $notifiche_attive, true)); ?>
-        <form method="POST" class="d-inline m-0" data-ferma-click>
-            <?php csrf_field(); ?>
-            <input type="hidden" name="utente_id" value="<?php echo $uid; ?>">
-            <?php if ($notif_on): ?>
-                <button type="submit" name="toggle_notifiche" value="0" class="btn btn-sm btn-success fw-bold py-0 px-2 ui-fs-80 ui-r-20" title="Riceve un'email a ogni prenotazione/disdetta in quest'area. Clicca per disattivare."><i class="fa fa-bell me-1"></i>Notifiche</button>
-            <?php else: ?>
-                <button type="submit" name="toggle_notifiche" value="1" class="btn btn-sm btn-outline-secondary fw-bold py-0 px-2 ui-fs-80 ui-r-20" title="Non riceve email sulle prenotazioni di quest'area. Clicca per attivare."><i class="fa fa-bell-slash me-1"></i>Notifiche</button>
-            <?php endif; ?>
-        </form>
-        <?php if (empty($u['email'])): ?><span class="text-danger ui-fs-80" title="Senza email non può ricevere notifiche"><i class="fa fa-exclamation-triangle"></i></span><?php endif; ?>
-        <?php endif; ?>
 
         <!-- Ultimo accesso -->
         <div class="d-none d-lg-block text-muted ui-fs-80 ui-minw-80 ui-ta-right">
@@ -733,53 +381,6 @@ if (isset($_GET['scheda'])) {
 </div><!-- /listaUtenti -->
 <button type="button" id="mostraTuttiUtenti" class="btn btn-outline-secondary mt-2 mb-3" style="display:none;" data-on-click="utentiMostraTutti"></button>
 
-<?php if ($filtro_p > 0): ?>
-<!-- MODALE ABILITA UNA PERSONA (anagrafe di Ateneo o email) -->
-<div class="modal fade" id="modAbilitaAnagrafe" tabindex="-1" aria-labelledby="titAbAn">
-    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
-        <div class="modal-content">
-            <form method="POST" id="formAbAn">
-                <?php csrf_field(); ?>
-                <div class="modal-header py-2">
-                    <h6 class="modal-title fw-bold" id="titAbAn"><i class="fa fa-user-plus me-1" aria-hidden="true"></i>Abilita una persona su <?php echo htmlspecialchars($page_cfg['titolo'] ?? ''); ?></h6>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Chiudi"></button>
-                </div>
-                <div class="modal-body">
-                    <p class="small text-secondary">Cerca la persona nell'anagrafe di Ateneo oppure scrivi nome ed email. Se non ha ancora fatto accesso al portale, l'abilitazione si attiva al suo primo accesso con quell'email.</p>
-                    <?php echo html_ricerca_personale($conn, 'Scegli'); ?>
-                    <input type="hidden" name="persona_id" id="abAnPid">
-                    <div class="row g-2 mt-1">
-                        <div class="col-md-6"><label class="form-label small fw-bold" for="abAnNome">Nome e cognome</label><input type="text" name="nominativo" id="abAnNome" class="form-control form-control-sm" maxlength="200"></div>
-                        <div class="col-md-6"><label class="form-label small fw-bold" for="abAnEmail">Email <span class="text-danger">*</span></label><input type="email" name="email" id="abAnEmail" class="form-control form-control-sm" required placeholder="nome.cognome@unical.it"></div>
-                    </div>
-                    <div id="abAnScelta" class="small mt-1" style="color:#0f766e;" hidden><i class="fa fa-address-book me-1" aria-hidden="true"></i><span></span></div>
-                    <div class="mt-2"><?php echo html_perimetro('ab_', $PERIMETRO_VUOTO, (string)($page_cfg['titolo'] ?? ''), $eventi_area, $tipo_att, $arch_att); ?></div>
-                </div>
-                <div class="modal-footer py-2">
-                    <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Annulla</button>
-                    <button type="submit" name="abilita_da_anagrafe" value="1" class="btn btn-sm btn-primary fw-bold"><i class="fa fa-save me-1" aria-hidden="true"></i>Abilita</button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
-<script nonce="<?php echo csp_nonce(); ?>">
-// Persona scelta dall'anagrafe: nome, email e collegamento. Nome o email cambiati a mano: non è più quella persona
-document.getElementById('formAbAn').addEventListener('persona-scelta', function (e) {
-    var p = e.detail;
-    document.getElementById('abAnPid').value = p.id;
-    document.getElementById('abAnNome').value = p.nome;
-    document.getElementById('abAnEmail').value = p.email || '';
-    var s = document.getElementById('abAnScelta'); s.hidden = false;
-    s.querySelector('span').textContent = 'Dall\'anagrafe: ' + [p.ruolo, p.struttura].filter(Boolean).join(' · ') + (p.email ? '' : ' — email non pubblicata: scrivila a mano');
-    (p.email ? document.querySelector('#formAbAn button[name=abilita_da_anagrafe]') : document.getElementById('abAnEmail')).focus();
-});
-['abAnNome', 'abAnEmail'].forEach(function (id) {
-    document.getElementById(id).addEventListener('input', function () { document.getElementById('abAnPid').value = ''; document.getElementById('abAnScelta').hidden = true; });
-});
-</script>
-<?php endif; ?>
-
 <!-- MODALE CREA GRUPPO -->
 <div class="modal fade" id="modCreaGruppo" tabindex="-1">
     <div class="modal-dialog modal-sm modal-dialog-centered">
@@ -806,9 +407,6 @@ document.getElementById('formAbAn').addEventListener('persona-scelta', function 
 // Select2 dentro una scheda appena aperta (le schede si caricano all'apertura)
 function iniziaSelect2(target) {
     if (typeof jQuery === 'undefined' || !$.fn.select2) return;
-    $(target).find('.select2-multi-abil').each(function() {
-        if (!$(this).hasClass('select2-hidden-accessible')) $(this).select2({ width: '100%', theme: 'bootstrap-5', placeholder: 'Cerca eventi...' });
-    });
     $(target).find('.select2-role').each(function() {
         if (!$(this).hasClass('select2-hidden-accessible')) $(this).select2({ width: '100%', theme: 'bootstrap-5', placeholder: 'Cerca ruolo...' });
     });
@@ -828,17 +426,13 @@ document.addEventListener('show.bs.collapse', function (e) {
 });
 
 document.addEventListener('DOMContentLoaded', function() {
-    // Select2 per eventi specifici: inizializza all'apertura del collapse
+    // Select2 di ruolo e gruppi: inizializza all'apertura del collapse
     document.querySelectorAll('[data-bs-toggle="collapse"]').forEach(function(btn) {
         btn.addEventListener('click', function() {
             var target = document.querySelector(btn.getAttribute('data-bs-target'));
             if (!target) return;
             target.addEventListener('shown.bs.collapse', function() {
                 if (typeof jQuery !== 'undefined' && $.fn.select2) {
-                    $(target).find('.select2-multi-abil').each(function() {
-                        if (!$(this).hasClass('select2-hidden-accessible'))
-                            $(this).select2({ width: '100%', theme: 'bootstrap-5', placeholder: 'Cerca eventi...' });
-                    });
                     $(target).find('.select2-role').each(function() {
                         if (!$(this).hasClass('select2-hidden-accessible'))
                             $(this).select2({ width: '100%', theme: 'bootstrap-5', placeholder: 'Cerca ruolo...' });
@@ -864,22 +458,15 @@ document.addEventListener('click', function (e) {
     card.scrollIntoView({ behavior: 'smooth', block: 'start' });
 });
 
-// Abilitazioni: "Solo una parte" mostra progetti/eventi/attività, "Solo" della FSL mostra le sue parti
-document.addEventListener('change', function (e) {
-    var box = e.target.closest('.perimetro'); if (!box) return;
-    if (e.target.classList.contains('per-area')) box.querySelector('.per-parziale').hidden = e.target.value !== 'parziale';
-    if (e.target.classList.contains('per-fsl')) box.querySelector('.per-fsl-parti').hidden = e.target.value !== 'parziale';
-});
-
-// Ricerca per testo, per gruppo (ruolo principale o secondario) e solo abilitati, combinabili
+// Ricerca per testo, per gruppo (ruolo principale o secondario) e solo senza email, combinabili
 function filtraUtenti(q) {
     q = q.toLowerCase().trim();
-    var solo = document.getElementById('soloAbilitati').checked, senzaMail = document.getElementById('soloSenzaMail').checked;
+    var senzaMail = document.getElementById('soloSenzaMail').checked;
     var gruppo = document.getElementById('filtroGruppo').value, n = 0, mostrati = 0;
     // Senza ricerca né filtri si vedono i primi 25: gli altri con «Mostra tutti» (con una ricerca si cerca tra tutti)
-    var filtrando = !!(q || solo || senzaMail || gruppo), limite = (filtrando || window.utentiTutti) ? Infinity : 25;
+    var filtrando = !!(q || senzaMail || gruppo), limite = (filtrando || window.utentiTutti) ? Infinity : 25;
     document.querySelectorAll('#listaUtenti .usr-card').forEach(function(card) {
-        var ok = (!q || card.dataset.search.includes(q)) && (!solo || card.dataset.abil === '1') && (!senzaMail || card.dataset.senzamail === '1')
+        var ok = (!q || card.dataset.search.includes(q)) && (!senzaMail || card.dataset.senzamail === '1')
               && (!gruppo || card.dataset.gruppi.indexOf(',' + gruppo + ',') !== -1);
         if (ok) n++;
         var vedi = ok && mostrati < limite;

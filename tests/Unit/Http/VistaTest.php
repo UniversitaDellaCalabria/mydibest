@@ -444,6 +444,8 @@ final class VistaTest extends TestCase
                     ]],
                 ['area' => 1, 'campoCsrf' => '', 'ultima' => '', 'daFare' => 0, 'persone' => 0, 'fermi' => 0, 'confermati' => 0, 'righe' => []],
             ],
+            'pannello/gestori' => self::datiGestori($cattivo),
+            'pannello/gestori_persona' => self::datiGestoriPersona($cattivo),
             'pannello/fsl_numeri' => [
                 [
                     'anni' => [['valore' => '2026', 'testo' => '2026/2027', 'scelto' => true], ['valore' => '2025', 'testo' => '2025/2026', 'scelto' => false]], 'annoValore' => '2026', 'dal' => '01/09/2026', 'al' => '31/08/2027',
@@ -487,6 +489,41 @@ final class VistaTest extends TestCase
         ];
     }
 
+    /** «Chi gestisce cosa»: l'elenco pieno (tutti i moduli) e quello vuoto di un modulo solo. @return list<array<string, mixed>> */
+    private static function datiGestori(string $cattivo): array
+    {
+        $csrf = '<input type="hidden" name="csrf_token" value="tok">';
+        $persona = ['url' => 'gestori.php?utente=2', 'nome' => $cattivo, 'attesa' => '1', 'testo' => $cattivo];
+        $scheda = ['chiave' => 'sito', 'colore' => '#a21caf', 'icona' => 'fa-globe', 'nome' => $cattivo, 'url' => 'gestori.php?modulo=sito', 'nota' => $cattivo, 'altri' => 2,
+            'persone' => [$persona], 'uffici' => [['nome' => $cattivo, 'testo' => $cattivo, 'ufficio' => $cattivo]]];
+        $pieno = ['solo' => '', 'tutti' => 'gestori.php', 'campoCsrf' => $csrf, 'filtro' => 1, 'modulo' => '', 'ricerca' => '<div></div>', 'vai' => 'gestori.php?persona=', 'nuova' => 'gestori.php?nuova=1',
+            'cerca' => $cattivo, 'trovati' => [['nome' => $cattivo, 'email' => $cattivo, 'nonVerificata' => '1', 'url' => 'gestori.php?utente=2']],
+            'amministratori' => [['nome' => $cattivo, 'url' => 'gestori.php?utente=1']], 'schede' => [$scheda],
+            'attese' => [['nome' => $cattivo, 'email' => $cattivo, 'testo' => $cattivo, 'url' => 'gestori.php?email=x', 'id' => 3]]];
+
+        return [
+            $pieno,
+            ['solo' => $cattivo, 'modulo' => 'sito', 'cerca' => '', 'trovati' => [], 'amministratori' => [], 'attese' => [], 'schede' => [['persone' => [], 'uffici' => [], 'nota' => '', 'altri' => 0] + $scheda]] + $pieno,
+        ];
+    }
+
+    /** La scheda di una persona: tutto spuntato, una persona esterna ancora da scrivere e un amministratore. @return list<array<string, mixed>> */
+    private static function datiGestoriPersona(string $cattivo): array
+    {
+        $area = ['id' => 4, 'titolo' => $cattivo, 'come' => 'parte', 'progetti' => '1', 'eventi' => '', 'chiediEmail' => '1', 'riceve' => '1',
+            'gruppi' => [['titolo' => $cattivo, 'attivita' => [['id' => 9, 'titolo' => $cattivo, 'spuntata' => '1', 'archiviata' => '1']]]]];
+        $modulo = ['chiave' => 'sito', 'colore' => '#a21caf', 'icona' => 'fa-globe', 'nome' => $cattivo, 'intero' => '1', 'scelto' => '1', 'nota' => $cattivo, 'aperte' => '1', 'assegnate' => 1,
+            'funzioni' => [['chiave' => 'sito_notizie', 'nome' => $cattivo, 'descrizione' => $cattivo, 'spuntata' => '1', 'nota' => $cattivo]], 'aree' => [$area]];
+        $scheda = ['nome' => $cattivo, 'email' => $cattivo, 'campo' => 'utente', 'valore' => 2, 'senzaAccount' => '1', 'amministratore' => '', 'nonVerificata' => '1', 'senzaAnagrafe' => '', 'nuova' => '',
+            'dagliUffici' => $cattivo, 'campoCsrf' => '<input type="hidden" name="csrf_token" value="tok">', 'azione' => 'gestori.php', 'indietro' => 'gestori.php', 'moduli' => [$modulo]];
+
+        return [
+            $scheda,
+            ['nuova' => '1', 'senzaAccount' => '', 'nonVerificata' => '', 'dagliUffici' => ''] + $scheda,
+            ['amministratore' => '1'] + $scheda,
+        ];
+    }
+
     /**
      * SOS aule: il modello principale riceve la scheda aperta già resa («corpo»), quindi qui ogni scheda si rende con il suo parziale _sos_*
      * (che a sua volta rende i parziali più piccoli): prima piena, poi con gli elenchi vuoti e gli avvisi che compaiono solo allora.
@@ -507,7 +544,7 @@ final class VistaTest extends TestCase
         $modulo = ['azione' => 'studente_salva', 'id' => 9, 'nome' => $cattivo, 'cognome' => $cattivo, 'email' => $cattivo, 'matricola' => $cattivo, 'erroreRecapiti' => $cattivo, 'dal' => '2026-10-01', 'al' => '2027-09-30', 'note' => $cattivo, 'attivo' => 1,
             'errore' => $cattivo, 'conferma' => true, 'aperto' => true];
         $nuovo = ['azione' => 'studente_aggiungi', 'id' => 0, 'nome' => '', 'cognome' => '', 'email' => '', 'matricola' => '', 'erroreRecapiti' => '', 'dal' => '', 'al' => '', 'note' => '', 'attivo' => 1, 'errore' => '', 'conferma' => false, 'aperto' => false];
-        $persone = $comuni + ['scoperte' => [$cattivo], 'conAnagrafe' => true,
+        $persone = $comuni + ['scoperte' => [$cattivo], 'conAnagrafe' => true, 'apreAnagrafe' => true,
             'aule' => [['id' => 3, 'nome' => $cattivo, 'edificio' => $cattivo, 'attiva' => false, 'persone' => [$persona, ['email' => '', 'avvisi' => []] + $persona], 'quanti' => 2, 'ricerca' => '<div class="ricerca"></div>'],
                 ['id' => 4, 'nome' => '5C3', 'edificio' => '', 'attiva' => true, 'persone' => [], 'quanti' => 0, 'ricerca' => '']],
             'riserva' => [$persona], 'quantiRiserva' => 1, 'ricercaRiserva' => '<div class="ricerca"></div>',
@@ -543,7 +580,7 @@ final class VistaTest extends TestCase
             ['_sos_aule', $aule],
             ['_sos_aule', $comuni + ['aule' => [], 'attive' => 0, 'urlTutti' => '']],
             ['_sos_persone', $persone],
-            ['_sos_persone', ['scoperte' => [], 'conAnagrafe' => false, 'aule' => [], 'riserva' => [], 'quantiRiserva' => 0, 'ricercaRiserva' => '', 'studenti' => [], 'cerca' => '', 'trovati' => []] + $persone],
+            ['_sos_persone', ['scoperte' => [], 'conAnagrafe' => false, 'apreAnagrafe' => false, 'aule' => [], 'riserva' => [], 'quantiRiserva' => 0, 'ricercaRiserva' => '', 'studenti' => [], 'cerca' => '', 'trovati' => []] + $persone],
             ['_sos_persone', ['cerca' => 'a', 'cercaCorta' => true, 'trovati' => []] + $persone],
             ['_sos_modulo', $modulo],
             ['_sos_impostazioni', $impostazioni],

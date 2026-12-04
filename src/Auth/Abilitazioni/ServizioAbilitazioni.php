@@ -220,7 +220,7 @@ final class ServizioAbilitazioni
         if ($uid <= 0 || !isset($tipiAmmessi[$tipo])) {
             return false;
         }
-        if (in_array($tipo, ['fsl', 'fsl_convenzioni', 'fsl_scuole'], true) || str_starts_with($tipo, 'modulo_')) {
+        if (in_array($tipo, CatalogoFunzioni::tipiSenzaArea(), true)) {
             $paginaId = 0;
         } elseif ($paginaId <= 0) {
             return false;

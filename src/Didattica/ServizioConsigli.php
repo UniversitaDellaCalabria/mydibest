@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Didattica;
 
 use App\Anagrafi\ServizioPersone;
+use App\Auth\Abilitazioni\ServizioAbilitazioni;
 
 /**
  * Consigli dei corsi di studio: l'Ufficio didattico sceglie i referenti di ogni consiglio; i referenti inseriscono una volta sola
@@ -12,7 +13,7 @@ use App\Anagrafi\ServizioPersone;
  */
 final class ServizioConsigli
 {
-    public function __construct(private ConsiglioRepository $consigli, private ServizioPersone $persone)
+    public function __construct(private ConsiglioRepository $consigli, private ServizioPersone $persone, private ServizioAbilitazioni $abilitazioni)
     {
     }
 
@@ -42,6 +43,7 @@ final class ServizioConsigli
 
     /**
      * Consigli di cui l'utente è referente (riconosciuto dall'email o dalla scheda dell'anagrafe): id.
+     * Chi ha la funzionalità «Sedute e verbali» (did_sedute) vale come referente di tutti i consigli: stessa risposta ovunque la si chieda.
      *
      * @param array<string, mixed>|null $u
      * @return list<int>
@@ -50,6 +52,9 @@ final class ServizioConsigli
     {
         if (!$u || empty($u['id'])) {
             return [];
+        }
+        if ($this->abilitazioni->haAmbito((int) $u['id'], 'did_sedute')) {
+            return array_map('intval', array_keys($this->consigli->tutti()));
         }
         $email = (string) \App\Auth\UtenteRepository::emailVerificata($u);   // un'email scelta a mano e non confermata non vale
         $pid = (string) ($u['persona_id'] ?? '');

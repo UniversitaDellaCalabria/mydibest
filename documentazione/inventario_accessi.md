@@ -10,7 +10,7 @@ Li calcola `App\Auth\Permessi` (una volta per richiesta, per l'utente e l'area a
 
 | Permesso | Chi ce l'ha | Pagine d'ingresso che apre |
 |---|---|---|
-| `is_full_admin` | Amministratore globale: ruolo 1, anche come ruolo secondario (dalla riga del database) | `anagrafe_docenti.php`, `anagrafe_insegnamenti.php`, `anagrafe_personale.php`, `anagrafe_pta.php`, `area_personale.php`, `audit_log.php`, `comunicazioni.php`, `contatti.php`, `email.php`, `log_accessi.php`, `menu.php`, `nuova_area.php`, `protocollo.php`, `revisione_permessi.php`, `simula.php`, `sistema.php`, `testata.php`, `tirocini.php`, `uffici.php`, `utenti.php` |
+| `is_full_admin` | Amministratore globale: ruolo 1, anche come ruolo secondario (dalla riga del database) | `anagrafe_docenti.php`, `anagrafe_insegnamenti.php`, `anagrafe_personale.php`, `anagrafe_pta.php`, `audit_log.php`, `email.php`, `gestori.php`, `log_accessi.php`, `nuova_area.php`, `protocollo.php`, `revisione_permessi.php`, `simula.php`, `sistema.php`, `uffici.php`, `utenti.php` |
 | `is_area_manager` | Gestisce tutta l'area aperta: gestore dell'area, abilitato al modulo a cui l'area appartiene, amministratore | `prenotazioni_risorse.php`, `risorse.php` |
 | `can_manage_eventi` | Gestisce almeno un'attività dell'area aperta (assegnata una per una o per perimetro «progetti»/«eventi»), oppure tutta l'area | `archivio.php`, `eventi.php`, `progetti.php` |
 | `can_manage_iscritti` | Come «can_manage_eventi»: iscritti, presenze, badge e statistiche dell'area aperta | `iscritti.php`, `partecipanti.php`, `scanner.php`, `stampa_badge.php`, `stampa_lista_iscritti.php`, `statistiche.php` |
@@ -22,17 +22,26 @@ Li calcola `App\Auth\Permessi` (una volta per richiesta, per l'utente e l'area a
 | `puo_fsl` | Abilitato al modulo Formazione Scuola Lavoro (anche chi ha il modulo Eventi e seminari o il perimetro «fsl») | — |
 | `puo_fsl_convenzioni` | Modulo FSL, perimetro «fsl_convenzioni» o persona dell'ufficio «Ufficio convenzioni FSL» | `allegato_a.php`, `convenzione_file.php`, `email.php`, `fsl.php`, `fsl_scuole.php`, `messaggi.php` |
 | `puo_fsl_scuole` | Modulo FSL o perimetro «fsl_scuole» | `scuole.php` |
-| `puo_didattica` | Chi lavora in tutta la Didattica, più i referenti dei consigli dei corsi di studio (solo le sedute dei loro consigli) | `didattica.php` |
-| `puo_didattica_tutto` | Amministratore, abilitato al modulo Didattica o operatore dell'Ufficio didattico | `email.php`, `sostituzioni.php`, `tirocini.php`, `uffici.php` |
-| `puo_conv_tesi` | Chi lavora in tutta la Didattica e le persone dell'ufficio «Ufficio convenzioni di tesi» | `convenzioni_tesi.php`, `email.php` |
-| `puo_tir_motorie` | Chi lavora in tutta la Didattica e le persone dell'ufficio «Ufficio tirocini (Scienze motorie)» | `tirocini_motorie.php` |
-| `puo_tutorato` | Amministratore, abilitato al modulo Didattica o operatore dell'Ufficio didattico con il compito «bandi» | `email.php`, `tutorato.php` |
+| `puo_didattica` | Chi può aprire almeno una scheda di didattica.php: le pratiche (puo_did_pratiche) o le sedute (puo_did_sedute) | `didattica.php` |
+| `puo_didattica_tutto` | Amministratore, abilitato al modulo Didattica o operatore dell'Ufficio didattico | `email.php`, `sostituzioni.php`, `uffici.php` |
+| `puo_did_pratiche` | Chi lavora in tutta la Didattica e chi ha «Didattica · Pratiche, moduli e statistiche» | — |
+| `puo_did_sedute` | Chi lavora in tutta la Didattica, i referenti dei consigli dei corsi di studio (solo le sedute dei loro consigli) e chi ha «Didattica · Sedute e verbali» (le sedute di tutti i consigli) | — |
+| `puo_conv_tesi` | Chi lavora in tutta la Didattica, le persone dell'ufficio «Ufficio convenzioni di tesi» e chi ha «Didattica · Convenzioni di tesi» | `convenzioni_tesi.php`, `email.php` |
+| `puo_tir_motorie` | Chi lavora in tutta la Didattica, le persone dell'ufficio «Ufficio tirocini (Scienze motorie)» e chi ha «Didattica · Tirocini Scienze motorie» | `tirocini_motorie.php` |
+| `puo_tutorato` | Amministratore, abilitato al modulo Didattica, operatore dell'Ufficio didattico con il compito «bandi» o chi ha «Didattica · Tutorato» | `email.php`, `tutorato.php` |
+| `puo_tirocini` | Chi lavora in tutta la Didattica e chi ha «Didattica · Tirocini» | `tirocini.php` |
 | `puo_forms` | Amministratore o abilitato al modulo MyForms: può creare form nuovi | — |
 | `puo_forms_cogestore` | Co-gestore di almeno un form, senza l'abilitazione al modulo | — |
 | `puo_forms_vedere` | Entra in MyForms: abilitato al modulo, oppure co-gestore di almeno un form (vede solo i suoi) | `forms.php`, `forms_allegato.php`, `forms_risposte.php` |
-| `puo_amministrazione` | Tutto il modulo Amministrazione: amministratori e «Modulo Amministrazione» | `sos_aule.php`, `sos_cartello.php` |
+| `puo_amministrazione` | Tutto il modulo Amministrazione: amministratori e «Modulo Amministrazione» | — |
 | `puo_pubblicazioni` | Chi può tutto in Amministrazione e chi ha solo «Amministrazione · Richieste di pubblicazione» | `pubblicazioni.php` |
 | `puo_amm_entrare` | Una delle due abilitazioni dell'Amministrazione: entra nel modulo | `amministrazione.php` |
+| `puo_amm_modulistica` | Chi può tutto in Amministrazione e chi ha solo «Amministrazione · Modulistica» | — |
+| `puo_amm_sos` | Chi può tutto in Amministrazione e chi ha solo «Amministrazione · SOS aule» | `sos_aule.php`, `sos_cartello.php` |
+| `puo_sito_notizie` | Amministratori, «Modulo Sito pubblico» e «Sito pubblico · Notizie e pagine» | `comunicazioni.php` |
+| `puo_sito_contatti` | Amministratori, «Modulo Sito pubblico» e «Sito pubblico · Contatti per gli studenti» | `contatti.php` |
+| `puo_sito_menu` | Amministratori, «Modulo Sito pubblico» e «Sito pubblico · Menu, testata e home» | `menu.php`, `testata.php` |
+| `puo_sito_area` | Amministratori, «Modulo Sito pubblico» e «Sito pubblico · Area personale (riquadri)» | `area_personale.php` |
 | `puo_assistenza` | Amministratori e persone dell'ufficio fisso «Assistenza»: rispondono alle chat | `assistenza.php`, `didacticus.php`, `messaggi.php` |
 | `puo_orientamento` | Amministratore o abilitato al modulo Eventi e seminari (Orientamento). Costa una query: si calcola solo se la pagina lo chiede | `report_ambiti.php` |
 | `ha_caselle` | Gestisce almeno un'area con messaggi degli iscritti. Costa una query: si calcola solo se la pagina lo chiede | `messaggi.php` |
@@ -65,11 +74,11 @@ Nessuna voce fissa: le sue pagine seguono le aree del modulo.
 | Voce | Indirizzo | Chi la vede | Pagine che la accendono |
 |---|---|---|---|
 | Cosa devo fare | `didattica.php?tab=home` | tutta la Didattica | `didattica.php` |
-| Pratiche degli studenti | `didattica.php?tab=pratiche` | tutta la Didattica | `didattica.php` |
-| Sedute e verbali | `didattica.php?tab=sedute` | Didattica | `didattica.php` |
-| Moduli e documenti | `didattica.php?tab=moduli` | tutta la Didattica | `didattica.php` |
-| Statistiche | `didattica.php?tab=statistiche` | tutta la Didattica | `didattica.php` |
-| Tirocini | `tirocini.php` | tutta la Didattica | `tirocini.php` |
+| Pratiche degli studenti | `didattica.php?tab=pratiche` | pratiche, moduli e statistiche | `didattica.php` |
+| Sedute e verbali | `didattica.php?tab=sedute` | sedute e verbali | `didattica.php` |
+| Moduli e documenti | `didattica.php?tab=moduli` | pratiche, moduli e statistiche | `didattica.php` |
+| Statistiche | `didattica.php?tab=statistiche` | pratiche, moduli e statistiche | `didattica.php` |
+| Tirocini | `tirocini.php` | tirocini | `tirocini.php` |
 | Tirocini Scienze motorie | `tirocini_motorie.php` | tirocini Scienze motorie | `tirocini_motorie.php` |
 | Convenzioni di tesi | `convenzioni_tesi.php` | convenzioni di tesi | `convenzioni_tesi.php` |
 | Tutorato · lettere di incarico | `tutorato.php?vista=cosa` | tutorato | `tutorato.php` |
@@ -89,15 +98,16 @@ Nessuna voce fissa: le sue pagine seguono le aree del modulo.
 | Voce | Indirizzo | Chi la vede | Pagine che la accendono |
 |---|---|---|---|
 | Cosa devo fare | `amministrazione.php?tab=home` | Amministrazione (entra) | `amministrazione.php` |
-| Modulistica | `amministrazione.php?tab=modulistica` | Amministrazione | `amministrazione.php` |
+| Modulistica | `amministrazione.php?tab=modulistica` | modulistica | `amministrazione.php` |
 | Richieste di pubblicazione | `pubblicazioni.php?vista=arrivate` | richieste di pubblicazione | `pubblicazioni.php` |
-| SOS aule | `sos_aule.php` | Amministrazione | `sos_aule.php`, `sos_cartello.php` |
+| SOS aule | `sos_aule.php` | SOS aule | `sos_aule.php`, `sos_cartello.php` |
 
 ### Persone e permessi (`persone`)
 
 | Voce | Indirizzo | Chi la vede | Pagine che la accendono |
 |---|---|---|---|
-| Utenti e abilitazioni | `utenti.php` | amministratori | `utenti.php` |
+| Chi gestisce cosa | `gestori.php` | amministratori | `gestori.php` |
+| Utenti | `utenti.php` | amministratori | `utenti.php` |
 | Uffici e persone | `uffici.php` | amministratori · tutta la Didattica | `uffici.php`, `uffici_ateneo.php` |
 | Docenti | `anagrafe_docenti.php` | amministratori | `anagrafe_docenti.php` |
 | Personale TA | `anagrafe_pta.php` | amministratori | `anagrafe_pta.php` |
@@ -109,11 +119,11 @@ Nessuna voce fissa: le sue pagine seguono le aree del modulo.
 
 | Voce | Indirizzo | Chi la vede | Pagine che la accendono |
 |---|---|---|---|
-| Testata e home | `testata.php` | amministratori | `testata.php` |
-| Menu | `menu.php` | amministratori | `menu.php` |
-| Notizie e pagine | `comunicazioni.php` | amministratori | `comunicazioni.php` |
-| Contatti per gli studenti | `contatti.php` | amministratori | `contatti.php` |
-| Area personale (riquadri) | `area_personale.php` | amministratori | `area_personale.php` |
+| Testata e home | `testata.php` | menu, testata e home | `testata.php` |
+| Menu | `menu.php` | menu, testata e home | `menu.php` |
+| Notizie e pagine | `comunicazioni.php` | notizie del sito | `comunicazioni.php` |
+| Contatti per gli studenti | `contatti.php` | contatti del sito | `contatti.php` |
+| Area personale (riquadri) | `area_personale.php` | riquadri dell'area personale | `area_personale.php` |
 | Aree di tutti i moduli | `aree.php` | amministratori | `aree.php`, `nuova_area.php` |
 
 ### Sistema (`sistema`)
@@ -145,15 +155,15 @@ L'indirizzo è quello del file (si apre anche senza «.php»); la colonna «Nucl
 | `anagrafe_pta.php` | `admin/anagrafe_pta.php` | pagina | amministratori | Persone e permessi | Personale TA | — |
 | `api_unread.php` | `admin/api_unread.php` | fuori | controllo proprio (sessione, chiave del cron o ruolo) | — | — | — |
 | `archivio.php` | `admin/archivio.php` | pagina | chi gestisce attività dell'area | segue l'area aperta | — | — |
-| `area_personale.php` | `admin/area_personale.php` | pagina | amministratori | Sito pubblico | Area personale (riquadri) | — |
+| `area_personale.php` | `admin/area_personale.php` | pagina | riquadri dell'area personale | Sito pubblico | Area personale (riquadri) | — |
 | `aree.php` | `admin/aree.php` | pagina | chi ha almeno un modulo o un'area (senza: rimando all'area personale) | Sito pubblico | Aree di tutti i moduli | — |
 | `assistenza.php` | `admin/assistenza.php` | pagina | Assistenza | Didattica | Assistenza | — |
 | `assistenza_ajax.php` | `admin/assistenza_ajax.php` | fuori | controllo proprio (sessione, chiave del cron o ruolo) | — | — | — |
 | `audit_log.php` | `admin/audit_log.php` | pagina | amministratori | Sistema | Sistema e registri | — |
 | `cerca.php` | `admin/cerca.php` | pagina | chi ha almeno un modulo o un'area (senza: rimando all'area personale) | ingresso del pannello | — | — |
 | `cerca_personale.php` | `admin/cerca_personale.php` | fuori | controllo proprio (sessione, chiave del cron o ruolo) | — | — | — |
-| `comunicazioni.php` | `admin/comunicazioni.php` | pagina | amministratori | Sito pubblico | Notizie e pagine | — |
-| `contatti.php` | `admin/contatti.php` | pagina | amministratori | Sito pubblico | Contatti per gli studenti | `admin/contatti` |
+| `comunicazioni.php` | `admin/comunicazioni.php` | pagina | notizie del sito | Sito pubblico | Notizie e pagine | — |
+| `contatti.php` | `admin/contatti.php` | pagina | contatti del sito | Sito pubblico | Contatti per gli studenti | `admin/contatti` |
 | `convenzione_file.php` | `admin/convenzione_file.php` | pagina | convenzioni FSL | Formazione Scuola Lavoro | Scuole e convenzioni | — |
 | `convenzioni_tesi.php` | `admin/convenzioni_tesi.php` | pagina | convenzioni di tesi | Didattica | Convenzioni di tesi | — |
 | `cron_backup.php` | `admin/cron_backup.php` | fuori | controllo proprio (sessione, chiave del cron o ruolo) | — | — | — |
@@ -179,12 +189,13 @@ L'indirizzo è quello del file (si apre anche senza «.php»); la colonna «Nucl
 | `forms_risposte.php` | `admin/forms_risposte.php` | pagina | MyForms | MyForms | MyForms | — |
 | `fsl.php` | `admin/fsl.php` | pagina | convenzioni FSL | Formazione Scuola Lavoro | Numeri e report | `admin/fsl` |
 | `fsl_scuole.php` | `admin/fsl_scuole.php` | pagina | convenzioni FSL | Formazione Scuola Lavoro | Scuole e convenzioni | `admin/fsl_scuole` |
+| `gestori.php` | `admin/gestori.php` | pagina | amministratori | Persone e permessi | Chi gestisce cosa | `admin/gestori` |
 | `impostazioni_area.php` | `admin/impostazioni_area.php` | pagina | gestori di tutta l'area | segue l'area aperta | — | — |
 | `index.php` | `admin/index.php` | pagina | chi ha almeno un modulo o un'area (senza: rimando all'area personale) | ingresso del pannello | — | — |
 | `inizio.php` | `admin/inizio.php` | pagina | chi ha almeno un modulo o un'area (senza: rimando all'area personale) | ingresso del pannello | — | — |
 | `iscritti.php` | `admin/iscritti.php` | pagina | chi gestisce attività dell'area | segue l'area aperta | — | — |
 | `log_accessi.php` | `admin/log_accessi.php` | pagina | amministratori | Sistema | Sistema e registri | — |
-| `menu.php` | `admin/menu.php` | pagina | amministratori | Sito pubblico | Menu | — |
+| `menu.php` | `admin/menu.php` | pagina | menu, testata e home | Sito pubblico | Menu | — |
 | `messaggi.php` | `admin/messaggi.php` | pagina | chi ha una casella di messaggi · convenzioni FSL · Assistenza | — | — | — |
 | `nuova_area.php` | `admin/nuova_area.php` | pagina | amministratori | Sito pubblico | Aree di tutti i moduli | — |
 | `partecipanti.php` | `admin/partecipanti.php` | pagina | chi gestisce attività dell'area | segue l'area aperta | — | — |
@@ -206,20 +217,20 @@ L'indirizzo è quello del file (si apre anche senza «.php»); la colonna «Nucl
 | `simula.php` | `admin/simula.php` | pagina | amministratori | Sistema | Entra come… | — |
 | `sistema.php` | `admin/sistema.php` | pagina | amministratori | Sistema | Sistema e registri | — |
 | `sondaggi.php` | `admin/sondaggi.php` | pagina | chi gestisce attività dell'area | segue l'area aperta | — | — |
-| `sos_aule.php` | `admin/sos_aule.php` | pagina | Amministrazione | Amministrazione | SOS aule | `admin/sos_aule` |
-| `sos_cartello.php` | `admin/sos_cartello.php` | pagina | Amministrazione | Amministrazione | SOS aule | `admin/sos_cartello` |
+| `sos_aule.php` | `admin/sos_aule.php` | pagina | SOS aule | Amministrazione | SOS aule | `admin/sos_aule` |
+| `sos_cartello.php` | `admin/sos_cartello.php` | pagina | SOS aule | Amministrazione | SOS aule | `admin/sos_cartello` |
 | `sostituzioni.php` | `admin/sostituzioni.php` | pagina | tutta la Didattica | Didattica | Sostituzioni | — |
 | `stampa_badge.php` | `admin/stampa_badge.php` | pagina | chi gestisce attività dell'area | segue l'area aperta | — | — |
 | `stampa_lista_iscritti.php` | `admin/stampa_lista_iscritti.php` | pagina | chi gestisce attività dell'area | segue l'area aperta | — | — |
 | `stampa_qr_aula.php` | `admin/stampa_qr_aula.php` | pagina | qualunque utente con l'accesso (controlla il singolo dato) | — | — | — |
 | `statistiche.php` | `admin/statistiche.php` | pagina | chi gestisce attività dell'area | segue l'area aperta | — | — |
-| `testata.php` | `admin/testata.php` | pagina | amministratori | Sito pubblico | Testata e home | — |
-| `tirocini.php` | `admin/tirocini.php` | pagina | amministratori · tutta la Didattica | Didattica | Tirocini | — |
+| `testata.php` | `admin/testata.php` | pagina | menu, testata e home | Sito pubblico | Testata e home | — |
+| `tirocini.php` | `admin/tirocini.php` | pagina | tirocini | Didattica | Tirocini | — |
 | `tirocini_motorie.php` | `admin/tirocini_motorie.php` | pagina | tirocini Scienze motorie | Didattica | Tirocini Scienze motorie | — |
 | `tutorato.php` | `admin/tutorato.php` | pagina | tutorato | Didattica | Tutorato · lettere di incarico | — |
 | `uffici.php` | `admin/uffici.php` | pagina | amministratori · tutta la Didattica | Persone e permessi | Uffici e persone | — |
 | `uffici_ateneo.php` | `admin/uffici_ateneo.php` | fuori | controllo proprio (sessione, chiave del cron o ruolo) | Persone e permessi | Uffici e persone | — |
-| `utenti.php` | `admin/utenti.php` | pagina | amministratori | Persone e permessi | Utenti e abilitazioni | — |
+| `utenti.php` | `admin/utenti.php` | pagina | amministratori | Persone e permessi | Utenti | — |
 
 ## 4. Le rotte del Nucleo
 
@@ -231,12 +242,13 @@ Le pagine servite da `App\Http\Nucleo` (tabella `App\Portale\Instradamento\Rotte
 | `approva_pubblicazioni` | `approva_pubblicazioni`, `approva_pubblicazioni.php` | `App\Portale\Pagine\PaginaApprovaPubblicazioni` | `approva_pubblicazioni.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
 | `sos` | `sos`, `sos.php` | `App\Portale\Pagine\PaginaSos` | `sos.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
 | `sos_interventi` | `sos_interventi`, `sos_interventi.php` | `App\Portale\Pagine\PaginaSosInterventi` | `sos_interventi.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
-| `admin/contatti` | `admin/contatti`, `admin/contatti.php` | `App\Portale\Pagine\PaginaContattiPannello` | `admin/contatti.php` | amministratori |
+| `admin/contatti` | `admin/contatti`, `admin/contatti.php` | `App\Portale\Pagine\PaginaContattiPannello` | `admin/contatti.php` | contatti del sito |
 | `admin/fsl` | `admin/fsl`, `admin/fsl.php` | `App\Portale\Pagine\PaginaNumeriFsl` | `admin/fsl.php` | convenzioni FSL |
 | `admin/fsl_scuole` | `admin/fsl_scuole`, `admin/fsl_scuole.php` | `App\Portale\Pagine\PaginaScuoleFsl` | `admin/fsl_scuole.php` | convenzioni FSL |
-| `admin/sos_aule` | `admin/sos_aule`, `admin/sos_aule.php` | `App\Portale\Pagine\PaginaSosPannello` | `admin/sos_aule.php` | Amministrazione |
-| `admin/sos_cartello` | `admin/sos_cartello`, `admin/sos_cartello.php` | `App\Portale\Pagine\PaginaSosCartello` | `admin/sos_cartello.php` | Amministrazione |
+| `admin/sos_aule` | `admin/sos_aule`, `admin/sos_aule.php` | `App\Portale\Pagine\PaginaSosPannello` | `admin/sos_aule.php` | SOS aule |
+| `admin/sos_cartello` | `admin/sos_cartello`, `admin/sos_cartello.php` | `App\Portale\Pagine\PaginaSosCartello` | `admin/sos_cartello.php` | SOS aule |
 | `admin/revisione_permessi` | `admin/revisione_permessi`, `admin/revisione_permessi.php` | `App\Portale\Pagine\PaginaRevisionePermessi` | `admin/revisione_permessi.php` | amministratori |
+| `admin/gestori` | `admin/gestori`, `admin/gestori.php` | `App\Portale\Pagine\PaginaGestori` | `admin/gestori.php` | amministratori |
 | `stampa_ricevuta` | `stampa_ricevuta`, `stampa_ricevuta.php` | `App\Portale\Pagine\PaginaStampaRicevuta` | `stampa_ricevuta.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
 | `allegato_prenotazione` | `allegato_prenotazione`, `allegato_prenotazione.php` | `App\Portale\Pagine\PaginaAllegatoPrenotazione` | `allegato_prenotazione.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
 | `i_miei_dati` | `i_miei_dati`, `i_miei_dati.php` | `App\Portale\Pagine\PaginaIMieiDati` | `i_miei_dati.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |

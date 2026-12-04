@@ -4,12 +4,9 @@ declare(strict_types=1);
 
 namespace Tests\Integration\Auth;
 
-use App\Auth\Abilitazioni\AbilitazioniAttesaRepository;
 use App\Auth\Abilitazioni\AbilitazioniRepository;
 use App\Auth\Abilitazioni\ModuliAree;
-use App\Auth\Abilitazioni\PermessiGestoreAree;
 use App\Auth\Abilitazioni\ServizioAbilitazioni;
-use App\Auth\Abilitazioni\ServizioPerimetri;
 use App\Auth\LimiteRichieste;
 use App\Auth\LogAccessiRepository;
 use App\Auth\RateLimitRepository;
@@ -127,43 +124,6 @@ final class AuthIntegrazioneTest extends DatabaseDiProva
         self::assertTrue($this->abil->utenteHaAbilitazioni(4));
         self::assertFalse($this->abil->utenteHaAbilitazioni(1));
         self::assertFalse($this->abil->utenteHaAbilitazioni(0));
-    }
-
-    public function testSalvataggioPerimetroEAttesa(): void
-    {
-        $registro = new class () implements PermessiGestoreAree {
-            /** @var list<string> */
-            public array $chiamate = [];
-
-            public function revoca(int $paginaId, int $utenteId): void
-            {
-                $this->chiamate[] = "revoca $paginaId $utenteId";
-            }
-
-            public function applica(int $utenteId, string $ambito, int $paginaId, array $eventiIds, int $da): bool
-            {
-                $this->chiamate[] = "applica $utenteId $ambito $paginaId " . implode(',', $eventiIds);
-
-                return true;
-            }
-        };
-        $repo = new AbilitazioniRepository($this->db);
-        $attesa = new AbilitazioniAttesaRepository($this->db);
-        $s = new ServizioPerimetri($repo, $attesa, $this->abil, $registro);
-        $this->abil->assegnaAmbito(3, 'eventi', 10, 1, ['eventi' => 'x']);
-        $s->salva(3, 10, ['area' => 'area', 'tipi' => [], 'attivita' => [], 'fsl' => 'nessuno', 'fsl_parti' => [], 'moduli' => []], 1);
-        self::assertSame(['revoca 10 3', 'applica 3 area 10 '], $registro->chiamate);
-        self::assertSame('0', (string) $this->db->valore('SELECT gestore_utente_id FROM pagine_eventi WHERE id = 10'), 'il gestore principale legacy viene tolto');
-        self::assertFalse($this->abil->haAmbito(3, 'eventi', 10));
-
-        $s->mettiInAttesa('nuova@x.it', null, 'Nuova', 10, [['area', 10, []], ['attivita', 10, [100, 101]]], 1);
-        $s->mettiInAttesa('nuova@x.it', null, 'Nuova', 10, [['fsl', 0, []]], 1);
-        $righe = $attesa->perArea(10);
-        self::assertCount(1, $righe, 'la nuova scelta sostituisce la precedente');
-        self::assertSame('fsl', $righe[0]['ambito']);
-        self::assertNull($s->annullaAttesa(999, 10));
-        self::assertSame('nuova@x.it', $s->annullaAttesa((int) $righe[0]['id'], 10));
-        self::assertSame([], $attesa->perArea(10));
     }
 
     public function testLimiteRichiesteBloccaDopoIlMassimo(): void

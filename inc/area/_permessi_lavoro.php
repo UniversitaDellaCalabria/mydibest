@@ -16,9 +16,11 @@ if (!function_exists('area_permessi_lavoro')) {
         return $cache = [
             'admin' => $admin,
             'didattica_tutto' => $did_tutto,
-            'didattica' => $did_tutto || (bool)consigli_referente($conn, $user_info),
-            'conv_tesi' => $did_tutto || $app->get(\App\ConvenzioniTesi\ServizioConvenzioniTesi::class)->utenteDellUfficio($user_info),
-            'tutorato' => $admin || ha_modulo($conn, $uid, 'didattica') || utente_operatore_ufficio($conn, $user_info, 'bandi'),
+            'did_pratiche' => $did_tutto || ha_ambito($conn, $uid, 'did_pratiche'),
+            // le sedute: tutta la Didattica, «Sedute e verbali» o referente di un consiglio
+            'didattica' => $did_tutto || ha_ambito($conn, $uid, 'did_sedute') || (bool)consigli_referente($conn, $user_info),
+            'conv_tesi' => $did_tutto || ha_ambito($conn, $uid, 'did_conv_tesi') || $app->get(\App\ConvenzioniTesi\ServizioConvenzioniTesi::class)->utenteDellUfficio($user_info),
+            'tutorato' => $admin || ha_modulo($conn, $uid, 'didattica') || ha_ambito($conn, $uid, 'did_tutorato') || utente_operatore_ufficio($conn, $user_info, 'bandi'),
             'fsl_convenzioni' => $fsl || ha_ambito($conn, $uid, 'fsl_convenzioni') || $app->get(\App\Uffici\ServizioUffici::class)->utenteMembro($user_info, 'convenzioni_fsl'),
             'assistenza' => $app->get(\App\Assistenza\OperatoriAssistenza::class)->eOperatore($user_info),
             // SOS aule: referente di un'aula, responsabile di riserva o studente in servizio oggi (la stessa regola di sos_interventi.php)

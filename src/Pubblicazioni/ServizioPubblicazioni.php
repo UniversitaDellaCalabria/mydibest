@@ -188,7 +188,7 @@ final class ServizioPubblicazioni
 
     /**
      * Chi gestisce le richieste di pubblicazione (pannello, scheda, tabella di monitoraggio, impostazioni): gli amministratori, chi ha il modulo
-     * Amministrazione e chi ha l'abilitazione «Amministrazione · Richieste di pubblicazione» (Utenti e abilitazioni). La regola è una sola,
+     * Amministrazione e chi ha l'abilitazione «Amministrazione · Richieste di pubblicazione» («Chi gestisce cosa»). La regola è una sola,
      * PermessiAmministrazione::puoPubblicazioni, usata anche dal menu del pannello.
      *
      * @param array<string, mixed>|null $utente la riga di utenti

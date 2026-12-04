@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Portale\Revisione;
 
 use App\Auth\Abilitazioni\IdsGestori;
-use App\Auth\Abilitazioni\Perimetri;
 use App\Auth\UtenteRepository;
 use App\Core\Database;
 use App\Core\Orologio;

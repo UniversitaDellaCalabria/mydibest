@@ -336,6 +336,19 @@ final class ServizioFormsTest extends FormsBase
         self::assertTrue($servizio->puoGestire($form, $this->utente(5)), "l'utente con la stessa email dell'anagrafe diventa co-gestore");
     }
 
+    public function testUnEmailMaiConfermataNonRendeCoGestore(): void
+    {
+        $this->db->esegui('ALTER TABLE utenti ADD email_personalizzata TINYINT NOT NULL DEFAULT 0, ADD email_verificata_il DATETIME DEFAULT NULL');
+        $id = $this->form('Anagrafe e email scritta a mano', [['etichetta' => 'Note', 'tipo' => 'text']], ['proprietario_id' => 1]);
+        $this->db->esegui("INSERT INTO personale_ateneo (id, nome, cognome, email, docente, attivo) VALUES ('p2', 'Elia', 'Collega', 'collega@x.it', 1, 1)");
+        // un estraneo si è scritto l'email del collega senza confermarla
+        $this->db->esegui("INSERT INTO utenti (id, nome, cognome, email, ruolo_id, email_personalizzata) VALUES (6, 'Finto', 'Collega', 'collega@x.it', 5, 1)");
+        $servizio = $this->servizio(ServizioForms::class);
+
+        self::assertStringContainsString('non ha ancora fatto', (string) $servizio->aggiungiGestoreDaAnagrafe($id, 'p2'));
+        self::assertFalse($servizio->puoGestire($this->servizio(FormRepository::class)->perId($id), $this->utente(6)));
+    }
+
     public function testDuplicaECreaNuovoCodiceSenzaRisposte(): void
     {
         $id = $this->form('Originale', [['etichetta' => 'Note', 'tipo' => 'text']]);

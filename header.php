@@ -56,6 +56,11 @@ if ($u_logged_header) {
 $u_ruolo_header = isset($_SESSION['utente_ruolo_id']) ? (int)$_SESSION['utente_ruolo_id'] : 5;
 $u_sec_roles_header = !empty($_SESSION['utente_ruoli_secondari']) ? explode(',', $_SESSION['utente_ruoli_secondari']) : [];
 $is_admin_header = ($u_ruolo_header === 1 || $u_ruolo_header === 2 || in_array('1', $u_sec_roles_header) || in_array('2', $u_sec_roles_header));
+// «Pannello Gestori» lo vede anche chi è abilitato a qualcosa senza essere in quei gruppi (lo scanner no)
+$mostra_pannello_header = $is_admin_header;
+if (!$mostra_pannello_header && $u_logged_header) {
+    try { $mostra_pannello_header = \App\Core\App::get(\App\Portale\IngressoPannello::class)->aperto((int)$_SESSION['utente_id'], time()); } catch (\Throwable $e_pan) { $mostra_pannello_header = false; }
+}
 
 // --- TRAMPOLINO CHECK-IN NATIVO PHP (IMMUNE AI BLOCCHI SMARTPHONE) ---
 if ($u_logged_header && !empty($_COOKIE['qrc_t'])) {
@@ -397,8 +402,10 @@ if ($u_logged_header) {
                         <div class="dropdown-menu dropdown-menu-end agid-dropdown" aria-labelledby="userTopDropdown">
                             <ul class="list-unstyled m-0 p-0">
                                 <li><a class="list-item" href="area_personale.php"><i class="fa fa-id-card text-primary me-2" aria-hidden="true"></i> Area Personale</a></li>
-                                <?php if ($is_admin_header): ?>
+                                <?php if ($mostra_pannello_header): ?>
                                     <li><a class="list-item" href="admin/index.php"><i class="fa fa-cogs text-danger me-2" aria-hidden="true"></i> Pannello Gestori</a></li>
+                                <?php endif; ?>
+                                <?php if ($is_admin_header): ?>
                                     <li><a class="list-item" href="admin/scanner.php"><i class="fa fa-qrcode text-success me-2" aria-hidden="true"></i> Scanner Check-in</a></li>
                                 <?php endif; ?>
                                 <li><div class="divider" aria-hidden="true"></div></li>
@@ -531,8 +538,10 @@ if ($u_logged_header) {
             <div class="mob-nav-user"><i class="fa fa-user-circle me-2" aria-hidden="true"></i><?php echo htmlspecialchars($nome_visualizzato); ?></div>
             <a href="area_personale.php" class="mob-nav-link"><i class="fa fa-id-card me-2" style="color:#60a5fa;" aria-hidden="true"></i> Area Personale</a>
             <?php if ($n_da_fare > 0): ?><a href="da_fare.php" class="mob-nav-link ui-fw-bold"><i class="fa fa-list-check me-2" style="color:#fbbf24;" aria-hidden="true"></i> Da fare per te (<?php echo (int)$n_da_fare; ?>)</a><?php endif; ?>
-            <?php if ($is_admin_header): ?>
+            <?php if ($mostra_pannello_header): ?>
                 <a href="admin/index.php" class="mob-nav-link"><i class="fa fa-cogs me-2" style="color:#f59e0b;" aria-hidden="true"></i> Pannello Gestori</a>
+            <?php endif; ?>
+            <?php if ($is_admin_header): ?>
                 <a href="admin/scanner.php" class="mob-nav-link"><i class="fa fa-qrcode me-2" style="color:#34d399;" aria-hidden="true"></i> Scanner Check-in</a>
             <?php endif; ?>
             <a href="esci.php" class="mob-nav-link ui-fw-bold" style="color:#f87171;"><i class="fa fa-sign-out-alt me-2" aria-hidden="true"></i> Esci</a>

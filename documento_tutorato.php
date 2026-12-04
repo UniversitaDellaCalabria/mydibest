@@ -13,7 +13,7 @@ $nega = function (string $msg = 'Documento non disponibile.'): never {
     exit($msg);
 };
 $f = preg_replace('/[^a-z0-9_]/', '', (string)($_GET['f'] ?? ''));
-$referente = $is_full_admin || ha_modulo($conn, (int)$u_id, 'didattica') || utente_operatore_ufficio($conn, $user_info, 'bandi');
+$referente = $is_full_admin || ha_modulo($conn, (int)$u_id, 'didattica') || ha_ambito($conn, (int)$u_id, 'did_tutorato') || utente_operatore_ufficio($conn, $user_info, 'bandi');
 $pag = \App\Core\App::per($conn)->get(\App\Tutorato\ServizioPagamenti::class);
 
 if (isset($_GET['b'])) {

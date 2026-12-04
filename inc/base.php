@@ -191,6 +191,21 @@ if (!defined('TIPI_AMBITO')) define('TIPI_AMBITO', [
     'modulo_forms'        => "Modulo MyForms",
     'modulo_amministrazione' => "Modulo Amministrazione (tutto: modulistica, procedure online e richieste di pubblicazione)",
     'modulo_pubblicazioni' => "Amministrazione · Richieste di pubblicazione (solo questa parte)",
+    'amm_modulistica' => "Amministrazione · Modulistica (solo questa parte)",
+    'amm_sos'         => "Amministrazione · SOS aule (solo questa parte)",
+    // Sito pubblico (pagina_id 0): tutto, oppure una parte. Utenti, permessi, sistema e aree restano degli amministratori
+    'modulo_sito'   => "Modulo Sito pubblico (tutto: notizie, contatti, menu, testata e home, area personale)",
+    'sito_notizie'  => "Sito pubblico · Notizie e pagine",
+    'sito_contatti' => "Sito pubblico · Contatti per gli studenti",
+    'sito_menu'     => "Sito pubblico · Menu, testata e home",
+    'sito_area'     => "Sito pubblico · Riquadri dell'area personale",
+    // Singole parti della Didattica (pagina_id 0): ognuna apre solo la sua
+    'did_pratiche'  => "Didattica · Pratiche, moduli e statistiche",
+    'did_sedute'    => "Didattica · Sedute e verbali dei consigli dei corsi di studio",
+    'did_tutorato'  => "Didattica · Tutorato",
+    'did_tirocini'  => "Didattica · Tirocini",
+    'did_conv_tesi' => "Didattica · Convenzioni di tesi",
+    'did_motorie'   => "Didattica · Tirocini Scienze motorie",
 ]);
 
 if (!function_exists('servizio_abilitazioni')) {

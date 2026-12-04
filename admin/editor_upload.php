@@ -1,6 +1,6 @@
 <?php
 // admin/editor_upload.php - Immagini inserite dall'editor di testo (TinyMCE): salvate in uploads/editor/ e restituite come indirizzo da inserire nel testo.
-// Solo per gli amministratori; la cartella uploads/ non esegue script.
+// Per chi scrive testi con le immagini nel sito (amministratori, «Notizie e pagine», «Menu, testata e home»); la cartella uploads/ non esegue script.
 ini_set('display_errors', 0);
 
 require_once '../config.php';
@@ -19,7 +19,8 @@ $rispondi = function (array $dati, int $codice = 200) {
 $app = \App\Core\App::per($conn);
 $u = !empty($_SESSION['utente_id']) ? $app->get(\App\Auth\UtenteRepository::class)->perId((int)$_SESSION['utente_id']) : null;
 if (!$u) $rispondi(['errore' => 'Sessione scaduta: ricarica la pagina.'], 401);
-if (!((int)$u['ruolo_id'] === 1 || in_array('1', array_filter(explode(',', (string)($u['ruoli_secondari'] ?? ''))), true))) $rispondi(['errore' => 'Accesso negato.'], 403);
+$permessi = $app->get(\App\Auth\PermessiFabbrica::class)->per($u);
+if (!$permessi->sitoNotizie() && !$permessi->sitoMenu()) $rispondi(['errore' => 'Accesso negato.'], 403);
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') $rispondi(['errore' => 'Richiesta non valida.'], 405);
 if (!(new \App\Auth\Csrf(new \App\Auth\SessioneNativa()))->valido($_POST['csrf_token'] ?? '')) $rispondi(['errore' => 'Sessione scaduta: ricarica la pagina.'], 403);
 session_write_close();

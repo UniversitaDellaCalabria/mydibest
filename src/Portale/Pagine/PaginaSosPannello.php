@@ -9,6 +9,7 @@ use App\Anagrafi\PersonaRepository;
 use App\Anagrafi\Vista\Persone;
 use App\Attestati\Vista\Qr;
 use App\Auth\Csrf;
+use App\Auth\Permessi;
 use App\Auth\Pubblico;
 use App\Auth\Sessione;
 use App\Auth\Vista\PubblicoVista;
@@ -28,7 +29,7 @@ use App\SosAule\TipiRepository;
 
 /**
  * Amministrazione › SOS aule (admin/sos_aule.php): la configurazione del modulo, a schede (?scheda=aule|persone|modulo|impostazioni|registro).
- * Solo chi può tutto il modulo Amministrazione: lo decide il Nucleo (PermessiPagine) prima di costruire la classe, e la pagina lo ricontrolla.
+ * Chi può tutto il modulo Amministrazione o ha la sola «Amministrazione · SOS aule»: lo decide il Nucleo (PermessiPagine) prima di costruire la classe, e la pagina lo ricontrolla.
  * I POST li esegue AzioniSosPannello; qui si preparano i dati delle viste (viste/pannello/sos_aule.php e i suoi parziali _sos_*).
  */
 final class PaginaSosPannello implements Pagina
@@ -60,8 +61,8 @@ final class PaginaSosPannello implements Pagina
 
     public function __invoke(Richiesta $r): Risposta
     {
-        if (!$this->permessi->puoTutto($this->contesto->utente($r))) {
-            return Risposta::negata('La configurazione di SOS aule è riservata agli amministratori e a chi ha l\'abilitazione al modulo Amministrazione.');
+        if (!$this->permessi->puoSos($this->contesto->utente($r))) {
+            return Risposta::negata('La configurazione di SOS aule è riservata agli amministratori e a chi è abilitato a SOS aule o a tutto il modulo Amministrazione.');
         }
         $area = $this->contesto->area($r);
         $scheda = (string) $r->query('scheda', 'aule');
@@ -93,7 +94,9 @@ final class PaginaSosPannello implements Pagina
         $comuni = ['campoCsrf' => $this->csrf->campo(), 'filtro' => $area];
         $corpo = match ($scheda) {
             'aule' => Vista::rendi('pannello/_sos_aule', $comuni + $this->datiAule($area)),
-            'persone' => Vista::rendi('pannello/_sos_persone', $comuni + $this->datiPersone($rimasto['studente'] ?? null, trim((string) $r->query('cerca_studente', '')))),
+            // l'anagrafe del personale si carica solo da amministratori: agli altri il link non si mostra
+            'persone' => Vista::rendi('pannello/_sos_persone', $comuni + ['apreAnagrafe' => Permessi::eAmministratoreDa($this->contesto->utente($r))]
+                + $this->datiPersone($rimasto['studente'] ?? null, trim((string) $r->query('cerca_studente', '')))),
             'modulo' => Vista::rendi('pannello/_sos_modulo', $comuni + $this->datiModulo($rimasto['aggiunti'] ?? null)),
             'impostazioni' => Vista::rendi('pannello/_sos_impostazioni', $comuni + $this->datiImpostazioni($rimasto['impostazioni'] ?? null)),
             'registro' => Vista::rendi('pannello/_sos_registro', $comuni + $this->registro->dati($r, $area)),

@@ -7,7 +7,7 @@ $h = static fn ($t): string => htmlspecialchars((string)$t, ENT_QUOTES, 'UTF-8')
 $q = mb_substr(trim((string)($_GET['q'] ?? '')), 0, 100);
 $servizio_cerca = \App\Core\App::per($conn)->get(\App\Portale\RicercaPannello::class);
 $permessi_cerca = [
-    'pratiche'         => $puo_didattica_tutto,
+    'pratiche'         => $puo_did_pratiche,
     'persone'          => $is_full_admin || $puo_didattica || $puo_fsl,
     'verbali'          => $puo_didattica_tutto,
     'convenzioni_tesi' => $puo_conv_tesi,

@@ -1,0 +1,119 @@
+AGGIORNAMENTO DEL PORTALE IN DUE TEMPI - prima la COPIA DI PROVA, poi il SITO VERO
+Chi gestisce cosa: abilitazioni semplici per modulo e per funzionalita'
+Pacchetto: aggiornamento_completo.tgz (strumenti/crea_pacchetto.sh)  -  commit: ________  -  creato il: ________
+====================================================================================================
+SCHEMA DEL DATABASE: v161. Nessun comando SQL: si aggiorna da solo alla prima pagina aperta.
+Cambia UNA colonna e solo per allargarla (nessun dato, tabella o colonna tolti):
+  v161  abilitazioni_attesa.ambito: da VARCHAR(20) a VARCHAR(40)
+Le abilitazioni gia' date NON si toccano: restano le stesse righe di abilitazioni_ambito. Chi oggi entra nel pannello
+continua a entrare; le spunte nuove (funzionalita' singole) si aggiungono, non sostituiscono niente.
+(Provata il 04/12/2026 su una copia del database locale riportata alla v160: colonna a VARCHAR(40), marcatore v161.)
+
+SE IL PACCHETTO DEL 03/12 (istruzioni_aggiornamento_pubblicazioni_social.txt, schema v160) NON E' ANCORA SUL SITO VERO,
+QUESTO LO COMPRENDE: non serve caricare prima l'altro, ma valgono ANCHE i suoi controlli (C1 GD, C2 max_file_uploads,
+la configurazione di «Chi lavora» e «Chi inoltra») e quelli dei fogli firma_qui e tutorato_piu_docenti se mancano.
+
+ATTENZIONE - COSA CAMBIA SUBITO, SENZA CONFIGURARE NIENTE
+ - Il gruppo «Gestori» non serve piu' per entrare nel pannello: il link «Pannello Gestori» nel menu del sito compare a
+   chiunque abbia qualcosa da gestire (anche senza il gruppo). Il gruppo resta e non toglie niente a nessuno.
+ - «Utenti» non assegna piu' le abilitazioni: si fa in Persone e permessi -> «Chi gestisce cosa» (e dalla voce «Chi
+   gestisce» nel menu di ogni modulo). Assegnano solo gli amministratori.
+ - Chi aveva un modulo intero (per esempio la Didattica) lo ritrova spuntato come «Tutto il modulo»: ora puo' anche
+   essere un modulo diviso in funzionalita' (pratiche, sedute, tutorato...).
+ - Qualsiasi spunta, anche una sola funzionalita', apre la ricerca delle persone nell'anagrafe e il check-in
+   (nel check-in resta il controllo per evento).
+ - Le pagine non mostrano piu' pulsanti e link che portavano a un «Accesso negato».
+
+PREPARAZIONE (dal tuo computer, rete di Ateneo o VPN)
+ P0) Il commit (lo fai tu): i comandi sono scritti in cima a documentazione/commit_gestori_moduli.txt.
+     Non toccare le abilitazioni di nessuno prima di aver messo il codice nuovo.
+ P1) Crea il pacchetto da una COPIA PULITA del commit, fuori da Google Drive. NON dalla cartella del portale: lo script
+     prende i file come sono nella cartella, e li' ci sono modifiche a meta' di altri lavori. In PowerShell, dalla
+     cartella del portale (dopo il commit):
+      git worktree add --detach C:\Temp\mydibest_gestori HEAD
+     Poi in Git Bash (deve finire con "Commit incluso: ..." e NON deve avvisare di modifiche non committate):
+      bash /c/Temp/mydibest_gestori/strumenti/crea_pacchetto.sh
+     Controlla che ci siano i file nuovi (devono uscire tre righe) e che quelli tolti NON ci siano (nessuna riga):
+      tar tzf /c/Temp/mydibest_gestori/aggiornamento_completo.tgz | grep -E 'CatalogoFunzioni\.php|PaginaGestori\.php|pannello/gestori_persona\.php'
+      tar tzf /c/Temp/mydibest_gestori/aggiornamento_completo.tgz | grep -E 'Abilitazioni/(Servizio)?Perimetri\.php'
+     NB: il pacchetto aggiunge e sostituisce file, non cancella quelli vecchi: Perimetri.php e ServizioPerimetri.php
+     restano sul server, inutilizzati. Si possono togliere a mano dopo (vedi DOPO).
+ P2) Copia sul server (PowerShell):
+      scp C:\Temp\mydibest_gestori\aggiornamento_completo.tgz dodaroe@160.97.37.188:~/
+     Quando il sito vero e' a posto, la copia si toglie:   git worktree remove --force C:\Temp\mydibest_gestori
+
+All'inizio di ogni tempo, sul server:
+      P=/opt/lampp/htdocs/mydibest_pp; U=https://dibest2.unical.it/mydibest_pp     (tempo 1: copia di prova)
+      P=/opt/lampp/htdocs/mydibest;    U=https://dibest2.unical.it/mydibest        (tempo 2: sito vero)
+      DATA=$(date +%Y%m%d_%H%M)
+      DB=$(sudo grep -m1 '^DB_NAME=' $P/.env | cut -d= -f2- | tr -d "\"'"); echo "database: $DB"
+
+ K1) COPIA DEL DATABASE (il file non deve essere vuoto, altrimenti NON andare avanti):
+      sudo mysqldump --single-transaction --no-tablespaces $DB | gzip > ~/db_prima_gestori_$DATA.sql.gz
+      gzip -t ~/db_prima_gestori_$DATA.sql.gz && ls -lh ~/db_prima_gestori_$DATA.sql.gz
+ K2) COPIA DEI FILE che stai per sostituire (l'avviso di tar sui file nuovi e' normale):
+      tar tzf ~/aggiornamento_completo.tgz > ~/elenco_file_$DATA.txt
+      (cd $P && sudo tar czf ~/backup_file_prima_$DATA.tgz --ignore-failed-read -T ~/elenco_file_$DATA.txt)
+ K3) CHI HA GIA' LE ABILITAZIONI (annota i numeri: dopo devono essere uguali):
+      sudo mysql $DB -e "SELECT tipo, COUNT(*) AS righe FROM abilitazioni_ambito WHERE pagina_id=0 GROUP BY tipo; SELECT COUNT(*) AS tutte FROM abilitazioni_ambito; SELECT COUNT(*) AS in_attesa FROM abilitazioni_attesa"
+     Annota anche i NOMI di tre persone gia' abilitate, di tipo diverso (per esempio: una con un modulo intero, una con
+     le sole convenzioni FSL, una con le sole richieste di pubblicazione). Servono per il controllo finale.
+
+TEMPO 1 - COPIA DI PROVA
+ 1) K1, K2, K3.
+ 2) Solo il codice della copia (deve finire con "CODICE DELLA COPIA AGGIORNATO"; se finisce con un ERRORE la copia
+    e' in pausa: NON passare al tempo 2):
+      sudo bash ~/crea_ambiente_prova.sh aggiorna-codice --pacchetto ~/aggiornamento_completo.tgz
+ 3) Apri $U/admin/ ; poi:   ls $P/cache/schema_v161_*.ok     e in Sistema «Versione caricata» = il commit di P1.
+ 4) K4 (qui sotto) e i CONTROLLI DOPO IL CARICAMENTO.
+
+ K4) La colonna allargata e gli STESSI numeri di K3:
+      sudo mysql $DB -e "SHOW COLUMNS FROM abilitazioni_attesa LIKE 'ambito'; SELECT tipo, COUNT(*) AS righe FROM abilitazioni_ambito WHERE pagina_id=0 GROUP BY tipo; SELECT COUNT(*) AS tutte FROM abilitazioni_ambito; SELECT COUNT(*) AS in_attesa FROM abilitazioni_attesa"
+     «Type» deve dire varchar(40). Tutti i numeri uguali a K3.
+
+TEMPO 2 - SITO VERO (solo se il tempo 1 e' andato bene)
+ A) K1, K2, K3.
+ B) Codice e OPcache:
+      tar xzf ~/aggiornamento_completo.tgz -C $P --no-same-owner
+      sudo systemctl reload php84-fpm
+ C) Controllo dei file (deve finire con TUTTO_OK):
+      cd $P && sha256sum -c --quiet inc/SHA256SUMS_pacchetto.txt && echo TUTTO_OK
+ D) Apri $U/admin/ ; poi:   ls $P/cache/schema_v161_*.ok     e K4.
+ E) Dal tuo computer:   bash strumenti/verifica_sito.sh https://dibest2.unical.it/mydibest
+    Poi i CONTROLLI DOPO IL CARICAMENTO.
+
+CONTROLLI DOPO IL CARICAMENTO (con un amministratore; nel sito vero non si cambia niente a nessuno)
+ 1) Persone e permessi -> «Chi gestisce cosa»: si apre l'elenco dei moduli con chi li gestisce.
+ 2) LE TRE PERSONE annotate in K3: cercale e apri la scheda di ciascuna (solo guardare, NON salvare). Deve esserci
+    spuntato quello che aveva prima: il modulo intero, oppure la sola funzionalita' (per esempio «Scuole e
+    convenzioni», «Richieste di pubblicazione»). Una scheda che mostra meno di prima: fermati e scrivimelo.
+ 3) «ENTRA COME...» con una delle tre (per esempio quella con la sola funzionalita'): nel pannello deve vedere solo il
+    modulo che ha, aprire ogni voce del menu senza «Accesso negato», e nel sito il link «Pannello Gestori».
+    Poi torna amministratore (uscire dalla simulazione).
+ 4) Il «Pannello Gestori» nel menu del sito: lo vede anche una persona abilitata che NON e' nel gruppo Gestori.
+ 5) Solo nella COPIA DI PROVA (non nel sito vero), una persona di prova con la sola spunta «Menu, testata e home»
+    (Sito pubblico): apre Testata e Menu e salva, NON vede la scheda «Backup», e riceve «Accesso negato» su Utenti e
+    su Comunicazioni. Alla fine togli la persona.
+ 6) Nella COPIA DI PROVA, abilita in attesa (persona che non ha mai fatto l'accesso) il modulo intero
+    «Amministrazione»: deve comparire in «In attesa del primo accesso» senza errori (prima non si salvava bene).
+    Poi annulla l'abilitazione in attesa.
+
+DIDACTICUS
+ Nessuna voce da importare per questo aggiornamento: le risposte di Didacticus non parlavano del gruppo Gestori.
+
+DOPO
+ - Se vuoi, togli i due file ormai inutilizzati: cd $P && sudo rm -f src/Auth/Abilitazioni/Perimetri.php src/Auth/Abilitazioni/ServizioPerimetri.php
+   (non e' obbligatorio: nessun codice li chiama piu').
+ - Di' agli amministratori dove si assegna: Persone e permessi -> «Chi gestisce cosa», oppure «Chi gestisce» nel menu del modulo.
+ - GitHub (dal tuo computer):   git push tutti main
+
+COME TORNARE INDIETRO
+ 1) I FILE (lo schema nuovo e' solo allargato e puo' restare):
+      cd $P && sudo tar xzf ~/backup_file_prima_$DATA.tgz && sudo systemctl reload php84-fpm
+    I file nuovi che prima non c'erano si vedono con:
+      tar tzf ~/backup_file_prima_$DATA.tgz | sort > ~/gia_presenti_$DATA.txt; sort ~/elenco_file_$DATA.txt | comm -13 ~/gia_presenti_$DATA.txt -
+    Con il codice di prima le abilitazioni date come funzionalita' singole (le spunte nuove) restano nel database ma il
+    codice di prima non le conosce: chi aveva solo quelle perde l'accesso finche' si torna al codice nuovo. Chi aveva un
+    modulo intero o un'area lavora come prima. Il gruppo «Gestori» torna a servire per far comparire il link.
+ 2) IL DATABASE solo se serve (CANCELLA quello fatto dopo la copia: chiedimi prima):
+      gunzip -c ~/db_prima_gestori_$DATA.sql.gz | sudo mysql $DB

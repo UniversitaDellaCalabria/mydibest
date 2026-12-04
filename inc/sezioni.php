@@ -36,7 +36,7 @@ if (!defined('MODULI_PORTALE')) define('MODULI_PORTALE', [
     // Il vecchio modulo «Gestione del portale» (chiave 'portale') è diviso in tre: chi gestisce le persone, chi cura il sito pubblico, chi tiene il sistema.
     // inizio.php?sezione=portale funziona ancora (admin_header.php lo rimanda: vedi MenuModuli::moduloDelVecchioPortale)
     'persone'      => ['nome' => 'Persone e permessi', 'icona' => 'fa-users-gear', 'colore' => '#4338ca',
-                       'descr' => 'Utenti e abilitazioni, uffici e persone, anagrafi di docenti, personale TA, insegnamenti, corsi di studio e strutture'],
+                       'descr' => 'Chi gestisce cosa, utenti, uffici e persone, anagrafi di docenti, personale TA, insegnamenti, corsi di studio e strutture'],
     'sito'         => ['nome' => 'Sito pubblico', 'icona' => 'fa-globe', 'colore' => '#a21caf',
                        'descr' => 'Testata e home, menu, notizie e pagine, contatti per gli studenti, riquadri dell\'area personale, aree di tutti i moduli'],
     'sistema'      => ['nome' => 'Sistema', 'icona' => 'fa-gear', 'colore' => '#334155',
@@ -51,7 +51,7 @@ if (!defined('PAGINE_MODULO')) define('PAGINE_MODULO', [
     'amministrazione.php' => 'amministrazione', 'pubblicazioni.php' => 'amministrazione',
     'sos_aule.php' => 'amministrazione', 'sos_cartello.php' => 'amministrazione',
     // Persone e permessi
-    'utenti.php' => 'persone', 'uffici.php' => 'persone', 'uffici_ateneo.php' => 'persone',
+    'gestori.php' => 'persone', 'utenti.php' => 'persone', 'uffici.php' => 'persone', 'uffici_ateneo.php' => 'persone',
     'anagrafe_personale.php' => 'persone', 'anagrafe_docenti.php' => 'persone', 'anagrafe_pta.php' => 'persone', 'anagrafe_insegnamenti.php' => 'persone',
     // Sito pubblico
     'testata.php' => 'sito', 'menu.php' => 'sito', 'comunicazioni.php' => 'sito', 'contatti.php' => 'sito', 'area_personale.php' => 'sito', 'nuova_area.php' => 'sito',

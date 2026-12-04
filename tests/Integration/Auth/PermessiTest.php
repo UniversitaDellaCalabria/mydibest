@@ -23,7 +23,7 @@ final class PermessiTest extends ProfiliPannelloBase
 {
     private const AREA = ['is_area_manager', 'can_manage_eventi', 'can_manage_iscritti', 'can_manage_sondaggi', 'can_manage_form', 'can_manage_settings', 'puo_creare_eventi', 'puo_creare_progetti'];
     private const FSL = ['puo_fsl', 'puo_fsl_convenzioni', 'puo_fsl_scuole'];
-    private const DIDATTICA = ['puo_didattica', 'puo_didattica_tutto', 'puo_conv_tesi', 'puo_tir_motorie', 'puo_tutorato'];
+    private const DIDATTICA = ['puo_didattica', 'puo_didattica_tutto', 'puo_did_pratiche', 'puo_did_sedute', 'puo_conv_tesi', 'puo_tir_motorie', 'puo_tutorato', 'puo_tirocini'];
     private const GESTISCE_ATTIVITA = ['can_manage_eventi', 'can_manage_iscritti', 'can_manage_sondaggi', 'can_manage_form'];
 
     // ───────────────────────── Il contesto come lo costruisce admin_header.php ─────────────────────────
@@ -75,16 +75,16 @@ final class PermessiTest extends ProfiliPannelloBase
             'fsl_convenzioni' => ['puo_fsl_convenzioni', 'ha_sezioni'],
             'fsl_scuole' => ['puo_fsl_scuole', 'ha_sezioni'],
             'modulo_didattica' => array_merge(self::DIDATTICA, ['ha_sezioni']),
-            'operatore_pratiche' => ['puo_didattica', 'puo_didattica_tutto', 'puo_conv_tesi', 'puo_tir_motorie', 'ha_sezioni'],
+            'operatore_pratiche' => ['puo_didattica', 'puo_didattica_tutto', 'puo_did_pratiche', 'puo_did_sedute', 'puo_conv_tesi', 'puo_tir_motorie', 'puo_tirocini', 'ha_sezioni'],
             'operatore_bandi' => array_merge(self::DIDATTICA, ['ha_sezioni']),
-            'referente_consiglio' => ['puo_didattica', 'ha_sezioni'],
+            'referente_consiglio' => ['puo_didattica', 'puo_did_sedute', 'ha_sezioni'],
             'ufficio_convenzioni_tesi' => ['puo_conv_tesi', 'ha_sezioni'],
             'ufficio_tirocini_motorie' => ['puo_tir_motorie', 'ha_sezioni'],
             'ufficio_convenzioni_fsl' => ['puo_fsl_convenzioni', 'ha_sezioni'],
             'ufficio_assistenza' => ['puo_assistenza', 'ha_sezioni'],
             'modulo_forms' => ['puo_forms', 'puo_forms_vedere', 'ha_sezioni'],
             'cogestore_form' => ['puo_forms_cogestore', 'puo_forms_vedere', 'ha_sezioni'],
-            'modulo_amministrazione' => ['puo_amministrazione', 'puo_pubblicazioni', 'puo_amm_entrare', 'ha_sezioni'],
+            'modulo_amministrazione' => ['puo_amministrazione', 'puo_pubblicazioni', 'puo_amm_entrare', 'puo_amm_modulistica', 'puo_amm_sos', 'ha_sezioni'],
             'solo_pubblicazioni' => ['puo_pubblicazioni', 'puo_amm_entrare', 'ha_sezioni'],
             'ruolo_fra_i_secondari_vuoto' => [],
         ];
@@ -119,6 +119,93 @@ final class PermessiTest extends ProfiliPannelloBase
             $this->assertArrayHasKey($nome, $inAlmenoUno, "nessun profilo prova il permesso «{$nome}» in positivo");
             $this->assertNotSame(count(self::attesi()), count(array_filter(self::attesi(), static fn (array $v): bool => in_array($nome, $v, true))), "nessun profilo prova «{$nome}» in negativo");
         }
+    }
+
+    /** @return array<string, array{string, list<string>, list<string>}> funzionalità => permessi veri, schede di didattica.php */
+    public static function funzionalitaDidattica(): array
+    {
+        return [
+            'did_pratiche' => ['did_pratiche', ['puo_didattica', 'puo_did_pratiche'], ['pratiche', 'moduli', 'statistiche']],
+            'did_sedute' => ['did_sedute', ['puo_didattica', 'puo_did_sedute'], ['sedute']],
+            'did_tutorato' => ['did_tutorato', ['puo_tutorato'], []],
+            'did_tirocini' => ['did_tirocini', ['puo_tirocini'], []],
+            'did_conv_tesi' => ['did_conv_tesi', ['puo_conv_tesi'], []],
+            'did_motorie' => ['did_motorie', ['puo_tir_motorie'], []],
+        ];
+    }
+
+    /**
+     * Una spunta apre la sua parte e nient'altro: mai tutta la Didattica.
+     *
+     * @dataProvider funzionalitaDidattica
+     * @param list<string> $suoi
+     * @param list<string> $schede
+     */
+    public function testOgniFunzionalitaDellaDidatticaApreSoloLaSua(string $funzione, array $suoi, array $schede): void
+    {
+        $u = $this->utente($funzione, 40, 3);
+        $this->ambito(40, $funzione);
+        App::avvia(self::$conn);
+
+        $p = $this->contesto($u)['permessi'];
+        $atteso = array_merge($suoi, ['ha_sezioni']);
+        sort($atteso);
+
+        $this->assertSame($atteso, self::veri($p));
+        $this->assertFalse($p->didatticaTutto());
+        $this->assertSame($schede, $p->schedeDidattica());
+        $this->assertSame(['didattica'], $p->moduli(), 'il modulo si vede nel menu');
+        $tutti = array_map('intval', array_column($this->db->righe('SELECT id FROM didattica_consigli ORDER BY id'), 'id'));
+        $this->assertSame($funzione === 'did_sedute' ? $tutti : [], $p->consigliReferente(), '«Sedute e verbali» vale come referente di tutti i consigli');
+    }
+
+    /** @return array<string, array{string, list<string>, string}> spunta => permessi veri, modulo che compare nel menu */
+    public static function spunteAmministrazioneESito(): array
+    {
+        $sito = ['puo_sito_notizie', 'puo_sito_contatti', 'puo_sito_menu', 'puo_sito_area'];
+
+        return [
+            'amm_modulistica' => ['amm_modulistica', ['puo_amm_entrare', 'puo_amm_modulistica'], 'amministrazione'],
+            'amm_sos' => ['amm_sos', ['puo_amm_entrare', 'puo_amm_sos'], 'amministrazione'],
+            'sito_notizie' => ['sito_notizie', ['puo_sito_notizie'], 'sito'],
+            'sito_contatti' => ['sito_contatti', ['puo_sito_contatti'], 'sito'],
+            'sito_menu' => ['sito_menu', ['puo_sito_menu'], 'sito'],
+            'sito_area' => ['sito_area', ['puo_sito_area'], 'sito'],
+            'modulo_sito' => ['modulo_sito', $sito, 'sito'],
+        ];
+    }
+
+    /**
+     * Una spunta apre la sua parte e nient'altro: mai tutta l'Amministrazione, mai i poteri dell'amministratore.
+     *
+     * @dataProvider spunteAmministrazioneESito
+     * @param list<string> $suoi
+     */
+    public function testOgniSpuntaDiAmministrazioneESitoApreSoloLaSua(string $spunta, array $suoi, string $modulo): void
+    {
+        $u = $this->utente($spunta, 40, 3);
+        $this->ambito(40, $spunta);
+        App::avvia(self::$conn);
+
+        $p = $this->contesto($u)['permessi'];
+        $atteso = array_merge($suoi, ['ha_sezioni']);
+        sort($atteso);
+
+        $this->assertSame($atteso, self::veri($p));
+        $this->assertSame([$modulo], $p->moduli(), 'il modulo si vede nel menu');
+    }
+
+    public function testSoloLePraticheNonFaCompilareIModuliRiservatiAdAltri(): void
+    {
+        $u = $this->utente('did_pratiche', 40, 3);
+        $this->ambito(40, 'did_pratiche');
+        App::avvia(self::$conn);
+        $uffici = App::get(\App\Didattica\ServizioUffici::class);
+
+        $this->assertTrue($uffici->gestiscePratiche($u), 'vede le pratiche e i loro allegati');
+        $this->assertFalse($uffici->gestisce($u), 'gestisce() decide anche i destinatari dei moduli: non cambia');
+        $this->assertFalse($uffici->gestiscePratiche($this->utenti['docente']));
+        $this->assertTrue($uffici->gestiscePratiche($this->utenti['modulo_didattica']));
     }
 
     public function testLeAttivitaDelGestoreDiAlcuneAttivita(): void
@@ -264,6 +351,8 @@ final class PermessiTest extends ProfiliPannelloBase
             'puo_tir_motorie' => (bool) $puo_tir_motorie, 'puo_tutorato' => (bool) $puo_tutorato, 'puo_assistenza' => (bool) $puo_assistenza,
             'puo_forms_vedere' => (bool) $puo_forms_vedere, 'puo_amm_entrare' => (bool) $puo_amm_entrare,
             'puo_amministrazione' => (bool) $puo_amministrazione, 'puo_pubblicazioni' => (bool) $puo_pubblicazioni,
+            'puo_amm_modulistica' => (bool) $puo_amministrazione, 'puo_amm_sos' => (bool) $puo_amministrazione,
+            'puo_sito_notizie' => (bool) $is_full_admin, 'puo_sito_contatti' => (bool) $is_full_admin, 'puo_sito_menu' => (bool) $is_full_admin, 'puo_sito_area' => (bool) $is_full_admin,
             'puo_orientamento' => fn () => $is_full_admin || ha_modulo($conn, $uid_rbac, 'orientamento'),
         ];
         $moduli_utente = array_flip(\App\Portale\Pannello\MenuModuli::moduliVisibili($perm_menu, array_values(array_unique(array_map('modulo_di_area', $pagine_disponibili)))));
@@ -275,10 +364,15 @@ final class PermessiTest extends ProfiliPannelloBase
             'can_manage_form' => (bool) $can_manage_form, 'can_manage_settings' => (bool) $can_manage_settings,
             'puo_creare_eventi' => (bool) $puo_creare_eventi, 'puo_creare_progetti' => (bool) $puo_creare_progetti,
             'puo_fsl' => (bool) $puo_fsl, 'puo_fsl_convenzioni' => (bool) $puo_fsl_convenzioni, 'puo_fsl_scuole' => (bool) $puo_fsl_scuole,
-            'puo_didattica' => (bool) $puo_didattica, 'puo_didattica_tutto' => (bool) $puo_didattica_tutto, 'puo_conv_tesi' => (bool) $puo_conv_tesi,
-            'puo_tir_motorie' => (bool) $puo_tir_motorie, 'puo_tutorato' => (bool) $puo_tutorato,
+            'puo_didattica' => (bool) $puo_didattica, 'puo_didattica_tutto' => (bool) $puo_didattica_tutto,
+            // le chiavi nate con le singole funzionalità: senza una loro spunta valgono come prima (tutta la Didattica, o il referente per le sedute)
+            'puo_did_pratiche' => (bool) $puo_didattica_tutto, 'puo_did_sedute' => (bool) $puo_didattica, 'puo_conv_tesi' => (bool) $puo_conv_tesi,
+            'puo_tir_motorie' => (bool) $puo_tir_motorie, 'puo_tutorato' => (bool) $puo_tutorato, 'puo_tirocini' => (bool) $puo_didattica_tutto,
             'puo_forms' => (bool) $puo_forms, 'puo_forms_cogestore' => (bool) $puo_forms_cogestore, 'puo_forms_vedere' => (bool) $puo_forms_vedere,
             'puo_amministrazione' => (bool) $puo_amministrazione, 'puo_pubblicazioni' => (bool) $puo_pubblicazioni, 'puo_amm_entrare' => (bool) $puo_amm_entrare,
+            // senza una loro spunta: Modulistica e SOS aule sono di chi ha tutta l'Amministrazione, le pagine del Sito pubblico degli amministratori
+            'puo_amm_modulistica' => (bool) $puo_amministrazione, 'puo_amm_sos' => (bool) $puo_amministrazione,
+            'puo_sito_notizie' => (bool) $is_full_admin, 'puo_sito_contatti' => (bool) $is_full_admin, 'puo_sito_menu' => (bool) $is_full_admin, 'puo_sito_area' => (bool) $is_full_admin,
             'puo_assistenza' => (bool) $puo_assistenza,
             // come in admin_header.php prima di Permessi
             'puo_orientamento' => (bool) ($is_full_admin || ha_modulo($conn, $uid_rbac, 'orientamento')),

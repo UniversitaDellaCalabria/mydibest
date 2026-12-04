@@ -4,7 +4,7 @@
 // I riquadri di sistema (pratiche, assistenza, tutorato…) si disegnano da soli con i dati della persona e non si eliminano: si spengono. Logica in src/Portale/Area.
 require_once 'admin_header.php';
 
-if (!$is_full_admin) nega_accesso();
+if (!$puo_sito_area) nega_accesso(); // amministratori, «Modulo Sito pubblico» o «Riquadri dell'area personale»; vale anche per i POST
 
 function admin_redirect($url) { vai_a($url); }
 

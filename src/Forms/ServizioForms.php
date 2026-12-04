@@ -170,7 +170,7 @@ final class ServizioForms
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
             return "La persona scelta non ha un'email nell'anagrafe di Ateneo.";
         }
-        $u = $this->utenti->perEmailOPersona($email, $personaId);
+        $u = $this->utenti->perPersonaOEmailVerificata($personaId, $email); // un'email mai confermata non basta
         if (!$u) {
             return "Questa persona non ha ancora fatto l'accesso al portale: deve accedere una prima volta, poi la aggiungi come co-gestore.";
         }

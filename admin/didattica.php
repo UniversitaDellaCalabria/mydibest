@@ -10,35 +10,58 @@
 // didattica_statistiche.php) con le sue azioni e la sua pagina; questo file prepara i dati comuni e le include.
 require_once 'admin_header.php';
 define('DIDATTICA_PANNELLO', true);
-const SCHEDE_DIDATTICA = ['home', 'pratiche', 'sedute', 'moduli', 'ufficio', 'statistiche'];
 
 if (!$puo_didattica) nega_accesso();
 function admin_redirect($url) { vai_a($url); }
 $h = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
-$tab = in_array($_GET['tab'] ?? '', SCHEDE_DIDATTICA, true) ? $_GET['tab'] : 'home';
+// Un solo elenco di schede consentite ($schede_didattica, da Permessi) decide scheda aperta, azioni inviate ed esportazioni
+$schede = new \App\Didattica\SchedeDidattica($schede_didattica);
+$tab_chiesta = is_string($_GET['tab'] ?? null) ? $_GET['tab'] : '';
+$tab = $schede->scheda($tab_chiesta);
+$vede_pratiche = $schede->ha('pratiche');
 $base = "didattica.php?p_id=" . (int)$filtro_p;
 $uid = (int)$u_id_curr;
 $ids_post = fn() => array_values(array_filter(array_map('intval', (array)($_POST['ids'] ?? []))));
 $autore_nome = nome_autore_ufficio($conn, $utente_admin);
 $io_operatore = operatore_ufficio($conn, 0, $utente_admin);
 if ($io_operatore) $io_operatore['_sostituisce'] = \App\Core\App::per($conn)->get(\App\Didattica\SostituzioniOperatori::class)->sostituisce((int)$io_operatore['id']); // colleghi assenti che sostituisco oggi
-// Referenti dei consigli (senza gli altri permessi della Didattica): solo le sedute dei loro consigli
+// Senza tutta la Didattica, nelle sedute si è referenti: solo quelle dei propri consigli (di tutti con «Sedute e verbali»)
 $solo_ref = !$puo_didattica_tutto;
-if ($solo_ref) { $tab = 'sedute'; $autore_nome = trim(($utente_admin['nome'] ?? '') . ' ' . ($utente_admin['cognome'] ?? '')) . ' · Referente del consiglio'; }
+// «Sedute e verbali» vale come referente di tutti i consigli, ma non è un referente: firma e si legge come Ufficio didattico
+$tutte_le_sedute = !$puo_didattica_tutto && ha_ambito($conn, $uid, 'did_sedute');
+if (!$vede_pratiche) $autore_nome = trim(($utente_admin['nome'] ?? '') . ' ' . ($utente_admin['cognome'] ?? '')) . ($tutte_le_sedute ? ' · Ufficio didattico' : ' · Referente del consiglio');
 $consigli = consigli_didattica($conn);
 $puo_consiglio = fn(int $cid) => $puo_didattica_tutto || in_array($cid, $consigli_referente, true);
 $puo_seduta = fn(?array $s) => $s && ($puo_didattica_tutto || in_array((int)$s['consiglio_id'], $consigli_referente, true));
+// Un link che porta a una seduta si mostra solo a chi la può aprire: scheda «Sedute» e quella seduta
+$apre_seduta = fn(int $id) => $id > 0 && $schede->ha('sedute') && ($puo_didattica_tutto || $puo_seduta(seduta_didattica($conn, $id)));
 
 // ==============================================================================
 // AZIONI
 // ==============================================================================
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_verify($_POST['csrf_token'] ?? '');
-    // I referenti dei consigli fanno solo le azioni delle sedute (ognuna controlla anche il consiglio)
-    if ($solo_ref && !array_intersect(array_keys($_POST), ['salva_seduta', 'elimina_seduta', 'assegna_seduta', 'salva_presenze', 'salva_punti', 'importa_verbali', 'salva_verbale_importato', 'elimina_verbale_importato', 'salva_decisioni', 'applica_esiti', 'aggiungi_persona_consiglio', 'togli_persona_consiglio', 'salva_qualifiche', 'importa_componenti', 'invia_convocazione', 'invia_verbale_firma', 'carica_verbale_firmato'])) nega_accesso();
+    // Chi non ha le pratiche fa solo le azioni delle sedute (ognuna controlla anche il consiglio)
+    if (!$schede->invioAmmesso(array_keys($_POST))) nega_accesso();
+
+    // Portare pratiche in una seduta (o toglierle) sta qui perché lo fanno sia chi ha le pratiche sia, dalle sedute, i referenti
+    if (isset($_POST['assegna_seduta'])) {
+        $ids = $ids_post(); $sed = (int)($_POST['seduta_id'] ?? 0);
+        if (!$vede_pratiche) {
+            // Referente: solo verso le sedute del suo consiglio e solo pratiche libere o già nelle sue sedute
+            if ($sed && !$puo_seduta(seduta_didattica($conn, $sed))) nega_accesso();
+            $mie_s = \App\Core\App::per($conn)->get(\App\Didattica\SedutaRepository::class)->idDeiConsigli($consigli_referente);
+            $ids = array_values(array_filter($ids, function ($i) use ($conn, $mie_s, $sed) { $x = pratica($conn, $i); return $x && ($x['seduta_id'] === null ? $sed > 0 : in_array((int)$x['seduta_id'], array_map('intval', $mie_s), true)); }));
+        }
+        if ($ids && ($sed === 0 || seduta_didattica($conn, $sed))) {
+            \App\Core\App::per($conn)->get(\App\Didattica\SedutaRepository::class)->portaPratiche($ids, $sed);
+            flash_set(count($ids) . ($sed ? " pratiche portate alla seduta." : " pratiche tolte dalla seduta."));
+        } else flash_set("Scegli le pratiche e la seduta.", 'warning');
+        admin_redirect((string)($_POST['torna'] ?? "$base&tab=pratiche") . '&r=' . time());
+    }
 
     $fase = 'azioni';
-    foreach (SCHEDE_DIDATTICA as $scheda) require __DIR__ . '/didattica_' . $scheda . '.php';
+    foreach ($schede->conAzioni() as $scheda) require __DIR__ . '/didattica_' . $scheda . '.php';
 }
 
 // ==============================================================================
@@ -47,7 +70,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $moduli = \App\Core\App::per($conn)->get(\App\Didattica\ModuloRepository::class)->elenco();
 $categorie = array_values(array_unique(array_column($moduli, 'categoria')));
 $n_aperte = \App\Core\App::per($conn)->get(\App\Didattica\PraticaRepository::class)->contaAperte();
-$sedute = \App\Core\App::per($conn)->get(\App\Didattica\SedutaRepository::class)->elenco($solo_ref ? $consigli_referente : null);
+$sedute = \App\Core\App::per($conn)->get(\App\Didattica\SedutaRepository::class)->elenco($solo_ref && ($tab === 'sedute' || !$vede_pratiche) ? $consigli_referente : null);
 $sedute_future = array_values(array_filter($sedute, fn($s) => !$s['data'] || $s['data'] >= date('Y-m-d', strtotime('-60 days'))));
 $operatori = operatori_ufficio($conn);
 
@@ -60,6 +83,8 @@ $f_dal = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($_GET['dal'] ?? '')) ? $_G
 $f_al = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($_GET['al'] ?? '')) ? $_GET['al'] : '';
 $elenco_pratiche = fn() => \App\Core\App::per($conn)->get(\App\Didattica\PraticaRepository::class)->elenco($f_stato, $f_mod, $f_sed, $f_car, $f_dal, $f_al, $f_q, $io_operatore);
 
+// Una scheda chiesta e non consentita non esporta niente
+if (isset($_GET['esporta']) && $tab_chiesta !== '' && !$schede->ha($tab_chiesta)) nega_accesso();
 // ── Verbale in PDF (da firmare o firmato in PAdES) ──
 if (($_GET['esporta'] ?? '') === 'verbale_pdf' && $tab === 'sedute') {
     $seduta_exp = seduta_didattica($conn, (int)($_GET['id'] ?? 0));
@@ -87,7 +112,7 @@ if (($_GET['esporta'] ?? '') === 'allegato_verbale' && $tab === 'sedute') {
 // ── Esportazioni (Excel e Word): scartano la pagina già prodotta dall'intestazione ──
 if (isset($_GET['esporta']) && in_array($_GET['esporta'], ['pdf', 'csv'], true)) {
     $seduta_exp = $tab === 'sedute' ? seduta_didattica($conn, (int)($_GET['id'] ?? 0)) : null;
-    if ($solo_ref && !$puo_seduta($seduta_exp)) nega_accesso();
+    if (!$schede->esportazioneAmmessa($tab_chiesta, !$solo_ref || $puo_seduta($seduta_exp))) nega_accesso();
     $repo_exp = \App\Core\App::per($conn)->get(\App\Didattica\PraticaRepository::class);
     if ($seduta_exp) $ids_e = \App\Core\App::per($conn)->get(\App\Didattica\SedutaRepository::class)->idPratiche((int)$seduta_exp['id']);
     elseif (!empty($_GET['ids'])) $ids_e = array_map('intval', explode(',', (string)$_GET['ids']));
@@ -106,7 +131,7 @@ if (isset($_GET['esporta']) && in_array($_GET['esporta'], ['pdf', 'csv'], true))
 }
 if (isset($_GET['esporta']) && in_array($_GET['esporta'], ['xlsx', 'docx'], true)) {
     $seduta_exp = $tab === 'sedute' ? seduta_didattica($conn, (int)($_GET['id'] ?? 0)) : null;
-    if ($solo_ref && !$puo_seduta($seduta_exp)) nega_accesso();
+    if (!$schede->esportazioneAmmessa($tab_chiesta, !$solo_ref || $puo_seduta($seduta_exp))) nega_accesso();
     if ($seduta_exp) $ids = \App\Core\App::per($conn)->get(\App\Didattica\SedutaRepository::class)->idPratiche((int)$seduta_exp['id']);
     elseif (!empty($_GET['ids'])) $ids = array_map('intval', explode(',', (string)$_GET['ids']));
     else $ids = array_column($elenco_pratiche(), 'id');
@@ -147,7 +172,7 @@ $voci_altro_did = ['<a class="dropdown-item" href="../modulistica.php" target="_
 if ($puo_didattica_tutto) $voci_altro_did[] = '<a class="dropdown-item" href="email.php?p_id=' . (int)$filtro_p . '&amp;gruppo=Didattica"><i class="fa fa-envelope-open-text me-2" aria-hidden="true"></i>Testi delle email</a>';
 echo pn_testata('Didattica · Ufficio didattico', 'fa-graduation-cap', $aiuto_did, pn_altro($voci_altro_did));
 // Le sezioni sono nel menu a sinistra: qui solo il ritorno alla prima schermata
-if ($tab !== 'home' && !$solo_ref && !isset($_GET['id']) && !isset($_GET['modifica'])) echo pn_indietro($base . '&tab=home', 'Torna a «Cosa devo fare»');
+if ($tab !== 'home' && $schede->ha('home') && !isset($_GET['id']) && !isset($_GET['modifica'])) echo pn_indietro($base . '&tab=home', 'Torna a «Cosa devo fare»');
 ?>
 
 <?php

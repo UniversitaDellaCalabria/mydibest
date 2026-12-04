@@ -109,14 +109,14 @@ final class ServizioSedute
     }
 
     /**
-     * Chi gestisce la Didattica vede tutte le pratiche; il referente di un consiglio quelle portate nelle sedute del suo consiglio.
+     * Chi lavora le pratiche le vede tutte; il referente di un consiglio quelle portate nelle sedute del suo consiglio.
      *
      * @param array<string, mixed>|null $u
      * @param array<string, mixed> $p
      */
     public function utenteVedePratica(?array $u, array $p): bool
     {
-        if ($this->ufficio->gestisce($u)) {
+        if ($this->ufficio->gestiscePratiche($u)) {
             return true;
         }
         if (empty($p['seduta_id']) || !($cons = $this->servizioConsigli->referenteDi($u))) {

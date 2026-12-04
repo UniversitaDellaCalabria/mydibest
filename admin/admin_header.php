@@ -115,9 +115,13 @@ $puo_fsl_scuole      = $permessi->fslScuole();
 $puo_didattica_tutto = $permessi->didatticaTutto();
 $consigli_referente  = $permessi->consigliReferente();
 $puo_didattica       = $permessi->didattica();
+$puo_did_pratiche    = $permessi->didatticaPratiche();
+$puo_did_sedute      = $permessi->didatticaSedute();
+$schede_didattica    = $permessi->schedeDidattica(); // le schede di didattica.php che la persona può usare
 $puo_conv_tesi       = $permessi->convenzioniTesi();
 $puo_tir_motorie     = $permessi->tirociniMotorie();
 $puo_tutorato        = $permessi->tutorato();
+$puo_tirocini        = $permessi->tirocini();
 $puo_forms           = $permessi->forms();
 $puo_forms_cogestore = $permessi->formsCogestore();
 $puo_forms_vedere    = $permessi->formsVedere();
@@ -125,6 +129,12 @@ $perm_amm            = \App\Core\App::per($conn)->get(\App\Amministrazione\Perme
 $puo_amministrazione = $permessi->amministrazione();
 $puo_pubblicazioni   = $permessi->pubblicazioni();
 $puo_amm_entrare     = $permessi->ammEntrare();
+$puo_amm_modulistica = $permessi->ammModulistica();
+$puo_amm_sos         = $permessi->ammSos();
+$puo_sito_notizie    = $permessi->sitoNotizie();
+$puo_sito_contatti   = $permessi->sitoContatti();
+$puo_sito_menu       = $permessi->sitoMenu();
+$puo_sito_area       = $permessi->sitoArea();
 $puo_assistenza      = $permessi->assistenza();
 
 $can_manage_eventi    = $permessi->gestisceEventi();
@@ -138,12 +148,25 @@ $puo_creare_progetti  = $permessi->creaProgetti();
 $allowed_events_ids   = $permessi->attivitaPermesse();
 // [confronto-testata:fine]
 
-// Abilitati senza aree (solo una parte della FSL, il modulo Didattica o MyForms): la loro pagina di partenza è quella
-if (!$is_full_admin && !$pagine_disponibili && in_array(basename($_SERVER['PHP_SELF']), ['index.php', 'inizio.php', 'dashboard.php', 'aree.php'], true)
-    && ($puo_fsl_convenzioni || $puo_fsl_scuole || $puo_didattica || $puo_conv_tesi || $puo_assistenza || $puo_tir_motorie || $puo_forms_vedere || $puo_amm_entrare)) {
-    while (ob_get_level() > 0) ob_end_clean();
-    header('Location: ' . ($puo_fsl_convenzioni ? 'fsl_scuole.php' : ($puo_fsl_scuole ? 'scuole.php' : ($puo_didattica ? 'didattica.php' : ($puo_conv_tesi ? 'convenzioni_tesi.php' : ($puo_assistenza ? 'assistenza.php' : ($puo_tir_motorie ? 'tirocini_motorie.php' : ($puo_forms_vedere ? 'forms.php' : 'amministrazione.php'))))))));
-    exit;
+// Abilitati senza aree (una parte della FSL, della Didattica, dell'Amministrazione, del Sito pubblico o MyForms): la loro pagina di partenza è quella
+if (!$is_full_admin && !$pagine_disponibili && in_array(basename($_SERVER['PHP_SELF']), ['index.php', 'inizio.php', 'dashboard.php', 'aree.php'], true)) {
+    // [modulo, pagina che la persona può aprire, può?]: nell'ordine in cui si preferisce partire
+    $partenze = array_values(array_filter([
+        ['fsl', 'fsl_scuole.php', $puo_fsl_convenzioni], ['fsl', 'scuole.php', $puo_fsl_scuole],
+        ['didattica', 'didattica.php', $puo_didattica], ['didattica', 'convenzioni_tesi.php', $puo_conv_tesi], ['didattica', 'assistenza.php', $puo_assistenza],
+        ['didattica', 'tirocini_motorie.php', $puo_tir_motorie], ['didattica', 'tutorato.php', $puo_tutorato], ['didattica', 'tirocini.php', $puo_tirocini],
+        ['forms', 'forms.php', $puo_forms_vedere],
+        ['amministrazione', 'amministrazione.php', $puo_amm_entrare],
+        ['sito', 'comunicazioni.php', $puo_sito_notizie], ['sito', 'contatti.php', $puo_sito_contatti],
+        ['sito', 'testata.php', $puo_sito_menu], ['sito', 'area_personale.php', $puo_sito_area],
+    ], static fn (array $x): bool => $x[2]));
+    if ($partenze) {
+        // «Altri moduli» (inizio.php?sezione=…): si va nel modulo chiesto, non sempre nel primo
+        $del_modulo = array_values(array_filter($partenze, static fn (array $x): bool => $x[0] === ($_GET['sezione'] ?? '')));
+        while (ob_get_level() > 0) ob_end_clean();
+        header('Location: ' . ($del_modulo ?: $partenze)[0][1]);
+        exit;
+    }
 }
 
 // MyForms non ha aree: la testata del modulo («MODULO · MyForms») apre direttamente l'elenco dei form
@@ -186,7 +209,9 @@ if (basename($_SERVER['PHP_SELF']) === 'inizio.php' && ($_GET['sezione'] ?? '') 
 }
 
 $pagina_corrente = basename($_SERVER['PHP_SELF']);
-if (isset(PAGINE_MODULO[$pagina_corrente])) $modulo_corrente = PAGINE_MODULO[$pagina_corrente];
+// «Chi gestisce» (gestori.php) aperta da un modulo (?modulo=) resta nel menu di quel modulo
+if ($pagina_corrente === 'gestori.php' && is_string($_GET['modulo'] ?? null) && isset(\App\Auth\Abilitazioni\CatalogoFunzioni::moduli()[$_GET['modulo']])) $modulo_corrente = $_GET['modulo'];
+elseif (isset(PAGINE_MODULO[$pagina_corrente])) $modulo_corrente = PAGINE_MODULO[$pagina_corrente];
 elseif ($pagina_corrente === 'inizio.php') $modulo_corrente = isset(MODULI_PORTALE[$_GET['sezione'] ?? '']) ? $_GET['sezione'] : '';
 elseif (in_array($pagina_corrente, ['aree.php', 'index.php'], true)) $modulo_corrente = '';
 else $modulo_corrente = $page_cfg ? modulo_di_area($page_cfg) : '';
@@ -352,15 +377,15 @@ $colore_lato = ['sistema' => '#64748b', 'persone' => '#818cf8', 'sito' => '#e879
 
                 // Voci fisse dei moduli (App\Portale\Pannello\MenuModuli): stessa regola di permesso per il menu, le schede della scrivania e i test
                 $tab_did = $current_page === 'didattica.php' ? (in_array($_GET['tab'] ?? '', ['pratiche', 'sedute', 'moduli', 'ufficio', 'statistiche'], true) ? $_GET['tab'] : 'home') : '';
-                if (!$puo_didattica_tutto) $tab_did = $current_page === 'didattica.php' ? 'sedute' : '';
+                if (!$puo_didattica_tutto) $tab_did = $current_page === 'didattica.php' ? (in_array($_GET['tab'] ?? '', $schede_didattica, true) ? $_GET['tab'] : ($schede_didattica[0] ?? '')) : '';
                 $vista_ana = $current_page === 'anagrafe_personale.php' ? (string)($_GET['vista'] ?? 'docenti') : '';
                 $voce_accesa = fn(array $v): bool => (isset($v['tab']) && $tab_did === $v['tab']) || (isset($v['vista']) && in_array($vista_ana, $v['vista'], true)) || in_array($current_page, $v['pagine'], true);
                 // Numeri accanto alle voci: se non si riescono a contare (file non ancora caricato) il menu resta senza numeri
-                $numero_voce = function (string $modulo, string $id) use ($puo_didattica_tutto, $consigli_referente, $uid_rbac): int {
+                $numero_voce = function (string $modulo, string $id) use ($puo_didattica_tutto, $puo_did_pratiche, $consigli_referente, $uid_rbac): int {
                     try {
                         switch ($modulo . '.' . $id) {
                             case 'fsl.fsl_scuole': return (int)\App\Core\App::get(\App\Portale\CoseDaFare::class)->convenzioniDaPrendereInCarico();
-                            case 'didattica.pratiche': return $puo_didattica_tutto ? (int)\App\Core\App::get(\App\Portale\CoseDaFare::class)->praticheDaSmistare()['n'] : 0;
+                            case 'didattica.pratiche': return $puo_did_pratiche ? (int)\App\Core\App::get(\App\Portale\CoseDaFare::class)->praticheDaSmistare()['n'] : 0;
                             case 'didattica.sedute': return (int)\App\Core\App::get(\App\Portale\CoseDaFare::class)->verbaliInFirma($puo_didattica_tutto ? null : $consigli_referente);
                             case 'didattica.assistenza': return (int)\App\Core\App::get(\App\Assistenza\ServizioAssistenza::class)->contatori($uid_rbac)['da_prendere'];
                             case 'didattica.didacticus': return (int)\App\Core\App::get(\App\Assistenza\Didacticus\MancateRepository::class)->contaDaVedere();
@@ -463,7 +488,7 @@ $colore_lato = ['sistema' => '#64748b', 'persone' => '#818cf8', 'sito' => '#e879
                     <?php $disegna_voci('fsl'); // Scuole e convenzioni (col numero delle cose da fare), Numeri e report, Anagrafe delle scuole ?>
                 <?php endif; ?>
 
-                <?php if ($modulo_corrente === 'didattica' && ($puo_didattica || $puo_conv_tesi || $puo_assistenza || $puo_tir_motorie)): ?>
+                <?php if ($modulo_corrente === 'didattica' && ($puo_didattica || $puo_conv_tesi || $puo_assistenza || $puo_tir_motorie || $puo_tutorato || $puo_tirocini)): ?>
                     <?php // Quattro gruppi richiudibili (stato ricordato nel browser dallo script in fondo al menu); si apre da solo quello con la pagina corrente
                     foreach (\App\Portale\Pannello\MenuModuli::gruppi('didattica') as $id_g => [$ico_g, $tit_g]) {
                         $voci_g = array_filter(\App\Portale\Pannello\MenuModuli::vociVisibili('didattica', $perm_menu), fn($v) => ($v['gruppo'] ?? '') === $id_g);
@@ -479,8 +504,10 @@ $colore_lato = ['sistema' => '#64748b', 'persone' => '#818cf8', 'sito' => '#e879
                 <?php endif; ?>
 
                 <?php if ($modulo_corrente === 'amministrazione' && $puo_amm_entrare): ?>
-                    <?php // Le voci per chi può tutto (Modulistica, SOS aule…) si aggiungono qui, con la loro scheda di amministrazione.php (SCHEDE_AMMINISTRAZIONE)
-                    $tab_amm = $current_page === 'amministrazione.php' ? ($puo_amministrazione && in_array($_GET['tab'] ?? '', ['modulistica', 'impostazioni', 'campi'], true) ? (string)$_GET['tab'] : 'home') : '';
+                    <?php // Ogni voce ha il suo permesso (PermessiAmministrazione); le schede di amministrazione.php stanno in SCHEDE_AMMINISTRAZIONE
+                    $tab_chiesta = (string)($_GET['tab'] ?? '');
+                    $tab_aperta = ($puo_amministrazione && in_array($tab_chiesta, ['impostazioni', 'campi'], true)) || ($puo_amm_modulistica && $tab_chiesta === 'modulistica');
+                    $tab_amm = $current_page === 'amministrazione.php' ? ($tab_aperta ? $tab_chiesta : 'home') : '';
                     $n_pubblicazioni_menu = 0;
                     try {
                         if ($puo_pubblicazioni) {
@@ -488,16 +515,18 @@ $colore_lato = ['sistema' => '#64748b', 'persone' => '#818cf8', 'sito' => '#e879
                         }
                     } catch (\Throwable $e) { error_log('Menu, richieste di pubblicazione: ' . $e->getMessage()); }
                     $voce_menu([], 'amministrazione.php?tab=home', 'fa-list-check', 'Cosa devo fare', $tab_amm === 'home');
-                    if ($puo_amministrazione) $voce_menu([], 'amministrazione.php?tab=modulistica', 'fa-file-lines', 'Modulistica', $tab_amm === 'modulistica');
+                    if ($puo_amm_modulistica) $voce_menu([], 'amministrazione.php?tab=modulistica', 'fa-file-lines', 'Modulistica', $tab_amm === 'modulistica');
                     // «Da compilare» (scheda di pubblicazioni.php), «Impostazioni» e «Campi e colonne» (pulsanti nella sua testata) sono parti delle richieste:
                     // niente voce propria, si accende quella delle richieste
                     if ($puo_pubblicazioni) $voce_menu([], 'pubblicazioni.php?vista=arrivate', 'fa-bullhorn', 'Richieste di pubblicazione', $current_page === 'pubblicazioni.php' || in_array($tab_amm, ['impostazioni', 'campi'], true), $n_pubblicazioni_menu);
-                    if ($puo_amministrazione) $voce_menu(['sos_aule.php', 'sos_cartello.php'], 'sos_aule.php', 'fa-life-ring', 'SOS aule'); ?>
+                    if ($puo_amm_sos) $voce_menu(['sos_aule.php', 'sos_cartello.php'], 'sos_aule.php', 'fa-life-ring', 'SOS aule'); ?>
                 <?php endif; ?>
 
                 <?php if (in_array($modulo_corrente, ['persone', 'sito', 'sistema'], true)): // moduli di sole pagine proprie: elenco semplice, le voci sono in MenuModuli ?>
                     <?php $disegna_voci($modulo_corrente); ?>
                 <?php endif; ?>
+
+                <?php if ($is_full_admin && isset(\App\Auth\Abilitazioni\CatalogoFunzioni::moduli()[$modulo_corrente])) $voce_menu(['gestori.php'], 'gestori.php?modulo=' . $modulo_corrente, 'fa-user-check', 'Chi gestisce'); ?>
 
                 <?php if (count($moduli_utente) > 1): ?>
                     <!-- ── Altri moduli: si passa da uno all'altro senza tornare all'inizio ── -->
@@ -556,15 +585,20 @@ $colore_lato = ['sistema' => '#64748b', 'persone' => '#818cf8', 'sito' => '#e879
                 
                 <a href="../area_personale.php" class="btn btn-outline-primary btn-sm fw-bold" title="Torna alla tua area personale: da lì trovi tutto quello che ti aspetta"><i class="fa fa-table-cells-large" aria-hidden="true"></i> <span class="d-none d-sm-inline pn-et">Area personale</span></a>
 
+                <?php // Messaggi e Scanner solo a chi può aprirli: chi cura il sito o una parte dell'Amministrazione non deve trovarsi un 403 ?>
+                <?php if (\App\Portale\Pannello\PermessiPagine::consente('messaggi.php', $perm_menu)): ?>
                 <a href="messaggi.php?p_id=<?php echo $filtro_p; ?>" class="btn btn-outline-dark btn-sm fw-bold me-2 shadow-sm" style="background-color: #ffffff;" title="Messaggi">
                     <i class="fa fa-envelope me-1" aria-hidden="true"></i><span class="pn-et">Messaggi</span>
                     <span id="badgeUnreadWrap" <?php echo (isset($unread_count) && $unread_count > 0) ? '' : 'style="display:none;"'; ?>>
                         <span id="badgeUnread" class="badge bg-danger ms-1 text-white shadow-sm ui-bg-rosso-badge"><?php echo 'Nuovi (' . ($unread_count ?? 0) . ')'; ?></span>
                     </span>
                 </a>
+                <?php endif; ?>
 
                 <?php echo ui_tema_pulsante(); // Tema chiaro/scuro: lo stesso pulsante dell'area personale ?>
+                <?php if (\App\Portale\Pannello\PermessiPagine::consente('scanner.php', $perm_menu)): ?>
                 <a href="scanner.php?p_id=<?php echo $filtro_p; ?>" class="btn btn-warning btn-sm fw-bold text-dark shadow-sm" title="Apri Scanner Check-in"><i class="fa fa-qrcode" aria-hidden="true"></i> <span class="d-none d-sm-inline pn-et">Scanner</span></a>
+                <?php endif; ?>
                 <a href="../guida.php" target="_blank" rel="noopener" class="btn btn-outline-primary btn-sm fw-bold" title="Le guide passo passo: come si fa"><i class="fa fa-circle-question" aria-hidden="true"></i> <span class="d-none d-sm-inline pn-et">Come si fa?</span></a>
                 <a href="../index.php" target="_blank" class="btn btn-outline-secondary btn-sm" title="Vai al sito"><i class="fa fa-external-link-alt" aria-hidden="true"></i> <span class="d-none d-sm-inline pn-et">Visita Sito</span></a>
                 <a href="../esci.php" class="btn btn-danger btn-sm" title="Esci" aria-label="Esci"><i class="fa fa-sign-out-alt" aria-hidden="true"></i></a>

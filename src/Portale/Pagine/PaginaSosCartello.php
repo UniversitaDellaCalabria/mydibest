@@ -18,7 +18,7 @@ use App\SosAule\ImpostazioniSos;
 /**
  * I cartelli con il QR da appendere in aula (admin/sos_cartello.php): ?aula=ID per uno, ?tutte=1 per tutte le aule attive. Un foglio A4 per cartello.
  * Sta nel layout del pannello come tutte le sue pagine; in stampa le regole .ui-cartello di portale-ui.css lasciano solo i fogli.
- * Stessa abilitazione di SOS aule: chi può tutto il modulo Amministrazione.
+ * Stessa abilitazione di SOS aule (PermessiAmministrazione::puoSos).
  */
 final class PaginaSosCartello implements Pagina
 {
@@ -33,8 +33,8 @@ final class PaginaSosCartello implements Pagina
 
     public function __invoke(Richiesta $r): Risposta
     {
-        if (!$this->permessi->puoTutto($this->contesto->utente($r))) {
-            return Risposta::negata('I cartelli di SOS aule sono riservati agli amministratori e a chi ha l\'abilitazione al modulo Amministrazione.');
+        if (!$this->permessi->puoSos($this->contesto->utente($r))) {
+            return Risposta::negata('I cartelli di SOS aule sono riservati agli amministratori e a chi è abilitato a SOS aule o a tutto il modulo Amministrazione.');
         }
         if ($r->query('tutte') !== null) {
             $aule = $this->aule->tutte(true);

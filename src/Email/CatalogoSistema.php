@@ -65,7 +65,7 @@ final class CatalogoSistema
                     'chi' => ['d' => 'Chi ha fatto la modifica', 'esempio' => 'Mario Rossi'], 'data_ora' => ['d' => 'Quando', 'esempio' => '15/03/2027 10:30']],
                 'Amministratori del portale: {{persona}} {{cosa}}',
                 "**{{persona}}** {{cosa}} MyDiBEST.\n\nModifica fatta da **{{chi}}** il {{data_ora}}.\n\nSe non te l'aspettavi, controlla subito chi sono gli amministratori nella pagina Utenti.",
-                'Apri Utenti e abilitazioni'),
+                'Apri Utenti'),
             'sistema_revisione_permessi' => $m('Revisione dei permessi da fare', "L'ultima revisione dei permessi ha più di 6 mesi (al massimo un'email ogni 7 giorni, finché non si chiude la revisione).", 'Gli amministratori',
                 ['ultima' => ['d' => "Quando è stata chiusa l'ultima revisione, o «mai»", 'esempio' => '15/09/2026']],
                 'Revisione dei permessi da fare',

@@ -62,8 +62,8 @@ foreach (['amministrazione', 'pubblicazioni'] as $sez) {
 }
 $r = $http('/mydibest/admin/inizio.php', null, $jar);
 prova($apre($r) && str_contains($r['corpo'], 'inizio.php?sezione=amministrazione') && !str_contains($r['corpo'], 'inizio.php?sezione=pubblicazioni'), "pagina iniziale del pannello: una card «Amministrazione» e nessuna a sé per le richieste");
-$r = $http('/mydibest/admin/utenti.php?p_id=1', null, $jar);
-prova($apre($r, 'Amministrazione (tutto il modulo)', 'Amministrazione · Richieste di pubblicazione (solo questa parte)'), "Utenti: si abilita a tutto il modulo Amministrazione o alle sole richieste di pubblicazione");
+$r = $http('/mydibest/admin/gestori.php?persona=99961', null, $jar);
+prova($apre($r, 'name="modulo[]" value="amministrazione"', 'name="funzione[]" value="modulo_pubblicazioni"', 'Richieste di pubblicazione'), "Chi gestisce cosa: si abilita a tutto il modulo Amministrazione o alle sole richieste di pubblicazione");
 
 // Chi ha solo «Amministrazione · Richieste di pubblicazione»
 $j_r = $accedi(99961);

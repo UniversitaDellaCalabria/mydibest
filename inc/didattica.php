@@ -57,9 +57,9 @@ if (!function_exists('utente_operatore_ufficio')) {
 }
 
 if (!function_exists('utente_gestisce_didattica')) {
-    // Amministratori, abilitati al modulo Didattica e operatori dell'Ufficio didattico
+    // Chi lavora le pratiche e i moduli: amministratori, abilitati al modulo Didattica, operatori dell'Ufficio didattico e «Pratiche, moduli e statistiche»
     function utente_gestisce_didattica($conn, ?array $u): bool {
-        return \App\Core\App::per($conn)->get(\App\Didattica\ServizioUffici::class)->gestisce($u);
+        return \App\Core\App::per($conn)->get(\App\Didattica\ServizioUffici::class)->gestiscePratiche($u);
     }
 }
 

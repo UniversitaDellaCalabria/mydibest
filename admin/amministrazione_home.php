@@ -2,8 +2,8 @@
 // amministrazione_home.php - «Cosa devo fare nell'Amministrazione»: la prima schermata del modulo. Mostra i numeri di quello che aspetta chi lavora
 // le richieste di pubblicazione (richieste da guardare, in lavorazione, righe del file Excel da completare) con un pulsante che apre la pagina delle
 // richieste sulla vista giusta, e sotto «Tutte le sezioni» (con «Da compilare»: le colonne degli operatori in tabella, col numero di righe da completare).
-// Chi ha solo «Amministrazione · Richieste di pubblicazione» vede solo queste voci.
-// Voci per chi può tutto ($puo_amministrazione): Modulistica, Impostazioni, Campi e colonne e SOS aule.
+// Ognuno vede le voci delle sue parti: le richieste ($puo_pubblicazioni), Modulistica ($puo_amm_modulistica), SOS aule ($puo_amm_sos);
+// Impostazioni e Campi e colonne sono di chi può tutto ($puo_amministrazione).
 // Scheda del pannello Amministrazione: si apre da amministrazione.php (o ?tab=home), mai direttamente. Non ha azioni proprie.
 if (!defined('AMMINISTRAZIONE_PANNELLO')) { http_response_code(403); exit('Accesso negato.'); }
 
@@ -15,10 +15,14 @@ if ($fase === 'azioni') {
 $compiti_a = [];
 $sezioni_a = [];
 
-if ($puo_amministrazione) {
+if ($puo_amm_modulistica) {
     $sezioni_a[] = ['fa-file-lines', 'Modulistica', 'Documenti da scaricare e link per il personale, e le procedure online come la richiesta di pubblicazione.', 'amministrazione.php?tab=modulistica'];
+}
+if ($puo_amministrazione) {
     $sezioni_a[] = ['fa-sliders', 'Impostazioni', 'Richiesta di pubblicazione: chi può inviarla, aperta o chiusa, testi, limiti ed email.', 'amministrazione.php?tab=impostazioni'];
     $sezioni_a[] = ['fa-table-list', 'Campi e colonne', 'Richiesta di pubblicazione: nomi, aiuti e obbligatorietà dei campi del modulo e colonne del file Excel.', 'amministrazione.php?tab=campi'];
+}
+if ($puo_amm_sos) {
     $sezioni_a[] = ['fa-life-ring', 'SOS aule', 'Richieste di aiuto dal QR in aula: aule e cartelli, referenti, studenti part-time, il form, le impostazioni e il registro.', 'sos_aule.php'];
 }
 
@@ -40,8 +44,8 @@ if ($puo_pubblicazioni) {
     $sezioni_a[] = ['fa-pen-to-square', 'Da compilare', ($n_dc === 0 ? 'Nessuna riga del file Excel ha celle vuote.' : ($n_dc === 1 ? '1 riga del file Excel ha celle vuote' : $n_dc . ' righe del file Excel hanno celle vuote') . ': compila le tue colonne, una richiesta alla volta.'), 'pubblicazioni.php?vista=da_compilare'];
 }
 
-// SOS aule: solo a chi può tutto e solo se qualcosa è fermo da più di un giorno
-if ($puo_amministrazione) {
+// SOS aule: solo a chi può aprirlo e solo se qualcosa è fermo da più di un giorno
+if ($puo_amm_sos) {
     try {
         $n_sos = \App\Core\App::per($conn)->get(\App\Amministrazione\CoseDaFareAmministrazione::class)->sosFerme();
         if ($n_sos > 0) {

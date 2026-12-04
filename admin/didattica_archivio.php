@@ -75,7 +75,7 @@ if ($pubs && !($pubs['verbale_stato'] === 'firmato' || $pubs['origine'] === 'imp
         <?php if ($puo_didattica_tutto): ?><a class="btn btn-sm btn-outline-secondary ms-auto" href="<?php echo $base; ?>&amp;tab=sedute&amp;accessi=1"><i class="fa fa-key me-1" aria-hidden="true"></i>Accesso ai verbali (pagina pubblica)</a><?php endif; ?>
         <span class="small text-secondary"><?php echo count($verbali); ?> verbali<?php echo count($verbali) >= 300 ? ' (i primi 300: restringi la ricerca)' : ''; ?></span>
     </div>
-    <p class="small text-secondary mb-3">Tutti i verbali in un posto solo: quelli scritti nel portale e quelli vecchi caricati in PDF. <?php echo $solo_ref ? 'Vedi i verbali dei tuoi consigli.' : "Chi gestisce un consiglio vede i verbali del proprio consiglio, l'Ufficio didattico tutti."; ?></p>
+    <p class="small text-secondary mb-3">Tutti i verbali in un posto solo: quelli scritti nel portale e quelli vecchi caricati in PDF. <?php echo $solo_ref ? ($tutte_le_sedute ? 'Vedi i verbali di tutti i consigli.' : 'Vedi i verbali dei tuoi consigli.') :"Chi gestisce un consiglio vede i verbali del proprio consiglio, l'Ufficio didattico tutti."; ?></p>
 
 <?php if ($puo_didattica_tutto):
     $scan_a = \App\Core\App::per($conn)->get(\App\Didattica\ScansioneArchivio::class);

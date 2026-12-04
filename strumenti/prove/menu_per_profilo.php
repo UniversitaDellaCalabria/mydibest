@@ -14,7 +14,9 @@ use App\Portale\Pannello\MenuModuli;
 
 $tutti = ['is_full_admin' => false, 'puo_fsl' => false, 'puo_fsl_convenzioni' => false, 'puo_fsl_scuole' => false, 'puo_didattica' => false, 'puo_didattica_tutto' => false,
     'puo_conv_tesi' => false, 'puo_tir_motorie' => false, 'puo_tutorato' => false, 'puo_assistenza' => false, 'puo_forms_vedere' => false, 'puo_amm_entrare' => false,
-    'puo_amministrazione' => false, 'puo_pubblicazioni' => false, 'puo_orientamento' => false];
+    'puo_amministrazione' => false, 'puo_pubblicazioni' => false, 'puo_orientamento' => false,
+    'puo_did_pratiche' => false, 'puo_did_sedute' => false, 'puo_tirocini' => false,
+    'puo_amm_modulistica' => false, 'puo_amm_sos' => false, 'puo_sito_notizie' => false, 'puo_sito_contatti' => false, 'puo_sito_menu' => false, 'puo_sito_area' => false];
 
 // profilo => [descrizione, permessi accesi, moduli delle aree che gestisce]
 $profili = [
@@ -23,7 +25,8 @@ $profili = [
     'gestore di un\'area eventi' => ['Gestore di un\'area di tipo «eventi» (nessun modulo intero)',
         [], ['orientamento']],
     'abilitato Didattica' => ['Abilitato al modulo Didattica (anche tutorato, convenzioni di tesi, tirocini)',
-        ['puo_didattica' => true, 'puo_didattica_tutto' => true, 'puo_conv_tesi' => true, 'puo_tir_motorie' => true, 'puo_tutorato' => true], []],
+        ['puo_didattica' => true, 'puo_didattica_tutto' => true, 'puo_did_pratiche' => true, 'puo_did_sedute' => true, 'puo_tirocini' => true,
+            'puo_conv_tesi' => true, 'puo_tir_motorie' => true, 'puo_tutorato' => true], []],
     'operatore Assistenza' => ['Persona dell\'ufficio Assistenza (risponde alle chat)',
         ['puo_assistenza' => true], []],
     'abilitato solo Scuole FSL' => ['Abilitato solo all\'anagrafe delle scuole (perimetro fsl_scuole)',
@@ -72,7 +75,7 @@ function menu_prima(array $p, array $moduli_area): array
         if ($p['is_full_admin']) {
             array_push($v, 'Anagrafi › Strutture e aggiornamento', 'Aree di tutti i moduli',
                 'Sito pubblico › Testata e home', 'Sito pubblico › Menu', 'Sito pubblico › Contatti per gli studenti', 'Sito pubblico › Notizie e pagine',
-                'Sito pubblico › Area personale', 'Sito pubblico › Entra come…', 'Utenti e abilitazioni', 'Uffici e persone', 'Protocollo (Titulus)',
+                'Sito pubblico › Area personale', 'Sito pubblico › Entra come…', 'Utenti', 'Uffici e persone', 'Protocollo (Titulus)', // «Utenti» col nome di oggi; «Chi gestisce cosa» esce fra le voci nuove
                 'Testi delle email', 'Sistema e registri');
         }
         $out['portale'] = $v;

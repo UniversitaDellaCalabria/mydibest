@@ -13,24 +13,21 @@ final class AbilitazioniAttesaRepository
     {
     }
 
-    /** @return list<array<string, mixed>> quelle dell'area e quelle FSL / dei moduli (pagina_id 0), dalla più recente */
-    public function perArea(int $paginaId): array
+    /** @return list<array<string, mixed>> tutte le abilitazioni in attesa, nell'ordine in cui sono state scritte */
+    public function tutte(): array
     {
-        return $this->db->righe('SELECT * FROM abilitazioni_attesa WHERE pagina_id IN (?, 0) ORDER BY created_at DESC', [$paginaId]);
+        return $this->db->righe('SELECT * FROM abilitazioni_attesa ORDER BY id');
     }
 
-    /** Email dell'abilitazione in attesa (se è dell'area o FSL), null se non c'è. */
-    public function emailDi(int $id, int $paginaId): ?string
+    /** @return list<array<string, mixed>> quelle di un'email, in tutte le aree */
+    public function diEmail(string $email): array
     {
-        $r = $this->db->riga('SELECT email FROM abilitazioni_attesa WHERE id = ? AND pagina_id IN (?, 0)', [$id, $paginaId]);
-
-        return $r ? (string) $r['email'] : null;
+        return $this->db->righe('SELECT * FROM abilitazioni_attesa WHERE email = ? ORDER BY id', [$email]);
     }
 
-    /** Toglie tutte le abilitazioni in attesa di quell'email nell'area e quelle FSL. */
-    public function eliminaPerEmail(string $email, int $paginaId): void
+    public function elimina(int $id): void
     {
-        $this->db->esegui('DELETE FROM abilitazioni_attesa WHERE email = ? AND pagina_id IN (?, 0)', [$email, $paginaId]);
+        $this->db->esegui('DELETE FROM abilitazioni_attesa WHERE id = ?', [$id]);
     }
 
     public function inserisci(string $email, ?string $personaId, string $nominativo, int $paginaId, string $eventiIds, int $da, string $ambito): void

@@ -59,7 +59,9 @@ final class GuidePubblicazioniTest extends TestCase
     {
         $t = self::testo(GuidePerRuolo::tutte()['pubblicazioni']);
         $this->assertStringNotContainsString('modulo a sé', $t);
-        foreach (['modulo Amministrazione', 'Modulo Amministrazione', 'Amministrazione · Richieste di pubblicazione', 'Impostazioni', 'Campi e colonne', 'Torna all’originale', 'Torna alle intestazioni originali', 'nasconderlo'] as $parola) {
+        // chi abilita: la pagina «Chi gestisce cosa» con le spunte, non più «Utenti» e i «Moduli interi» né il gruppo Gestori
+        $this->assertStringNotContainsString('Moduli interi', $t);
+        foreach (['modulo Amministrazione', 'Chi gestisce cosa', 'Tutto il modulo', 'Richieste di pubblicazione', 'Impostazioni','Campi e colonne', 'Torna all’originale', 'Torna alle intestazioni originali', 'nasconderlo'] as $parola) {
             $this->assertStringContainsString($parola, $t, $parola);
         }
         // le colonne da completare arrivano da ConfigurazioneCampi: C ed F, con chi le cura

@@ -1,5 +1,5 @@
 <?php
-// comunicazione.php - Una notizia o una pagina informativa (?id=). Chi può gestire il portale vede anche le bozze (?id=…) con un avviso.
+// comunicazione.php - Una notizia o una pagina informativa (?id=). Chi scrive le notizie vede anche le bozze (?id=…&anteprima=1) con un avviso.
 require_once 'config.php';
 require_once 'functions.php';
 
@@ -10,9 +10,9 @@ $id = (int)($_GET['id'] ?? 0);
 $c = $rep->visibilePerId($id);
 $anteprima = false;
 if (!$c && !empty($_GET['anteprima']) && !empty($_SESSION['utente_id'])) {
-    // Bozza o non ancora/più valida: la vede solo l'amministratore
+    // Bozza o non ancora/più valida: la vede solo chi scrive le notizie (amministratori compresi)
     $u_an = \App\Core\App::per($conn)->get(\App\Auth\UtenteRepository::class)->perId((int)$_SESSION['utente_id']);
-    if ($u_an && ((int)$u_an['ruolo_id'] === 1 || in_array('1', array_filter(explode(',', (string)($u_an['ruoli_secondari'] ?? ''))), true))) {
+    if ($u_an && \App\Core\App::per($conn)->get(\App\Auth\PermessiFabbrica::class)->per($u_an)->sitoNotizie()) {
         $c = $rep->perId($id);
         $anteprima = (bool)$c;
     }

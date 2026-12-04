@@ -211,13 +211,25 @@ final class PermessiPagineTest extends TestCase
     public function testAbilitatoDidatticaApreLaDidatticaMaNonIlSistema(): void
     {
         // ha_modulo('didattica'): Didattica intera, tutorato, convenzioni di tesi, tirocini di Scienze motorie (come in admin_header.php)
-        $aperte = self::aperte(['ha_sezioni', 'puo_didattica', 'puo_didattica_tutto', 'puo_tutorato', 'puo_conv_tesi', 'puo_tir_motorie']);
+        $aperte = self::aperte(['ha_sezioni', 'puo_didattica', 'puo_didattica_tutto', 'puo_did_pratiche', 'puo_did_sedute', 'puo_tutorato', 'puo_conv_tesi', 'puo_tir_motorie', 'puo_tirocini']);
         $attese = array_merge(self::SENZA_REGOLA, ['didattica.php', 'sostituzioni.php', 'tirocini.php', 'uffici.php', 'convenzioni_tesi.php', 'tirocini_motorie.php', 'tutorato.php', 'email.php']);
         sort($attese);
         $this->assertSame($attese, $aperte);
         foreach (['sistema.php', 'utenti.php', 'fsl.php', 'scuole.php', 'iscritti.php', 'eventi.php', 'assistenza.php', 'forms.php'] as $negata) {
             $this->assertNotContains($negata, $aperte);
         }
+    }
+
+    public function testUnaSolaParteDellaDidatticaApreSoloLeSuePagine(): void
+    {
+        foreach (['puo_tirocini' => 'tirocini.php', 'puo_tutorato' => 'tutorato.php', 'puo_didattica' => 'didattica.php'] as $permesso => $pagina) {
+            $aperte = self::aperte(['ha_sezioni', $permesso]);
+            $this->assertContains($pagina, $aperte, $permesso);
+            foreach (['sostituzioni.php', 'uffici.php', 'utenti.php'] as $negata) {
+                $this->assertNotContains($negata, $aperte, $permesso);
+            }
+        }
+        $this->assertNotContains('didattica.php', self::aperte(['ha_sezioni', 'puo_tirocini']));
     }
 
     public function testAmministratoreApreTutteLePagine(): void

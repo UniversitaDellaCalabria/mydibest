@@ -1,0 +1,147 @@
+# commit_gestori_moduli.txt - un commit solo. Le righe che iniziano con # non entrano nel messaggio.
+# NESSUNA attribuzione a strumenti: ne' Co-Authored-By ne' «Generated with».
+#
+# I COMANDI, dalla cartella del portale (PowerShell), uno per volta:
+#
+#   git diff --cached --name-only          (deve essere vuoto: nessun file gia' preparato)
+#
+#   Get-Content documentazione\commit_gestori_moduli.txt | Where-Object { $_ -like '#F *' } | ForEach-Object { git add -- $_.Substring(3).Trim() }
+#
+#   git diff --cached --stat               (92 file: 73 modificati o cancellati e 19 nuovi, comprese le due note in documentazione/)
+#
+#   git grep --cached -c "VERSIONE = 161" -- src/Core/Schema/Migrazioni.php        (deve rispondere ...:1)
+#
+#   git status --short | Select-String '^(D |.D)'      (devono comparire come cancellati: Perimetri.php, ServizioPerimetri.php, PerimetriTest.php)
+#
+#   git commit --cleanup=strip -F documentazione/commit_gestori_moduli.txt
+#
+# MAI «git add -u», «git add .» o «git commit -a».
+# I TRE FILE CANCELLATI (src/Auth/Abilitazioni/Perimetri.php, src/Auth/Abilitazioni/ServizioPerimetri.php, tests/Unit/Auth/PerimetriTest.php)
+# sono nell'elenco: "git add -- <file cancellato>" prepara la cancellazione.
+# RESTANO FUORI (git status li mostra ancora): i file non tracciati degli altri lavori (PASSAGGIO_GATEWAY.txt, RIPRENDI_DA_QUI.md,
+# comandi_server_unico.txt, istruzioni_aggiornamento_firma_qui.txt, istruzioni_email_vere_prova.txt, mappa/.htaccess, prova_titulus/,
+# schermate_*/ (anche schermate_gestori/), schizzo_*.html, strumenti/locale/*.ps1). Il piano (piano_gestori_moduli.md) e' ignorato da git.
+#
+# I file del commit (92):
+#F admin/admin_header.php
+#F admin/amministrazione.php
+#F admin/amministrazione_home.php
+#F admin/amministrazione_modulistica.php
+#F admin/api_unread.php
+#F admin/area_personale.php
+#F admin/cerca.php
+#F admin/comunicazioni.php
+#F admin/contatti.php
+#F admin/dashboard.php
+#F admin/didattica.php
+#F admin/didattica_archivio.php
+#F admin/didattica_pratiche.php
+#F admin/didattica_sedute.php
+#F admin/editor_upload.php
+#F admin/gestori.php
+#F admin/inizio.php
+#F admin/menu.php
+#F admin/parziali/chi_compila_cosa.php
+#F admin/testata.php
+#F admin/tirocini.php
+#F admin/utenti.php
+#F assets/css/pannello.css
+#F comunicazione.php
+#F comunicazione_file.php
+#F documentazione/commit_gestori_moduli.txt
+#F documentazione/inventario_accessi.md
+#F documentazione/istruzioni_aggiornamento_gestori.txt
+#F documento_tutorato.php
+#F header.php
+#F inc/area/_permessi_lavoro.php
+#F inc/area/lavoro.php
+#F inc/base.php
+#F inc/didattica.php
+#F inc/sezioni.php
+#F src/Amministrazione/PermessiAmministrazione.php
+#F src/Auth/Abilitazioni/AbilitazioniAttesaRepository.php
+#F src/Auth/Abilitazioni/AbilitazioniRepository.php
+#F src/Auth/Abilitazioni/CatalogoFunzioni.php
+#F src/Auth/Abilitazioni/ElencoGestori.php
+#F src/Auth/Abilitazioni/GestoriInAttesa.php
+#F src/Auth/Abilitazioni/Perimetri.php
+#F src/Auth/Abilitazioni/ServizioAbilitazioni.php
+#F src/Auth/Abilitazioni/ServizioGestori.php
+#F src/Auth/Abilitazioni/ServizioPerimetri.php
+#F src/Auth/Permessi.php
+#F src/Auth/UtenteRepository.php
+#F src/Core/Schema/Definizioni.php
+#F src/Core/Schema/Migrazioni.php
+#F src/Didattica/SchedeDidattica.php
+#F src/Didattica/ServizioConsigli.php
+#F src/Didattica/ServizioSedute.php
+#F src/Didattica/ServizioUffici.php
+#F src/Email/CatalogoSistema.php
+#F src/Forms/ServizioForms.php
+#F src/Portale/Area/PostazioniLavoro.php
+#F src/Portale/GuidePerRuolo.php
+#F src/Portale/IngressoPannello.php
+#F src/Portale/Instradamento/Rotte.php
+#F src/Portale/Pagine/AzioniGestori.php
+#F src/Portale/Pagine/PaginaContattiPannello.php
+#F src/Portale/Pagine/PaginaGestori.php
+#F src/Portale/Pagine/PaginaSosCartello.php
+#F src/Portale/Pagine/PaginaSosPannello.php
+#F src/Portale/Pannello/MenuModuli.php
+#F src/Portale/Pannello/PermessiPagine.php
+#F src/Portale/Revisione/RaccoltaPermessi.php
+#F src/Portale/TestoSemplice.php
+#F src/Pubblicazioni/ServizioPubblicazioni.php
+#F strumenti/mappa_accessi.php
+#F strumenti/prove/esegui.php
+#F strumenti/prove/menu_per_profilo.php
+#F strumenti/prove/oop/amministrazione.php
+#F strumenti/prove/oop/pagine_amministrazione.php
+#F strumenti/prove/oop/pannello_utenti.php
+#F tests/Integration/Auth/AuthIntegrazioneTest.php
+#F tests/Integration/Auth/PermessiTest.php
+#F tests/Integration/Auth/ServizioGestoriTest.php
+#F tests/Integration/Forms/ServizioFormsTest.php
+#F tests/Integration/Portale/IngressoPannelloTest.php
+#F tests/Integration/Portale/PaginaGestoriTest.php
+#F tests/Unit/Amministrazione/PermessiAmministrazioneTest.php
+#F tests/Unit/Auth/CatalogoFunzioniTest.php
+#F tests/Unit/Auth/IdsGestoriTest.php
+#F tests/Unit/Auth/PerimetriTest.php
+#F tests/Unit/Didattica/SchedeDidatticaTest.php
+#F tests/Unit/Http/VistaTest.php
+#F tests/Unit/Portale/GuidePubblicazioniTest.php
+#F tests/Unit/Portale/PermessiPagineTest.php
+#F viste/pannello/_sos_persone.php
+#F viste/pannello/gestori.php
+#F viste/pannello/gestori_persona.php
+#
+# ---------------------------------------------------------------------------------------------------------------------
+Chi gestisce cosa: abilitazioni semplici per modulo e per funzionalità
+
+Una pagina sola, «Chi gestisce cosa» (Persone e permessi), e la voce «Chi gestisce» nel menu di ogni modulo:
+si cerca la persona, si spunta «Tutto il modulo» o solo le funzionalità che servono, si salva. Si abilita anche chi
+non è mai entrato nel portale: vale dal primo accesso con quell'email. Assegnano gli amministratori.
+- Catalogo unico (CatalogoFunzioni): una funzionalità c'è solo se il codice la fa rispettare.
+  Formazione Scuola Lavoro: scuole e convenzioni, anagrafe delle scuole.
+  Didattica: pratiche e moduli, sedute e verbali, tutorato, tirocini, convenzioni di tesi, tirocini di Scienze motorie,
+  assistenza e Didacticus.
+  Amministrazione: richieste di pubblicazione, modulistica, SOS aule.
+  Sito pubblico: notizie e pagine, contatti per gli studenti, menu testata e home, riquadri dell'area personale.
+- Nessuna spunta dà tutta l'Amministrazione, tutto il Sito pubblico o i poteri dell'amministratore (utenti, permessi,
+  sistema, aree, backup). Ogni pagina controlla il permesso anche sui POST, sulle esportazioni e sui file scaricati.
+- Il gruppo «Gestori» non serve più per abilitare. Il link «Pannello Gestori» nel menu del sito compare a chiunque
+  abbia qualcosa da gestire (cambia la condizione in header.php, non l'aspetto).
+- Via il vecchio modo di assegnare da «Utenti» (Perimetri e ServizioPerimetri): abilitare su un'area non cancella più
+  i moduli interi che la persona aveva già. Chi era abilitato resta abilitato; nessun dato spostato.
+- Chi ha una sola spunta vede nel menu solo quel modulo e arriva a una pagina che può aprire; pulsanti e link che
+  portavano a un 403 ora non si vedono («Messaggi» e «Scanner» compaiono solo a chi può aprirli).
+- Chi non è amministratore e cura menu, testata e home non può scrivere codice che giri nel browser di un
+  amministratore: l'annuncio della home passa dalla lista di HTML ammessa, gli indirizzi del menu e delle slide non
+  possono essere javascript:, data: o vbscript:, i colori devono essere colori veri. Per l'amministratore non cambia niente.
+- Difetti corretti: admin/api_unread.php rispondeva 500 a chi non era amministratore (il numero dei messaggi non si
+  aggiornava); un refuso nella descrizione di Persone e permessi.
+- Guide: «Chi abilita cosa» (Amministrazione e Richieste di pubblicazione) parla della nuova pagina.
+
+Schema v161: abilitazioni_attesa.ambito passa da 20 a 40 caratteri (come abilitazioni_ambito.tipo): le abilitazioni
+a un modulo intero con il nome lungo si possono mettere in attesa. Si allarga soltanto: nessun dato toccato.

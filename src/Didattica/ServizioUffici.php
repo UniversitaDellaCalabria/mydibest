@@ -79,6 +79,17 @@ final class ServizioUffici
     }
 
     /**
+     * Chi lavora le pratiche degli studenti: chi {@see self::gestisce()} la Didattica e chi ha la sola funzionalità «did_pratiche».
+     * Separata da gestisce() perché quella decide anche chi può compilare i moduli riservati ad altri gruppi.
+     *
+     * @param array<string, mixed>|null $u
+     */
+    public function gestiscePratiche(?array $u): bool
+    {
+        return $this->gestisce($u) || (!empty($u['id']) && $this->abilitazioni->haAmbito((int) $u['id'], 'did_pratiche'));
+    }
+
+    /**
      * Aggiunge (o aggiorna) un operatore scelto dall'anagrafe di Ateneo. Ritorna un messaggio di errore o null.
      * $ufficioId: ufficio principale; $uffici: tutti gli uffici della persona (anche più di uno);
      * $corsi: corsi di studio seguiti (uffici che seguono i corsi).

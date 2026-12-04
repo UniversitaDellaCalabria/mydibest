@@ -1549,8 +1549,8 @@ final class Definizioni
             'email_verificata_il'  => "ADD COLUMN email_verificata_il DATETIME DEFAULT NULL",
         ],
         'abilitazioni_attesa' => [
-            // v29: perimetro dell'abilitazione in attesa del primo accesso ('area', 'attivita', 'progetti', 'eventi', 'fsl', 'fsl_convenzioni', 'fsl_scuole')
-            'ambito' => "ADD COLUMN ambito VARCHAR(20) NOT NULL DEFAULT 'area'",
+            // v29: perimetro dell'abilitazione in attesa del primo accesso ('area', 'attivita', 'progetti', 'eventi' o un tipo di abilitazioni_ambito)
+            'ambito' => "ADD COLUMN ambito VARCHAR(40) NOT NULL DEFAULT 'area'",
         ],
     ];
     }
@@ -1571,6 +1571,8 @@ final class Definizioni
             ['eventi', 'descrizione_breve', static fn (string $t): bool => str_contains($t, 'varchar'), 'MODIFY COLUMN descrizione_breve TEXT DEFAULT NULL'],
             // v129: «modulo_amministrazione» è lungo 21 caratteri e non stava nei 20 del perimetro (tipo)
             ['abilitazioni_ambito', 'tipo', static fn (string $t): bool => $t === 'varchar(20)', 'MODIFY COLUMN tipo VARCHAR(40) NOT NULL'],
+            // v161: lo stesso per chi aspetta il primo accesso, così anche «tutta l'Amministrazione» si può mettere in attesa
+            ['abilitazioni_attesa', 'ambito', static fn (string $t): bool => $t === 'varchar(20)', "MODIFY COLUMN ambito VARCHAR(40) NOT NULL DEFAULT 'area'"],
         ];
     }
 }
