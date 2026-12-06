@@ -1,6 +1,8 @@
 <?php
 // admin/prenotazioni_risorse.php - Calendari e risorse: agenda e prenotazioni dell'area (è anche la dashboard
 // delle aree di tipo "calendario"). Approvazione, rifiuto e annullamento con email a chi ha prenotato; esportazione CSV.
+// Se l'area ha un laboratorio a campioni (risorsa «su richiesta») c'è anche la scheda «Richieste ai laboratori»: elenco con filtri ed esportazione in Excel, PDF e CSV
+// (App\Risorse\ElencoRichieste; la scheda di ogni richiesta è richiesta_risorsa.php).
 if (isset($_GET['csv'])) ob_start(); // il CSV scarta la pagina prodotta dall'intestazione
 require_once 'admin_header.php';
 
@@ -53,7 +55,16 @@ $dettagli_pren = function (array $p) use ($usi_pren): array {
 };
 $NOMI_STATO = ['confermata' => ['Confermata', 'success'], 'da_approvare' => ['Da approvare', 'warning'], 'annullata' => ['Annullata', 'secondary'], 'rifiutata' => ['Rifiutata', 'danger']];
 
-if (isset($_GET['csv']) || isset($_GET['scarica'])) {
+// Le richieste ai laboratori a campioni dell'area: stesso permesso della pagina (gestore dell'area); la scheda compare solo se c'è almeno un laboratorio a richiesta
+$elenco_ric = \App\Core\App::per($conn)->get(\App\Risorse\ElencoRichieste::class);
+$lab_ric = $elenco_ric->laboratori($pid);
+if (($_GET['modo'] ?? '') === 'richieste' && $lab_ric && isset($_GET['scarica'])) {
+    $elenco_ric->tabella($pid, $elenco_ric->filtri($pid, $_GET), (string)($page_cfg['titolo'] ?? 'laboratori'))
+        ->scarica((string)$_GET['scarica'], 'richieste_' . preg_replace('/[^a-z0-9]+/i', '_', (string)$page_cfg['slug']) . '_' . date('Ymd'));
+    exit;
+}
+
+if ((isset($_GET['csv']) || isset($_GET['scarica'])) && ($_GET['modo'] ?? '') !== 'richieste') {
     while (ob_get_level() > 0) ob_end_clean();
     // Colonne in più: una per ogni quantità (contatore) e una per ogni domanda personalizzata che compare nelle prenotazioni esportate
     $col_extra = [];
@@ -73,7 +84,7 @@ if (isset($_GET['csv']) || isset($_GET['scarica'])) {
 
 $risorse = $repo_ris->sintesiDellArea($pid);
 // Vista: calendario (griglia risorse × ore, mese) oppure elenco con filtri
-$modo = in_array($_GET['modo'] ?? '', ['elenco', 'statistiche'], true) ? $_GET['modo'] : 'calendario';
+$modo = in_array($_GET['modo'] ?? '', ['elenco', 'statistiche'], true) || (($_GET['modo'] ?? '') === 'richieste' && $lab_ric) ? $_GET['modo'] : 'calendario';
 $kpi = $repo_ris->kpi($pid);
 // Agenda di oggi
 $oggi = $repo_ris->oggi($pid);
@@ -97,6 +108,7 @@ $url_pub = '../' . $page_cfg['slug'] . '.php';
 <ul class="nav nav-pills gap-1 mb-3" style="--bs-nav-pills-link-active-bg:#1e293b;">
     <li class="nav-item"><a class="nav-link fw-bold<?php echo $modo === 'calendario' ? ' active' : ' bg-light text-dark'; ?>" href="prenotazioni_risorse.php?p_id=<?php echo $pid; ?>&amp;modo=calendario"<?php echo $modo === 'calendario' ? ' aria-current="page"' : ''; ?>><i class="fa fa-calendar-days me-1" aria-hidden="true"></i>Calendario</a></li>
     <li class="nav-item"><a class="nav-link fw-bold<?php echo $modo === 'elenco' ? ' active' : ' bg-light text-dark'; ?>" href="prenotazioni_risorse.php?p_id=<?php echo $pid; ?>&amp;modo=elenco"<?php echo $modo === 'elenco' ? ' aria-current="page"' : ''; ?>><i class="fa fa-list me-1" aria-hidden="true"></i>Elenco, approvazioni e CSV</a></li>
+    <?php if ($lab_ric): ?><li class="nav-item"><a class="nav-link fw-bold<?php echo $modo === 'richieste' ? ' active' : ' bg-light text-dark'; ?>" href="prenotazioni_risorse.php?p_id=<?php echo $pid; ?>&amp;modo=richieste"<?php echo $modo === 'richieste' ? ' aria-current="page"' : ''; ?>><i class="fa fa-flask me-1" aria-hidden="true"></i>Richieste ai laboratori</a></li><?php endif; ?>
     <li class="nav-item"><a class="nav-link fw-bold<?php echo $modo === 'statistiche' ? ' active' : ' bg-light text-dark'; ?>" href="prenotazioni_risorse.php?p_id=<?php echo $pid; ?>&amp;modo=statistiche"<?php echo $modo === 'statistiche' ? ' aria-current="page"' : ''; ?>><i class="fa fa-chart-column me-1" aria-hidden="true"></i>Statistiche</a></li>
 </ul>
 
@@ -109,10 +121,33 @@ $url_pub = '../' . $page_cfg['slug'] . '.php';
     $url_cal = fn(array $c) => 'prenotazioni_risorse.php?' . http_build_query(array_filter(array_merge(['p_id' => $pid, 'modo' => 'calendario', 'vista' => $_GET['vista'] ?? 'settimana', 'data' => $_GET['data'] ?? '', 'tipo_ris' => $f_tipo, 'capienza' => $f_cap ?: ''], $c), fn($v) => $v !== '' && $v !== null));
     echo css_calendario_risorse();
     echo '<div class="card border-0 shadow-sm mb-3"><div class="card-body">';
-    echo html_calendario_risorse($conn, $ris_cal, ['vista' => $_GET['vista'] ?? 'settimana', 'data' => $_GET['data'] ?? date('Y-m-d'), 'uid' => (int)$u_id_curr, 'gestore' => true,
+    // Chi vede i nomi lo decide PermessiRisorsa; un'ora libera porta alla prenotazione dalla pagina pubblica, una prenotazione alla sua riga dell'elenco
+    $utente_cal = $repo_ris->utente((int)$u_id_curr);
+    $perm_ris = \App\Core\App::per($conn)->get(\App\Risorse\PermessiRisorsa::class);
+    echo html_calendario_risorse($conn, $ris_cal, ['vista' => $_GET['vista'] ?? 'settimana', 'data' => $_GET['data'] ?? date('Y-m-d'), 'uid' => (int)$u_id_curr, 'vede_nomi' => $perm_ris->vedeNomi($utente_cal),
         'url' => $url_cal, 'url_risorsa' => fn(int $id, string $g) => $url_pub . '?risorsa=' . $id . '&dal=' . $g,
+        'url_richiesta' => fn(array $q, array $r) => '../richiesta_risorsa.php?c=' . urlencode((string)$q['codice']),
+        'url_slot' => fn(array $r, string $inizio) => (int)$r['attiva'] ? $url_pub . '?' . http_build_query(['risorsa' => (int)$r['id'], 'dal' => substr($inizio, 0, 10), 'slot' => $inizio]) : null,
+        'url_prenotazione' => fn(array $p, array $r) => 'prenotazioni_risorse.php?' . http_build_query(['p_id' => $pid, 'modo' => 'elenco', 'periodo' => 'tutte', 'q' => $p['codice']]),
         'filtri' => ['tipo' => $f_tipo, 'capienza' => $f_cap], 'campi_nascosti' => ['p_id' => $pid, 'modo' => 'calendario']]);
-    echo '<p class="small text-secondary mt-2 mb-0"><i class="fa fa-circle-info me-1" aria-hidden="true"></i>Clicca una riga per prenotare la risorsa dalla pagina pubblica; per approvare o annullare usa la scheda Elenco.</p></div></div>';
+    echo '<p class="small text-secondary mt-2 mb-0"><i class="fa fa-circle-info me-1" aria-hidden="true"></i>Clicca un orario libero per prenotare la risorsa dalla pagina pubblica; clicca una prenotazione per approvarla o annullarla nell\'elenco.</p></div></div>';
+    require_once 'admin_footer.php'; exit;
+endif; ?>
+
+<?php if ($modo === 'richieste'):
+    // Richieste ai laboratori a campioni dell'area: elenco filtrato (stato, laboratorio, periodo di invio, testo) e stesso elenco da scaricare
+    $f_ric = $elenco_ric->filtri($pid, $_GET);
+    $righe_ric = $elenco_ric->righe($pid, $f_ric);
+    $qs_ric = array_filter(['p_id' => $pid, 'modo' => 'richieste', 'stato' => $f_ric['stato'], 'risorsa' => $f_ric['risorsa'] ?: '', 'dal' => $f_ric['dal'], 'al' => $f_ric['al'], 'q' => $f_ric['q']], fn($v) => $v !== '' && $v !== null);
+    echo '<p class="small text-secondary mb-3">Le richieste di campioni arrivate ai laboratori di quest&rsquo;area. Per seguirne una (presa in carico, messaggi, consegna) apri la sua scheda; lo stesso elenco si scarica in Excel, PDF e CSV, con una colonna per ogni domanda personalizzata del laboratorio.</p>';
+    echo \App\Http\Vista::rendi('pannello/richieste_laboratori', [
+        'pid' => $pid, 'filtri' => $f_ric,
+        'stati' => array_map(fn($k, $v) => ['valore' => $k, 'testo' => $v[0], 'scelto' => $f_ric['stato'] === $k], array_keys(\App\Risorse\StatiRichiesta::STATI), \App\Risorse\StatiRichiesta::STATI),
+        'laboratori' => array_map(fn($l) => ['id' => $l['id'], 'nome' => $l['nome'], 'scelto' => $f_ric['risorsa'] === $l['id']], $lab_ric),
+        'filtrato' => ($f_ric['stato'] !== '' || $f_ric['risorsa'] > 0 || $f_ric['dal'] !== '' || $f_ric['al'] !== '' || $f_ric['q'] !== '') ? 1 : 0,
+        'scaricaHtml' => pn_scarica('prenotazioni_risorse.php?' . http_build_query($qs_ric)),
+        'totale' => count($righe_ric), 'voci' => $elenco_ric->voci($righe_ric, '../richiesta_risorsa.php?c=', date('Y-m-d')),
+    ]);
     require_once 'admin_footer.php'; exit;
 endif; ?>
 

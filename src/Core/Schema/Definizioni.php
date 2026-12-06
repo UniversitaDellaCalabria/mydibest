@@ -84,7 +84,8 @@ final class Definizioni
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         'risorse_chiusure' => "CREATE TABLE IF NOT EXISTS risorse_chiusure (
             id INT AUTO_INCREMENT PRIMARY KEY, pagina_id INT NOT NULL, risorsa_id INT DEFAULT NULL, dal DATE NOT NULL, al DATE NOT NULL,
-            motivo VARCHAR(255) DEFAULT '', INDEX idx_pagina (pagina_id, dal, al), INDEX idx_risorsa (risorsa_id)
+            motivo VARCHAR(255) DEFAULT '', dalle TIME DEFAULT NULL, alle TIME DEFAULT NULL, creata_da VARCHAR(200) NOT NULL DEFAULT '',
+            INDEX idx_pagina (pagina_id, dal, al), INDEX idx_risorsa (risorsa_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         'prenotazioni_risorse' => "CREATE TABLE IF NOT EXISTS prenotazioni_risorse (
             id INT AUTO_INCREMENT PRIMARY KEY, risorsa_id INT NOT NULL, utente_id INT DEFAULT NULL, nome VARCHAR(100) DEFAULT '', cognome VARCHAR(100) DEFAULT '',
@@ -371,6 +372,24 @@ final class Definizioni
             inizio DATETIME NOT NULL, fine DATETIME NOT NULL, n_slot TINYINT NOT NULL DEFAULT 1, motivo VARCHAR(500) DEFAULT '', stato VARCHAR(12) NOT NULL DEFAULT 'attesa',
             creata_il DATETIME DEFAULT CURRENT_TIMESTAMP, avvisata_il DATETIME DEFAULT NULL, INDEX idx_risorsa (risorsa_id, inizio, stato), INDEX idx_utente (utente_id, stato)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        // v163: laboratori a campioni. Le richieste di lavorazione (una risorsa con modalita = 'richiesta' non si prenota a slot: chi ne ha bisogno invia una richiesta e il
+        // referente la prende in carico con una data di consegna stimata). Stati: inviata | presa_in_carico | in_lavorazione | pronta | chiusa | respinta | annullata.
+        // Gli stati delle prenotazioni a slot (prenotazioni_risorse) non si toccano: questa è una tabella a parte.
+        'richieste_risorse' => "CREATE TABLE IF NOT EXISTS richieste_risorse (
+            id INT AUTO_INCREMENT PRIMARY KEY, risorsa_id INT NOT NULL, utente_id INT DEFAULT NULL, nome VARCHAR(100) NOT NULL DEFAULT '', cognome VARCHAR(100) NOT NULL DEFAULT '',
+            email VARCHAR(255) NOT NULL DEFAULT '', codice VARCHAR(20) NOT NULL, titolo VARCHAR(200) NOT NULL DEFAULT '', numero_campioni INT NOT NULL DEFAULT 1,
+            descrizione TEXT DEFAULT NULL, valori_json MEDIUMTEXT DEFAULT NULL, stato VARCHAR(20) NOT NULL DEFAULT 'inviata', consegna_stimata DATE DEFAULT NULL,
+            preso_da VARCHAR(200) NOT NULL DEFAULT '', motivo_rifiuto VARCHAR(500) NOT NULL DEFAULT '', creata_il DATETIME DEFAULT CURRENT_TIMESTAMP,
+            aggiornata_il DATETIME DEFAULT NULL, chiusa_il DATETIME DEFAULT NULL,
+            UNIQUE KEY uq_codice (codice), INDEX idx_risorsa_stato (risorsa_id, stato), INDEX idx_utente (utente_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        // v163: la cronologia di una richiesta: messaggi di chi ha chiesto e del referente (ruolo richiedente | referente) e righe automatiche dei cambi di stato (ruolo sistema,
+        // con stato_nuovo). Un messaggio può avere un file allegato (nome originale e nome sul disco, in una cartella chiusa al web).
+        'richieste_risorse_messaggi' => "CREATE TABLE IF NOT EXISTS richieste_risorse_messaggi (
+            id INT AUTO_INCREMENT PRIMARY KEY, richiesta_id INT NOT NULL, utente_id INT DEFAULT NULL, autore VARCHAR(200) NOT NULL DEFAULT '', ruolo VARCHAR(12) NOT NULL DEFAULT 'richiedente',
+            testo TEXT DEFAULT NULL, stato_nuovo VARCHAR(20) DEFAULT NULL, allegato_nome VARCHAR(255) NOT NULL DEFAULT '', allegato_file VARCHAR(255) NOT NULL DEFAULT '',
+            creato_il DATETIME DEFAULT CURRENT_TIMESTAMP, INDEX idx_richiesta (richiesta_id, id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         // v83: tirocini curriculari. Aziende con convenzione attiva (dal report dell'Albo aziende del TSP di Cineca, caricato dal pannello) con l'indirizzo
         // scritto a mano o trovato sul web («origine»; un indirizzo trovato sul web si pubblica solo dopo la conferma); laboratori interni dalle API di Ateneo.
         // Pubblica solo chi ha la convenzione, il comune e la spunta «pubblica» (le ditte individuali partono non pubbliche).
@@ -405,6 +424,24 @@ final class Definizioni
             compilato_da VARCHAR(200) DEFAULT '', compilato_il DATETIME DEFAULT CURRENT_TIMESTAMP, modificato_il DATETIME DEFAULT NULL,
             verificato_da VARCHAR(200) DEFAULT '', verificato_il DATETIME DEFAULT NULL,
             UNIQUE KEY uq_prenotazione (prenotazione_id), INDEX idx_risorsa (risorsa_id, data)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        // v165: diario di bordo a tratte. risorse_diario resta la TESTATA del viaggio (una per prenotazione: risposte ai campi personalizzati in valori_json, verifica, e km_percorsi/litri
+        // come SOMME delle tratte, ricalcolate dal servizio a ogni modifica); ogni spostamento è una riga di risorse_diario_tratte (data, conducente, partenza e arrivo con le ore,
+        // km iniziali e finali, litri). inserita_da_id dice chi l'ha scritta (finché il diario non è verificato la cambia solo lui o chi gestisce la risorsa)
+        'risorse_diario_tratte' => "CREATE TABLE IF NOT EXISTS risorse_diario_tratte (
+            id INT AUTO_INCREMENT PRIMARY KEY, diario_id INT NOT NULL, prenotazione_id INT NOT NULL, risorsa_id INT NOT NULL, data DATE NOT NULL, conducente VARCHAR(200) NOT NULL DEFAULT '',
+            partenza_luogo VARCHAR(200) NOT NULL DEFAULT '', partenza_ora TIME DEFAULT NULL, arrivo_luogo VARCHAR(200) NOT NULL DEFAULT '', arrivo_ora TIME DEFAULT NULL,
+            km_iniziali INT DEFAULT NULL, km_finali INT DEFAULT NULL, litri DECIMAL(8,2) DEFAULT NULL, note VARCHAR(500) NOT NULL DEFAULT '',
+            inserita_da VARCHAR(200) NOT NULL DEFAULT '', inserita_da_id INT DEFAULT NULL, inserita_il DATETIME DEFAULT CURRENT_TIMESTAMP, modificata_il DATETIME DEFAULT NULL,
+            INDEX idx_risorsa_data (risorsa_id, data, partenza_ora, id), INDEX idx_prenotazione (prenotazione_id), INDEX idx_diario (diario_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        // v166: corrispondenze con LibreBooking (PrenotaDiBEST), scritte da strumenti/importa_librebooking.php: ogni calendario, risorsa e prenotazione importati ricordano il loro id di prima.
+        // Rendono l'importazione ripetibile (una seconda esecuzione salta quello che c'è già) e servono a portare i vecchi indirizzi /prenotazioni/... alle pagine nuove.
+        // tipo: calendario (id_mydibest = area) | risorsa | prenotazione (id_librebooking = l'istanza della prenotazione; id_mydibest = prenotazioni_risorse) | richiesta (id_mydibest = richieste_risorse: le prenotazioni
+        // dei laboratori a campioni diventano richieste).
+        'librebooking_corrispondenze' => "CREATE TABLE IF NOT EXISTS librebooking_corrispondenze (
+            id INT AUTO_INCREMENT PRIMARY KEY, tipo VARCHAR(12) NOT NULL, id_librebooking INT NOT NULL, id_mydibest INT NOT NULL, importata_il DATETIME DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY uq_tipo_librebooking (tipo, id_librebooking), INDEX idx_mydibest (tipo, id_mydibest)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         // v60: contatori delle risorse (quantità prenotabili, es. i campioni di un laboratorio): «periodo» = capacità per giorno / settimana / mese,
         // «scorta» = quantità che si consuma e si ricarica con i movimenti; gli usi sono le quantità delle prenotazioni (contano solo se confermate o da approvare)
@@ -912,6 +949,15 @@ final class Definizioni
             'diario_attivo'  => "ADD COLUMN diario_attivo TINYINT(1) NOT NULL DEFAULT 0",
             'diario_blocca'  => "ADD COLUMN diario_blocca TINYINT(1) NOT NULL DEFAULT 0",
             'diario_json'    => "ADD COLUMN diario_json MEDIUMTEXT DEFAULT NULL",
+            // v163: come si prenota: 'orario' (a slot, come sempre) oppure 'richiesta' (laboratorio a campioni: si invia una richiesta, richieste_risorse); v164: anche 'periodo' (un mezzo si prenota «dal… al…» su più giorni). Lo sceglie solo il pannello
+            'modalita'       => "ADD COLUMN modalita VARCHAR(10) NOT NULL DEFAULT 'orario'",
+        ],
+        'risorse_chiusure' => [
+            // v162: indisponibilità a ore. Vuote = tutto il giorno (come le chiusure di prima); con le ore, per ogni giorno da «dal» a «al» la risorsa è chiusa dalle … alle …
+            'dalle'     => "ADD COLUMN dalle TIME DEFAULT NULL",
+            'alle'      => "ADD COLUMN alle TIME DEFAULT NULL",
+            // v162: chi ha inserito l'indisponibilità (nome e cognome; vuoto per quelle di prima)
+            'creata_da' => "ADD COLUMN creata_da VARCHAR(200) NOT NULL DEFAULT ''",
         ],
         'pratiche' => [
             // v35: seduta del Consiglio a cui va la pratica, testo della delibera per il verbale, campi compilati dall'ufficio
@@ -1255,6 +1301,14 @@ final class Definizioni
             // v61: altri conducenti indicati da chi prenota e promemoria del diario di bordo
             'co_conducenti_json'  => "ADD COLUMN co_conducenti_json TEXT DEFAULT NULL",
             'diario_promemoria_il' => "ADD COLUMN diario_promemoria_il DATETIME DEFAULT NULL",
+            // v164: prenotazione di un mezzo su più giorni (risorse.modalita = 'periodo'): quando chi ha prenotato ha ritirato e riconsegnato il mezzo (vuote = non ancora),
+            // la fine che era stata prenotata se la riconsegna è arrivata prima (la fine vera diventa l'ora di riconsegna: il mezzo torna libero), i km letti al contachilometri alla riconsegna
+            'ritirata_il'     => "ADD COLUMN ritirata_il DATETIME DEFAULT NULL",
+            'riconsegnata_il' => "ADD COLUMN riconsegnata_il DATETIME DEFAULT NULL",
+            'fine_originale'  => "ADD COLUMN fine_originale DATETIME DEFAULT NULL",
+            'km_riconsegna'   => "ADD COLUMN km_riconsegna INT DEFAULT NULL",
+            // v164: un'email al giorno a chi non ha riconsegnato il mezzo (data dell'ultima, per non mandarne due nello stesso giorno)
+            'riconsegna_avviso_il' => "ADD COLUMN riconsegna_avviso_il DATE DEFAULT NULL",
         ],
         'sondaggi_domande' => [
             'condizione_json' => "ADD COLUMN condizione_json TEXT NULL",

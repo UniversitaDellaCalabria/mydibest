@@ -814,3 +814,15 @@ html[data-tema="scuro"] body.ui-scuro-ok:not(.high-contrast) .ui-modulo .form-se
     background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23e2e8f0' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e");
 }
 html[data-tema="scuro"] body.ui-scuro-ok:not(.high-contrast) .ui-modulo :is(.form-control[readonly], .form-control:disabled, .form-select:disabled, input[readonly]:not([type=checkbox]):not([type=radio]):not([type=hidden])) { background-color: var(--ui-lieve); }
+
+/* Tabella che sul telefono diventa una scheda per riga (niente scorrimento orizzontale): le celle hanno data-etichetta. Esempio: le tratte del diario di bordo. */
+.ui-tabella-carte .ui-num { text-align: right; }
+@media (max-width: 767.98px) {
+    .ui-tabella-carte thead { position: absolute; left: -9999px; }
+    .ui-tabella-carte, .ui-tabella-carte tbody, .ui-tabella-carte tfoot, .ui-tabella-carte tr, .ui-tabella-carte td { display: block; width: 100%; }
+    .ui-tabella-carte tbody tr { border: 1px solid var(--bs-border-color, #dee2e6); border-radius: .5rem; padding: .35rem .7rem; margin-bottom: .6rem; }
+    .ui-tabella-carte td { border: 0; padding: .15rem 0; text-align: left; }
+    .ui-tabella-carte td.ui-num { text-align: left; }
+    .ui-tabella-carte td[data-etichetta]::before { content: attr(data-etichetta) ": "; font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; font-weight: 700; opacity: .7; }
+    .ui-tabella-carte td:empty { display: none; }
+}

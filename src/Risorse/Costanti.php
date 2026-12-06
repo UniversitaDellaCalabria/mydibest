@@ -14,6 +14,8 @@ final class Costanti
         'aula' => ['Aula', 'fa-chalkboard'], 'laboratorio' => ['Laboratorio', 'fa-flask'],
         'sportello' => ['Sportello / appuntamento', 'fa-user-clock'], 'veicolo' => ['Auto o mezzo', 'fa-car'], 'altro' => ['Altra risorsa', 'fa-cube'],
     ];
+    /** Come si prenota una risorsa: a slot di un giorno (orario), con una richiesta di lavorazione (richiesta, laboratori a campioni) o «dal… al…» su più giorni (periodo, i mezzi). */
+    public const MODALITA = ['orario', 'richiesta', 'periodo'];
     public const ACCESSI = [
         'tutti' => 'Chiunque abbia fatto l\'accesso', 'studenti' => 'Studenti', 'docenti' => 'Docenti',
         'personale' => 'Docenti e personale di Ateneo',

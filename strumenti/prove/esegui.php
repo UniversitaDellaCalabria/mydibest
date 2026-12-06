@@ -558,7 +558,7 @@ $r904 = risorsa($conn, 904);
 prova((int)$r904['diario_attivo'] === 1 && (int)$r904['diario_blocca'] === 1 && $r904['diario_json'] === null, "diario attivato con i campi di partenza (nessuna personalizzazione salvata)");
 [$campi904, $ruoli904] = $dia_svc->campi($r904);
 $nome_di = fn($ruolo) => array_search($ruolo, $ruoli904, true);
-prova(count($campi904) === 10 && count($ruoli904) === 7 && $nome_di('km_iniziali') !== false && $nome_di('km_finali') !== false && $nome_di('litri') !== false, "10 campi e 7 ruoli (data, conducente, ore, km, litri) riconosciuti dai nomi", json_encode($ruoli904));
+prova(count($campi904) === 1 && $campi904[0]['etichetta'] === 'Segnalazioni e osservazioni' && $ruoli904 === [] && count($dia_svc->campiTestata($r904)) === 1, "il diario di partenza ha nella testata solo le segnalazioni: data, conducente, luoghi, ore, km e litri sono le colonne di ogni tratta", json_encode($ruoli904));
 // Co-conducenti
 $cc_json = $dia_svc->coConducentiDaForm(['conducenti' => ['Rossi Gina', 'Mario Ignoto', '', 'Gina Rossi']]);
 $cc = json_decode($cc_json, true);
@@ -578,37 +578,39 @@ prova(str_contains((string)$err_b, 'compila il diario di bordo del viaggio del '
 $conn->query("UPDATE risorse SET diario_blocca = 0 WHERE id = 904"); $conn->query("DELETE FROM prenotazioni_risorse WHERE risorsa_id = 904 AND codice <> 'RS-DIARIO1'");
 prova(!prenota_risorsa($conn, risorsa($conn, 904), $u81, "$lun 11:00:00", 1, 'Senza blocco')['errore'], "blocco spento (di partenza): si prenota anche senza diario");
 $conn->query("DELETE FROM prenotazioni_risorse WHERE risorsa_id = 904 AND codice <> 'RS-DIARIO1'");
-// Compilazione
-$v0 = $dia_svc->valoriIniziali($r904, $p_d1);
-prova($v0[$nome_di('data')] === $ieri && $v0[$nome_di('conducente')] === 'Ugo Uno' && $v0[$nome_di('ora_partenza')] === '08:00' && $v0[$nome_di('ora_arrivo')] === '12:00' && !isset($v0[$nome_di('km_iniziali')]), "diario nuovo: data, conducente e ore dalla prenotazione; primo viaggio senza km proposti");
-$base_d = ['campo_' . array_search('Luogo di partenza', array_column($campi904, 'etichetta', 'nome'), true) => 'Arcavacata', 'campo_' . array_search('Luogo di arrivo', array_column($campi904, 'etichetta', 'nome'), true) => 'Catanzaro'];
-$d_post = fn(array $extra) => $extra + $base_d + array_combine(array_map(fn($n) => 'campo_' . $n, array_keys($v0)), array_values($v0));
-$k = fn($ruolo) => 'campo_' . $nome_di($ruolo);
-prova($dia_svc->salva($p_d1, $u82, $d_post([$k('km_iniziali') => '100', $k('km_finali') => '150'])) !== null, "un estraneo non salva il diario");
-prova(str_contains((string)$dia_svc->salva($p_d1, $u81, $d_post([$k('km_iniziali') => '100'])), 'Km finali'), "campo obbligatorio mancante: errore");
-prova(str_contains((string)$dia_svc->salva($p_d1, $u81, $d_post([$k('km_iniziali') => '200', $k('km_finali') => '150'])), 'inferiori ai km iniziali'), "km finali inferiori agli iniziali: rifiutati");
-prova($dia_svc->salva($p_d1, $u83, $d_post([$k('km_iniziali') => '100', $k('km_finali') => '150', $k('litri') => '12,5'])) === null, "il co-conducente compila il diario");
+// Compilazione a tratte: ogni spostamento è una riga (data, conducente, luoghi, ore, km, litri), la testata ne somma i km e i litri
+$prop0 = $dia_svc->proposta($p_d1, $u81);
+prova($prop0['data'] === $ieri && $prop0['conducente'] === 'Ugo Uno' && $prop0['km_iniziali'] === '', "tratta nuova: data del viaggio e conducente proposti; primo viaggio del mezzo senza km proposti", json_encode($prop0));
+$tr = fn(array $extra = []) => $extra + ['t_data' => $ieri, 't_conducente' => 'Ugo Uno', 't_partenza_luogo' => 'Arcavacata', 't_partenza_ora' => '08:00', 't_arrivo_luogo' => 'Catanzaro', 't_arrivo_ora' => '12:00',
+    't_km_iniziali' => '100', 't_km_finali' => '150', 't_litri' => '', 't_note' => ''];
+prova($dia_svc->aggiungiTratta($p_d1, $u82, $tr())[0] !== null && $dia_svc->tratte((int)$p_d1['id']) === [], "un estraneo non aggiunge tratte");
+prova(str_contains((string)$dia_svc->aggiungiTratta($p_d1, $u81, $tr(['t_km_finali' => '']))[0], 'km finali'), "km mancanti: errore, niente si salva");
+prova(str_contains((string)$dia_svc->aggiungiTratta($p_d1, $u81, $tr(['t_km_iniziali' => '200']))[0], 'inferiori ai km iniziali') && $dia_svc->tratte((int)$p_d1['id']) === [], "km finali inferiori agli iniziali: rifiutati");
+prova(str_contains((string)$dia_svc->aggiungiTratta($p_d1, $u81, $tr(['t_data' => date('Y-m-d', strtotime($ieri . ' -3 days'))]))[0], 'fuori dal viaggio'), "una tratta con la data fuori dal viaggio è rifiutata");
+prova($dia_svc->aggiungiTratta($p_d1, $u83, $tr(['t_litri' => '12,5']))[0] === null, "il co-conducente aggiunge la tratta");
 $d1 = $dia_svc->diarioDi((int)$p_d1['id']);
-prova($d1 && (int)$d1['km_percorsi'] === 50 && (int)$d1['km_iniziali'] === 100 && (float)$d1['litri'] === 12.5 && $d1['compilato_da'] === 'Gina Rossi' && $d1['data'] === $ieri && $d1['conducente'] === 'Ugo Uno', "diario salvato: km percorsi calcolati, litri, chi l'ha compilato", json_encode($d1));
-prova($dia_svc->daCompilare($u81) === [] && $dia_svc->mancanti(904) === [], "compilato: non risulta più da fare");
-// Secondo viaggio: i km iniziali si propongono e non possono essere più bassi
+$tr1 = $dia_svc->tratte((int)$p_d1['id']);
+prova(count($tr1) === 1 && $tr1[0]['partenza_luogo'] === 'Arcavacata' && $tr1[0]['arrivo_ora'] === '12:00:00' && $d1 && (int)$d1['km_percorsi'] === 50 && (int)$d1['km_iniziali'] === 100 && (float)$d1['litri'] === 12.5 && $d1['compilato_da'] === 'Gina Rossi' && $d1['data'] === $ieri && $d1['conducente'] === 'Ugo Uno', "tratta salvata; la testata somma km percorsi e litri e dice chi ha scritto", json_encode($d1));
+prova($dia_svc->daCompilare($u81) === [] && $dia_svc->mancanti(904) === [], "con una tratta il viaggio non risulta più da fare");
+// Secondo viaggio: i km iniziali si propongono; più bassi dell'ultimo noto è un AVVISO (la tratta si salva), non un blocco
 $oggi_d = date('Y-m-d', strtotime('-1 day'));
 $q("INSERT INTO prenotazioni_risorse (risorsa_id, utente_id, nome, cognome, email, inizio, fine, motivo, stato, codice) VALUES (904, 82, 'Eva', 'Due', 'eva@unical.it', '$oggi_d 09:00:00', '$oggi_d 11:00:00', 'Seconda', 'confermata', 'RS-DIARIO2')");
 $p_d2 = prenotazione_risorsa($conn, 'RS-DIARIO2');
-$v2 = $dia_svc->valoriIniziali($r904, $p_d2);
-prova($v2[$nome_di('km_iniziali')] === '150' && $dia_svc->ultimiKm($p_d2) === 150, "i km iniziali del viaggio dopo sono i km finali dell'ultimo");
-$d_post2 = fn(array $extra) => $extra + $base_d + array_combine(array_map(fn($n) => 'campo_' . $n, array_keys($v2)), array_values($v2));
-prova(str_contains((string)$dia_svc->salva($p_d2, $u82, $d_post2([$k('km_iniziali') => '120', $k('km_finali') => '180'])), 'ultimi km finali registrati (150)'), "km iniziali più bassi dell'ultimo viaggio: rifiutati");
-prova($dia_svc->salva($p_d2, $u82, $d_post2([$k('km_iniziali') => '150', $k('km_finali') => '230'])) === null, "secondo viaggio salvato");
+prova($dia_svc->proposta($p_d2, $u82)['km_iniziali'] === '150' && $dia_svc->ultimiKm(904) === 150 && $dia_svc->ultimiKm(904, (int)$p_d1['id']) === null, "i km iniziali del viaggio dopo sono i km finali dell'ultima tratta del mezzo (lasciando fuori un viaggio, non c'è altro)");
+$tr2 = fn(array $extra = []) => $extra + $tr(['t_data' => $oggi_d, 't_conducente' => 'Eva Due']);
+[$dati_a, $err_a, $avv_a] = $dia_svc->leggiTratta($p_d2, $tr2(['t_km_iniziali' => '120', 't_km_finali' => '180']));
+prova($dati_a !== null && $err_a === null && str_contains((string)$avv_a, 'ultimi km noti del mezzo (150)'), "km iniziali più bassi dell'ultima tratta: avviso, non errore", json_encode([$err_a, $avv_a]));
+prova($dia_svc->aggiungiTratta($p_d2, $u82, $tr2(['t_km_iniziali' => '150', 't_km_finali' => '230'])) === [null, null], "secondo viaggio salvato, senza avvisi");
 // Verifica del responsabile e correzione
-prova($dia_svc->verifica($p_d1, $u81) !== null && $dia_svc->verifica($p_d1, $u84) === null && $dia_svc->diarioDi((int)$p_d1['id'])['verificato_da'] === 'Luca Verdi', "solo il responsabile verifica");
-$dia_svc->salva($p_d1, $u84, $d_post([$k('km_iniziali') => '100', $k('km_finali') => '160']));
+prova($dia_svc->verifica($p_d1, $u81) !== null && $dia_svc->verifica($p_d1, $u84) === null && $dia_svc->diarioDi((int)$p_d1['id'])['verificato_da'] === 'Luca Verdi', "solo chi gestisce la risorsa verifica");
+prova(str_contains((string)$dia_svc->modificaTratta($p_d1, $u83, (int)$tr1[0]['id'], $tr(['t_km_finali' => '999']))[0], 'già stato verificato'), "dopo la verifica chi ha scritto la tratta non la cambia più");
+prova($dia_svc->modificaTratta($p_d1, $u84, (int)$tr1[0]['id'], $tr(['t_km_finali' => '160']))[0] === null, "chi gestisce la risorsa corregge una tratta anche dopo la verifica");
 $d1b = $dia_svc->diarioDi((int)$p_d1['id']);
 prova((int)$d1b['km_percorsi'] === 60 && $d1b['verificato_il'] === null && $d1b['modificato_il'] !== null, "una correzione azzera la verifica");
 $reg = $dia_svc->registro(904);
-prova($reg['totali'] === ['viaggi' => 2, 'km' => 140, 'litri' => 0.0] && count($reg['righe']) === 2, "registro e totali del responsabile", json_encode($reg['totali']));
-$xls = $dia_svc->esporta(risorsa($conn, 904));
-prova($xls && str_starts_with((string)file_get_contents($xls), 'PK'), "Excel del diario");
+prova($reg['totali'] === ['viaggi' => 2, 'tratte' => 2, 'km' => 140, 'litri' => 0.0] && count($reg['righe']) === 2, "registro e totali del mezzo", json_encode($reg['totali']));
+$xls = $dia_svc->tabellaRegistro(risorsa($conn, 904))->xlsx();
+prova($xls && str_starts_with((string)file_get_contents($xls), 'PK'), "Excel del registro del mezzo");
 if ($xls) is_file($xls) && unlink($xls);
 // Promemoria
 $q("INSERT INTO prenotazioni_risorse (risorsa_id, utente_id, nome, cognome, email, inizio, fine, motivo, stato, codice, co_conducenti_json) VALUES (904, 81, 'Ugo', 'Uno', 'ugo@unical.it', '$ieri 14:00:00', '$ieri 16:00:00', 'Terzo', 'confermata', 'RS-DIARIO3', '" . $conn->real_escape_string($cc_json) . "')");
@@ -624,7 +626,7 @@ $prom_d = \App\Core\App::per($conn)->get(\App\Risorse\PromemoriaPrenotazioni::cl
 $n1 = $prom_d->inviaPromemoria();
 $mail_d = array_values(array_filter($EMAIL, fn($e) => str_contains($e['oggetto'], 'Diario di bordo da compilare')));
 $dest_d = array_column($mail_d, 'a');
-prova(in_array('ugo@unical.it', $dest_d, true) && in_array('gina.rossi@unical.it', $dest_d, true) && count($mail_d) > 0 && count(array_filter($mail_d, fn($e) => !str_contains($e['corpo'], 'diario_bordo.php?c=RS-DIARIO3'))) === 0, "promemoria del diario: a chi ha prenotato e ai co-conducenti con il link (anche se nello stesso giro parte un altro promemoria)", json_encode($dest_d));
+prova(in_array('ugo@unical.it', $dest_d, true) && in_array('gina.rossi@unical.it', $dest_d, true) && count($mail_d) > 0 && count(array_filter($mail_d, fn($e) => !str_contains($e['corpo'], 'prenotazione_mezzo.php?c=RS-DIARIO3'))) === 0, "promemoria del diario: a chi ha prenotato e ai co-conducenti con il link (anche se nello stesso giro parte un altro promemoria)", json_encode($dest_d));
 prova((int)db_valore($conn, "SELECT promemoria_inviato FROM prenotazioni_risorse WHERE codice = 'RS-FINESTRA'") === 1 && count($EMAIL) > count($mail_d), "il caso peggiore c'è davvero: nello stesso giro è partito anche il promemoria della prenotazione fra 3 ore");
 $EMAIL = [];
 prova($prom_d->inviaPromemoria() === 0 && $EMAIL === [], "il promemoria del diario parte una volta sola");
@@ -634,9 +636,10 @@ $dia_svc->salvaConfigurazione(904, ['diario_attivo' => '1', 'c_etichetta' => ['G
     'c_obbl' => ['1', '1', '1', '0'], 'c_aiuto' => ['', '', '', ''], 'ruolo_data' => 'Giorno', 'ruolo_km_iniziali' => 'Odometro partenza', 'ruolo_km_finali' => 'Odometro arrivo', 'ruolo_litri' => 'Inesistente'], $campi_svc);
 [$camp_c, $ruoli_c] = $dia_svc->campi(risorsa($conn, 904));
 prova(count($camp_c) === 4 && array_values($ruoli_c) === ['data', 'km_iniziali', 'km_finali'], "campi personalizzati: i ruoli seguono le etichette scelte (un'etichetta che non c'è si scarta)", json_encode($ruoli_c));
+$test_c = $dia_svc->campiTestata(risorsa($conn, 904));
+prova(count($test_c) === 1 && $test_c[0]['etichetta'] === 'Note', "nella testata restano solo i campi senza ruolo (quelli con un ruolo sono colonne della tratta)");
 $nm = array_flip(array_column($camp_c, 'etichetta', 'nome'));
-$p_x = ['campo_' . $nm['Giorno'] => $oggi_d, 'campo_' . $nm['Odometro partenza'] => '230', 'campo_' . $nm['Odometro arrivo'] => '300'];
-prova($dia_svc->salva($p_d2, $u82, $p_x) === null && (int)$dia_svc->diarioDi((int)$p_d2['id'])['km_percorsi'] === 70, "i controlli e i km percorsi funzionano con i campi rinominati dall'admin");
+prova($dia_svc->salva($p_d2, $u82, ['campo_' . $nm['Note'] => 'Tutto regolare']) === null && ($dia_svc->valoriTestata(risorsa($conn, 904), (int)$p_d2['id'])[$nm['Note']] ?? '') === 'Tutto regolare' && (int)$dia_svc->diarioDi((int)$p_d2['id'])['km_percorsi'] === 80, "il campo della testata si salva e non tocca i km delle tratte (230 − 150)");
 $conn->query("DELETE FROM prenotazioni_risorse WHERE risorsa_id = 904");
 sezione("Cruscotto del responsabile: scadenze con avvisi e rinnovo, numeri del periodo, chi può vederlo, Excel");
 $scad_svc = \App\Core\App::per($conn)->get(\App\Risorse\ServizioScadenzeRisorsa::class);
@@ -689,7 +692,7 @@ prova(($dc['fasce'][$g_c][9] ?? 0) === 1 && ($dc['fasce'][$g_c][14] ?? 0) === 1 
 prova(count($dc['scadenze']) === 3 && $dc['diario'] === null, "scadenze incluse; senza diario attivo non c'è la parte km");
 $q("UPDATE risorse SET diario_attivo = 1 WHERE id = 905");
 $p_cr = prenotazione_risorsa($conn, 'RS-CRU1');
-$q("INSERT INTO risorse_diario (prenotazione_id, risorsa_id, data, km_iniziali, km_finali, km_percorsi, litri, compilato_da) VALUES ({$p_cr['id']}, 905, '$lun_c', 1000, 1200, 200, 14, 'Ugo Uno')");
+prova($dia_svc->aggiungiTratta($p_cr, $u81, ['t_data' => $lun_c, 't_conducente' => 'Ugo Uno', 't_partenza_luogo' => 'Garage', 't_arrivo_luogo' => 'Cosenza', 't_km_iniziali' => '1000', 't_km_finali' => '1200', 't_litri' => '14'])[0] === null, "tratta del furgone scritta dal servizio");
 $dc2 = $cru_svc->dati(risorsa($conn, 905), $dal_c, $al_c);
 prova($dc2['diario']['km'] === 200 && $dc2['diario']['viaggi'] === 1 && $dc2['diario']['consumo'] === 7.0 && $dc2['diario']['km_medi'] === 200 && $dc2['diario']['senza_diario'] === 2, "diario: km, consumo l/100 km, km a viaggio e viaggi senza diario", json_encode($dc2['diario']));
 $xls_c = $cru_svc->esporta(risorsa($conn, 905), $dal_c, $al_c);

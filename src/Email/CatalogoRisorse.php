@@ -37,6 +37,22 @@ final class CatalogoRisorse
             '!motivo' => $raw('Il motivo, se è stato scritto (vuoto altrimenti)', ''), '!dettagli' => $raw('Quantità e risposte ai campi della risorsa (vuoto se non ce ne sono)', ''),
         ];
 
+        // v163: le richieste ai laboratori a campioni: i segnaposto, scelti modello per modello con $rq(...)
+        $tuttiRq = [
+            'nome' => $nome, 'persona' => ['d' => 'Nome e cognome di chi ha fatto la richiesta', 'esempio' => 'Maria Verdi'],
+            'email' => ['d' => 'Email di chi ha fatto la richiesta', 'esempio' => 'maria.verdi@studenti.unical.it'], 'autore' => ['d' => 'Chi ha scritto il messaggio', 'esempio' => 'Maria Verdi'],
+            'risorsa' => $risorsa, 'titolo' => ['d' => 'Cosa si chiede, in breve', 'esempio' => 'Analisi XRF di 6 campioni di roccia'],
+            'codice' => ['d' => 'Il codice della richiesta', 'esempio' => 'RQ-1A2B3C4D'], 'campioni' => ['d' => 'Quanti campioni', 'esempio' => '6'],
+            'consegna' => ['d' => 'La data di consegna stimata dal laboratorio', 'esempio' => '15/03/2027'], 'data_prima' => ['d' => 'La data stimata prima del cambio', 'esempio' => '20/03/2027'],
+            'motivo' => ['d' => 'Il motivo scritto da chi ha respinto', 'esempio' => 'Strumento fermo fino a settembre.'],
+            '!descrizione' => $raw('La descrizione scritta da chi chiede (vuota se non c\'è)', '<blockquote>Campioni di roccia da analizzare.</blockquote>'),
+            '!dettagli' => $raw('Le risposte ai campi della risorsa (vuoto se non ce ne sono)', ''),
+            '!nota' => $raw('La nota scritta in più, se c\'è (vuota altrimenti)', '<blockquote>Portare i campioni già polverizzati.</blockquote>'),
+            '!messaggio' => $raw('Il testo del messaggio (e il nome del file allegato, se c\'è)', '<blockquote>Possiamo portare i campioni giovedì?</blockquote>'),
+        ];
+        $rq = static fn (string ...$chiavi): array => array_intersect_key($tuttiRq, array_flip($chiavi));
+        $btnRq = 'Apri la richiesta';
+
         return [
             'risorsa_registrata' => $m($P, 'Prenotazione confermata', 'Chi prenota una risorsa con conferma immediata.', 'Chi ha prenotato', $pren,
                 'Prenotazione confermata: {{risorsa}}', $corpo('Prenotazione confermata'), $btn),
@@ -46,8 +62,9 @@ final class CatalogoRisorse
                 'Prenotazione approvata: {{risorsa}}', $corpo('Prenotazione approvata'), $btn),
             'risorsa_rifiutata' => $m($P, 'Prenotazione non approvata', 'Il gestore rifiuta la richiesta.', 'Chi ha prenotato', $senzaIcs,
                 'Prenotazione non approvata: {{risorsa}}', $corpo('Prenotazione non approvata', '', false), $btn),
-            'risorsa_annullata_gestore' => $m($P, 'Prenotazione annullata dal gestore', 'Il gestore annulla una prenotazione.', 'Chi ha prenotato', $senzaIcs,
-                'Prenotazione annullata: {{risorsa}}', $corpo('Prenotazione annullata', '', false), $btn),
+            'risorsa_annullata_gestore' => $m($P, 'Prenotazione annullata dal gestore', 'Chi gestisce la risorsa (gestore o referente) annulla una prenotazione.', 'Chi ha prenotato',
+                $senzaIcs + ['!nota' => $raw('La nota scritta da chi ha annullato, se c\'è (vuota altrimenti)', '<p>Nota di chi gestisce la risorsa: <strong>Strumento fermo per manutenzione.</strong></p>')],
+                'Prenotazione annullata: {{risorsa}}', $corpo('Prenotazione annullata', '{{!nota}}', false), $btn),
             'risorsa_promemoria' => $m($P, 'Promemoria della prenotazione (automatico)', 'Il cron avvisa il giorno prima della prenotazione.', 'Chi ha prenotato', $pren,
                 'Promemoria: prenotazione di domani: {{risorsa}}', $corpo('Promemoria: prenotazione di domani'), $btn),
             'risorsa_slot_libero' => $m($P, "Si è liberato uno slot (lista d'attesa)", "Una prenotazione viene annullata e la persona in coda riceve l'avviso.", "Chi è in lista d'attesa",
@@ -60,6 +77,17 @@ final class CatalogoRisorse
                 'Diario di bordo da compilare: {{risorsa}}',
                 "Gentile **{{nome}}**,\n\nhai usato **{{risorsa}}** ({{quando}}): ti chiediamo di compilare il **diario di bordo** del viaggio (km, carburante, segnalazioni). Chi ha indicato altri conducenti può compilarlo anche da loro.",
                 'Compila il diario di bordo'),
+
+            // v164: mezzi prenotati «dal… al…»: un'email al giorno finché il mezzo non è segnato come riconsegnato
+            'risorsa_da_riconsegnare' => $m($P, 'Mezzo da riconsegnare (automatico)', 'Il cron, una volta al giorno, a chi ha prenotato un mezzo la cui prenotazione è finita da più di 2 ore senza che sia stata segnata la riconsegna.', 'Chi ha prenotato',
+                ['nome' => $nome, 'risorsa' => $risorsa, 'quando' => $quando],
+                'Hai riconsegnato il mezzo? {{risorsa}}',
+                "Gentile **{{nome}}**,
+
+la tua prenotazione di **{{risorsa}}** ({{quando}}) è finita, ma non risulta ancora la **riconsegna**.
+
+Se hai già riportato il mezzo, apri la prenotazione e scrivi i km letti al contachilometri: così torna libero per gli altri e l'avviso non ti arriva più. Se ti serve ancora, scrivi a chi gestisce il mezzo.",
+                'Segna la riconsegna'),
 
             'risorsa_gestori_nuova' => $m($G, 'Nuova prenotazione', 'Qualcuno prenota una risorsa (conferma immediata).', 'I gestori e i responsabili della risorsa', $gest,
                 'Nuova prenotazione: {{risorsa}} – {{quando_breve}}',
@@ -78,6 +106,36 @@ final class CatalogoRisorse
                 ['voce' => ['d' => 'Nome della scadenza', 'esempio' => 'Assicurazione'], 'risorsa' => $risorsa, 'data' => ['d' => 'Data di scadenza', 'esempio' => '30/06/2027'], '!note' => $raw('Le note della scadenza (vuote se non ci sono)', '')],
                 'Scaduta: {{voce}} – {{risorsa}}',
                 "**{{voce}}** di **{{risorsa}}** è scaduta il {{data}}.\n\n{{!note}}\n\nQuando è stata rinnovata inserisci la nuova data dal cruscotto della risorsa, così l'avviso si azzera.", 'Apri il cruscotto'),
+
+            // v163: laboratori a campioni. Le richieste di lavorazione (richiesta_risorsa.php): a chi chiede, e a chi gestisce la risorsa
+            'risorsa_richiesta_presa_in_carico' => $m($P, 'Richiesta presa in carico (laboratorio a campioni)', 'Il laboratorio prende in carico la richiesta e indica quando pensa di consegnare.', 'Chi ha fatto la richiesta', $rq('nome', 'risorsa', 'titolo', 'codice', 'consegna', '!nota'),
+                'Richiesta presa in carico: {{risorsa}}',
+                "Gentile **{{nome}}**,\n\nla tua richiesta **{{titolo}}** ({{codice}}) per **{{risorsa}}** è stata **presa in carico**.\n\nConsegna stimata: **{{consegna}}**.\n\n{{!nota}}\n\nSe i tempi cambiano ti avvisiamo; puoi scrivere al laboratorio dalla pagina della richiesta.", $btnRq),
+            'risorsa_richiesta_stima_cambiata' => $m($P, 'Stima di consegna cambiata (laboratorio a campioni)', 'Il laboratorio cambia la data di consegna stimata.', 'Chi ha fatto la richiesta', $rq('nome', 'risorsa', 'titolo', 'codice', 'consegna', 'data_prima', '!nota'),
+                'Consegna stimata cambiata: {{risorsa}}',
+                "Gentile **{{nome}}**,\n\nper la tua richiesta **{{titolo}}** ({{codice}}) la consegna stimata è passata dal {{data_prima}} al **{{consegna}}**.\n\n{{!nota}}", $btnRq),
+            'risorsa_richiesta_in_lavorazione' => $m($P, 'Richiesta in lavorazione (laboratorio a campioni)', 'Il laboratorio comincia a lavorare i campioni.', 'Chi ha fatto la richiesta', $rq('nome', 'risorsa', 'titolo', 'codice', 'consegna', '!nota'),
+                'In lavorazione: {{risorsa}}',
+                "Gentile **{{nome}}**,\n\nil laboratorio ha cominciato a lavorare la tua richiesta **{{titolo}}** ({{codice}}).\n\nConsegna stimata: **{{consegna}}**.\n\n{{!nota}}", $btnRq),
+            'risorsa_richiesta_pronta' => $m($P, 'Richiesta pronta (laboratorio a campioni)', 'Il laboratorio ha finito: i risultati o i campioni sono pronti.', 'Chi ha fatto la richiesta', $rq('nome', 'risorsa', 'titolo', 'codice', '!nota'),
+                'Pronta: {{risorsa}}',
+                "Gentile **{{nome}}**,\n\nla tua richiesta **{{titolo}}** ({{codice}}) per **{{risorsa}}** è **pronta**.\n\n{{!nota}}\n\nQuando hai ritirato quanto serve puoi chiuderla dalla pagina della richiesta.", $btnRq),
+            'risorsa_richiesta_respinta' => $m($P, 'Richiesta respinta (laboratorio a campioni)', 'Il laboratorio non può accettare la richiesta e ne spiega il motivo.', 'Chi ha fatto la richiesta', $rq('nome', 'risorsa', 'titolo', 'codice', 'motivo'),
+                'Richiesta respinta: {{risorsa}}',
+                "Gentile **{{nome}}**,\n\nla tua richiesta **{{titolo}}** ({{codice}}) per **{{risorsa}}** non è stata accettata.\n\nMotivo: **{{motivo}}**.", $btnRq),
+            'risorsa_richiesta_msg_referente' => $m($P, 'Messaggio dal laboratorio (laboratorio a campioni)', 'Chi gestisce il laboratorio scrive un messaggio sulla richiesta.', 'Chi ha fatto la richiesta', $rq('nome', 'autore', 'risorsa', 'titolo', 'codice', '!messaggio'),
+                'Messaggio dal laboratorio: {{risorsa}}',
+                "Gentile **{{nome}}**,\n\n**{{autore}}** ha scritto sulla tua richiesta **{{titolo}}** ({{codice}}):\n\n{{!messaggio}}\n\nPuoi rispondere dalla pagina della richiesta.", $btnRq),
+
+            'risorsa_richiesta_nuova' => $m($G, 'Nuova richiesta (laboratorio a campioni)', 'Qualcuno invia una richiesta di lavorazione per una risorsa a richiesta.', 'I referenti della risorsa (e i suoi indirizzi di notifica)', $rq('persona', 'email', 'risorsa', 'titolo', 'campioni', 'codice', '!descrizione', '!dettagli'),
+                'Nuova richiesta: {{risorsa}} – {{titolo}}',
+                "**{{persona}}** ({{email}}) ha inviato una richiesta a **{{risorsa}}**: **{{titolo}}**, {{campioni}} campioni ({{codice}}).\n\n{{!descrizione}}\n\n{{!dettagli}}\n\nPrendila in carico indicando quando pensi di consegnare.", 'Apri la richiesta'),
+            'risorsa_richiesta_msg_richiedente' => $m($G, 'Messaggio di chi ha fatto la richiesta (laboratorio a campioni)', 'Chi ha fatto la richiesta scrive un messaggio.', 'I referenti della risorsa (e i suoi indirizzi di notifica)', $rq('autore', 'risorsa', 'titolo', 'codice', '!messaggio'),
+                'Messaggio sulla richiesta: {{risorsa}} – {{titolo}}',
+                "**{{autore}}** ha scritto sulla richiesta **{{titolo}}** ({{codice}}) per **{{risorsa}}**:\n\n{{!messaggio}}", 'Apri la richiesta'),
+            'risorsa_richiesta_annullata' => $m($G, 'Richiesta annullata da chi l\'aveva fatta (laboratorio a campioni)', 'Chi aveva fatto la richiesta la annulla.', 'I referenti della risorsa (e i suoi indirizzi di notifica)', $rq('persona', 'email', 'risorsa', 'titolo', 'codice', '!nota'),
+                'Richiesta annullata: {{risorsa}} – {{titolo}}',
+                "**{{persona}}** ({{email}}) ha annullato la richiesta **{{titolo}}** ({{codice}}) per **{{risorsa}}**.\n\n{{!nota}}", 'Apri la richiesta'),
         ];
     }
 }

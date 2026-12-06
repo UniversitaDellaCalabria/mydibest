@@ -80,7 +80,7 @@ final class ServizioAuleTurni implements AuleTurni
         if ($esist && (int) $esist['risorsa_id'] === $rid && $esist['inizio'] === $ini && $esist['fine'] === $fin) {
             return; // già a posto
         }
-        $chiusa = $this->risorse->chiusura($rid, (int) $ris['pagina_id'], (string) $t['data_turno']);
+        $chiusa = $this->risorse->chiusuraInIntervallo($rid, (int) $ris['pagina_id'], $ini, $fin);
         $conflitto = $this->risorse->conflitto($rid, $ini, $fin, $turnoId);
         if ($chiusa !== null || $conflitto) {
             if ($esist) {

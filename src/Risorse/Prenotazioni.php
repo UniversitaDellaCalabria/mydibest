@@ -7,11 +7,14 @@ namespace App\Risorse;
 /** Testi di una prenotazione di risorsa: quando e file .ics. */
 final class Prenotazioni
 {
-    /** «Martedì 10/11/2026, 09:00–11:00». */
+    /** «Martedì 10/11/2026, 09:00–11:00»; su più giorni (un mezzo) «dal martedì 10/11/2026 09:00 al venerdì 13/11/2026 18:00». */
     public static function quando(array $p): string
     {
         $i = (int) strtotime((string) $p['inizio']);
         $f = (int) strtotime((string) $p['fine']);
+        if (date('Y-m-d', $i) !== date('Y-m-d', $f) && !($f === (int) strtotime(date('Y-m-d', $i) . ' +1 day'))) {
+            return 'dal ' . mb_strtolower(Costanti::GIORNI[(int) date('N', $i)]) . ' ' . date('d/m/Y H:i', $i) . ' al ' . mb_strtolower(Costanti::GIORNI[(int) date('N', $f)]) . ' ' . date('d/m/Y H:i', $f);
+        }
 
         return Costanti::GIORNI[(int) date('N', $i)] . ' ' . date('d/m/Y', $i) . ', ' . date('H:i', $i) . '–' . date('H:i', $f);
     }

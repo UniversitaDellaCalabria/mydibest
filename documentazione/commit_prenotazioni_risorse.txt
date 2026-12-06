@@ -1,0 +1,153 @@
+# commit_prenotazioni_risorse.txt - un commit solo. Le righe che iniziano con # non entrano nel messaggio.
+# NESSUNA attribuzione a strumenti: ne' Co-Authored-By ne' «Generated with».
+#
+# I COMANDI, dalla cartella del portale (PowerShell), uno per volta:
+#
+#   git diff --cached --name-only          (deve essere vuoto: nessun file gia' preparato)
+#
+#   Get-Content documentazione\commit_prenotazioni_risorse.txt | Where-Object { $_ -like '#F *' } | ForEach-Object { git add -- $_.Substring(3).Trim() }
+#
+#   git diff --cached --stat               (91 file: 39 modificati e 52 nuovi, comprese le due note in documentazione/ e lo stato del lavoro)
+#
+#   git grep --cached -c "VERSIONE = 166" -- src/Core/Schema/Migrazioni.php        (deve rispondere ...:1)
+#
+#   git commit --cleanup=strip -F documentazione/commit_prenotazioni_risorse.txt
+#
+# MAI «git add -u», «git add .» o «git commit -a».
+# RESTANO FUORI (git status li mostra ancora): i file non tracciati degli altri lavori (PASSAGGIO_GATEWAY.txt, RIPRENDI_DA_QUI.md,
+# comandi_server_unico.txt, istruzioni_aggiornamento_firma_qui.txt, istruzioni_email_vere_prova.txt, mappa/.htaccess, prova_titulus/,
+# schermate_*/ (anche tutte le schermate_risorse_R0...R6), schizzo_*.html, strumenti/locale/*.ps1). I piani (piano_*.md) sono ignorati da git.
+# Niente cache/, niente copie del database (C:/Temp/prenotazioni_copia.sql sta fuori dal repository), niente file di LibreBooking.
+# L'IMPORTAZIONE DA LIBREBOOKING ENTRA SPENTA: strumenti/importa_librebooking.php e src/Risorse/LibreBooking/ non li chiama nessuna pagina ne'
+# migrazione, strumenti/ non va nel pacchetto, la tabella librebooking_corrispondenze (v166) resta vuota. Sul server non si lancia (a gennaio 2027).
+#
+# I file del commit (91):
+#F admin/prenotazioni_risorse.php
+#F admin/risorse.php
+#F assets/css/portale-ui.css
+#F calendario_area.php
+#F diario_bordo.php
+#F documentazione/commit_prenotazioni_risorse.txt
+#F documentazione/inventario_accessi.md
+#F documentazione/istruzioni_aggiornamento_prenotazioni_risorse.txt
+#F documentazione/prenotazioni_risorse_stato.md
+#F inc/area/risorse_prenotate.php
+#F inc/area/risorse_responsabile.php
+#F miei_eventi.php
+#F prenotazione_mezzo.php
+#F richiesta_allegato.php
+#F richiesta_risorsa.php
+#F risorsa_gestisci.php
+#F risorse_responsabile.php
+#F src/Core/Schema/Definizioni.php
+#F src/Core/Schema/Migrazioni.php
+#F src/Email/CatalogoRisorse.php
+#F src/Http/Richiesta.php
+#F src/Iscrizioni/AreaPersonaleRepository.php
+#F src/Portale/AppartenenzeVisitatore.php
+#F src/Portale/Area/CatalogoRiquadri.php
+#F src/Portale/CatalogoPagineMenu.php
+#F src/Portale/DaFarePersona.php
+#F src/Portale/GuidePerRuolo.php
+#F src/Portale/Instradamento/Rotte.php
+#F src/Portale/Pagine/PaginaAllegatoRichiestaRisorsa.php
+#F src/Portale/Pagine/PaginaDiarioBordo.php
+#F src/Portale/Pagine/PaginaGestisciRisorsa.php
+#F src/Portale/Pagine/PaginaMezzo.php
+#F src/Portale/Pagine/PaginaRichiestaRisorsa.php
+#F src/Risorse/AllegatiRichieste.php
+#F src/Risorse/CalendarioRisorse.php
+#F src/Risorse/Chiusure.php
+#F src/Risorse/Costanti.php
+#F src/Risorse/DiarioBordoRepository.php
+#F src/Risorse/ElencoRichieste.php
+#F src/Risorse/LibreBooking/ImportaLibreBooking.php
+#F src/Risorse/LibreBooking/Rapporto.php
+#F src/Risorse/LibreBooking/Valori.php
+#F src/Risorse/MigrazioneDiariInTratte.php
+#F src/Risorse/NotificheRichieste.php
+#F src/Risorse/NotificheRisorse.php
+#F src/Risorse/PermessiRisorsa.php
+#F src/Risorse/Prenotazioni.php
+#F src/Risorse/PromemoriaPrenotazioni.php
+#F src/Risorse/RichiestaRisorsaRepository.php
+#F src/Risorse/RisorsaRepository.php
+#F src/Risorse/ServizioAuleTurni.php
+#F src/Risorse/ServizioCampiRisorsa.php
+#F src/Risorse/ServizioDiarioBordo.php
+#F src/Risorse/ServizioGestioneRisorse.php
+#F src/Risorse/ServizioMezzo.php
+#F src/Risorse/ServizioRichieste.php
+#F src/Risorse/ServizioRisorse.php
+#F src/Risorse/StatiRichiesta.php
+#F src/Risorse/Vista/Calendario.php
+#F strumenti/importa_librebooking.php
+#F strumenti/prove/esegui.php
+#F strumenti/prove/oop/risorse.php
+#F tests/Integration/Portale/DaFareEdEmailTest.php
+#F tests/Integration/Risorse/CalendarioCondensataTest.php
+#F tests/Integration/Risorse/ChiusureAOreTest.php
+#F tests/Integration/Risorse/DiarioTratteTest.php
+#F tests/Integration/Risorse/ElencoRichiesteTest.php
+#F tests/Integration/Risorse/GestisciRisorsaBase.php
+#F tests/Integration/Risorse/ImportaLibreBookingTest.php
+#F tests/Integration/Risorse/MezzoBase.php
+#F tests/Integration/Risorse/MezzoPaginaBase.php
+#F tests/Integration/Risorse/MezzoRitiroRiconsegnaTest.php
+#F tests/Integration/Risorse/PaginaGestisciRisorsaTest.php
+#F tests/Integration/Risorse/PaginaRichiestaRisorsaTest.php
+#F tests/Integration/Risorse/PermessiRisorsaTest.php
+#F tests/Integration/Risorse/PrenotazionePeriodoTest.php
+#F tests/Integration/Risorse/RichiesteBase.php
+#F tests/Integration/Risorse/RisorseIntegrazioneTest.php
+#F tests/Integration/Risorse/ServizioRichiesteTest.php
+#F tests/Unit/Http/VistaTest.php
+#F tests/Unit/Risorse/ChiusureTest.php
+#F tests/Unit/Risorse/DatiDaModuloTest.php
+#F tests/Unit/Risorse/LibreBookingValoriTest.php
+#F tests/Unit/Risorse/StatiRichiestaTest.php
+#F viste/pannello/_risorse_campi.php
+#F viste/pannello/_risorse_orari.php
+#F viste/pannello/richieste_laboratori.php
+#F viste/pubblico/prenotazione_mezzo.php
+#F viste/pubblico/richiesta_risorsa_modulo.php
+#F viste/pubblico/richiesta_risorsa_scheda.php
+#F viste/pubblico/risorsa_gestisci.php
+
+Prenotazioni e risorse: laboratori a ore, a campioni, aule e parco auto al posto di PrenotaDiBEST
+
+Il modulo delle risorse (aule, laboratori, mezzi) cresce fino a sostituire LibreBooking, in sei passi (R1-R5b e importazione pronta).
+Schema del database da v161 a v166, solo colonne e tabelle aggiunte: nessun dato tolto.
+
+R1 - Indisponibilita' a ore. Le chiusure di una risorsa possono valere solo per alcune ore di un giorno (v162: dalle/alle e chi le ha
+inserite), non piu' solo per giorni interi. Nasce la pagina «Gestisci la risorsa» (risorsa_gestisci.php, sul nucleo), aperta a chi gestisce
+la risorsa: il referente inserisce le indisponibilita' da se'.
+
+R2 - Il referente gestisce da se' la sua risorsa: scheda, orari, regole di prenotazione e campi del modulo nella stessa pagina, con gli
+stessi servizi del pannello (la validazione del modulo esce da admin/risorse.php e va in un servizio) e controllo lato server. Chi gestisce
+l'area, anche senza essere referente, vede «Le mie risorse».
+
+R3 - Calendario come LibreBooking: vista settimanale a righe per risorsa e giorni, vista condensata, filtri e legenda, ore chiuse a
+parziale; chi puo' vedere i nomi lo decide ogni risorsa (PermessiRisorsa::vedeNomi), non piu' un'opzione della pagina.
+
+R4a/R4b - Laboratori a campioni (v163: risorse.modalita, richieste_risorse, richieste_risorse_messaggi). Non si prenota a slot: si invia una
+richiesta, con allegati in una cartella chiusa al web (uploads/richieste_risorse/), stati (inviata, presa in carico, in lavorazione, pronta,
+chiusa), consegna stimata, messaggi tra chi chiede e il referente ed email a ogni passaggio. Elenchi «Le mie richieste» e «Richieste» per
+referente, scheda nel pannello con export Excel, PDF e CSV, consegne stimate nel calendario e in «Cose da fare».
+
+R5a - Parco auto «dal... al...» (v164). Un mezzo si prenota su piu' giorni senza sovrapposizioni (controllo in transazione con blocco della
+risorsa), con ritiro e riconsegna dalla scheda del viaggio (prenotazione_mezzo.php), km alla riconsegna con avviso se non tornano, email una
+volta al giorno a chi non ha riconsegnato e riga in «Cose da fare».
+
+R5b - Diario di bordo a tratte (v165, risorse_diario_tratte). Ogni spostamento e' una riga (data, conducente, luoghi, ore, km, litri) nella
+scheda del viaggio; la testata somma km e litri e tiene verifica e segnalazioni. I km iniziali si propongono dall'ultima tratta, un km piu'
+basso degli ultimi noti e' un avviso e non un blocco. Registro del mezzo per periodo con totali e scarico Excel, PDF e CSV (la stessa tabella
+in «Gestisci la risorsa», nel pannello e in «Le mie risorse»). I diari di prima diventano la prima tratta del loro viaggio, una volta sola;
+diario_bordo.php?c= resta e rimanda alla scheda nuova (302).
+
+Importazione da LibreBooking pronta ma non attiva (v166, librebooking_corrispondenze). strumenti/importa_librebooking.php con prova a secco di
+default: crea aree, risorse, referenti, campi, prenotazioni, richieste e tratte dal database di LibreBooking, converte le date da UTC a ora
+italiana, non manda email ed e' ripetibile. Non la chiama nessuna pagina ne' migrazione e non va nel pacchetto: si riprende a gennaio 2027.
+
+Prove: nuove e aggiornate per ogni passo; le righe del diario di strumenti/prove/esegui.php passano al modello a tratte, la prova delle
+facciate usa la regola vede_nomi, inventario_accessi.md rigenerato con le cinque rotte nuove.

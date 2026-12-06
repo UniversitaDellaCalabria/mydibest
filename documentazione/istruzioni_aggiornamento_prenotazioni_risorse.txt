@@ -1,0 +1,170 @@
+AGGIORNAMENTO DEL PORTALE IN DUE TEMPI - prima la COPIA DI PROVA, poi il SITO VERO
+Prenotazioni e risorse: laboratori a ore, laboratori a campioni, aule e parco auto (al posto di PrenotaDiBEST)
+Pacchetto: aggiornamento_completo.tgz (strumenti/crea_pacchetto.sh)  -  commit: ________  -  creato il: ________
+====================================================================================================
+SCHEMA DEL DATABASE: fino alla v166. Nessun comando SQL: si aggiorna da solo alla prima pagina aperta.
+Solo cose AGGIUNTE (nessun dato, tabella o colonna tolti):
+  v162  risorse_chiusure: colonne dalle, alle, creata_da (indisponibilita' a ore; quelle di prima restano «tutto il giorno»)
+  v163  risorse.modalita (di partenza «orario»: tutte le risorse di oggi restano come sono) e tabelle richieste_risorse
+        e richieste_risorse_messaggi (laboratori a campioni)
+  v164  prenotazioni_risorse: ritirata_il, riconsegnata_il, fine_originale, km_riconsegna, riconsegna_avviso_il (mezzi «dal... al...»)
+  v165  tabella risorse_diario_tratte; i diari di bordo che ci sono (per esempio quelli del Furgone) diventano la PRIMA TRATTA
+        del loro viaggio, una volta sola. risorse_diario resta com'e' (la testata) e non si perde niente.
+  v166  tabella librebooking_corrispondenze: resta VUOTA (serve solo all'importazione, che per ora NON si fa)
+Sul server il numero di partenza dipende da cosa e' gia' stato caricato (v160 o v161): le v in piu' sono tutte aggiunte, lo stesso.
+
+NESSUNA IMPORTAZIONE DA LIBREBOOKING, ne' ora ne' in queste istruzioni. LibreBooking resta acceso e si usa come prima fino a
+gennaio 2027: lo strumento di importazione (strumenti/importa_librebooking.php) non e' nel pacchetto e non va lanciato. Nessun
+GRANT sul database «prenotazioni». Gli indirizzi di LibreBooking (/prenotazioni/...) NON cambiano e NON portano al portale.
+
+ATTENZIONE - COSA CAMBIA SUBITO, SENZA CONFIGURARE NIENTE
+ - Le aree di tipo «Aule, laboratori e sportelli» che ci sono gia' continuano a funzionare come prima (prenotazione a slot).
+   Cambia l'aspetto del calendario (settimana a righe per risorsa e vista condensata) e dei nomi: li vede chi gestisce.
+ - Chi gestisce un'area, anche senza essere referente di una risorsa, trova «Le mie risorse» nella sua area personale.
+ - Il diario di bordo dei mezzi si scrive ora a TRATTE nella «scheda del viaggio» (prenotazione_mezzo.php). Il vecchio
+   indirizzo diario_bordo.php?c=CODICE resta e porta alla scheda nuova: i link nelle email gia' inviate funzionano ancora.
+ - Un mezzo che e' passato a «dal... al...» manda UNA email al giorno a chi non l'ha riconsegnato (da 2 ore a 30 giorni
+   dopo la fine). Succede solo per i mezzi che il gestore passa a quella modalita': nessun mezzo cambia da solo.
+ - In «Cose da fare» i referenti possono vedere i viaggi passati di un mezzo con il diario acceso e senza tratte: e' normale
+   se nessuno aveva compilato il diario.
+
+PREPARAZIONE (dal tuo computer, rete di Ateneo o VPN)
+ P0) Il commit (lo fai tu): i comandi sono scritti in cima a documentazione/commit_prenotazioni_risorse.txt.
+ P1) Crea il pacchetto da una COPIA PULITA del commit, fuori da Google Drive. NON dalla cartella del portale (lo script
+     prende i file come sono nella cartella, e li' ci sono modifiche a meta' di altri lavori). In PowerShell, dalla
+     cartella del portale (dopo il commit):
+      git worktree add --detach C:\Temp\mydibest_risorse HEAD
+     Poi in Git Bash (deve finire con "Commit incluso: ..." e NON deve avvisare di modifiche non committate):
+      bash /c/Temp/mydibest_risorse/strumenti/crea_pacchetto.sh
+     Controlla che ci siano le pagine nuove (devono uscire quattro righe) e che l'importatore NON ci sia (nessuna riga):
+      tar tzf /c/Temp/mydibest_risorse/aggiornamento_completo.tgz | grep -E '^(risorsa_gestisci|prenotazione_mezzo|richiesta_risorsa|richiesta_allegato)\.php$'
+      tar tzf /c/Temp/mydibest_risorse/aggiornamento_completo.tgz | grep -E 'importa_librebooking|strumenti/'
+     (La cartella src/Risorse/LibreBooking/ nel pacchetto e' normale: e' codice che nessuna pagina chiama.)
+ P2) Copia sul server (PowerShell):
+      scp C:\Temp\mydibest_risorse\aggiornamento_completo.tgz dodaroe@160.97.37.188:~/
+     Quando il sito vero e' a posto, la copia si toglie:   git worktree remove --force C:\Temp\mydibest_risorse
+
+All'inizio di ogni tempo, sul server:
+      P=/opt/lampp/htdocs/mydibest_pp; U=https://dibest2.unical.it/mydibest_pp     (tempo 1: copia di prova)
+      P=/opt/lampp/htdocs/mydibest;    U=https://dibest2.unical.it/mydibest        (tempo 2: sito vero)
+      DATA=$(date +%Y%m%d_%H%M)
+      DB=$(sudo grep -m1 '^DB_NAME=' $P/.env | cut -d= -f2- | tr -d "\"'"); echo "database: $DB"
+
+ K1) COPIA DEL DATABASE (il file non deve essere vuoto, altrimenti NON andare avanti):
+      sudo mysqldump --single-transaction --no-tablespaces $DB | gzip > ~/db_prima_risorse_$DATA.sql.gz
+      gzip -t ~/db_prima_risorse_$DATA.sql.gz && ls -lh ~/db_prima_risorse_$DATA.sql.gz
+ K2) COPIA DEI FILE che stai per sostituire (l'avviso di tar sui file nuovi e' normale):
+      tar tzf ~/aggiornamento_completo.tgz > ~/elenco_file_$DATA.txt
+      (cd $P && sudo tar czf ~/backup_file_prima_$DATA.tgz --ignore-failed-read -T ~/elenco_file_$DATA.txt)
+ K3) QUANTE RISORSE, PRENOTAZIONI E DIARI CI SONO (annota i numeri: dopo devono essere uguali, il diario in piu' come tratte):
+      sudo mysql $DB -e "SELECT COUNT(*) AS risorse FROM risorse; SELECT COUNT(*) AS prenotazioni FROM prenotazioni_risorse; SELECT COUNT(*) AS diari FROM risorse_diario; SELECT COUNT(*) AS chiusure FROM risorse_chiusure"
+
+TEMPO 1 - COPIA DI PROVA
+ 1) K1, K2, K3.
+ 2) Solo il codice della copia (deve finire con "CODICE DELLA COPIA AGGIORNATO"; se finisce con un ERRORE la copia
+    e' in pausa: NON passare al tempo 2):
+      sudo bash ~/crea_ambiente_prova.sh aggiorna-codice --pacchetto ~/aggiornamento_completo.tgz
+ 3) Apri $U/admin/ (una qualunque pagina del pannello applica lo schema); poi:
+      ls $P/cache/schema_v166*.ok
+    e in Sistema «Versione caricata» = il commit di P1 (la versione dello schema deve essere 166).
+ 4) K4 (qui sotto) e i CONTROLLI DOPO IL CARICAMENTO, poi la GUIDA DI PROVA in fondo.
+
+ K4) Le tabelle nuove e gli STESSI numeri di K3 (i diari di K3 devono tornare in risorse_diario_tratte):
+      sudo mysql $DB -e "SELECT COUNT(*) AS risorse FROM risorse; SELECT COUNT(*) AS prenotazioni FROM prenotazioni_risorse; SELECT COUNT(*) AS diari FROM risorse_diario; SELECT COUNT(*) AS chiusure FROM risorse_chiusure; SELECT COUNT(*) AS tratte FROM risorse_diario_tratte; SELECT COUNT(*) AS corrispondenze_lb FROM librebooking_corrispondenze; SELECT modalita, COUNT(*) FROM risorse GROUP BY modalita"
+     risorse, prenotazioni, diari e chiusure uguali a K3. «tratte» = i diari di prima che avevano una data o dei km
+     (di solito quanti sono i diari compilati). «corrispondenze_lb» = 0. «modalita»: tutte «orario».
+
+TEMPO 2 - SITO VERO (solo se il tempo 1 e' andato bene)
+ A) K1, K2, K3.
+ B) Codice e OPcache:
+      tar xzf ~/aggiornamento_completo.tgz -C $P --no-same-owner
+      sudo systemctl reload php84-fpm
+ C) Controllo dei file (deve finire con TUTTO_OK):
+      cd $P && sha256sum -c --quiet inc/SHA256SUMS_pacchetto.txt && echo TUTTO_OK
+ D) Apri $U/admin/ ; poi:   ls $P/cache/schema_v166*.ok     e K4.
+ E) Dal tuo computer:   bash strumenti/verifica_sito.sh https://dibest2.unical.it/mydibest
+    Poi i CONTROLLI DOPO IL CARICAMENTO. Le aree nuove della guida di prova NON si creano nel sito vero finche' la prova
+    nella copia non e' andata bene.
+
+CONTROLLI DOPO IL CARICAMENTO (con un amministratore; nel sito vero non si cambia niente a nessuno)
+ 1) Pannello -> l'area «Aule e laboratori» (o quella che c'e' gia'): l'elenco delle risorse si apre, ogni risorsa ha il
+    suo «Come si prenota» e vale «a orario» (come prima).
+ 2) La pagina pubblica dell'area: il calendario si apre (settimana e condensata) e le prenotazioni di prima ci sono.
+ 3) Il Furgone (o altro mezzo con il diario): apri una sua prenotazione passata da «Le mie prenotazioni» o da
+    diario_bordo.php?c=CODICE: si apre la scheda del viaggio con le tratte (una, se il diario era compilato) e i totali.
+ 4) «Le mie risorse» di un referente (con «Entra come...» se serve): si apre senza errori.
+ 5) Nel sito vero NON creare aree, risorse o prenotazioni di prova.
+
+DIDACTICUS / DIBY
+ Nessuna voce da importare per questo aggiornamento.
+
+DOPO
+ - Se la prova nella copia e' andata bene: crea nel sito vero le quattro aree (NASCOSTE) come nella guida, prova di nuovo
+   in poche righe, poi rendile visibili quando sei pronto.
+ - GitHub (dal tuo computer):   git push tutti main
+ - A GENNAIO 2027 (non ora): importazione da LibreBooking (prova a secco su una copia fresca del database, GRANT, redirect
+   dei vecchi indirizzi). Si riprende con Opus: il piano e' in documentazione/piano_prenotazioni_risorse.md («Decisione del 06/12/2026»).
+
+COME TORNARE INDIETRO
+ 1) I FILE (lo schema nuovo e' solo aggiunto e puo' restare):
+      cd $P && sudo tar xzf ~/backup_file_prima_$DATA.tgz && sudo systemctl reload php84-fpm
+    I file nuovi che prima non c'erano si vedono con:
+      tar tzf ~/backup_file_prima_$DATA.tgz | sort > ~/gia_presenti_$DATA.txt; sort ~/elenco_file_$DATA.txt | comm -13 ~/gia_presenti_$DATA.txt -
+    Con il codice di prima le tratte del diario restano nel database ma il codice di prima non le conosce: i diari
+    tornano a leggere risorse_diario come prima (la testata ha ancora data, km e litri della prima tratta, sommati).
+ 2) IL DATABASE solo se serve (CANCELLA quello fatto dopo la copia: chiedimi prima):
+      gunzip -c ~/db_prima_risorse_$DATA.sql.gz | sudo mysql $DB
+
+====================================================================================================
+GUIDA DI PROVA - le quattro aree (solo nella COPIA DI PROVA, per te, pochi minuti per area)
+====================================================================================================
+Serve un amministratore e due persone di prova dell'anagrafe: UNA da usare come referente, UNA che prenota (puoi usare
+«Entra come...» per essere l'una o l'altra). Le aree si creano NASCOSTE: solo tu le vedi finche' provi.
+LE EMAIL: nella copia di prova arrivano tutte all'indirizzo di prova della copia (--email-prova), non alle persone:
+"l'email al referente" e "l'email a chi ha chiesto" si controllano li'.
+
+PRIMA, per tutte e quattro: Pannello -> Aree -> «Nuova area», tipo «Aule, laboratori e sportelli», pubblicazione «Nascosta al
+pubblico». Titoli suggeriti: «Laboratori a ore», «Laboratori a campioni», «Aule», «Parco auto». In ogni area: «Nuova risorsa»
+con un nome e il suo «Come si prenota»; in «Responsabili della risorsa» scegli la persona dell'anagrafe che fa da referente
+(con «riceve le email» e «puo' approvare» spuntati).
+
+1) LABORATORI A ORE  (risorsa «Come si prenota» = a orario; slot di 60 minuti; orari dal lunedi' al venerdi' 9-18)
+   a. Come chi prenota: apri l'area, scegli un'ora libera della settimana, prenota. Deve comparire occupata nel calendario
+      e in «Le mie prenotazioni» (area personale). Prova anche a prenotare due ore di fila.
+   b. Come referente: area personale -> «Le mie risorse» -> «Gestisci la risorsa». Inserisci un'INDISPONIBILITA' a ore
+      (per esempio domani 10:00-12:00, motivo «Manutenzione»). Nel calendario le ore devono diventare rosse; le altre
+      restano prenotabili. Se c'e' una prenotazione in quelle ore, la pagina te lo dice e te la fa vedere.
+   c. Guarda: l'email al referente alla prenotazione, la vista «condensata» del calendario, i nomi (li vede chi gestisce,
+      chi prenota vede solo «Prenotato» e le sue).
+2) LABORATORI A CAMPIONI  (risorsa «Come si prenota» = a richiesta; si possono aggiungere campi nel modulo, per esempio «Numero di campioni»)
+   a. Come chi chiede: apri la risorsa, «Invia una richiesta» (descrizione, campi, un allegato PDF o foto). Deve comparire in
+      «Le mie richieste» (miei_eventi, scheda «Aule e appuntamenti») con il suo codice.
+   b. Come referente: «Le mie risorse» ti segna «N richieste da prendere in carico». Apri la richiesta, «Prendi in carico» con una
+      consegna stimata, scrivi un messaggio, poi «Inizia la lavorazione» e «Segna come pronta». Ogni passaggio manda un'email a chi ha chiesto.
+   c. Come chi chiede: leggi la risposta, scrivi un messaggio, scarica l'allegato (deve aprirsi solo da li', mai con un
+      indirizzo diretto). Da referente (o da chi ha chiesto) «Chiudi la richiesta». Prova anche «Respingi» e «Annulla la richiesta» su richieste nuove.
+   d. Guarda: la consegna stimata nel calendario e in «Cose da fare», i filtri (Aperte, In carico, Pronte...) e lo scarico
+      Excel/PDF/CSV nel pannello (scheda «Richieste ai laboratori»).
+3) AULE  (risorsa «Come si prenota» = a orario; capienza e luogo compilati)
+   a. Prenota un'ora come chi prenota; annullala dalle «Le mie prenotazioni».
+   b. Come referente: inserisci un'indisponibilita' di un giorno intero e controlla che il giorno diventi tutto rosso.
+   c. Guarda: la serie (ripetizione settimanale) se la risorsa la ammette, l'avviso se chiedi un'ora gia' occupata.
+4) PARCO AUTO  (risorsa «Come si prenota» = dal... al...; tipo «Auto o mezzo»; «Diario di bordo (auto e mezzi)» ACCESO)
+   a. Come chi prenota: scegli data e ora di inizio e di fine su PIU' GIORNI (per esempio da domani 08:00 a dopodomani 18:00),
+      aggiungi un altro conducente se vuoi. Prova anche a prenotare lo stesso periodo con un'altra persona: deve dirti che il
+      mezzo e' gia' preso.
+   b. Quando il viaggio comincia: apri «Ritiro e riconsegna» (scheda del viaggio) e segna il ritiro. Aggiungi TRE tratte:
+      data, conducente, da dove a dove, ore, km iniziali e finali, litri. I km iniziali della seconda tratta si propongono dai
+      finali della prima. Prova un km finale minore dell'iniziale (deve rifiutare) e un km iniziale piu' basso degli ultimi
+      noti (deve salvare e avvisare).
+   c. «Riconsegna» con i km del contachilometri: se prima della fine prevista il mezzo torna libero subito; se i km non
+      tornano con l'ultima tratta compare un avviso (non un blocco).
+   d. Come referente: nella scheda del viaggio «Verifica» il diario; poi cambia una tratta (la verifica si azzera). In «Gestisci la
+      risorsa» -> «Registro del mezzo»: periodo, totali (viaggi, tratte, km, litri), viaggi senza tratte e scarico Excel/PDF/CSV.
+   e. Guarda: «Cose da fare» (mezzo da riconsegnare, per chi ha prenotato; una riga per mezzo al referente) e l'email del giorno dopo
+      se non riconsegni (parte dal cron: non serve aspettarla).
+
+COSA SEGNALARE (scrivimi): una pagina che da' «Accesso negato» a chi dovrebbe entrare; una prenotazione che passa dove non
+dovrebbe (stesso mezzo, stesse ore, indisponibilita'); un'email che manca o arriva doppia; un numero dei km o dei totali
+che non torna; un testo difficile da capire; un pulsante su telefono che esce dallo schermo.
+A fine prova, nella COPIA DI PROVA, le aree, le risorse e le prenotazioni di prova si possono lasciare o togliere dal pannello.

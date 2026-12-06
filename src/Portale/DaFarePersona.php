@@ -12,6 +12,8 @@ use App\Core\Orologio;
 use App\Didattica\SostituzioniInCorso;
 use App\Fsl\DocumentiClasse;
 use App\Fsl\DocumentiClasseRepository;
+use App\Risorse\RichiestaRisorsaRepository;
+use App\Risorse\RisorsaRepository;
 use App\Tutorato\PartiIncaricoRepository;
 use App\Tutorato\ServizioIncarichi;
 use App\Tutorato\ServizioRegistroTutorato;
@@ -20,7 +22,9 @@ use App\Uffici\Direzione;
 /**
  * «Da fare per te»: tutte le cose che aspettano UNA persona (docente, responsabile, operatore, segretario…) nei vari moduli del portale, in un solo elenco per
  * l'Area personale e per il riepilogo settimanale via email: conferme degli attestati, firme richieste, lettere e registri del tutorato, schede di valutazione
- * FSL, elenchi degli studenti, prenotazioni di risorse da approvare, verbali da firmare, pratiche da lavorare. Come il cruscotto del Direttore, non scrive
+ * FSL, elenchi degli studenti, prenotazioni di risorse da approvare, richieste di campioni ai laboratori (da prendere in carico, in ritardo, pronte da ritirare),
+ * mezzi prenotati «dal… al…» da riconsegnare,
+ * verbali da firmare, pratiche da lavorare. Come il cruscotto del Direttore, non scrive
  * nulla: legge quello che c'è, e se una tabella manca (installazione non aggiornata) il gruppo resta vuoto e l'errore va nel log. La persona si riconosce
  * dall'email (la stessa a cui arrivano i link).
  */
@@ -43,11 +47,11 @@ final class DaFarePersona
      * Le altre due fonti non usano l'email: tutoratoAccettazione (codice fiscale dell'accesso SPID/CIE) e praticheIntegrazione (id dell'account).
      */
     private const ORDINE = ['convenzioniFsl', 'conferme', 'firme', 'convenzioniTesiFirma', 'convenzioniTesiUfficio', 'verbali', 'tutoratoLettere', 'tutoratoLettereDirettore',
-        'convenzioniFslFirma', 'convenzioniAzienda', 'tutoratoAccettazione', 'tutoratoRegistri', 'valutazioni', 'elenchi', 'risorse', 'pratiche', 'praticheIntegrazione', 'postoLiberato',
+        'convenzioniFslFirma', 'convenzioniAzienda', 'tutoratoAccettazione', 'tutoratoRegistri', 'valutazioni', 'elenchi', 'risorse', 'richiesteDaGestire', 'richiesteProntePerTe', 'mezziDaRiconsegnare', 'pratiche', 'praticheIntegrazione', 'postoLiberato',
         'documentiClasse', 'sondaggi'];
 
     public function __construct(private Database $db, private Direzione $direzione, private SostituzioniInCorso $sostituzioni, private ConvenzioneTesiRepository $convTesi, private Orologio $orologio,
-        private DocumentiClasseRepository $docClasse, private DocumentiClasse $regoleDoc, private PartiIncaricoRepository $parti)
+        private DocumentiClasseRepository $docClasse, private DocumentiClasse $regoleDoc, private PartiIncaricoRepository $parti, private RichiestaRisorsaRepository $richieste, private RisorsaRepository $mezzi)
     {
     }
 
@@ -77,8 +81,8 @@ final class DaFarePersona
                 if ($cf !== '') {
                     $fonti[$metodo] = $cf;
                 }
-            } elseif ($metodo === 'praticheIntegrazione') {
-                // la pratica propria si riconosce dall'id dell'account (la pagina della pratica non guarda l'email): vale anche senza un'email verificata
+            } elseif ($metodo === 'praticheIntegrazione' || $metodo === 'richiesteProntePerTe' || $metodo === 'mezziDaRiconsegnare') {
+                // la pratica propria, la propria richiesta e la propria prenotazione di un mezzo si riconoscono dall'id dell'account (le loro pagine non guardano l'email): valgono anche senza un'email verificata
                 if ($verificata !== null || $this->utenteId > 0) {
                     $fonti[$metodo] = $verificata ?? '';
                 }
@@ -123,6 +127,10 @@ final class DaFarePersona
             "SELECT pr.email FROM prenotazioni pr JOIN turni t ON t.id = pr.turno_id JOIN progetti_dettagli pd ON pd.evento_id = t.evento_id WHERE pd.attestati = 1 AND pr.email <> ''",
             "SELECT email FROM convenzioni_compilate WHERE stato_iter IN ('', 'rifiutata') AND email <> '' AND creata_il >= NOW() - INTERVAL 1 YEAR",
             "SELECT email FROM risorse_responsabili WHERE puo_approvare = 1",
+            "SELECT rr.email FROM risorse_responsabili rr JOIN richieste_risorse q ON q.risorsa_id = rr.risorsa_id WHERE q.stato IN ('inviata', 'presa_in_carico', 'in_lavorazione')",
+            "SELECT u.email FROM richieste_risorse q JOIN utenti u ON u.id = q.utente_id WHERE q.stato = 'pronta' AND u.email <> ''",
+            "SELECT p.email FROM prenotazioni_risorse p JOIN risorse r ON r.id = p.risorsa_id WHERE r.modalita = 'periodo' AND p.stato = 'confermata' AND p.riconsegnata_il IS NULL AND p.fine < NOW() - INTERVAL 2 HOUR AND p.fine > NOW() - INTERVAL 30 DAY AND p.email <> ''",
+            "SELECT rr.email FROM risorse_responsabili rr JOIN risorse r ON r.id = rr.risorsa_id WHERE r.modalita = 'periodo'",
             "SELECT email FROM didattica_consigli_persone WHERE ruolo IN ('segretario', 'coordinatore')",
             "SELECT email FROM uffici_persone",
             "SELECT pr.email FROM prenotazioni pr JOIN turni t ON t.id = pr.turno_id JOIN progetti_dettagli pd ON pd.evento_id = t.evento_id WHERE pd.convenzione = 1 AND pr.solo_orientamento = 0 AND NOT EXISTS (SELECT 1 FROM partecipanti_prenotazione pp WHERE pp.prenotazione_id = pr.id) AND COALESCE(t.data_turno, pd.data_inizio) >= CURDATE() AND pr.email <> ''",
@@ -504,6 +512,85 @@ final class DaFarePersona
             'testo' => (string) $x['risorsa'] . ' · ' . self::nome($x), 'dettaglio' => 'per il ' . date('d/m/Y H:i', (int) strtotime((string) $x['inizio'])),
             'link' => 'risorse_responsabile.php', 'giorni' => max(0, (int) $x['gg']),
         ]);
+    }
+
+    /**
+     * Richieste di campioni ai laboratori (risorse «su richiesta») da prendere in carico, o con la consegna stimata già passata e non ancora pronte, per i
+     * laboratori di cui sei referente (persona o ufficio; chi gestisce l'area le vede dal pannello).
+     */
+    private function richiesteDaGestire(string $email): array
+    {
+        [$n, $r] = $this->richieste->daGestirePerEmail($email, $this->orologio->adesso()->format('Y-m-d'), $this->limite);
+
+        return $this->gruppo('richieste_da_gestire', 'Richieste di campioni ai laboratori', 'fa-flask', '#0f766e', $n, $r, function (array $x): array {
+            $inviata = (string) $x['stato'] === 'inviata';
+
+            return [
+                'testo' => (string) $x['risorsa_nome'] . ' · ' . (string) $x['titolo'],
+                'dettaglio' => $inviata ? 'da prendere in carico: ' . self::nome($x) : 'consegna stimata il ' . date('d/m/Y', (int) strtotime((string) $x['consegna_stimata'])) . ' già passata: ' . self::nome($x),
+                'link' => 'richiesta_risorsa.php?c=' . urlencode((string) $x['codice']), 'giorni' => max(0, (int) $x['gg']),
+            ];
+        });
+    }
+
+    /** Le tue richieste di campioni pronte: da ritirare e chiudere. */
+    private function richiesteProntePerTe(string $email): array
+    {
+        if ($this->utenteId <= 0) {
+            return $this->gruppo('richieste_pronte', 'Campioni pronti da ritirare', 'fa-box-open', '#15803d', 0, [], static fn (array $x): array => []);
+        }
+        [$n, $r] = $this->richieste->prontePerUtente($this->utenteId, $this->limite);
+
+        return $this->gruppo('richieste_pronte', 'Campioni pronti da ritirare', 'fa-box-open', '#15803d', $n, $r, fn (array $x): array => [
+            'testo' => (string) $x['risorsa_nome'] . ' · ' . (string) $x['titolo'], 'dettaglio' => 'la richiesta è pronta: ritira i campioni e chiudi la richiesta dalla sua scheda',
+            'link' => 'richiesta_risorsa.php?c=' . urlencode((string) $x['codice']), 'giorni' => max(0, (int) $x['gg']),
+        ]);
+    }
+
+    /**
+     * Mezzi prenotati «dal… al…» la cui prenotazione è finita da più di 2 ore (e da meno di 30 giorni) senza che sia stata segnata la riconsegna. A chi ha prenotato:
+     * una riga per prenotazione, col collegamento alla scheda dove si segna la riconsegna. Ai referenti del mezzo (persona o ufficio; chi gestisce l'area lo vede dal
+     * pannello): UNA riga per mezzo, con quante prenotazioni aspettano e la più vecchia, che porta alla sua scheda. Chi è sia l'uno sia l'altro per lo stesso mezzo
+     * vede solo le proprie.
+     */
+    private function mezziDaRiconsegnare(string $email): array
+    {
+        $uid = $this->utenteId > 0 ? $this->utenteId : null;
+        $ref = $email !== '' ? $email : null;
+        $adesso = $this->orologio->adesso()->getTimestamp();
+        $giorni = static fn (array $x): int => max(0, intdiv($adesso - (int) strtotime((string) $x['fine']), 86400));
+        $righe = [];
+        $perMezzo = [];
+        if ($uid !== null || $ref !== null) {
+            foreach ($this->mezzi->daRiconsegnare($uid, $ref) as $x) {
+                if ($uid !== null && (int) $x['utente_id'] === $uid) {
+                    $righe[] = [
+                        'testo' => (string) $x['risorsa_nome'] . ' · da riconsegnare', 'dettaglio' => 'finita il ' . date('d/m/Y H:i', (int) strtotime((string) $x['fine'])) . ': segna la riconsegna e i km',
+                        'link' => 'prenotazione_mezzo.php?c=' . urlencode((string) $x['codice']), 'giorni' => $giorni($x), 'mezzo' => (int) $x['risorsa_id'],
+                    ];
+                } else {
+                    $perMezzo[(int) $x['risorsa_id']][] = $x;
+                }
+            }
+        }
+        $propri = array_column($righe, 'mezzo');
+        foreach ($perMezzo as $rid => $lista) {
+            if (in_array($rid, $propri, true)) {
+                continue;
+            }
+            $prima = $lista[0];   // la più vecchia: la lista è per fine crescente
+            $n = count($lista);
+            $righe[] = [
+                'testo' => (string) $prima['risorsa_nome'] . ' · ' . ($n === 1 ? 'una prenotazione senza riconsegna' : $n . ' prenotazioni senza riconsegna'),
+                'dettaglio' => 'la più vecchia è di ' . self::nome($prima) . ', finita il ' . date('d/m/Y H:i', (int) strtotime((string) $prima['fine'])),
+                'link' => 'prenotazione_mezzo.php?c=' . urlencode((string) $prima['codice']), 'giorni' => $giorni($prima), 'mezzo' => $rid,
+            ];
+        }
+        usort($righe, static fn (array $a, array $b): int => $b['giorni'] <=> $a['giorni']);
+        $n = count($righe);
+        $righe = array_map(static fn (array $r): array => array_diff_key($r, ['mezzo' => 1]), array_slice($righe, 0, $this->limite));
+
+        return $this->gruppo('mezzi_da_riconsegnare', 'Mezzi da riconsegnare', 'fa-car-side', '#b45309', $n, $righe, static fn (array $x): array => $x);
     }
 
     /** Le tue pratiche (moduli online) per cui l'ufficio ha chiesto un'integrazione: lo studente deve rispondere. */

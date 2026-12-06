@@ -53,7 +53,7 @@ prova(email_prenotazione_risorsa($conn, $pl, 'promemoria') && !email_prenotazion
 prova(periodo_calendario_risorse('settimana', $lun) === [$lun, date('Y-m-d', strtotime("$lun +6 days"))] && periodo_calendario_risorse('mese', '2026-02-10') === ['2026-02-01', '2026-02-28'], "periodo_calendario_risorse()");
 $cal = prenotazioni_calendario_risorse($conn, [9701, 9702], $lun, $lun);
 prova(count($cal[9701]) === 3 - 1 + 0 || isset($cal[9701]), "prenotazioni_calendario_risorse(): per risorsa");
-$html = html_calendario_risorse($conn, [risorsa($conn, 9701)], ['vista' => 'giorno', 'data' => $lun, 'uid' => 9701, 'gestore' => false,
+$html = html_calendario_risorse($conn, [risorsa($conn, 9701)], ['vista' => 'giorno', 'data' => $lun, 'uid' => 9701, 'vede_nomi' => static fn (array $r): bool => false,
     'url' => fn(array $c) => 'x.php?' . http_build_query($c), 'url_risorsa' => fn(int $id, string $g) => "r.php?id=$id&g=$g"]);
 prova(str_contains($html, 'cal-ris-giorno') && str_contains($html, 'Aula prova 97') && str_contains($html, '40 posti') && str_contains(css_calendario_risorse(), '.cal-ris-giorno'), "html_calendario_risorse() e css_calendario_risorse()");
 $st = statistiche_risorse($conn, 9790, $lun, date('Y-m-d', strtotime("$lun +6 days")));

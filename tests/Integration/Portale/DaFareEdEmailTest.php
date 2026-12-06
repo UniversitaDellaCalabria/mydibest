@@ -29,13 +29,13 @@ final class DaFareEdEmailTest extends DatabaseDiProva
 
     /** Tabelle con lo schema vero (colonne aggiunte comprese). */
     private const REALI = ['pratiche', 'pratiche_conferme', 'pratiche_firme', 'didattica_moduli', 'tutorato_incarichi', 'tutorato_registro', 'tutorato_docenti', 'risorse', 'risorse_responsabili', 'prenotazioni_risorse',
-                           'didattica_sedute', 'didattica_consigli_persone', 'uffici_persone', 'riepilogo_persone', 'valutazioni_fsl', 'partecipanti_prenotazione', 'progetti_dettagli', 'risorse_scadenze', 'convenzioni_tesi', 'operatori_sostituzioni', 'tutorato_bandi'];
+                           'didattica_sedute', 'didattica_consigli_persone', 'uffici_persone', 'riepilogo_persone', 'valutazioni_fsl', 'partecipanti_prenotazione', 'progetti_dettagli', 'risorse_scadenze', 'convenzioni_tesi', 'operatori_sostituzioni', 'tutorato_bandi', 'risorse_uffici', 'richieste_risorse'];
 
     protected function tabelle(): array
     {
         return [
             ...$this->tabelleUffici(),
-            'pagine_eventi' => 'CREATE TABLE pagine_eventi (id INT PRIMARY KEY, titolo VARCHAR(150) DEFAULT \'\')',
+            'pagine_eventi' => 'CREATE TABLE pagine_eventi (id INT PRIMARY KEY, titolo VARCHAR(150) DEFAULT \'\', colore_primario VARCHAR(20) DEFAULT \'\')',
             'eventi' => 'CREATE TABLE eventi (id INT AUTO_INCREMENT PRIMARY KEY, pagina_id INT, titolo VARCHAR(150) DEFAULT \'\', tipo VARCHAR(20) DEFAULT \'evento\', archiviato TINYINT DEFAULT 0)',
             'turni' => 'CREATE TABLE turni (id INT AUTO_INCREMENT PRIMARY KEY, evento_id INT, data_turno DATE NULL, orario_inizio TIME NULL, orario_fine TIME NULL)',
             'prenotazioni' => 'CREATE TABLE prenotazioni (id INT AUTO_INCREMENT PRIMARY KEY, turno_id INT, stato VARCHAR(30) NULL DEFAULT \'confermata\', codice_prenotazione VARCHAR(40) DEFAULT \'\', nome VARCHAR(100) NULL,
@@ -436,5 +436,157 @@ final class DaFareEdEmailTest extends DatabaseDiProva
         $this->assertTrue($rep->appartieneA($conEmail, 7, 'anna@x.it'), 'con l\'email verificata sì');
         $this->assertNotNull($rep->offertaPerRiquadro($conEmail, 7, 'anna@x.it'));
         $this->assertTrue($rep->appartieneA($conEmail, 0, '') === false);
+    }
+
+    // ───────────────────────────── Richieste di campioni ai laboratori (R4b) ─────────────────────────────
+
+    private function richiestaLab(string $codice, string $stato, ?string $consegna, int $utente, int $ris, string $titolo = 'Acque di falda'): void
+    {
+        $this->db->esegui(
+            "INSERT INTO richieste_risorse (risorsa_id, utente_id, nome, cognome, email, codice, titolo, numero_campioni, stato, consegna_stimata, creata_il, aggiornata_il)
+             VALUES (?, ?, 'Maria', 'Richiedente', 'maria@x.it', ?, ?, 4, ?, ?, NOW() - INTERVAL 3 DAY, NOW() - INTERVAL 3 DAY)",
+            [$ris, $utente, $codice, $titolo, $stato, $consegna]
+        );
+    }
+
+    public function testIlReferenteVedeLeRichiesteDaPrendereInCaricoEQuelleInRitardoMaNonLeAltre(): void
+    {
+        $lab = $this->db->inserisci("INSERT INTO risorse (nome, tipo, modalita) VALUES ('Microscopio', 'laboratorio', 'richiesta')");
+        $altro = $this->db->inserisci("INSERT INTO risorse (nome, tipo, modalita) VALUES ('Laser', 'laboratorio', 'richiesta')");
+        $this->db->esegui("INSERT INTO risorse_responsabili (risorsa_id, persona_id, email, puo_approvare) VALUES (?, 'p9', 'rita@x.it', 0)", [$lab]);
+        $this->richiestaLab('RQ-DF000001', 'inviata', null, 7, $lab, 'Nuova da prendere');
+        $this->richiestaLab('RQ-DF000002', 'presa_in_carico', '2026-10-10', 7, $lab, 'In ritardo');          // oggi è il 14/10/2026
+        $this->richiestaLab('RQ-DF000003', 'in_lavorazione', '2026-10-20', 7, $lab, 'Nei tempi');
+        $this->richiestaLab('RQ-DF000004', 'pronta', '2026-10-01', 7, $lab, 'Pronta');
+        $this->richiestaLab('RQ-DF000005', 'chiusa', '2026-10-01', 7, $lab, 'Chiusa');
+        $this->richiestaLab('RQ-DF000006', 'inviata', null, 7, $altro, 'Di un altro laboratorio');
+
+        $g = $this->gruppi('rita@x.it');
+
+        $this->assertArrayHasKey('richieste_da_gestire', $g);
+        $this->assertSame(2, $g['richieste_da_gestire']['n'], 'quella da prendere in carico e quella con la consegna passata');
+        $testo = implode('|', array_column($g['richieste_da_gestire']['righe'], 'testo'));
+        $this->assertStringContainsString('Nuova da prendere', $testo);
+        $this->assertStringContainsString('In ritardo', $testo);
+        $this->assertStringNotContainsString('Nei tempi', $testo);
+        $this->assertStringNotContainsString('Pronta', $testo);
+        $this->assertStringNotContainsString('Chiusa', $testo);
+        $this->assertStringNotContainsString('altro laboratorio', $testo, 'non è referente di quel laboratorio');
+        $links = array_column($g['richieste_da_gestire']['righe'], 'link');
+        $this->assertContains('richiesta_risorsa.php?c=RQ-DF000001', $links);
+        $this->assertStringContainsString('già passata', implode('|', array_column($g['richieste_da_gestire']['righe'], 'dettaglio')));
+        $this->assertArrayNotHasKey('richieste_pronte', $g, 'quella è di chi ha chiesto');
+        $this->assertSame([], $this->gruppi('estraneo@x.it'));
+    }
+
+    public function testIlReferenteDiUnUfficioVedeLeRichiesteDelLaboratorioDellUfficio(): void
+    {
+        $lab = $this->db->inserisci("INSERT INTO risorse (nome, tipo, modalita) VALUES ('Microscopio', 'laboratorio', 'richiesta')");
+        $this->db->esegui("INSERT INTO uffici (id, nome) VALUES (3, 'Servizio laboratori')");
+        $this->db->esegui("INSERT INTO uffici_persone (email, nominativo, ufficio_id) VALUES ('ufficio@x.it', 'Anna Ufficio', 3)");
+        $this->db->esegui('INSERT INTO risorse_uffici (risorsa_id, ufficio_id) VALUES (?, 3)', [$lab]);
+        $this->richiestaLab('RQ-DF000001', 'inviata', null, 7, $lab);
+
+        $this->assertSame(1, $this->gruppi('ufficio@x.it')['richieste_da_gestire']['n']);
+    }
+
+    public function testChiHaChiestoVedeLeRichiestePronteEBastaLAccountSenzaEmailVerificata(): void
+    {
+        $lab = $this->db->inserisci("INSERT INTO risorse (nome, tipo, modalita) VALUES ('Microscopio', 'laboratorio', 'richiesta')");
+        $this->richiestaLab('RQ-DF000001', 'pronta', '2026-10-12', 7, $lab, 'Campioni pronti');
+        $this->richiestaLab('RQ-DF000002', 'inviata', null, 7, $lab, 'Ancora da prendere');
+        $this->richiestaLab('RQ-DF000003', 'pronta', '2026-10-12', 8, $lab, 'Di un\'altra persona');
+
+        foreach ($this->tre('maria@x.it') as $utente) {
+            $g = array_column($this->dafare()->gruppi($utente), null, 'chiave');
+            $this->assertArrayHasKey('richieste_pronte', $g, 'riconosciuta dall\'account: vale anche con un\'email non verificata');
+            $this->assertSame(1, $g['richieste_pronte']['n']);
+            $this->assertSame('richiesta_risorsa.php?c=RQ-DF000001', $g['richieste_pronte']['righe'][0]['link']);
+            $this->assertStringContainsString('Campioni pronti', $g['richieste_pronte']['righe'][0]['testo']);
+            $this->assertArrayNotHasKey('richieste_da_gestire', $g, 'chi chiede non gestisce');
+        }
+        $altra = array_column($this->dafare()->gruppi(['id' => 8, 'email' => 'altra@x.it', 'email_personalizzata' => 0]), null, 'chiave');
+        $this->assertSame(1, $altra['richieste_pronte']['n']);
+        $this->assertStringContainsString('altra persona', $altra['richieste_pronte']['righe'][0]['testo']);
+    }
+
+    public function testLeRichiesteDeiLaboratoriNonCompaionoQuandoNonCeNeSono(): void
+    {
+        $this->assertSame([], $this->gruppi('rita@x.it'));
+    }
+
+    // ───────────────────────────── Mezzi da riconsegnare (R5a) ─────────────────────────────
+
+    private function mezzo(string $nome = 'Doblò'): int
+    {
+        $this->db->esegui("INSERT IGNORE INTO pagine_eventi (id, titolo) VALUES (1, 'Area')");
+
+        return $this->db->inserisci("INSERT INTO risorse (nome, tipo, modalita, pagina_id) VALUES (?, 'veicolo', 'periodo', 1)", [$nome]);
+    }
+
+    /** Una prenotazione confermata di un mezzo che doveva tornare «$fineSql» (un'espressione SQL, perché l'elenco guarda l'ora vera del database). */
+    private function giro(int $mezzo, string $codice, int $utente, string $email, string $fineSql, ?string $riconsegnata = null, string $stato = 'confermata'): void
+    {
+        $this->db->esegui(
+            "INSERT INTO prenotazioni_risorse (risorsa_id, utente_id, nome, cognome, email, inizio, fine, motivo, stato, codice, riconsegnata_il)
+             VALUES (?, ?, 'Ugo', 'Autista', ?, $fineSql - INTERVAL 2 DAY, $fineSql, 'm', ?, ?, ?)",
+            [$mezzo, $utente, $email, $stato, $codice, $riconsegnata]
+        );
+    }
+
+    public function testChiHaPrenotatoUnMezzoEnonLHaRiconsegnatoLoVedeConIlLinkAllaScheda(): void
+    {
+        $dob = $this->mezzo();
+        $this->giro($dob, 'RS-DF000001', 7, 'maria@x.it', 'NOW() - INTERVAL 5 HOUR');                                           // sì
+        $this->giro($dob, 'RS-DF000002', 7, 'maria@x.it', 'NOW() - INTERVAL 1 HOUR');                                           // finita da poco: no
+        $this->giro($dob, 'RS-DF000003', 7, 'maria@x.it', 'NOW() - INTERVAL 6 HOUR', '2026-10-14 07:00:00');                     // già riconsegnata: no
+        $this->giro($dob, 'RS-DF000004', 7, 'maria@x.it', 'NOW() - INTERVAL 6 HOUR', null, 'annullata');                         // annullata: no
+        $this->giro($dob, 'RS-DF000005', 8, 'altra@x.it', 'NOW() - INTERVAL 6 HOUR');                                            // di un'altra persona: no
+
+        foreach ($this->tre('maria@x.it') as $utente) {
+            $g = array_column($this->dafare()->gruppi($utente), null, 'chiave');
+            $this->assertArrayHasKey('mezzi_da_riconsegnare', $g, 'riconosciuta dall\'account: vale anche con un\'email non verificata');
+            $this->assertSame(1, $g['mezzi_da_riconsegnare']['n']);
+            $this->assertSame('prenotazione_mezzo.php?c=RS-DF000001', $g['mezzi_da_riconsegnare']['righe'][0]['link']);
+            $this->assertStringContainsString('Doblò', $g['mezzi_da_riconsegnare']['righe'][0]['testo']);
+            $this->assertStringContainsString('da riconsegnare', $g['mezzi_da_riconsegnare']['righe'][0]['testo']);
+            $this->assertSame('Mezzi da riconsegnare', $g['mezzi_da_riconsegnare']['titolo']);
+        }
+        $altra = array_column($this->dafare()->gruppi(['id' => 8, 'email' => 'altra@x.it', 'email_personalizzata' => 0]), null, 'chiave');
+        $this->assertSame('prenotazione_mezzo.php?c=RS-DF000005', $altra['mezzi_da_riconsegnare']['righe'][0]['link']);
+        $this->assertSame([], $this->gruppi('estraneo@x.it'));
+    }
+
+    public function testIlReferenteVedeUnaRigaPerMezzoConIlNumeroEdIlTitolareLaSuaPrenotazione(): void
+    {
+        $dob = $this->mezzo();
+        $panda = $this->mezzo('Panda');
+        $this->db->esegui("INSERT INTO risorse_responsabili (risorsa_id, persona_id, email, puo_approvare) VALUES (?, 'p9', 'rita@x.it', 0)", [$dob]);
+        $this->db->esegui("INSERT INTO risorse_responsabili (risorsa_id, persona_id, email, puo_approvare) VALUES (?, 'p9', 'rita@x.it', 0)", [$panda]);
+        $this->db->esegui("INSERT INTO risorse_responsabili (risorsa_id, persona_id, email, puo_approvare) VALUES (?, 'p9', 'maria@x.it', 0)", [$dob]);
+        $this->giro($dob, 'RS-DF000011', 7, 'maria@x.it', 'NOW() - INTERVAL 3 DAY');     // la più vecchia del Doblò
+        $this->giro($dob, 'RS-DF000012', 8, 'altra@x.it', 'NOW() - INTERVAL 5 HOUR');
+        $this->giro($panda, 'RS-DF000013', 8, 'altra@x.it', 'NOW() - INTERVAL 5 HOUR');
+
+        $g = $this->gruppi('rita@x.it');   // referente senza prenotazioni sue: una riga per mezzo
+        $this->assertSame(2, $g['mezzi_da_riconsegnare']['n']);
+        $testo = implode('|', array_column($g['mezzi_da_riconsegnare']['righe'], 'testo'));
+        $this->assertStringContainsString('Doblò · 2 prenotazioni senza riconsegna', $testo);
+        $this->assertStringContainsString('Panda · una prenotazione senza riconsegna', $testo);
+        $this->assertContains('prenotazione_mezzo.php?c=RS-DF000011', array_column($g['mezzi_da_riconsegnare']['righe'], 'link'), 'il link va alla più vecchia');
+
+        // Maria è anche referente del Doblò: per il suo mezzo vale la riga della sua prenotazione, non una seconda
+        $maria = array_column($this->dafare()->gruppi(['id' => 7, 'email' => 'maria@x.it', 'email_personalizzata' => 0]), null, 'chiave');
+        $righe = $maria['mezzi_da_riconsegnare']['righe'];
+        $this->assertCount(1, $righe, 'nessun doppione per lo stesso mezzo');
+        $this->assertStringContainsString('da riconsegnare', $righe[0]['testo']);
+        $this->assertSame('prenotazione_mezzo.php?c=RS-DF000011', $righe[0]['link']);
+    }
+
+    public function testIMezziDaRiconsegnareNonCompaionoQuandoNonCeNeSono(): void
+    {
+        $dob = $this->mezzo();
+        $this->giro($dob, 'RS-DF000021', 7, 'maria@x.it', 'NOW() - INTERVAL 40 DAY');   // troppo vecchia: non si rincorre più
+        $this->assertArrayNotHasKey('mezzi_da_riconsegnare', $this->gruppi('maria@x.it'));
     }
 }

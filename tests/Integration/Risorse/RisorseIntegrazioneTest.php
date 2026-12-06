@@ -51,7 +51,7 @@ final class RisorseIntegrazioneTest extends DatabaseDiProva
             'risorse_contatori_movimenti' => "CREATE TABLE risorse_contatori_movimenti (id INT AUTO_INCREMENT PRIMARY KEY, contatore_id INT NOT NULL, quantita INT NOT NULL DEFAULT 0, nota VARCHAR(255) DEFAULT '', autore VARCHAR(150) DEFAULT '', creato_il DATETIME DEFAULT CURRENT_TIMESTAMP)",
             'risorse_diario' => "CREATE TABLE risorse_diario (id INT AUTO_INCREMENT PRIMARY KEY, risorsa_id INT NOT NULL, prenotazione_id INT NOT NULL, data DATE NULL, conducente VARCHAR(200) DEFAULT '', km_iniziali INT NULL, km_finali INT NULL, km_percorsi INT NULL, litri DECIMAL(8,2) NULL, valori_json MEDIUMTEXT NULL, compilato_da VARCHAR(200) DEFAULT '', compilato_il DATETIME DEFAULT CURRENT_TIMESTAMP, modificato_il DATETIME NULL, verificato_da VARCHAR(200) DEFAULT '', verificato_il DATETIME NULL, UNIQUE KEY uq (prenotazione_id))",
             'risorse_scadenze' => "CREATE TABLE risorse_scadenze (id INT AUTO_INCREMENT PRIMARY KEY, risorsa_id INT NOT NULL, nome VARCHAR(100) NOT NULL DEFAULT '', scade_il DATE NOT NULL, preavviso_giorni SMALLINT NOT NULL DEFAULT 30, note VARCHAR(255) DEFAULT '', avviso_il DATETIME NULL, avviso_scaduta_il DATETIME NULL)",
-            'risorse_chiusure' => "CREATE TABLE risorse_chiusure (id INT AUTO_INCREMENT PRIMARY KEY, pagina_id INT NOT NULL, risorsa_id INT NULL, dal DATE NOT NULL, al DATE NOT NULL, motivo VARCHAR(255) DEFAULT '')",
+            'risorse_chiusure' => "CREATE TABLE risorse_chiusure (id INT AUTO_INCREMENT PRIMARY KEY, pagina_id INT NOT NULL, risorsa_id INT NULL, dal DATE NOT NULL, al DATE NOT NULL, motivo VARCHAR(255) DEFAULT '', dalle TIME NULL, alle TIME NULL, creata_da VARCHAR(200) NOT NULL DEFAULT '')",
             'prenotazioni_risorse' => "CREATE TABLE prenotazioni_risorse (id INT AUTO_INCREMENT PRIMARY KEY, risorsa_id INT NOT NULL, utente_id INT NULL, nome VARCHAR(100) DEFAULT '', cognome VARCHAR(100) DEFAULT '',
                 email VARCHAR(255) DEFAULT '', inizio DATETIME NOT NULL, fine DATETIME NOT NULL, motivo VARCHAR(500) DEFAULT '', stato VARCHAR(20) NOT NULL DEFAULT 'confermata', serie VARCHAR(12) NULL,
                 codice VARCHAR(20) NOT NULL, nota_gestore VARCHAR(500) DEFAULT '', promemoria_inviato TINYINT NOT NULL DEFAULT 0, creata_il DATETIME DEFAULT CURRENT_TIMESTAMP, turno_id INT NULL, risposte_json MEDIUMTEXT NULL, co_conducenti_json TEXT NULL, diario_promemoria_il DATETIME NULL, UNIQUE KEY uq (codice))",
@@ -63,6 +63,7 @@ final class RisorseIntegrazioneTest extends DatabaseDiProva
     protected function setUp(): void
     {
         parent::setUp();
+        $this->allineaColonne();   // le colonne aggiunte dal portale (modalita, ritirata_il, riconsegnata_il…) non restano indietro rispetto alle tabelle scritte qui a mano
         $this->repo = new RisorsaRepository($this->db);
         $this->mailer = new MailerFinto();
         $this->notifiche = new NotificheRisorse($this->repo, new ServizioUtenti(new UtenteRepository($this->db)), new \App\Email\InvioEmail($this->mailer, new \App\Email\ModelliEmail($this->db)), new Sito(sys_get_temp_dir(), 'https://portale.test/eventi'), new ResponsabileRisorsaRepository($this->db), new ContatoreRisorsaRepository($this->db));
@@ -272,7 +273,7 @@ final class RisorseIntegrazioneTest extends DatabaseDiProva
             (?, 4, 'Dario', 'Docente', '2026-10-12 11:00:00', '2026-10-12 12:00:00', 'Riunione', 'da_approvare', 'B')", [$id, $id]);
         $vista = new Calendario($this->repo, new OrologioFisso('2026-10-05 08:00:00'));
         $url = static fn (array $c): string => 'cal.php?' . http_build_query($c);
-        $opz = ['vista' => 'giorno', 'data' => '2026-10-12', 'uid' => 3, 'gestore' => false, 'url' => $url, 'url_risorsa' => static fn (int $i, string $g): string => "aula.php?risorsa=$i&dal=$g"];
+        $opz = ['vista' => 'giorno', 'data' => '2026-10-12', 'uid' => 3, 'url' => $url, 'url_risorsa' => static fn (int $i, string $g): string => "aula.php?risorsa=$i&dal=$g"];
         $ris = $this->db->righe('SELECT * FROM risorse');
 
         $g = $vista->html($ris, $opz);
@@ -286,7 +287,7 @@ final class RisorseIntegrazioneTest extends DatabaseDiProva
         self::assertStringContainsString('data-href="aula.php?risorsa=' . $id . '&amp;dal=2026-10-12"', $g);
         self::assertStringContainsString('border-left:5px solid #3366CC', $g);
 
-        $gest = $vista->html($ris, ['gestore' => true, 'uid' => 0] + $opz);
+        $gest = $vista->html($ris, ['vede_nomi' => static fn (array $r): bool => true, 'uid' => 0] + $opz);   // chi gestisce la risorsa: PermessiRisorsa::vedeNomi
         self::assertStringContainsString('STUDENTE STELLA', $gest);
         self::assertStringContainsString('Riunione', $gest);
         self::assertStringNotContainsString('Mie prenotazioni', $gest, 'senza utente la legenda non ha «mie»');
@@ -375,7 +376,7 @@ final class RisorseIntegrazioneTest extends DatabaseDiProva
 
     public function testGestioneDelleRisorse(): void
     {
-        $g = new ServizioGestioneRisorse($this->repo);
+        $g = new ServizioGestioneRisorse($this->repo, $this->servizio);
         $v = ['nome' => 'Sportello Rossi', 'tipo' => 'sportello', 'descr' => 'Info', 'luogo' => 'Studio 1', 'capienza' => null, 'referente' => '', 'emails' => '', 'durata' => 15, 'max_slot' => 1,
             'anticipo' => 12, 'max_giorni' => 30, 'accesso' => 'tutti', 'appr' => 1, 'rip' => 0, 'motivo' => 1, 'attiva' => 1];
         $id = $g->salva(1, 0, $v, '#AABBCC', ['id' => 'm.rossi', 'email' => 'm.rossi@x.it'], 'Mario Rossi', [[1, '09:00:00', '10:00:00'], [3, '15:00:00', '16:00:00']]);

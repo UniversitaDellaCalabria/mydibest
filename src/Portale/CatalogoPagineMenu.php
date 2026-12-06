@@ -15,7 +15,7 @@ final class CatalogoPagineMenu
 {
     public const RADICE = 'Pagine del portale (da scegliere)';
 
-    /** Pagine per un gruppo di persone: indirizzo => 'direzione' (ufficio Direzione: Direttore e vice) | 'risorse' (responsabili di risorse). */
+    /** Pagine per un gruppo di persone: indirizzo => 'direzione' (ufficio Direzione: Direttore e vice) | 'risorse' (chi gestisce risorse: referenti e gestori delle aree). */
     private const RISERVATE = ['cruscotto_direttore.php' => 'direzione', 'direttore_assente.php' => 'direzione', 'risorse_responsabile.php' => 'risorse'];
 
     public function __construct(private MenuRepository $menu, private FonteAree $aree, private ?UfficiRepository $uffici = null)
@@ -66,7 +66,7 @@ final class CatalogoPagineMenu
         $c['Studenti'][] = ['Notizie in RSS (per chi segue il sito con un lettore di feed)', 'comunicazioni_feed.php'];
         // Modulistica amministrativa e procedure online del personale (la richiesta di pubblicazione stava in «Area riservata»): le mette nel menu l'amministratore da Menu
         $c['Amministrazione'] = [['Modulistica amministrativa', 'modulistica_amministrativa.php'], ['Richiesta di pubblicazione di un’iniziativa', 'richiesta_pubblicazione.php']];
-        $c['Area riservata'] = [['Area personale', 'area_personale.php'], ['Il mio calendario', 'calendario.php'], ['I miei eventi, attestati e sondaggi', 'miei_eventi.php'], ['Il mio tutorato', 'il_mio_tutorato.php'], ['Le mie conversazioni di assistenza', 'assistenza_storico.php'], ['Ufficio pagamenti del tutorato', 'pagamenti_tutorato.php'], ['Il mio profilo', 'profilo.php'], ['I miei dati', 'i_miei_dati.php'], ['La mia disponibilità per tesi e tirocini (docenti)', 'la_mia_disponibilita.php'], ['Le mie risorse (responsabili di aule e mezzi)', 'risorse_responsabile.php'],
+        $c['Area riservata'] = [['Area personale', 'area_personale.php'], ['Il mio calendario', 'calendario.php'], ['I miei eventi, attestati e sondaggi', 'miei_eventi.php'], ['Il mio tutorato', 'il_mio_tutorato.php'], ['Le mie conversazioni di assistenza', 'assistenza_storico.php'], ['Ufficio pagamenti del tutorato', 'pagamenti_tutorato.php'], ['Il mio profilo', 'profilo.php'], ['I miei dati', 'i_miei_dati.php'], ['La mia disponibilità per tesi e tirocini (docenti)', 'la_mia_disponibilita.php'], ['Le mie risorse (chi gestisce aule, laboratori e mezzi)', 'risorse_responsabile.php'],
             ['Cruscotto del Direttore', 'cruscotto_direttore.php'], ['Direttore assente (Direttore, vice e segreteria)', 'direttore_assente.php']];
         $c['Informazioni'] = [['Verifica un attestato', 'verifica_attestato.php'], ['Verbali dei consigli (con password)', 'verbali.php'], ['Informativa sulla privacy', 'privacy.php'], ['Crediti', 'crediti.php']];
 
@@ -113,7 +113,7 @@ final class CatalogoPagineMenu
         'i_miei_dati.php' => 'Tutto ciò che il portale ha sulla persona, da vedere e scaricare (serve l’accesso).',
         'la_mia_disponibilita.php' => 'Il docente indica posti, corsi, temi e attività per tesi e tirocini (solo docenti).',
         'richiesta_pubblicazione.php' => 'Docenti e personale chiedono la pubblicazione di un evento sul sito e sui social, con una procedura a sette passi.',
-        'risorse_responsabile.php' => 'Le risorse di cui si è responsabili: prenotazioni, diario di bordo, scadenze.',
+        'risorse_responsabile.php' => 'Le risorse che si gestisce: richieste, indisponibilità, orari, prenotazioni, diario di bordo, scadenze.',
         'cruscotto_direttore.php' => 'Numeri e cose da decidere per il Direttore (solo Direttore e vice).',
         'direttore_assente.php' => 'Per segnalare l’assenza del Direttore e a chi passano le firme.',
         'verifica_attestato.php' => 'Si controlla l’autenticità di un attestato con il suo codice.',

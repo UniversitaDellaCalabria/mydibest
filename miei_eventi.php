@@ -191,6 +191,9 @@ function countdown_to($data_turno, $orario_inizio) {
 
 // Aule, laboratori e appuntamenti prenotati (aree Calendari e risorse)
 $mie_risorse = \App\Core\App::get(\App\Iscrizioni\AreaPersonaleRepository::class)->risorsePrenotate((int)$u_id);
+// «Le mie richieste» ai laboratori a campioni (le aperte per prime), nella stessa scheda: ognuna porta alla sua scheda (stato, stima, messaggi)
+$mie_richieste = \App\Core\App::get(\App\Risorse\ServizioRichieste::class)->leMie((int)$u_id);
+$n_ric_aperte = count(array_filter($mie_richieste, fn($q) => !\App\Risorse\StatiRichiesta::eFinale((string)$q['stato'])));
 
 $page_cfg['titolo'] = 'Eventi, attestati e sondaggi';
 require_once 'header.php';
@@ -276,7 +279,7 @@ echo ui_tema_script();
         </li>
         <li class="nav-item" role="presentation">
             <button class="nav-link rounded-pill fw-bold" id="pills-aule-tab" data-bs-toggle="pill" data-bs-target="#pills-aule" type="button" role="tab">
-                <i class="fa fa-door-open me-1"></i> Aule e appuntamenti (<?php echo count($mie_risorse); ?>)
+                <i class="fa fa-door-open me-1"></i> Aule e appuntamenti (<?php echo count($mie_risorse) + $n_ric_aperte; ?>)
             </button>
         </li>
     </ul>
@@ -783,9 +786,30 @@ echo ui_tema_script();
 
         <!-- TAB: AULE, LABORATORI E APPUNTAMENTI PRENOTATI -->
         <div class="tab-pane fade" id="pills-aule" role="tabpanel" tabindex="0">
-            <?php if (!$mie_risorse): ?>
+            <?php if (!$mie_risorse && !$mie_richieste): ?>
                 <?php echo ui_vuoto('fa-door-open', 'Nessuna prenotazione di aule o laboratori', 'Le prenotazioni di aule, laboratori e appuntamenti compaiono qui, con la possibilità di annullarle.', 'index.php', 'Vai al calendario delle risorse', '#0d9488'); ?>
             <?php else: ?>
+            <?php if ($mie_richieste): ?>
+            <div class="card border-0 shadow-sm ui-r-12 mb-3" id="mie-richieste"><div class="card-body">
+                <h2 class="h6 fw-bold mb-1"><i class="fa fa-flask me-1" aria-hidden="true"></i>Le mie richieste ai laboratori</h2>
+                <p class="small text-secondary mb-2">I campioni che hai chiesto di lavorare: aperte per prime. Apri una richiesta per vedere a che punto è, la consegna stimata e i messaggi del laboratorio.</p>
+                <ul class="list-unstyled mb-0 small">
+                <?php foreach ($mie_richieste as $q): $st_q = (string)$q['stato']; $col_q = colore_valido($q['colore_primario'] ?? '', '#0056B3'); ?>
+                    <li class="d-flex flex-wrap align-items-center gap-2 py-2 border-bottom" style="border-left: 4px solid <?php echo $col_q; ?>; padding-left: 10px;">
+                        <div>
+                            <strong><?php echo htmlspecialchars((string)$q['titolo']); ?></strong>
+                            <div><?php echo htmlspecialchars((string)$q['risorsa_nome']); ?> · <a href="<?php echo htmlspecialchars((string)$q['area_slug']); ?>.php?risorsa=<?php echo (int)$q['risorsa_id']; ?>" class="text-decoration-none"><?php echo htmlspecialchars((string)$q['area_titolo']); ?></a></div>
+                            <div class="text-secondary"><?php echo htmlspecialchars((string)$q['codice']); ?> · inviata il <?php echo date('d/m/Y', (int)strtotime((string)$q['creata_il'])); ?><?php echo (int)$q['numero_campioni'] > 0 ? ' · ' . (int)$q['numero_campioni'] . ((int)$q['numero_campioni'] === 1 ? ' campione' : ' campioni') : ''; ?></div>
+                        </div>
+                        <span class="badge <?php echo htmlspecialchars(\App\Risorse\StatiRichiesta::classeBadge($st_q)); ?>"><?php echo htmlspecialchars(\App\Risorse\StatiRichiesta::etichetta($st_q)); ?></span>
+                        <?php if (!empty($q['consegna_stimata']) && !\App\Risorse\StatiRichiesta::eFinale($st_q)): ?><span class="text-secondary"><i class="fa fa-calendar-check me-1" aria-hidden="true"></i>consegna stimata <?php echo date('d/m/Y', (int)strtotime((string)$q['consegna_stimata'])); ?></span><?php endif; ?>
+                        <a href="richiesta_risorsa.php?c=<?php echo urlencode((string)$q['codice']); ?>" class="btn btn-outline-primary btn-sm ms-auto">Apri<span class="visually-hidden"> la richiesta <?php echo htmlspecialchars((string)$q['codice']); ?></span></a>
+                    </li>
+                <?php endforeach; ?>
+                </ul>
+            </div></div>
+            <?php endif; ?>
+            <?php if ($mie_risorse): ?>
             <div class="card border-0 shadow-sm ui-r-12"><div class="card-body">
                 <ul class="list-unstyled mb-0 small">
                 <?php foreach ($mie_risorse as $mr): $col_mr = colore_valido($mr['colore_primario'] ?? '', '#0056B3'); ?>
@@ -796,15 +820,19 @@ echo ui_tema_script();
                             <?php if ($mr['motivo'] !== ''): ?><div class="text-secondary"><?php echo htmlspecialchars($mr['motivo']); ?></div><?php endif; ?>
                         </div>
                         <?php if ($mr['stato'] === 'da_approvare'): ?><span class="badge bg-warning text-dark">In attesa di approvazione</span><?php endif; ?>
+                        <?php $mezzo_mr = ($mr['risorsa_modalita'] ?? 'orario') === 'periodo'; $da_ric_mr = $mezzo_mr && $mr['stato'] === 'confermata' && empty($mr['riconsegnata_il']) && strtotime($mr['fine']) < time() - 2 * 3600; ?>
+                        <?php if ($da_ric_mr): ?><span class="badge bg-danger">Da riconsegnare</span><?php elseif ($mezzo_mr && !empty($mr['ritirata_il']) && empty($mr['riconsegnata_il'])): ?><span class="badge bg-success">In corso</span><?php endif; ?>
                         <span class="ms-auto d-flex gap-2 align-items-center">
+                            <?php if ($mezzo_mr && $mr['stato'] === 'confermata'): ?><a href="prenotazione_mezzo.php?c=<?php echo urlencode($mr['codice']); ?>" class="btn btn-outline-primary btn-sm fw-bold"><i class="fa fa-key me-1" aria-hidden="true"></i>Ritiro e riconsegna</a><?php endif; ?>
                             <a href="risorsa_ics.php?code=<?php echo urlencode($mr['codice']); ?>" class="btn btn-outline-secondary btn-sm" title="Aggiungi al calendario"><i class="fa fa-calendar-plus" aria-hidden="true"></i><span class="visually-hidden">Aggiungi al calendario</span></a>
-                            <form method="POST" action="miei_eventi.php" class="m-0"><?php csrf_field(); ?>
-                                <button type="submit" name="annulla_pren_risorsa" value="<?php echo (int)$mr['id']; ?>" class="btn btn-outline-danger btn-sm fw-bold" data-conferma="Annullare la prenotazione?">Annulla</button></form>
+                            <?php if (!$mezzo_mr || strtotime($mr['inizio']) > time()): ?><form method="POST" action="miei_eventi.php" class="m-0"><?php csrf_field(); ?>
+                                <button type="submit" name="annulla_pren_risorsa" value="<?php echo (int)$mr['id']; ?>" class="btn btn-outline-danger btn-sm fw-bold" data-conferma="Annullare la prenotazione?">Annulla</button></form><?php endif; ?>
                         </span>
                     </li>
                 <?php endforeach; ?>
                 </ul>
             </div></div>
+            <?php endif; ?>
             <?php endif; ?>
         </div>
 
@@ -837,15 +865,21 @@ function apriFinestraAnnulla(btn) {
     document.getElementById('modAnnullaBtn').href = btn.dataset.href;
     new bootstrap.Modal(document.getElementById('modConfermaAnnulla')).show();
 }
-// Auto-scroll alla tab storico se si ritorna dopo un'azione
-(function(){
+// Apre la scheda giusta se l'indirizzo ha un'àncora (#storico, #aule, #mie-richieste…). Gira a pagina caricata: Bootstrap si carica nel piè di pagina, DOPO questo script,
+// e prima di allora «bootstrap» non esiste (era «bootstrap is not defined» e i collegamenti a #aule e #mie-richieste non aprivano la scheda).
+document.addEventListener('DOMContentLoaded', function () {
     var hash = window.location.hash;
-    var tabMap = { '#storico': 'pills-passate-tab', '#sondaggi': 'pills-sondaggi-tab', '#aule': 'pills-aule-tab', '#programma-fsl': 'pills-fsl-tab' };
-    if (tabMap[hash]) {
+    var tabMap = { '#storico': 'pills-passate-tab', '#sondaggi': 'pills-sondaggi-tab', '#aule': 'pills-aule-tab', '#mie-richieste': 'pills-aule-tab', '#programma-fsl': 'pills-fsl-tab' };
+    if (tabMap[hash] && window.bootstrap) {
         var t = document.getElementById(tabMap[hash]);
-        if (t) { bootstrap.Tab.getOrCreateInstance(t).show(); }
+        if (t) {
+            bootstrap.Tab.getOrCreateInstance(t).show();
+            // la sezione dentro la scheda (per esempio #mie-richieste) si raggiunge dopo che la scheda è aperta
+            var dentro = hash !== '#' + tabMap[hash].replace('-tab', '') ? document.getElementById(hash.substring(1)) : null;
+            if (dentro) { setTimeout(function () { dentro.scrollIntoView(); }, 50); }
+        }
     }
-})();
+});
 </script>
 
 <?php if ($modale_richiesta !== '') { while (ob_get_level()) ob_end_clean(); header('Content-Type: text/html; charset=utf-8'); header('Cache-Control: no-store'); echo $modali_differite[$modale_richiesta] ?? ''; exit; } ?>

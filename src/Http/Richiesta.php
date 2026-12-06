@@ -63,10 +63,11 @@ final class Richiesta
      * @param array<string, mixed>  $query
      * @param array<string, mixed>  $post
      * @param array<string, string> $cookie
+     * @param array<string, mixed>  $file   come $_FILES (un file solo: name, tmp_name, error, size; più file: name[], tmp_name[]…)
      */
-    public static function finta(string $metodo, string $percorso, array $query = [], array $post = [], string $cartella = '', array $cookie = []): self
+    public static function finta(string $metodo, string $percorso, array $query = [], array $post = [], string $cartella = '', array $cookie = [], array $file = []): self
     {
-        return new self(strtoupper($metodo), $percorso, $query, $post, [], [], rtrim($cartella, '/'), $cookie);
+        return new self(strtoupper($metodo), $percorso, $query, $post, $file, [], rtrim($cartella, '/'), $cookie);
     }
 
     /** GET, POST, HEAD… sempre in maiuscolo. */

@@ -85,7 +85,7 @@ final class CatalogoRiquadri
                 'profili' => [Profili::DOCENTE, Profili::AMMINISTRATORE], 'ordine' => 82],
             'ricevimento' => ['tipo' => self::SPECIALE, 'titolo' => 'Il mio ricevimento', 'descrizione' => 'Giorni, orari, assenze e appuntamenti in programma', 'icona' => 'fa-user-clock', 'colore' => '#7c3aed',
                 'profili' => [Profili::DOCENTE, Profili::PERSONALE, Profili::AMMINISTRATORE], 'ordine' => 80],
-            'risorse_responsabile' => ['tipo' => self::SPECIALE, 'forma' => self::ICONA, 'titolo' => 'Le mie risorse', 'descrizione' => 'Per i responsabili di aule e laboratori: richieste da approvare e prenotazioni in arrivo', 'icona' => 'fa-user-shield', 'colore' => '#0f766e',
+            'risorse_responsabile' => ['tipo' => self::SPECIALE, 'forma' => self::ICONA, 'titolo' => 'Le mie risorse', 'descrizione' => 'Aule, laboratori e mezzi che gestisci: richieste, indisponibilità, orari', 'icona' => 'fa-user-shield', 'colore' => '#0f766e',
                 'profili' => [Profili::DOCENTE, Profili::PERSONALE, Profili::GESTORE, Profili::AMMINISTRATORE], 'ordine' => 85],
             'risorse_prenotate' => ['tipo' => self::SPECIALE, 'titolo' => 'Aule, laboratori e appuntamenti', 'descrizione' => 'Le risorse prenotate dalla persona, con l\'annullamento', 'icona' => 'fa-door-open', 'colore' => '#0056B3',
                 'profili' => self::TUTTI, 'ordine' => 90],

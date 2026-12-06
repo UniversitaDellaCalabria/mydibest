@@ -105,6 +105,7 @@ final class NotificheRisorse
                 'elenco' => "<ul>$righe</ul>",
                 'motivo' => $p['motivo'] !== '' ? '<p>Motivo: ' . $h($p['motivo']) . '</p>' : '',
                 'dettagli' => $this->dettagli($p),
+                'nota' => $tipo === 'annullata_gestore' && trim((string) ($p['nota_gestore'] ?? '')) !== '' ? '<p>Nota di chi gestisce la risorsa: <strong>' . $h($p['nota_gestore']) . '</strong></p>' : '',
                 'saltate' => $saltate ? '<p>Non prenotate perché non disponibili: ' . $h(implode(', ', array_map(static fn ($d, $m): string => date('d/m/Y', (int) strtotime((string) $d)) . " ($m)", array_keys($saltate), $saltate))) . '.</p>' : '',
                 'ics' => $ics,
             ],
@@ -170,7 +171,7 @@ final class NotificheRisorse
      */
     public function emailDiario(array $p): bool
     {
-        $link = $this->sito->urlBase() . '/diario_bordo.php?c=' . urlencode((string) $p['codice']);
+        $link = $this->sito->urlBase() . '/prenotazione_mezzo.php?c=' . urlencode((string) $p['codice']);
         $dest = array_filter([strtolower((string) ($p['email'] ?? ''))]);
         foreach (ServizioDiarioBordo::coConducenti($p) as $c) {
             $dest[] = (string) ($c['email'] ?? '');
@@ -182,6 +183,30 @@ final class NotificheRisorse
         }
 
         return $fatto;
+    }
+
+    /**
+     * «Hai riconsegnato il mezzo?»: un'email a chi ha prenotato un mezzo (risorsa a periodo) finito da più di 2 ore senza riconsegna (la manda il cron, una al
+     * giorno: PromemoriaPrenotazioni). Il collegamento porta alla scheda del mezzo dove si segnano ritiro e riconsegna. Ritorna true se l'email è partita.
+     *
+     * @param array<string, mixed> $p prenotazione con risorsa_nome e colore_primario
+     */
+    public function emailDaRiconsegnare(array $p): bool
+    {
+        $email = strtolower(trim((string) ($p['email'] ?? '')));
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            return false;
+        }
+
+        return $this->invio->invia(
+            $email,
+            'risorsa_da_riconsegnare',
+            ['nome' => trim($p['nome'] . ' ' . $p['cognome']), 'risorsa' => (string) $p['risorsa_nome'], 'quando' => Prenotazioni::quando($p)],
+            $this->sito->urlBase() . '/prenotazione_mezzo.php?c=' . urlencode((string) $p['codice']),
+            [],
+            '',
+            Colori::valido($p['colore_primario'] ?? '')
+        );
     }
 
     /**

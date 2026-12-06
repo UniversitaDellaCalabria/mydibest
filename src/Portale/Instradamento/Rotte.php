@@ -49,6 +49,11 @@ final class Rotte
             new Rotta('stampa_ricevuta', PaginaStampaRicevuta::class, 'Ricevuta di prenotazione', 'stampa_ricevuta.php'),
             new Rotta('allegato_prenotazione', PaginaAllegatoPrenotazione::class, 'Allegato di una prenotazione', 'allegato_prenotazione.php'),
             new Rotta('i_miei_dati', \App\Portale\Pagine\PaginaIMieiDati::class, 'I miei dati', 'i_miei_dati.php'),
+            new Rotta('risorsa_gestisci', \App\Portale\Pagine\PaginaGestisciRisorsa::class, 'Gestisci la risorsa', 'risorsa_gestisci.php'),
+            new Rotta('richiesta_risorsa', \App\Portale\Pagine\PaginaRichiestaRisorsa::class, 'Richiesta a un laboratorio', 'richiesta_risorsa.php'),
+            new Rotta('prenotazione_mezzo', \App\Portale\Pagine\PaginaMezzo::class, 'Ritiro e riconsegna di un mezzo', 'prenotazione_mezzo.php'),
+            new Rotta('diario_bordo', \App\Portale\Pagine\PaginaDiarioBordo::class, 'Diario di bordo', 'diario_bordo.php'),
+            new Rotta('richiesta_allegato', \App\Portale\Pagine\PaginaAllegatoRichiestaRisorsa::class, 'Allegato di una richiesta', 'richiesta_allegato.php'),
         ];
     }
 }

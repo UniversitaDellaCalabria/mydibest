@@ -71,6 +71,28 @@ final class ServizioCampiRisorsa
     }
 
     /**
+     * I campi della risorsa come righe dell'editor (viste/pannello/_risorse_campi): etichetta, tipo, scelte in un testo solo, aiuto, obbl (1/0).
+     *
+     * @param array<string, mixed> $risorsa
+     * @return list<array<string, string|int>>
+     */
+    public function righeEditor(array $risorsa): array
+    {
+        $righe = [];
+        foreach ($this->campi($risorsa) as $c) {
+            $righe[] = ['etichetta' => (string) $c['etichetta'], 'tipo' => (string) $c['tipo'], 'opzioni' => implode(', ', (array) $c['opzioni']), 'aiuto' => (string) $c['aiuto'], 'obbl' => !empty($c['obbligatorio']) ? 1 : 0];
+        }
+
+        return $righe;
+    }
+
+    /** I tipi di campo ammessi come lista per la tendina dell'editor. @return list<array{chiave: string, nome: string}> */
+    public static function tipiEditor(): array
+    {
+        return array_map(static fn (string $k, string $n): array => ['chiave' => $k, 'nome' => $n], array_keys(self::TIPI), self::TIPI);
+    }
+
+    /**
      * Risposte lette dal modulo di prenotazione (POST campo_cN). Ritorna [json delle risposte o null, errori].
      *
      * @param list<array<string, mixed>> $campi

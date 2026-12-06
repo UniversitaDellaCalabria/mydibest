@@ -10,13 +10,12 @@ if (!$is_area_manager || tipo_area($page_cfg) !== 'calendario') {
 $repo_ris = \App\Core\App::per($conn)->get(\App\Risorse\RisorsaRepository::class);
 $torna = fn(string $qs = '') => vai_a("risorse.php?p_id=$filtro_p&r=" . time() . $qs); // &r=: con un'ancora la pagina deve ricaricarsi
 $h = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
-$ora_ok = fn($t) => preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', (string)$t) ? $t . ':00' : null;
 
-// ── Diario di bordo: esportazione Excel ──
+// ── Registro del mezzo (diario di bordo): esportazione in Excel, PDF o CSV. La tabella è la stessa di «Gestisci la risorsa» e di «Le mie risorse» (ServizioDiarioBordo::tabellaRegistro) ──
 if (isset($_GET['diario_xlsx']) && ($r_x = risorsa($conn, (int)$_GET['diario_xlsx'])) && (int)$r_x['pagina_id'] === (int)$filtro_p) {
     while (ob_get_level() > 0) ob_end_clean();
-    \App\Infrastructure\Documenti\FogliEsportabili::scaricaDa((string)($_GET['scarica'] ?? 'xlsx'), 'Diario di bordo · ' . $r_x['nome'], 'Diario_di_bordo_' . preg_replace('/[^A-Za-z0-9]+/', '_', (string)$r_x['nome']) . '_' . date('Ymd'),
-        fn() => \App\Core\App::per($conn)->get(\App\Risorse\ServizioDiarioBordo::class)->esporta($r_x));
+    \App\Core\App::per($conn)->get(\App\Risorse\ServizioDiarioBordo::class)->tabellaRegistro($r_x)
+        ->scarica((string)($_GET['scarica'] ?? 'xlsx'), 'Registro_' . preg_replace('/[^A-Za-z0-9]+/', '_', (string)$r_x['nome']) . '_' . date('Ymd'));
 }
 
 // ── Salvataggio della risorsa ──
@@ -24,43 +23,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['salva_risorsa'])) {
     csrf_verify($_POST['csrf_token'] ?? '');
     $id = (int)($_POST['risorsa_id'] ?? 0);
     if ($id && !($r_old = risorsa($conn, $id)) || ($id && (int)$r_old['pagina_id'] !== (int)$filtro_p)) { flash_set("Risorsa non trovata.", 'danger'); $torna(); exit; }
-    $nome = mb_substr(trim((string)($_POST['nome'] ?? '')), 0, 150);
-    if ($nome === '') { flash_set("Il nome è obbligatorio.", 'danger'); $torna($id ? "&modifica=$id" : '&nuova=1'); exit; }
-    $tipo = isset(TIPI_RISORSA[$_POST['tipo'] ?? '']) ? $_POST['tipo'] : 'aula';
-    $accesso = isset(ACCESSI_RISORSA[$_POST['accesso'] ?? '']) ? $_POST['accesso'] : 'tutti';
-    $descr = mb_substr(trim(strip_tags((string)($_POST['descrizione'] ?? ''))), 0, 3000);
-    $luogo = mb_substr(trim((string)($_POST['luogo'] ?? '')), 0, 255);
-    $capienza = ($_POST['capienza'] ?? '') !== '' ? max(0, (int)$_POST['capienza']) : null;
-    $referente = mb_substr(trim((string)($_POST['referente'] ?? '')), 0, 150);
-    $emails = implode(', ', array_filter(array_map('trim', preg_split('/[,;\s]+/', (string)($_POST['email_notifiche'] ?? ''))), fn($e) => filter_var($e, FILTER_VALIDATE_EMAIL)));
-    $durata = in_array((int)($_POST['durata_slot'] ?? 60), [10, 15, 20, 30, 45, 60, 90, 120, 180, 240], true) ? (int)$_POST['durata_slot'] : 60;
-    $max_slot = max(1, min(12, (int)($_POST['max_slot'] ?? 1)));
-    $anticipo = max(0, min(720, (int)($_POST['anticipo_ore'] ?? 0)));
-    $max_giorni = max(1, min(365, (int)($_POST['max_giorni'] ?? 60)));
-    $appr = isset($_POST['approvazione']) ? 1 : 0; $rip = isset($_POST['ripetizione']) ? 1 : 0;
-    $motivo = isset($_POST['chiede_motivo']) ? 1 : 0; $attiva = isset($_POST['attiva']) ? 1 : 0;
-    // Colore della riga nella vista a calendario (vuoto = grigio)
-    $colore_r = preg_match('/^#[0-9a-fA-F]{6}$/', (string)($_POST['colore'] ?? '')) && empty($_POST['colore_nessuno']) ? strtoupper($_POST['colore']) : null;
+    // La lettura e il controllo del modulo stanno in ServizioGestioneRisorse::datiDaModulo (le stesse regole di «Gestisci la risorsa»)
+    $mod = \App\Risorse\ServizioGestioneRisorse::datiDaModulo($_POST);
+    if ($mod['errore'] !== null) { flash_set($mod['errore'], 'danger'); $torna($id ? "&modifica=$id" : '&nuova=1'); exit; }
+    $nome = $mod['dati']['nome']; $avvisi = $mod['avvisi'];
     // Sportello di ricevimento di un docente dell'anagrafe: il docente ne gestisce orari e appuntamenti da ricevimento.php
     $pers_r = persona_ateneo($conn, (string)($_POST['persona_id'] ?? ''));
-    // Orari: fino a due fasce per giorno
-    $fasce = [];
-    $avvisi = [];
-    foreach (GIORNI_SETTIMANA as $g => $nome_g) {
-        foreach ([1, 2] as $f) {
-            $da = $ora_ok($_POST["dalle_{$g}_{$f}"] ?? ''); $a = $ora_ok($_POST["alle_{$g}_{$f}"] ?? '');
-            if (!$da && !$a) continue;
-            if (!$da || !$a || $a <= $da) { $avvisi[] = "$nome_g, fascia $f"; continue; }
-            $fasce[] = [$g, $da, $a];
-        }
-    }
-    $id = \App\Core\App::per($conn)->get(\App\Risorse\ServizioGestioneRisorse::class)->salva((int)$filtro_p, $id, [
-        'nome' => $nome, 'tipo' => $tipo, 'descr' => $descr, 'luogo' => $luogo, 'capienza' => $capienza, 'referente' => $referente, 'emails' => $emails,
-        'durata' => $durata, 'max_slot' => $max_slot, 'anticipo' => $anticipo, 'max_giorni' => $max_giorni, 'accesso' => $accesso,
-        'appr' => $appr, 'rip' => $rip, 'motivo' => $motivo, 'attiva' => $attiva,
-    ], $colore_r, $pers_r, $pers_r ? nome_persona($pers_r) : null, $fasce);
+    $id = \App\Core\App::per($conn)->get(\App\Risorse\ServizioGestioneRisorse::class)->salva((int)$filtro_p, $id, $mod['dati'], $mod['colore'], $pers_r, $pers_r ? nome_persona($pers_r) : null, $mod['fasce']);
+    // Come si prenota (a orario o a richiesta, per i laboratori a campioni): lo sceglie solo il pannello, mai «Gestisci la risorsa»
+    $repo_ris->impostaModalita($id, (string)($_POST['modalita'] ?? 'orario'));
     registra_log_audit($conn, "Risorsa salvata", ["Area" => $page_cfg['titolo'], "Risorsa" => $nome]);
-    flash_set("Risorsa \"" . $nome . "\" salvata." . ($avvisi ? " Orari ignorati perché incompleti o al contrario: " . implode('; ', $avvisi) . "." : ''), $avvisi ? 'warning' : 'success');
+    flash_set("Risorsa \"" . $nome . "\" salvata." . \App\Risorse\ServizioGestioneRisorse::testoAvvisiOrari($avvisi), $avvisi ? 'warning' : 'success');
     $torna(); exit;
 }
 
@@ -183,20 +156,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && array_intersect(array_keys($_POST),
     $torna("&modifica=$rid#contatori"); exit;
 }
 
-// ── Chiusure ──
+// ── Chiusure (a giorni interi o a ore): le regole stanno in ServizioGestioneRisorse, le stesse della pagina «Gestisci la risorsa» ──
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['aggiungi_chiusura'])) {
     csrf_verify($_POST['csrf_token'] ?? '');
-    $dal = (string)($_POST['dal'] ?? ''); $al = (string)($_POST['al'] ?? '') ?: $dal;
     $rid = (int)($_POST['risorsa_chiusura'] ?? 0);
     if ($rid && (!($rc = risorsa($conn, $rid)) || (int)$rc['pagina_id'] !== (int)$filtro_p)) $rid = 0;
-    $motivo = mb_substr(trim((string)($_POST['motivo'] ?? '')), 0, 255);
-    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $dal) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $al) || $al < $dal) {
-        flash_set("Date della chiusura non valide.", 'danger');
+    $esito_c = \App\Core\App::per($conn)->get(\App\Risorse\ServizioGestioneRisorse::class)->aggiungiChiusura(
+        (int)$filtro_p, $rid ?: null, (string)($_POST['dal'] ?? ''), (string)($_POST['al'] ?? ''), (string)($_POST['dalle'] ?? ''), (string)($_POST['alle'] ?? ''),
+        (string)($_POST['motivo'] ?? ''), trim(($utente_admin['nome'] ?? '') . ' ' . ($utente_admin['cognome'] ?? '')));
+    if ($esito_c['errore'] !== null) {
+        flash_set($esito_c['errore'], 'danger');
     } else {
-        $repo_ris->aggiungiChiusura((int)$filtro_p, $rid ?: null, $dal, $al, $motivo);
-        // Prenotazioni già presenti nei giorni chiusi: si segnalano (si annullano a mano, con l'avviso a chi ha prenotato)
-        $n_c = $repo_ris->prenotazioniNeiGiorni((int)$filtro_p, $rid ?: null, $dal, $al);
-        flash_set("Chiusura aggiunta." . ($n_c ? " Attenzione: in quei giorni ci sono $n_c prenotazioni: annullale da Prenotazioni per avvisare chi le ha fatte." : ''), $n_c ? 'warning' : 'success');
+        registra_log_audit($conn, "Risorsa: indisponibilità aggiunta", ["Area" => $page_cfg['titolo'], "Risorsa" => $rid ?: "tutta l'area", "Dal" => $_POST['dal'] ?? '', "Al" => ($_POST['al'] ?? '') ?: ($_POST['dal'] ?? ''), "Ore" => (($_POST['dalle'] ?? '') !== '' ? $_POST['dalle'] . '–' . $_POST['alle'] : 'giorno intero')]);
+        // Prenotazioni già presenti nei giorni (o nelle ore) chiusi: si segnalano (si annullano a mano, con l'avviso a chi ha prenotato)
+        $n_c = $esito_c['coperte'];
+        flash_set("Chiusura aggiunta." . ($n_c ? " Attenzione: in quel periodo ci sono $n_c prenotazioni: annullale da Prenotazioni per avvisare chi le ha fatte." : ''), $n_c ? 'warning' : 'success');
     }
     $torna('#chiusure'); exit;
 }
@@ -254,11 +228,18 @@ $url_pub = '../' . $page_cfg['slug'] . '.php';
 
         <h6 class="fw-bold mt-4 mb-2">Regole di prenotazione</h6>
         <div class="row g-3">
-            <div class="col-6 col-md-2"><label class="form-label small fw-bold" for="rDur">Durata slot</label>
+            <div class="col-12 col-md-8"><label class="form-label small fw-bold" for="rMod">Come si prenota</label>
+                <select class="form-select" id="rMod" name="modalita">
+                    <option value="orario"<?php echo !in_array($f['modalita'] ?? 'orario', ['richiesta', 'periodo'], true) ? ' selected' : ''; ?>>A orario: chi prenota sceglie uno slot nel calendario</option>
+                    <option value="richiesta"<?php echo ($f['modalita'] ?? 'orario') === 'richiesta' ? ' selected' : ''; ?>>A richiesta (laboratorio a campioni): chi ha bisogno invia una richiesta e il laboratorio indica quando consegna</option>
+                    <option value="periodo"<?php echo ($f['modalita'] ?? 'orario') === 'periodo' ? ' selected' : ''; ?>>Dal… al… (auto e mezzi): chi prenota sceglie giorno e ora di inizio e di fine, anche su più giorni, e segna ritiro e riconsegna</option>
+                </select>
+                <div class="form-text">Con «a richiesta» gli slot, la durata e il preavviso non servono: restano solo chi può chiedere e i campi del modulo. Con «dal… al…» si sceglie un inizio e una fine (a passi della durata dello slot) e gli orari sono facoltativi: senza orari il mezzo si prende e si riporta a qualunque ora; niente ripetizione né lista d'attesa. Lo cambia solo chi gestisce l'area; il referente lo vede ma non lo modifica.</div></div>
+            <div class="col-6 col-md-2" data-solo-orario><label class="form-label small fw-bold" for="rDur">Durata slot</label>
                 <select class="form-select" id="rDur" name="durata_slot"><?php foreach ([10, 15, 20, 30, 45, 60, 90, 120, 180, 240] as $m): ?><option value="<?php echo $m; ?>"<?php echo (int)$f['durata_slot'] === $m ? ' selected' : ''; ?>><?php echo $m < 60 ? "$m min" : ($m / 60) . ' or' . ($m === 60 ? 'a' : 'e'); ?></option><?php endforeach; ?></select></div>
-            <div class="col-6 col-md-2"><label class="form-label small fw-bold" for="rMax">Slot per prenotazione</label><input type="number" min="1" max="12" class="form-control" id="rMax" name="max_slot" value="<?php echo (int)$f['max_slot']; ?>"></div>
-            <div class="col-6 col-md-2"><label class="form-label small fw-bold" for="rAnt">Preavviso (ore)</label><input type="number" min="0" max="720" class="form-control" id="rAnt" name="anticipo_ore" value="<?php echo (int)$f['anticipo_ore']; ?>"></div>
-            <div class="col-6 col-md-2"><label class="form-label small fw-bold" for="rGg">Fino a (giorni)</label><input type="number" min="1" max="365" class="form-control" id="rGg" name="max_giorni" value="<?php echo (int)$f['max_giorni']; ?>"></div>
+            <div class="col-6 col-md-2" data-solo-orario data-non-periodo><label class="form-label small fw-bold" for="rMax">Slot per prenotazione</label><input type="number" min="1" max="12" class="form-control" id="rMax" name="max_slot" value="<?php echo (int)$f['max_slot']; ?>"></div>
+            <div class="col-6 col-md-2" data-solo-orario><label class="form-label small fw-bold" for="rAnt">Preavviso (ore)</label><input type="number" min="0" max="720" class="form-control" id="rAnt" name="anticipo_ore" value="<?php echo (int)$f['anticipo_ore']; ?>"></div>
+            <div class="col-6 col-md-2" data-solo-orario><label class="form-label small fw-bold" for="rGg">Fino a (giorni)</label><input type="number" min="1" max="365" class="form-control" id="rGg" name="max_giorni" value="<?php echo (int)$f['max_giorni']; ?>"></div>
             <div class="col-md-4"><label class="form-label small fw-bold" for="rAcc">Chi può prenotare</label>
                 <select class="form-select" id="rAcc" name="accesso"><?php foreach (ACCESSI_RISORSA as $k => $n): ?><option value="<?php echo $k; ?>"<?php echo $f['accesso'] === $k ? ' selected' : ''; ?>><?php echo $h($n); ?></option><?php endforeach; ?></select>
                 <div class="form-text">I gestori dell'area possono sempre prenotare.</div></div>
@@ -270,23 +251,26 @@ $url_pub = '../' . $page_cfg['slug'] . '.php';
             </div>
         </div>
 
-        <h6 class="fw-bold mt-4 mb-1">Orari settimanali</h6>
-        <p class="small text-secondary mb-2">Fino a due fasce al giorno (es. mattina e pomeriggio); giorno vuoto = chiuso. Le fasce sono divise in slot della durata scelta.</p>
-        <div class="table-responsive">
-            <table class="table table-sm align-middle mb-0 ui-maxw-640">
-                <thead class="small table-light"><tr><th>Giorno</th><th>Dalle</th><th>Alle</th><th>Dalle</th><th>Alle</th></tr></thead>
-                <tbody>
-                <?php foreach (GIORNI_SETTIMANA as $g => $nome_g): $fasce = $orari_f[$g] ?? []; ?>
-                    <tr><th class="small fw-bold"><?php echo $nome_g; ?></th>
-                    <?php foreach ([1, 2] as $fx): $fa = $fasce[$fx - 1] ?? ['', '']; ?>
-                        <td><input type="time" class="form-control form-control-sm" name="dalle_<?php echo $g . '_' . $fx; ?>" value="<?php echo $h(substr((string)$fa[0], 0, 5)); ?>" aria-label="<?php echo $nome_g; ?>, fascia <?php echo $fx; ?>, dalle"></td>
-                        <td><input type="time" class="form-control form-control-sm" name="alle_<?php echo $g . '_' . $fx; ?>" value="<?php echo $h(substr((string)$fa[1], 0, 5)); ?>" aria-label="<?php echo $nome_g; ?>, fascia <?php echo $fx; ?>, alle"></td>
-                    <?php endforeach; ?></tr>
-                <?php endforeach; ?>
-                </tbody>
-            </table>
+        <div data-solo-orario>
+            <h6 class="fw-bold mt-4 mb-1">Orari settimanali</h6>
+            <p class="small text-secondary mb-2">Fino a due fasce al giorno (es. mattina e pomeriggio); giorno vuoto = chiuso. Le fasce sono divise in slot della durata scelta.</p>
+            <?php echo \App\Http\Vista::rendi('pannello/_risorse_orari', ['righe' => \App\Risorse\ServizioGestioneRisorse::righeOrari($orari_f)]); ?>
         </div>
     </div>
+    <?php // Con «a richiesta» durata, slot, preavviso, giorni e orari non servono: si nascondono (restano nel modulo, quindi i valori salvati non cambiano); con «dal… al…» non serve solo «slot per prenotazione» ?>
+    <script nonce="<?php echo csp_nonce(); ?>">
+    (function () {
+        var scelta = document.getElementById('rMod');
+        if (!scelta) return;
+        function applica() {
+            var surichiesta = scelta.value === 'richiesta';
+            var aperiodo = scelta.value === 'periodo';
+            document.querySelectorAll('[data-solo-orario]').forEach(function (e) { e.classList.toggle('d-none', surichiesta || (aperiodo && e.hasAttribute('data-non-periodo'))); });
+        }
+        scelta.addEventListener('change', applica);
+        applica();
+    })();
+    </script>
     <div class="card-footer bg-white d-flex gap-2">
         <button type="submit" name="salva_risorsa" value="1" class="btn btn-primary fw-bold"><i class="fa fa-save me-1" aria-hidden="true"></i>Salva</button>
         <?php if ($risorse): ?><a href="risorse.php?p_id=<?php echo $filtro_p; ?>" class="btn btn-outline-secondary">Annulla</a><?php endif; ?>
@@ -341,39 +325,14 @@ $url_pub = '../' . $page_cfg['slug'] . '.php';
 <?php
     $campi_svc = \App\Core\App::per($conn)->get(\App\Risorse\ServizioCampiRisorsa::class);
     $cont_svc = \App\Core\App::per($conn)->get(\App\Risorse\ServizioContatoriRisorse::class);
-    $campi_m = \App\Didattica\CampiModulo::da((string)($modifica['campi_json'] ?? ''));
     $contatori_m = $cont_svc->elenco((int)$modifica['id'], false);
     $con_campi_r = array_values(array_filter($risorse, fn($x) => (int)$x['id'] !== (int)$modifica['id']));
 ?>
 <div class="card border-0 shadow-sm mb-4 ui-bsx-4-viola" id="campi"><div class="card-body">
     <h6 class="fw-bold mb-1"><i class="fa fa-list-check me-1 ui-c-viola" aria-hidden="true"></i>Campi della prenotazione</h6>
     <p class="small text-secondary mb-3">Le domande in più che chi prenota deve compilare (es. «Tipo di analisi», «Gruppo di ricerca», «Dichiaro di aver letto il regolamento»). Le risposte arrivano al responsabile, nell'email e nell'export.</p>
-    <form method="POST" id="fCampiRis"><?php csrf_field(); ?><input type="hidden" name="risorsa_id" value="<?php echo (int)$modifica['id']; ?>">
-        <div id="rcCampi">
-            <?php foreach ($campi_m ?: [] as $c): ?>
-            <div class="row g-2 align-items-center mb-2 rc-campo">
-                <div class="col-md-3"><input type="text" class="form-control form-control-sm" name="c_etichetta[]" value="<?php echo $h($c['etichetta']); ?>" placeholder="Domanda" aria-label="Domanda"></div>
-                <div class="col-md-2"><select class="form-select form-select-sm" name="c_tipo[]" aria-label="Tipo"><?php foreach (\App\Risorse\ServizioCampiRisorsa::TIPI as $k => $n): ?><option value="<?php echo $k; ?>"<?php echo $c['tipo'] === $k ? ' selected' : ''; ?>><?php echo $h($n); ?></option><?php endforeach; ?></select></div>
-                <div class="col-md-3"><input type="text" class="form-control form-control-sm" name="c_opzioni[]" value="<?php echo $h(implode(', ', (array)$c['opzioni'])); ?>" placeholder="Scelte separate da virgola" aria-label="Scelte"></div>
-                <div class="col-md-2"><input type="text" class="form-control form-control-sm" name="c_aiuto[]" value="<?php echo $h($c['aiuto']); ?>" placeholder="Aiuto (facoltativo)" aria-label="Aiuto"></div>
-                <div class="col-md-2 d-flex gap-2 align-items-center"><input type="hidden" name="c_obbl[]" value="<?php echo !empty($c['obbligatorio']) ? '1' : '0'; ?>"><label class="form-check small m-0 text-nowrap"><input class="form-check-input rc-obbl" type="checkbox"<?php echo !empty($c['obbligatorio']) ? ' checked' : ''; ?>> obbligatorio</label>
-                    <button type="button" class="btn btn-sm btn-outline-danger rc-togli" aria-label="Togli il campo"><i class="fa fa-times" aria-hidden="true"></i></button></div>
-            </div>
-            <?php endforeach; ?>
-        </div>
-        <template id="rcModello"><div class="row g-2 align-items-center mb-2 rc-campo">
-            <div class="col-md-3"><input type="text" class="form-control form-control-sm" name="c_etichetta[]" placeholder="Domanda" aria-label="Domanda"></div>
-            <div class="col-md-2"><select class="form-select form-select-sm" name="c_tipo[]" aria-label="Tipo"><?php foreach (\App\Risorse\ServizioCampiRisorsa::TIPI as $k => $n): ?><option value="<?php echo $k; ?>"><?php echo $h($n); ?></option><?php endforeach; ?></select></div>
-            <div class="col-md-3"><input type="text" class="form-control form-control-sm" name="c_opzioni[]" placeholder="Scelte separate da virgola" aria-label="Scelte"></div>
-            <div class="col-md-2"><input type="text" class="form-control form-control-sm" name="c_aiuto[]" placeholder="Aiuto (facoltativo)" aria-label="Aiuto"></div>
-            <div class="col-md-2 d-flex gap-2 align-items-center"><input type="hidden" name="c_obbl[]" value="0"><label class="form-check small m-0 text-nowrap"><input class="form-check-input rc-obbl" type="checkbox"> obbligatorio</label>
-                <button type="button" class="btn btn-sm btn-outline-danger rc-togli" aria-label="Togli il campo"><i class="fa fa-times" aria-hidden="true"></i></button></div>
-        </div></template>
-        <div class="d-flex flex-wrap gap-2 align-items-center">
-            <button type="button" class="btn btn-sm btn-outline-secondary fw-bold" id="rcAggiungi"><i class="fa fa-plus me-1" aria-hidden="true"></i>Aggiungi un campo</button>
-            <button type="submit" name="salva_campi_risorsa" value="1" class="btn btn-sm btn-primary fw-bold"><i class="fa fa-save me-1" aria-hidden="true"></i>Salva i campi</button>
-        </div>
-    </form>
+    <?php echo \App\Http\Vista::rendi('pannello/_risorse_campi', ['campi' => $campi_svc->righeEditor($modifica), 'tipi' => \App\Risorse\ServizioCampiRisorsa::tipiEditor(), 'campoCsrf' => (new \App\Auth\Csrf(new \App\Auth\SessioneNativa()))->campo(),
+        'nascosti' => [['nome' => 'risorsa_id', 'valore' => (string)(int)$modifica['id']]], 'azione' => '', 'pulsanteNome' => 'salva_campi_risorsa', 'pulsanteValore' => '1']); ?>
     <?php if ($con_campi_r): ?>
     <form method="POST" class="d-flex flex-wrap gap-2 align-items-center mt-3"><?php csrf_field(); ?><input type="hidden" name="risorsa_id" value="<?php echo (int)$modifica['id']; ?>">
         <label class="small fw-bold m-0" for="rcDa">Copia i campi da</label>
@@ -381,14 +340,6 @@ $url_pub = '../' . $page_cfg['slug'] . '.php';
         <button type="submit" name="copia_campi_risorsa" value="1" class="btn btn-sm btn-outline-secondary" data-confirm="Sostituire i campi di questa risorsa con quelli dell'altra?">Copia</button>
     </form>
     <?php endif; ?>
-    <script nonce="<?php echo csp_nonce(); ?>">
-    (function () {
-        var box = document.getElementById('rcCampi');
-        document.getElementById('rcAggiungi').addEventListener('click', function () { var n = document.getElementById('rcModello').content.cloneNode(true); box.appendChild(n); box.lastElementChild.querySelector('input').focus(); });
-        box.addEventListener('click', function (e) { var b = e.target.closest('.rc-togli'); if (b) b.closest('.rc-campo').remove(); });
-        document.getElementById('fCampiRis').addEventListener('change', function (e) { if (e.target.classList.contains('rc-obbl')) e.target.closest('div').querySelector('input[type=hidden]').value = e.target.checked ? '1' : '0'; });
-    })();
-    </script>
 </div></div>
 
 <div class="card border-0 shadow-sm mb-4 ui-bsx-4-ambra" id="contatori"><div class="card-body">
@@ -455,7 +406,7 @@ $url_pub = '../' . $page_cfg['slug'] . '.php';
 ?>
 <div class="card border-0 shadow-sm mb-4" id="diario" style="border-left:4px solid #0369a1 !important;"><div class="card-body">
     <h6 class="fw-bold mb-1"><i class="fa fa-book-open me-1" style="color:#0369a1;" aria-hidden="true"></i>Diario di bordo (auto e mezzi)</h6>
-    <p class="small text-secondary mb-3">Dopo ogni uso chi ha prenotato (o un altro conducente che indica, o il responsabile) compila il diario: partenza e arrivo, km, carburante, segnalazioni. I km iniziali si propongono dall'ultimo viaggio e non possono essere più bassi; i km percorsi si calcolano da soli. Un promemoria per email parte dopo la prenotazione.</p>
+    <p class="small text-secondary mb-3">Dopo ogni uso chi ha prenotato (o un altro conducente che indica, o il responsabile) scrive nella scheda del viaggio le <strong>tratte</strong>: data, chi guida, da dove a dove, km del contachilometri e carburante; i km percorsi si calcolano da soli. I km iniziali si propongono dall'ultima tratta del mezzo (se sono più bassi degli ultimi noti c'è un avviso, non un blocco). Un viaggio con almeno una tratta conta come compilato. Qui sotto si decidono gli <strong>altri campi del viaggio</strong> (per esempio le segnalazioni): quelli che oggi sono nelle tratte (data, conducente, luoghi, ore, km, litri) non si chiedono due volte. Un promemoria per email parte dopo la prenotazione.</p>
     <form method="POST" id="fDiarioRis"><?php csrf_field(); ?><input type="hidden" name="risorsa_id" value="<?php echo (int)$modifica['id']; ?>">
         <div class="d-flex flex-wrap gap-4 mb-3">
             <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="dgAtt" name="diario_attivo" value="1"<?php echo (int)$modifica['diario_attivo'] ? ' checked' : ''; ?>><label class="form-check-label" for="dgAtt">Diario di bordo attivo</label></div>
@@ -496,9 +447,9 @@ $url_pub = '../' . $page_cfg['slug'] . '.php';
     </form>
     <?php if ($reg_d): ?>
     <div class="border-top mt-3 pt-2 small">
-        <strong><?php echo (int)$reg_d['totali']['viaggi']; ?> viaggi · <?php echo (int)$reg_d['totali']['km']; ?> km · <?php echo number_format($reg_d['totali']['litri'], 1, ',', '.'); ?> litri</strong> nel diario.
+        <strong><?php echo (int)$reg_d['totali']['viaggi']; ?> viaggi · <?php echo (int)$reg_d['totali']['tratte']; ?> tratte · <?php echo (int)$reg_d['totali']['km']; ?> km · <?php echo number_format($reg_d['totali']['litri'], 1, ',', '.'); ?> litri</strong> nel registro del mezzo.
         <span class="ms-2 d-inline-block"><?php echo pn_scarica('risorse.php?p_id=' . (int)$filtro_p . '&diario_xlsx=' . (int)$modifica['id']); ?></span>
-        <span class="text-secondary ms-2">Il responsabile lo vede e lo verifica da «Le mie risorse».</span>
+        <span class="text-secondary ms-2">Il registro si guarda anche da «Gestisci la risorsa» (<a href="../risorsa_gestisci.php?id=<?php echo (int)$modifica['id']; ?>#registro">apri</a>); il diario di ogni viaggio lo verifica chi gestisce il mezzo dalla scheda del viaggio.</span>
     </div>
     <?php endif; ?>
     <script nonce="<?php echo csp_nonce(); ?>">
@@ -567,18 +518,20 @@ $url_pub = '../' . $page_cfg['slug'] . '.php';
                 </div>
                 <div class="small text-secondary mb-2"><?php echo $h(implode(' · ', array_filter([TIPI_RISORSA[$r['tipo']][0] ?? '', $r['luogo'], $r['capienza'] ? $r['capienza'] . ' posti' : '']))); ?></div>
                 <div class="small mb-2">
-                    Slot da <strong><?php echo (int)$r['durata_slot']; ?> min</strong>, fino a <?php echo (int)$r['max_slot']; ?> di seguito · <?php echo $h(ACCESSI_RISORSA[$r['accesso']] ?? ''); ?>
+                    <?php if (($r['modalita'] ?? 'orario') === 'periodo'): ?>Dal… al… (ritiro e riconsegna), orari a passi di <strong><?php echo (int)$r['durata_slot']; ?> min</strong>, fino a <?php echo (int)$r['max_giorni']; ?> giorni da oggi · <?php echo $h(ACCESSI_RISORSA[$r['accesso']] ?? ''); ?>
+                    <?php else: ?>Slot da <strong><?php echo (int)$r['durata_slot']; ?> min</strong>, fino a <?php echo (int)$r['max_slot']; ?> di seguito · <?php echo $h(ACCESSI_RISORSA[$r['accesso']] ?? ''); ?><?php endif; ?>
                     <?php if ((int)$r['approvazione']): ?> · <span class="text-warning-emphasis fw-bold">con approvazione</span><?php endif; ?>
                     <?php if ((int)$r['ripetizione']): ?> · ripetibile ogni settimana<?php endif; ?>
                 </div>
                 <div class="small text-secondary">
-                    <?php if (!$orari): ?><span class="text-danger">Nessun orario: non prenotabile.</span><?php endif; ?>
+                    <?php if (!$orari): ?><?php if (($r['modalita'] ?? 'orario') === 'periodo'): ?><span>Nessun orario: si prende e si riporta a qualunque ora.</span><?php elseif (($r['modalita'] ?? 'orario') === 'richiesta'): ?><span>Su richiesta: gli orari non servono.</span><?php else: ?><span class="text-danger">Nessun orario: non prenotabile.</span><?php endif; ?><?php endif; ?>
                     <?php foreach ($orari as $g => $fasce): ?><div><strong><?php echo mb_substr(GIORNI_SETTIMANA[$g], 0, 3); ?></strong> <?php echo $h(implode(', ', array_map(fn($x) => substr($x[0], 0, 5) . '–' . substr($x[1], 0, 5), $fasce))); ?></div><?php endforeach; ?>
                 </div>
             </div>
             <div class="card-footer bg-white d-flex justify-content-between align-items-center">
                 <a href="prenotazioni_risorse.php?p_id=<?php echo $filtro_p; ?>&amp;risorsa=<?php echo (int)$r['id']; ?>" class="small text-decoration-none"><strong><?php echo (int)$r['future']; ?></strong> prenotazioni future</a>
                 <div class="d-flex gap-1">
+                    <a href="../risorsa_gestisci.php?id=<?php echo (int)$r['id']; ?>" class="btn btn-sm btn-outline-success" title="Gestisci: indisponibilità" aria-label="Gestisci <?php echo $h($r['nome']); ?>"><i class="fa fa-sliders" aria-hidden="true"></i><span class="ms-1">Gestisci</span></a>
                     <a href="risorse.php?p_id=<?php echo $filtro_p; ?>&amp;modifica=<?php echo (int)$r['id']; ?>" class="btn btn-sm btn-outline-primary" title="Modifica" aria-label="Modifica <?php echo $h($r['nome']); ?>"><i class="fa fa-pen" aria-hidden="true"></i></a>
                     <form method="POST" class="m-0"><?php csrf_field(); ?>
                         <button type="submit" name="elimina_risorsa" value="<?php echo (int)$r['id']; ?>" class="btn btn-sm btn-outline-danger" title="Elimina" aria-label="Elimina <?php echo $h($r['nome']); ?>"
@@ -598,10 +551,13 @@ $url_pub = '../' . $page_cfg['slug'] . '.php';
             <?php csrf_field(); ?>
             <div class="col-6 col-md-2"><label class="form-label small fw-bold" for="chDal">Dal</label><input type="date" class="form-control form-control-sm" id="chDal" name="dal" required></div>
             <div class="col-6 col-md-2"><label class="form-label small fw-bold" for="chAl">Al</label><input type="date" class="form-control form-control-sm" id="chAl" name="al"></div>
-            <div class="col-md-3"><label class="form-label small fw-bold" for="chRis">Cosa</label>
+            <div class="col-6 col-md-2"><label class="form-label small fw-bold" for="chDalle">Dalle ore <span class="fw-normal text-muted">(facoltativa)</span></label><input type="time" class="form-control form-control-sm" id="chDalle" name="dalle"></div>
+            <div class="col-6 col-md-2"><label class="form-label small fw-bold" for="chAlle">Alle ore <span class="fw-normal text-muted">(facoltativa)</span></label><input type="time" class="form-control form-control-sm" id="chAlle" name="alle"></div>
+            <div class="col-md-4"><label class="form-label small fw-bold" for="chRis">Cosa</label>
                 <select class="form-select form-select-sm" id="chRis" name="risorsa_chiusura"><option value="0">Tutta l'area</option><?php foreach ($risorse as $r): ?><option value="<?php echo (int)$r['id']; ?>"><?php echo $h($r['nome']); ?></option><?php endforeach; ?></select></div>
-            <div class="col-md-3"><label class="form-label small fw-bold" for="chMot">Motivo</label><input type="text" class="form-control form-control-sm" id="chMot" name="motivo" maxlength="255" placeholder="es. Vacanze di Natale"></div>
+            <div class="col-md-6"><label class="form-label small fw-bold" for="chMot">Motivo</label><input type="text" class="form-control form-control-sm" id="chMot" name="motivo" maxlength="255" placeholder="es. Vacanze di Natale, manutenzione dello strumento"></div>
             <div class="col-md-2"><button type="submit" name="aggiungi_chiusura" value="1" class="btn btn-sm btn-outline-danger fw-bold w-100"><i class="fa fa-plus me-1" aria-hidden="true"></i>Aggiungi</button></div>
+            <div class="form-text">Senza le ore la risorsa è chiusa per i giorni interi; con le ore, di ogni giorno è chiusa solo da quell'ora a quell'ora (il resto resta prenotabile).</div>
         </form>
         <?php if (!$chiusure): ?>
             <p class="small text-muted mb-0">Nessuna chiusura in programma.</p>
@@ -610,7 +566,7 @@ $url_pub = '../' . $page_cfg['slug'] . '.php';
             <?php foreach ($chiusure as $c): ?>
                 <li class="list-group-item d-flex justify-content-between align-items-center px-0">
                     <span><strong><?php echo date('d/m/Y', strtotime($c['dal'])) . ($c['al'] !== $c['dal'] ? ' – ' . date('d/m/Y', strtotime($c['al'])) : ''); ?></strong>
-                        · <?php echo $c['risorsa_id'] ? $h($c['risorsa_nome']) : "Tutta l'area"; ?><?php echo $c['motivo'] !== '' ? ' · ' . $h($c['motivo']) : ''; ?></span>
+                        · <?php echo $c['risorsa_id'] ? $h($c['risorsa_nome']) : "Tutta l'area"; ?><?php echo !\App\Risorse\Chiusure::giornoIntero($c) ? ' · ' . $h(\App\Risorse\Chiusure::testoOre($c)) : ''; ?><?php echo $c['motivo'] !== '' ? ' · ' . $h($c['motivo']) : ''; ?><?php echo ($c['creata_da'] ?? '') !== '' ? ' <span class="text-secondary">(' . $h($c['creata_da']) . ')</span>' : ''; ?></span>
                     <form method="POST" class="m-0"><?php csrf_field(); ?><button type="submit" name="elimina_chiusura" value="<?php echo (int)$c['id']; ?>" class="btn btn-sm btn-link text-danger p-0" aria-label="Elimina la chiusura"><i class="fa fa-times" aria-hidden="true"></i></button></form>
                 </li>
             <?php endforeach; ?>

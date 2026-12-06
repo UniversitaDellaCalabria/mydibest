@@ -40,12 +40,79 @@ final class RisorsaRepository
         return $this->cacheOrari[$risorsaId];
     }
 
-    /** Motivo della chiusura della risorsa (o di tutta l'area) nel giorno, null se aperta; «Chiuso» se senza motivo. */
+    /**
+     * Gli orari con cui la risorsa si può prenotare davvero. Per un mezzo prenotato a periodo (modalita = 'periodo') senza nessuna fascia scritta vale tutto il
+     * giorno, ogni giorno (un'auto si prende e si riporta a qualunque ora); per tutte le altre sono gli orari scritti (orari()).
+     *
+     * @param array<string, mixed> $risorsa riga della risorsa (id e modalita)
+     * @return array<int, list<array{0: string, 1: string}>>
+     */
+    public function orariEffettivi(array $risorsa): array
+    {
+        $orari = $this->orari((int) $risorsa['id']);
+        if ($orari === [] && (string) ($risorsa['modalita'] ?? 'orario') === 'periodo') {
+            return array_fill_keys([1, 2, 3, 4, 5, 6, 7], [['00:00:00', '24:00:00']]);
+        }
+
+        return $orari;
+    }
+
+    /**
+     * Motivo della chiusura A GIORNO INTERO della risorsa (o di tutta l'area) nel giorno, null se il giorno non è chiuso per intero; «Chiuso» se senza motivo.
+     * Le indisponibilità a ore non chiudono il giorno: per quelle vedi chiusureDelGiorno() e chiusuraInIntervallo().
+     */
     public function chiusura(int $risorsaId, int $paginaId, string $data): ?string
     {
-        $x = $this->db->riga('SELECT motivo FROM risorse_chiusure WHERE (risorsa_id = ? OR (risorsa_id IS NULL AND pagina_id = ?)) AND ? BETWEEN dal AND al LIMIT 1', [$risorsaId, $paginaId, $data]);
+        $x = $this->db->riga('SELECT motivo FROM risorse_chiusure WHERE (risorsa_id = ? OR (risorsa_id IS NULL AND pagina_id = ?)) AND ? BETWEEN dal AND al AND (dalle IS NULL OR alle IS NULL) LIMIT 1', [$risorsaId, $paginaId, $data]);
 
         return $x ? ($x['motivo'] !== '' ? $x['motivo'] : 'Chiuso') : null;
+    }
+
+    /**
+     * Le indisponibilità (della risorsa o di tutta l'area) che toccano il giorno, a giorno intero e a ore, una sola query: le prime per prime.
+     * Si leggono con App\Risorse\Chiusure.
+     *
+     * @return list<array{dalle: ?string, alle: ?string, motivo: string}>
+     */
+    public function chiusureDelGiorno(int $risorsaId, int $paginaId, string $data): array
+    {
+        $out = [];
+        foreach ($this->db->righe(
+            'SELECT dalle, alle, motivo FROM risorse_chiusure WHERE (risorsa_id = ? OR (risorsa_id IS NULL AND pagina_id = ?)) AND ? BETWEEN dal AND al ORDER BY (dalle IS NULL OR alle IS NULL) DESC, dalle',
+            [$risorsaId, $paginaId, $data]
+        ) as $x) {
+            $out[] = ['dalle' => $x['dalle'] !== null ? (string) $x['dalle'] : null, 'alle' => $x['alle'] !== null ? (string) $x['alle'] : null, 'motivo' => (string) $x['motivo']];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Motivo dell'indisponibilità che tocca l'intervallo [$inizio, $fine) (Y-m-d H:i:s), giorno intero o ore; null se l'intervallo è libero.
+     * Un intervallo su più giorni si controlla un giorno alla volta.
+     */
+    public function chiusuraInIntervallo(int $risorsaId, int $paginaId, string $inizio, string $fine): ?string
+    {
+        $t0 = (int) strtotime($inizio);
+        $t1 = (int) strtotime($fine);
+        if ($t0 <= 0 || $t1 <= $t0) {
+            return null;
+        }
+        for ($g = (int) strtotime(date('Y-m-d', $t0)); $g < $t1; $g = (int) strtotime('+1 day', $g)) {
+            $data = date('Y-m-d', $g);
+            $motivo = Chiusure::motivoPerIntervallo($this->chiusureDelGiorno($risorsaId, $paginaId, $data), $data, max($t0, $g), min($t1, (int) strtotime('+1 day', $g)));
+            if ($motivo !== null) {
+                return $motivo;
+            }
+        }
+
+        return null;
+    }
+
+    /** @return array<string, string|null>|null l'indisponibilità per id */
+    public function chiusuraPerId(int $id): ?array
+    {
+        return Righe::riga($this->db->riga('SELECT c.*, r.nome AS risorsa_nome FROM risorse_chiusure c LEFT JOIN risorse r ON r.id = c.risorsa_id WHERE c.id = ?', [$id]));
     }
 
     /**
@@ -70,6 +137,51 @@ final class RisorsaRepository
     public function gestoriArea(int $paginaId): ?array
     {
         return Righe::riga($this->db->riga('SELECT gestore_utente_id, gestori_utenti_ids, permessi_gestori_json FROM pagine_eventi WHERE id = ?', [$paginaId]));
+    }
+
+    /** @return array<string, mixed>|null la riga completa dell'area (pagine_eventi): chi la gestisce e il suo tipo, per i permessi */
+    public function area(int $paginaId): ?array
+    {
+        return $this->db->riga('SELECT * FROM pagine_eventi WHERE id = ?', [$paginaId]);
+    }
+
+    /** @return list<array<string, mixed>> le aree (righe complete) che hanno almeno una risorsa */
+    public function areeConRisorse(): array
+    {
+        return $this->db->righe('SELECT p.* FROM pagine_eventi p WHERE EXISTS (SELECT 1 FROM risorse r WHERE r.pagina_id = p.id) ORDER BY p.titolo');
+    }
+
+    /**
+     * Le aree «Calendari e risorse» visibili al pubblico che hanno almeno una risorsa prenotabile: sono quelle del menu delle aree del calendario
+     * (si passa da laboratori ad aule ad auto senza tornare indietro). In ordine di titolo.
+     *
+     * @return list<array<string, mixed>> id, slug, titolo
+     */
+    public function areeCalendarioVisibili(): array
+    {
+        return $this->db->righe("SELECT p.id, p.slug, p.titolo FROM pagine_eventi p WHERE p.tipo_area = 'calendario' AND p.visibile = 1 AND EXISTS (SELECT 1 FROM risorse r WHERE r.pagina_id = p.id AND r.attiva = 1) ORDER BY p.titolo");
+    }
+
+    /**
+     * Risorse con il titolo dell'area e i conteggi delle prenotazioni in programma (da approvare e confermate), per «Le mie risorse».
+     * $ids null = tutte; altrimenti solo quelle indicate. In ordine di area e di risorsa.
+     *
+     * @param list<int>|null $ids
+     * @return list<array<string, string|null>>
+     */
+    public function conConteggi(?array $ids = null): array
+    {
+        if ($ids !== null && !$ids) {
+            return [];
+        }
+
+        return Righe::testo($this->db->righe(
+            "SELECT r.id, r.nome, r.tipo, r.luogo, r.pagina_id, r.attiva, r.diario_attivo, p.titolo AS area_titolo,
+                    (SELECT COUNT(*) FROM prenotazioni_risorse x WHERE x.risorsa_id = r.id AND x.stato = 'da_approvare' AND x.fine >= NOW()) AS da_approvare,
+                    (SELECT COUNT(*) FROM prenotazioni_risorse x WHERE x.risorsa_id = r.id AND x.stato = 'confermata' AND x.fine >= NOW()) AS future
+             FROM risorse r JOIN pagine_eventi p ON p.id = r.pagina_id"
+            . ($ids !== null ? ' WHERE r.id IN (' . implode(',', array_map('intval', $ids)) . ')' : '') . ' ORDER BY p.titolo, r.ordine, r.nome'
+        ));
     }
 
     /**
@@ -135,7 +247,7 @@ final class RisorsaRepository
         $campo = is_int($chiave) ? 'pr.id' : 'pr.codice';
 
         return $this->db->riga(
-            "SELECT pr.*, r.nome AS risorsa_nome, r.tipo AS risorsa_tipo, r.luogo, r.pagina_id, r.email_notifiche, r.approvazione, p.titolo AS area_titolo, p.colore_primario
+            "SELECT pr.*, r.nome AS risorsa_nome, r.tipo AS risorsa_tipo, r.luogo, r.pagina_id, r.email_notifiche, r.approvazione, p.titolo AS area_titolo, p.slug AS area_slug, p.colore_primario
              FROM prenotazioni_risorse pr JOIN risorse r ON r.id = pr.risorsa_id JOIN pagine_eventi p ON p.id = r.pagina_id WHERE $campo = ? LIMIT 1",
             [$chiave]
         );
@@ -250,6 +362,12 @@ final class RisorsaRepository
         $this->db->esegui('UPDATE risorse SET colore = ? WHERE id = ?', [$colore, $id]);
     }
 
+    /** Come si prenota la risorsa: 'orario' (a slot), 'richiesta' (laboratorio a campioni) o 'periodo' (un mezzo «dal… al…» su più giorni). Solo dal pannello. Un valore sconosciuto torna 'orario'. */
+    public function impostaModalita(int $id, string $modalita): void
+    {
+        $this->db->esegui('UPDATE risorse SET modalita = ? WHERE id = ?', [in_array($modalita, Costanti::MODALITA, true) ? $modalita : 'orario', $id]);
+    }
+
     public function impostaPersona(int $id, ?string $personaId): void
     {
         $this->db->esegui('UPDATE risorse SET persona_id = ? WHERE id = ?', [$personaId, $id]);
@@ -314,10 +432,18 @@ final class RisorsaRepository
         $this->db->esegui('DELETE FROM risorse WHERE id = ?', [$id]);
     }
 
-    /** Chiusura di una risorsa o, con $risorsaId null, di tutta l'area. */
-    public function aggiungiChiusura(int $paginaId, ?int $risorsaId, string $dal, string $al, string $motivo): void
+    /**
+     * Chiusura di una risorsa o, con $risorsaId null, di tutta l'area. Senza $dalle/$alle chiude i giorni interi; con le ore (HH:MM:SS), per ogni giorno
+     * da $dal a $al chiude solo da $dalle a $alle. $creataDa: nome di chi la inserisce (per l'elenco).
+     *
+     * @return int id della chiusura
+     */
+    public function aggiungiChiusura(int $paginaId, ?int $risorsaId, string $dal, string $al, string $motivo, ?string $dalle = null, ?string $alle = null, string $creataDa = ''): int
     {
-        $this->db->esegui('INSERT INTO risorse_chiusure (pagina_id, risorsa_id, dal, al, motivo) VALUES (?, ?, ?, ?, ?)', [$paginaId, $risorsaId, $dal, $al, $motivo]);
+        return $this->db->inserisci(
+            'INSERT INTO risorse_chiusure (pagina_id, risorsa_id, dal, al, motivo, dalle, alle, creata_da) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            [$paginaId, $risorsaId, $dal, $al, $motivo, $dalle, $alle, mb_substr($creataDa, 0, 200)]
+        );
     }
 
     public function eliminaChiusura(int $chiusuraId, int $paginaId): void
@@ -330,29 +456,94 @@ final class RisorsaRepository
         $this->db->esegui('DELETE FROM risorse_chiusure WHERE id = ? AND risorsa_id = ?', [$chiusuraId, $risorsaId]);
     }
 
-    /** Prenotazioni attive dell'area (o di una sola risorsa) che iniziano nei giorni chiusi. */
-    public function prenotazioniNeiGiorni(int $paginaId, ?int $risorsaId, string $dal, string $al): int
+    /**
+     * Quante prenotazioni attive dell'area (o di una sola risorsa) sono coperte da un'indisponibilità dal giorno «dal» al giorno «al»; con le ore ($dalle/$alle)
+     * solo quelle che si sovrappongono alle ore chiuse di almeno uno dei giorni. Vedi prenotazioniCoperte().
+     */
+    public function prenotazioniNeiGiorni(int $paginaId, ?int $risorsaId, string $dal, string $al, ?string $dalle = null, ?string $alle = null): int
     {
-        return (int) $this->db->valore(
-            "SELECT COUNT(*) n FROM prenotazioni_risorse pr JOIN risorse r ON r.id = pr.risorsa_id WHERE r.pagina_id = ?" . ($risorsaId ? ' AND r.id = ' . $risorsaId : '')
-            . " AND pr.stato IN ('confermata', 'da_approvare') AND DATE(pr.inizio) BETWEEN ? AND ?",
-            [$paginaId, $dal, $al]
+        return count($this->prenotazioniCoperte($paginaId, $risorsaId, $dal, $al, $dalle, $alle));
+    }
+
+    /**
+     * Le prenotazioni attive (confermate o da approvare) coperte da un'indisponibilità, nell'ordine di data, con la risorsa e chi ha prenotato.
+     * Una prenotazione è coperta se si SOVRAPPONE al periodo chiuso (`inizio < fine della chiusura AND fine > inizio della chiusura`), non solo se comincia
+     * dentro: una prenotazione di più giorni (un'auto presa il lunedì e riportata il venerdì) è coperta da una chiusura del mercoledì. Con le ore, per ogni
+     * giorno chiuso si controlla che la prenotazione tocchi quelle ore (Chiusure::tocca).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function prenotazioniCoperte(int $paginaId, ?int $risorsaId, string $dal, string $al, ?string $dalle = null, ?string $alle = null): array
+    {
+        $righe = $this->db->righe(
+            "SELECT pr.id, pr.risorsa_id, pr.codice, pr.stato, pr.inizio, pr.fine, pr.nome, pr.cognome, pr.email, pr.motivo, r.nome AS risorsa_nome
+             FROM prenotazioni_risorse pr JOIN risorse r ON r.id = pr.risorsa_id WHERE r.pagina_id = ?" . ($risorsaId ? ' AND r.id = ' . (int) $risorsaId : '')
+            . " AND pr.stato IN ('confermata', 'da_approvare') AND pr.inizio < DATE_ADD(?, INTERVAL 1 DAY) AND pr.fine > ?" . ' ORDER BY pr.inizio, r.nome',
+            [$paginaId, $al, $dal]
         );
+
+        return self::soloOreChiuse($righe, $dal, $al, $dalle, $alle);
     }
 
     /** Come prenotazioniNeiGiorni() per una sola risorsa, senza passare dall'area. */
-    public function prenotazioniDellaRisorsaNeiGiorni(int $risorsaId, string $dal, string $al): int
+    public function prenotazioniDellaRisorsaNeiGiorni(int $risorsaId, string $dal, string $al, ?string $dalle = null, ?string $alle = null): int
     {
-        return (int) $this->db->valore(
-            "SELECT COUNT(*) n FROM prenotazioni_risorse WHERE risorsa_id = ? AND stato IN ('confermata', 'da_approvare') AND DATE(inizio) BETWEEN ? AND ?",
-            [$risorsaId, $dal, $al]
+        $righe = $this->db->righe(
+            "SELECT pr.id, pr.inizio, pr.fine FROM prenotazioni_risorse pr WHERE pr.risorsa_id = ? AND pr.stato IN ('confermata', 'da_approvare') AND pr.inizio < DATE_ADD(?, INTERVAL 1 DAY) AND pr.fine > ?",
+            [$risorsaId, $al, $dal]
         );
+
+        return count(self::soloOreChiuse($righe, $dal, $al, $dalle, $alle));
+    }
+
+    /**
+     * Tiene delle prenotazioni (che già si sovrappongono ai giorni «dal»–«al») solo quelle che toccano le ore chiuse $dalle–$alle di almeno uno di quei giorni;
+     * senza ore (chiusura a giorno intero) le tiene tutte.
+     *
+     * @param list<array<string, mixed>> $righe con inizio e fine
+     * @return list<array<string, mixed>>
+     */
+    private static function soloOreChiuse(array $righe, string $dal, string $al, ?string $dalle, ?string $alle): array
+    {
+        if ($dalle === null || $alle === null) {
+            return $righe;
+        }
+        $chiusura = ['dalle' => $dalle, 'alle' => $alle];
+        $out = [];
+        foreach ($righe as $x) {
+            $t0 = (int) strtotime((string) $x['inizio']);
+            $t1 = (int) strtotime((string) $x['fine']);
+            for ($g = (int) strtotime($dal); $g <= (int) strtotime($al); $g = (int) strtotime('+1 day', $g)) {
+                if ($g >= $t1) {
+                    break;
+                }
+                if (Chiusure::tocca($chiusura, date('Y-m-d', $g), max($t0, $g), min($t1, (int) strtotime('+1 day', $g)))) {
+                    $out[] = $x;
+                    break;
+                }
+            }
+        }
+
+        return $out;
     }
 
     /** @return list<array<string, string|null>> assenze della risorsa che non sono ancora finite */
     public function chiusureFuture(int $risorsaId): array
     {
         return Righe::testo($this->db->righe('SELECT * FROM risorse_chiusure WHERE risorsa_id = ? AND al >= CURDATE() ORDER BY dal', [$risorsaId]));
+    }
+
+    /**
+     * Le indisponibilità che riguardano la risorsa e non sono ancora finite: le sue e quelle di tutta l'area (risorsa_id vuoto), in ordine di data.
+     *
+     * @return list<array<string, string|null>>
+     */
+    public function chiusureFutureConArea(int $risorsaId, int $paginaId): array
+    {
+        return Righe::testo($this->db->righe(
+            'SELECT * FROM risorse_chiusure WHERE (risorsa_id = ? OR (risorsa_id IS NULL AND pagina_id = ?)) AND al >= CURDATE() ORDER BY dal, dalle',
+            [$risorsaId, $paginaId]
+        ));
     }
 
     /** @return list<array<string, string|null>> prossimi appuntamenti attivi della risorsa (al massimo 200) */
@@ -415,7 +606,7 @@ final class RisorsaRepository
     {
         return Righe::riga($this->db->riga(
             "SELECT
-                SUM(pr.stato = 'confermata' AND DATE(pr.inizio) = CURDATE()) AS oggi,
+                SUM(pr.stato = 'confermata' AND pr.inizio < CURDATE() + INTERVAL 1 DAY AND pr.fine > CURDATE()) AS oggi,
                 SUM(pr.stato = 'confermata' AND pr.inizio >= NOW() AND pr.inizio < NOW() + INTERVAL 7 DAY) AS settimana,
                 SUM(pr.stato = 'da_approvare' AND pr.fine >= NOW()) AS da_approvare
              FROM prenotazioni_risorse pr JOIN risorse r ON r.id = pr.risorsa_id WHERE r.pagina_id = ?",
@@ -428,19 +619,23 @@ final class RisorsaRepository
     {
         return Righe::testo($this->db->righe(
             "SELECT pr.*, r.nome AS risorsa_nome FROM prenotazioni_risorse pr JOIN risorse r ON r.id = pr.risorsa_id
-             WHERE r.pagina_id = ? AND pr.stato IN ('confermata', 'da_approvare') AND DATE(pr.inizio) = CURDATE() ORDER BY pr.inizio, r.nome",
+             WHERE r.pagina_id = ? AND pr.stato IN ('confermata', 'da_approvare') AND pr.inizio < CURDATE() + INTERVAL 1 DAY AND pr.fine > CURDATE() ORDER BY pr.inizio, r.nome",
             [$paginaId]
         ));
     }
 
     // ---- pagina pubblica (calendario_area.php) ----
 
-    /** @return list<array<string, string|null>> prossime prenotazioni attive dell'utente nell'area (al massimo 20) */
+    /**
+     * @return list<array<string, string|null>> prossime prenotazioni attive dell'utente nell'area (al massimo 20), più, per i mezzi prenotati «dal… al…», quelle
+     *         finite da meno di 30 giorni di cui non ha ancora segnato la riconsegna (con risorsa_modalita)
+     */
     public function prenotazioniDellUtente(int $paginaId, int $utenteId): array
     {
         return Righe::testo($this->db->righe(
-            "SELECT pr.*, r.nome AS risorsa_nome, r.luogo FROM prenotazioni_risorse pr JOIN risorse r ON r.id = pr.risorsa_id
-             WHERE r.pagina_id = ? AND pr.utente_id = ? AND pr.stato IN ('confermata', 'da_approvare') AND pr.fine >= NOW() ORDER BY pr.inizio LIMIT 20",
+            "SELECT pr.*, r.nome AS risorsa_nome, r.luogo, r.modalita AS risorsa_modalita FROM prenotazioni_risorse pr JOIN risorse r ON r.id = pr.risorsa_id
+             WHERE r.pagina_id = ? AND pr.utente_id = ? AND pr.stato IN ('confermata', 'da_approvare')
+               AND (pr.fine >= NOW() OR (r.modalita = 'periodo' AND pr.stato = 'confermata' AND pr.riconsegnata_il IS NULL AND pr.fine > NOW() - INTERVAL 30 DAY)) ORDER BY pr.inizio LIMIT 20",
             [$paginaId, $utenteId]
         ));
     }
@@ -465,6 +660,116 @@ final class RisorsaRepository
     public function segnaPromemoria(int $id): void
     {
         $this->db->esegui('UPDATE prenotazioni_risorse SET promemoria_inviato = 1 WHERE id = ?', [$id]);
+    }
+
+    // ---- mezzi prenotati su più giorni (modalita = 'periodo') ----
+
+    /**
+     * La prima prenotazione attiva (confermata o da approvare) che si sovrappone all'intervallo [$inizio, $fine) della risorsa, null se è libero. Con $perAggiornare
+     * (dentro una transazione) la lettura blocca le righe trovate: un secondo inserimento che arriva insieme aspetta e poi vede il primo.
+     *
+     * @return array<string, mixed>|null inizio, fine, nome, cognome
+     */
+    public function sovrapposta(int $risorsaId, string $inizio, string $fine, ?int $escludiPrenotazione = null, bool $perAggiornare = false): ?array
+    {
+        return $this->db->riga(
+            "SELECT inizio, fine, nome, cognome, stato FROM prenotazioni_risorse WHERE risorsa_id = ? AND stato IN ('confermata', 'da_approvare') AND inizio < ? AND fine > ?"
+            . ($escludiPrenotazione ? ' AND id <> ' . (int) $escludiPrenotazione : '') . ' ORDER BY inizio LIMIT 1' . ($perAggiornare ? ' FOR UPDATE' : ''),
+            [$risorsaId, $fine, $inizio]
+        );
+    }
+
+    /**
+     * Prenota il periodo dentro una transazione: blocca la riga della risorsa, ricontrolla che nessun'altra prenotazione si sovrapponga e solo allora inserisce.
+     * Due persone che prenotano insieme: una sola riesce. Ritorna null se è riuscita, altrimenti la prenotazione che si sovrappone (o un array vuoto se
+     * l'inserimento è fallito per altro).
+     *
+     * @param callable(): void|null $dopoInserimento eseguita nella stessa transazione, dopo l'inserimento (risposte ai campi, co-conducenti)
+     * @return array<string, mixed>|null
+     */
+    public function inserisciSeLibero(int $risorsaId, int $utenteId, string $nome, string $cognome, string $email, string $inizio, string $fine, string $motivo, string $stato, string $codice, ?callable $dopoInserimento = null): ?array
+    {
+        return $this->db->transazione(function (Database $db) use ($risorsaId, $utenteId, $nome, $cognome, $email, $inizio, $fine, $motivo, $stato, $codice, $dopoInserimento): ?array {
+            $db->valore('SELECT id FROM risorse WHERE id = ? FOR UPDATE', [$risorsaId]);
+            $conflitto = $this->sovrapposta($risorsaId, $inizio, $fine, null, true);
+            if ($conflitto !== null) {
+                return $conflitto;
+            }
+            if (!$this->inserisciPrenotazione($risorsaId, $utenteId, $nome, $cognome, $email, $inizio, $fine, $motivo, $stato, null, $codice)) {
+                return [];
+            }
+            if ($dopoInserimento !== null) {
+                $dopoInserimento();
+            }
+
+            return null;
+        });
+    }
+
+    /** Segna il ritiro del mezzo (solo se non è già stato segnato); true se è cambiata una riga. */
+    public function segnaRitiro(int $prenotazioneId, string $quando): bool
+    {
+        return $this->db->esegui('UPDATE prenotazioni_risorse SET ritirata_il = ? WHERE id = ? AND ritirata_il IS NULL AND riconsegnata_il IS NULL', [$quando, $prenotazioneId]) === 1;
+    }
+
+    /**
+     * Segna la riconsegna con i km letti al contachilometri (se il ritiro non era stato segnato lo si considera avvenuto all'inizio della prenotazione, o alla riconsegna se prima). Con $nuovaFine (riconsegna prima della fine prenotata) la fine diventa quella e la vecchia resta in
+     * fine_originale (se non c'era già): il mezzo torna libero da quel momento. true se è cambiata una riga (una sola riconsegna per prenotazione).
+     */
+    public function segnaRiconsegna(int $prenotazioneId, string $quando, int $km, ?string $nuovaFine = null): bool
+    {
+        if ($nuovaFine !== null) {
+            return $this->db->esegui(
+                'UPDATE prenotazioni_risorse SET riconsegnata_il = ?, km_riconsegna = ?, ritirata_il = IFNULL(ritirata_il, LEAST(inizio, ?)), fine_originale = IFNULL(fine_originale, fine), fine = ? WHERE id = ? AND riconsegnata_il IS NULL',
+                [$quando, $km, $quando, $nuovaFine, $prenotazioneId]
+            ) === 1;
+        }
+
+        return $this->db->esegui('UPDATE prenotazioni_risorse SET riconsegnata_il = ?, km_riconsegna = ?, ritirata_il = IFNULL(ritirata_il, LEAST(inizio, ?)) WHERE id = ? AND riconsegnata_il IS NULL', [$quando, $km, $quando, $prenotazioneId]) === 1;
+    }
+
+    /**
+     * I mezzi (risorse a periodo) con una prenotazione confermata finita da più di 2 ore e da meno di 30 giorni senza riconsegna: la prenotazione è «da
+     * riconsegnare». Filtro: chi ha prenotato ($utenteId), le risorse di cui si è referenti per email ($emailReferente) o una risorsa ($risorsaId);
+     * senza filtri tutte. Con $nonAvvisatiOggi solo quelle per cui oggi non è ancora partita l'email (per il cron).
+     *
+     * @return list<array<string, string|null>> prenotazione con risorsa_nome, luogo, pagina_id, email_notifiche, colore_primario
+     */
+    public function daRiconsegnare(?int $utenteId = null, ?string $emailReferente = null, ?int $risorsaId = null, bool $nonAvvisatiOggi = false): array
+    {
+        $dove = ["r.modalita = 'periodo'", "p.stato = 'confermata'", 'p.riconsegnata_il IS NULL', 'p.fine < NOW() - INTERVAL 2 HOUR', 'p.fine > NOW() - INTERVAL 30 DAY'];
+        $par = [];
+        $chi = [];
+        if ($nonAvvisatiOggi) {
+            $dove[] = '(p.riconsegna_avviso_il IS NULL OR p.riconsegna_avviso_il < CURDATE())';
+        }
+        if ($utenteId !== null) {
+            $chi[] = 'p.utente_id = ?';
+            $par[] = $utenteId;
+        }
+        if ($emailReferente !== null) {
+            $chi[] = 'p.risorsa_id IN (SELECT risorsa_id FROM risorse_responsabili WHERE email = ? UNION SELECT x.risorsa_id FROM risorse_uffici x JOIN uffici_persone up ON up.ufficio_id = x.ufficio_id WHERE up.email = ?)';
+            array_push($par, $emailReferente, $emailReferente);
+        }
+        if ($chi) {
+            $dove[] = '(' . implode(' OR ', $chi) . ')';
+        }
+        if ($risorsaId !== null) {
+            $dove[] = 'p.risorsa_id = ?';
+            $par[] = $risorsaId;
+        }
+
+        return Righe::testo($this->db->righe(
+            'SELECT p.*, r.nome AS risorsa_nome, r.luogo, r.pagina_id, r.email_notifiche, pe.colore_primario FROM prenotazioni_risorse p JOIN risorse r ON r.id = p.risorsa_id JOIN pagine_eventi pe ON pe.id = r.pagina_id
+             WHERE ' . implode(' AND ', $dove) . ' ORDER BY p.fine, p.id',
+            $par
+        ));
+    }
+
+    /** Segna che oggi è già partita l'email «da riconsegnare» di questa prenotazione (una al giorno). */
+    public function segnaAvvisoRiconsegna(int $prenotazioneId): void
+    {
+        $this->db->esegui('UPDATE prenotazioni_risorse SET riconsegna_avviso_il = CURDATE() WHERE id = ?', [$prenotazioneId]);
     }
 
     // ---- aule dei turni degli eventi ----

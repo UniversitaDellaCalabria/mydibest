@@ -8,6 +8,7 @@ use App\Core\Database;
 
 /**
  * Le voci del menu riservate a un gruppo di persone: chi fa parte di un ufficio (per esempio la Direzione: Direttore e vice) o chi è responsabile di una risorsa.
+ * Per le risorse conta anche chi gestisce l'area o è amministratore (PermessiRisorsa::gestisceAlmenoUna), non solo chi è referente.
  * La visibilità di una voce (menu_voci.ruolo_visibilita_id) resta un numero: 0 tutti, -1 chi è entrato, un numero positivo un ruolo; qui si aggiungono
  * -2 = responsabili di risorse e -(1000 + id dell'ufficio) = persone di quell'ufficio. La persona si riconosce dall'email (la stessa dei link e delle firme).
  * Gli amministratori vedono tutte le voci. Se la tabella manca (installazione non aggiornata) la voce resta nascosta, senza errori.
@@ -23,7 +24,8 @@ final class AppartenenzeVisitatore
     /** @var array<string, bool> */
     private array $responsabili = [];
 
-    public function __construct(private Database $db)
+    /** $permessiRisorsa: se c'è, «responsabili di risorse» comprende anche chi gestisce una risorsa senza esserne referente (gestore dell'area). */
+    public function __construct(private Database $db, private ?\App\Risorse\PermessiRisorsa $permessiRisorsa = null)
     {
     }
 
@@ -77,12 +79,24 @@ final class AppartenenzeVisitatore
         return $this->uffici[$email];
     }
 
+    /** Chi gestisce l'area di una risorsa (non solo i referenti): la voce «Le mie risorse» serve anche a lui. */
+    private function gestisceUnaRisorsa(string $email): bool
+    {
+        if ($this->permessiRisorsa === null) {
+            return false;
+        }
+        $utente = $this->db->riga('SELECT * FROM utenti WHERE LOWER(email) = ? LIMIT 1', [$email]);
+
+        return $utente !== null && $this->permessiRisorsa->gestisceAlmenoUna($utente);
+    }
+
     private function responsabileDiRisorse(string $email): bool
     {
         if (!isset($this->responsabili[$email])) {
             try {
                 $this->responsabili[$email] = (int) $this->db->valore('SELECT COUNT(*) FROM risorse_responsabili WHERE LOWER(email) = ?', [$email]) > 0
-                    || (int) $this->db->valore('SELECT COUNT(*) FROM risorse_uffici r JOIN uffici_persone p ON p.ufficio_id = r.ufficio_id WHERE LOWER(p.email) = ?', [$email]) > 0;
+                    || (int) $this->db->valore('SELECT COUNT(*) FROM risorse_uffici r JOIN uffici_persone p ON p.ufficio_id = r.ufficio_id WHERE LOWER(p.email) = ?', [$email]) > 0
+                    || $this->gestisceUnaRisorsa($email);
             } catch (\Throwable $e) {
                 error_log('Menu, responsabili di risorse: ' . $e->getMessage());
                 $this->responsabili[$email] = false;

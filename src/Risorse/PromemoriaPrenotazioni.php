@@ -6,7 +6,10 @@ namespace App\Risorse;
 
 use App\Iscritti\PromemoriaRisorse;
 
-/** Promemoria del giorno prima delle prenotazioni di aule, laboratori e sportelli (lo chiama il cron dei promemoria). */
+/**
+ * Promemoria delle prenotazioni di risorse (lo chiama il cron dei promemoria): il giorno prima di ogni prenotazione, il diario di bordo da compilare, le scadenze
+ * dei mezzi, la lista d'attesa e, per i mezzi prenotati «dal… al…», un'email al giorno a chi non ha ancora segnato la riconsegna.
+ */
 final class PromemoriaPrenotazioni implements PromemoriaRisorse
 {
     public function __construct(private RisorsaRepository $risorse, private NotificheRisorse $notifiche, private DiarioBordoRepository $diario, private ServizioScadenzeRisorsa $scadenze, private ?ListaAttesaRisorse $attesa = null)
@@ -30,6 +33,14 @@ final class PromemoriaPrenotazioni implements PromemoriaRisorse
                 ++$inviati;
             }
             $this->diario->segnaPromemoria((int) $pr['id']);
+        }
+
+        // Mezzi prenotati «dal… al…» e non riconsegnati (finiti da più di 2 ore): un'email al giorno a chi ha prenotato, finché non segna la riconsegna
+        foreach ($this->risorse->daRiconsegnare(null, null, null, true) as $pr) {
+            if ($this->notifiche->emailDaRiconsegnare($pr)) {
+                ++$inviati;
+            }
+            $this->risorse->segnaAvvisoRiconsegna((int) $pr['id']);
         }
 
         // Scadenze delle risorse (bollo, assicurazione, tagliando…): un avviso prima della data e uno se è scaduta

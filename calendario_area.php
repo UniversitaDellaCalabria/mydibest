@@ -28,10 +28,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['prenota_risorsa'])) {
         // Campi personalizzati della risorsa e quantità dei contatori (vedi admin: Risorse → «Campi della prenotazione» e «Contatori»)
         $svc_campi = \App\Core\App::per($conn)->get(\App\Risorse\ServizioCampiRisorsa::class);
         [$risposte_json, $err_campi] = $svc_campi->leggi($svc_campi->campi($r), $_POST);
+        $conducenti_json = (int)$r['diario_attivo'] ? \App\Core\App::per($conn)->get(\App\Risorse\ServizioDiarioBordo::class)->coConducentiDaForm($_POST) : null;
         $esito = $err_campi ? ['errore' => implode(' ', $err_campi), 'codici' => [], 'saltate' => [], 'stato' => '', 'serie' => null]
+            : (($r['modalita'] ?? 'orario') === 'periodo'
+                // un mezzo si prenota «dal… al…» su più giorni (anche con un POST fatto a mano): il servizio rifà tutti i controlli, la sovrapposizione dentro la transazione
+                ? \App\Core\App::per($conn)->get(\App\Risorse\ServizioRisorse::class)->prenotaPeriodo($r, $utente, (string)($_POST['inizio'] ?? ''), (string)($_POST['fine'] ?? ''), (string)($_POST['motivo'] ?? ''),
+                    ['risposte_json' => $risposte_json, 'co_conducenti_json' => $conducenti_json])
             : prenota_risorsa($conn, $r, $utente, (string)($_POST['inizio'] ?? ''), (int)($_POST['n_slot'] ?? 1), (string)($_POST['motivo'] ?? ''),
                               !empty($_POST['ripeti']) ? (string)($_POST['ripeti_fino'] ?? '') : null, ['quantita' => array_map('intval', (array)($_POST['qta'] ?? [])), 'risposte_json' => $risposte_json,
-                               'co_conducenti_json' => (int)$r['diario_attivo'] ? \App\Core\App::per($conn)->get(\App\Risorse\ServizioDiarioBordo::class)->coConducentiDaForm($_POST) : null], (string)($_POST['frequenza'] ?? 'settimana'));
+                               'co_conducenti_json' => $conducenti_json], (string)($_POST['frequenza'] ?? 'settimana')));
         if ($esito['errore']) flash_set($esito['errore'], 'danger');
         else {
             $pren = array_values(array_filter(array_map(fn($c) => prenotazione_risorsa($conn, $c), $esito['codici'])));
@@ -40,6 +45,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['prenota_risorsa'])) {
                 notifica_gestori_risorsa($conn, $pren[0], 'nuova', count($pren));
             }
             $msg = ($esito['stato'] === 'da_approvare' ? "Richiesta inviata: riceverai un'email quando sarà approvata." : "Prenotazione confermata.")
+                 . (($r['modalita'] ?? 'orario') === 'periodo' ? " Quando prendi il mezzo e quando lo riporti segnalo dalla prenotazione (qui sotto): «Ritiro e riconsegna»." : '')
                  . (count($pren) > 1 ? " Date prenotate: " . count($pren) . "." : '')
                  . ($esito['saltate'] ? " Non disponibili e quindi saltate: " . $h(implode(', ', array_map(fn($d) => date('d/m', strtotime($d)), array_keys($esito['saltate'])))) . "." : '')
                  . " Ti abbiamo inviato un'email di riepilogo.";
@@ -82,7 +88,10 @@ if (isset($_GET['risorsa'])) foreach ($risorse as $x) if ((int)$x['id'] === (int
 
 // Settimana mostrata (da lunedì); non prima di questa settimana
 $lun_oggi = strtotime('monday this week', strtotime('today'));
-$dal = isset($_GET['dal']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['dal']) ? strtotime('monday this week', strtotime($_GET['dal'])) : $lun_oggi;
+// «slot» = l'ora libera cliccata nel calendario (Y-m-d H:i:s): la settimana si apre su quel giorno e lo slot è già scelto nel modulo
+$slot_pre = preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', (string)($_GET['slot'] ?? '')) ? (string)$_GET['slot'] : '';
+$dal_param = (string)($_GET['dal'] ?? '') !== '' ? (string)$_GET['dal'] : substr($slot_pre, 0, 10);
+$dal = preg_match('/^\d{4}-\d{2}-\d{2}$/', $dal_param) ? strtotime('monday this week', strtotime($dal_param)) : $lun_oggi;
 if ($dal < $lun_oggi) $dal = $lun_oggi;
 $ultimo = $sel ? strtotime('+' . (int)$sel['max_giorni'] . ' days', strtotime('today')) : $dal;
 if ($dal > $ultimo) $dal = strtotime('monday this week', $ultimo);
@@ -142,7 +151,7 @@ require_once 'header.php';
             <ul class="list-unstyled mb-0 small">
             <?php foreach ($diari_dc as $dd): ?>
                 <li class="d-flex flex-wrap align-items-center gap-2 py-1 border-bottom"><strong><?php echo $h(quando_risorsa($dd)); ?></strong> · <?php echo $h($dd['risorsa_nome']); ?>
-                    <a href="diario_bordo.php?c=<?php echo urlencode($dd['codice']); ?>" class="btn btn-sm btn-primary fw-bold ms-auto py-0">Compila il diario</a></li>
+                    <a href="prenotazione_mezzo.php?c=<?php echo urlencode($dd['codice']); ?>#tratte" class="btn btn-sm btn-primary fw-bold ms-auto py-0">Compila il diario</a></li>
             <?php endforeach; ?>
             </ul>
         </div>
@@ -158,10 +167,13 @@ require_once 'header.php';
                 <li class="d-flex flex-wrap align-items-center gap-2 py-1 border-bottom">
                     <strong><?php echo $h(quando_risorsa($m)); ?></strong> · <?php echo $h($m['risorsa_nome']); ?>
                     <?php if ($m['stato'] === 'da_approvare'): ?><span class="badge bg-warning text-dark">In attesa di approvazione</span><?php endif; ?>
+                    <?php $mezzo_m = ($m['risorsa_modalita'] ?? 'orario') === 'periodo'; $da_riconsegnare_m = $mezzo_m && $m['stato'] === 'confermata' && empty($m['riconsegnata_il']) && strtotime($m['fine']) < time() - 2 * 3600; ?>
+                    <?php if ($da_riconsegnare_m): ?><span class="badge bg-danger">Da riconsegnare</span><?php elseif ($mezzo_m && !empty($m['ritirata_il']) && empty($m['riconsegnata_il'])): ?><span class="badge bg-success">In corso</span><?php endif; ?>
                     <span class="ms-auto d-flex gap-2 align-items-center">
+                        <?php if ($mezzo_m && $m['stato'] === 'confermata'): ?><a href="prenotazione_mezzo.php?c=<?php echo urlencode($m['codice']); ?>" class="btn btn-sm btn-outline-primary fw-bold py-0"><i class="fa fa-key me-1" aria-hidden="true"></i>Ritiro e riconsegna</a><?php endif; ?>
                         <a href="risorsa_ics.php?code=<?php echo urlencode($m['codice']); ?>" class="text-decoration-none" title="Aggiungi al calendario"><i class="fa fa-calendar-plus" aria-hidden="true"></i><span class="visually-hidden">Aggiungi al calendario</span></a>
                         <form method="POST" class="m-0"><?php csrf_field(); ?><?php if ($sel): ?><input type="hidden" name="risorsa_id" value="<?php echo (int)$sel['id']; ?>"><?php endif; ?>
-                            <button type="submit" name="annulla_pren_risorsa" value="<?php echo (int)$m['id']; ?>" class="btn btn-link btn-sm text-danger p-0" data-conferma="Annullare la prenotazione?">Annulla</button></form>
+                            <?php if (!$mezzo_m || strtotime($m['inizio']) > time()): ?><button type="submit" name="annulla_pren_risorsa" value="<?php echo (int)$m['id']; ?>" class="btn btn-link btn-sm text-danger p-0" data-conferma="Annullare la prenotazione?">Annulla</button><?php endif; ?></form>
                     </span>
                 </li>
             <?php endforeach; ?>
@@ -174,7 +186,7 @@ require_once 'header.php';
         <div class="alert alert-info">Al momento non ci sono risorse prenotabili in quest'area.</div>
     <?php elseif (!$sel):
         // Due modi di vedere l'area: schede delle risorse oppure calendario di tutte le risorse (giorno, settimana, mese)
-        $vista_cal = in_array($_GET['vista'] ?? '', ['giorno', 'settimana', 'mese'], true) ? $_GET['vista'] : '';
+        $vista_cal = isset(\App\Risorse\Vista\Calendario::VISTE[$_GET['vista'] ?? '']) ? $_GET['vista'] : '';
     ?>
         <ul class="nav nav-pills gap-1 mb-3">
             <li class="nav-item"><a class="nav-link fw-bold<?php echo $vista_cal === '' ? ' active' : ''; ?>" style="<?php echo $vista_cal === '' ? 'background:' . $col . ';color:' . $col_txt . ';' : ''; ?>" href="<?php echo $h($pagina_url); ?>"<?php echo $vista_cal === '' ? ' aria-current="page"' : ''; ?>><i class="fa fa-table-cells-large me-1" aria-hidden="true"></i>Risorse</a></li>
@@ -185,14 +197,29 @@ require_once 'header.php';
             $f_cap = max(0, (int)($_GET['capienza'] ?? 0));
             $ris_cal = array_values(array_filter($risorse, fn($r) => ($f_tipo === '' || $r['tipo'] === $f_tipo) && (!$f_cap || (int)$r['capienza'] >= $f_cap)));
             $url_cal = fn(array $c) => $pagina_url . '?' . http_build_query(array_filter(array_merge(['vista' => $vista_cal, 'data' => $_GET['data'] ?? '', 'tipo_ris' => $f_tipo, 'capienza' => $f_cap ?: ''], $c), fn($v) => $v !== '' && $v !== null));
+            // Chi vede i nomi lo decide PermessiRisorsa (chi gestisce la risorsa); un'ora libera porta alla prenotazione di quella risorsa a quell'ora
+            // (solo se chi guarda può prenotarla: la risposta si ricorda per risorsa); il menu porta alle altre aree «Calendari e risorse» visibili
+            $perm_ris = \App\Core\App::per($conn)->get(\App\Risorse\PermessiRisorsa::class);
+            $puo_ris = [];
+            $url_slot = function (array $r, string $inizio) use ($conn, $utente, $pagina_url, &$puo_ris): ?string {
+                if (($r['modalita'] ?? 'orario') === 'richiesta') return null;   // un laboratorio a campioni non si prenota a ore: si invia una richiesta
+                $puo_ris[(int)$r['id']] ??= $utente && (int)$r['attiva'] && puo_prenotare_risorsa($conn, $r, $utente);
+                return $puo_ris[(int)$r['id']] ? $pagina_url . '?' . http_build_query(['risorsa' => (int)$r['id'], 'dal' => substr($inizio, 0, 10), 'slot' => $inizio]) : null;
+            };
+            $aree_menu = [];
+            foreach ($repo_ris->areeCalendarioVisibili() as $a_m) {
+                $aree_menu[] = ['titolo' => $a_m['titolo'], 'corrente' => (int)$a_m['id'] === (int)$p_id,
+                    'url' => $a_m['slug'] . '.php?' . http_build_query(array_filter(['vista' => $vista_cal, 'data' => $_GET['data'] ?? ''], fn($v) => $v !== ''))];
+            }
             echo css_calendario_risorse();
             echo '<div class="card shadow-sm border-0 p-3 ui-r-12">';
-            echo html_calendario_risorse($conn, $ris_cal, ['vista' => $vista_cal, 'data' => $_GET['data'] ?? date('Y-m-d'), 'uid' => (int)($utente['id'] ?? 0), 'gestore' => false,
-                'url' => $url_cal, 'url_risorsa' => fn(int $id, string $g) => $pagina_url . '?risorsa=' . $id . '&dal=' . $g, 'filtri' => ['tipo' => $f_tipo, 'capienza' => $f_cap]]);
+            echo html_calendario_risorse($conn, $ris_cal, ['vista' => $vista_cal, 'data' => $_GET['data'] ?? date('Y-m-d'), 'uid' => (int)($utente['id'] ?? 0), 'vede_nomi' => $perm_ris->vedeNomi($utente),
+                'url' => $url_cal, 'url_risorsa' => fn(int $id, string $g) => $pagina_url . '?risorsa=' . $id . '&dal=' . $g, 'url_slot' => $url_slot, 'aree' => $aree_menu,
+                'filtri' => ['tipo' => $f_tipo, 'capienza' => $f_cap]]);
             echo '<p class="small text-secondary mt-2 mb-0"><i class="fa fa-hand-pointer me-1" aria-hidden="true"></i>Clicca una risorsa (o un orario libero) per prenotarla.</p></div>';
         else: ?>
         <div class="row g-3">
-        <?php foreach ($risorse as $r): $orari = orari_risorsa($conn, (int)$r['id']); ?>
+        <?php foreach ($risorse as $r): $a_richiesta = ($r['modalita'] ?? 'orario') === 'richiesta'; $a_periodo = ($r['modalita'] ?? 'orario') === 'periodo'; $orari = $a_richiesta ? [] : orari_risorsa($conn, (int)$r['id']); ?>
             <div class="col-md-6 col-lg-4">
                 <div class="card shadow-sm border-0 ris-card">
                     <div class="card-body d-flex flex-column">
@@ -201,15 +228,127 @@ require_once 'header.php';
                         <?php if (trim((string)$r['descrizione']) !== ''): ?><p class="small mb-2"><?php echo nl2br($h($r['descrizione'])); ?></p><?php endif; ?>
                         <div class="small text-secondary mb-3">
                             <?php foreach ($orari as $g => $fasce): ?><div><strong><?php echo GIORNI_SETTIMANA[$g]; ?></strong> <?php echo $h(implode(', ', array_map(fn($x) => substr($x[0], 0, 5) . '–' . substr($x[1], 0, 5), $fasce))); ?></div><?php endforeach; ?>
-                            <div class="mt-1">Slot da <?php echo (int)$r['durata_slot']; ?> minuti<?php echo (int)$r['approvazione'] ? ' · su approvazione' : ''; ?> · <?php echo $h(ACCESSI_RISORSA[$r['accesso']] ?? ''); ?></div>
+                            <?php if ($a_richiesta): ?><div>A richiesta: il laboratorio lavora i campioni in ordine di arrivo · <?php echo $h(ACCESSI_RISORSA[$r['accesso']] ?? ''); ?></div>
+                            <?php elseif ($a_periodo): ?><div class="mt-1">Si prenota dal giorno e ora di inizio al giorno e ora di fine, anche su più giorni<?php echo (int)$r['approvazione'] ? ' · su approvazione' : ''; ?> · <?php echo $h(ACCESSI_RISORSA[$r['accesso']] ?? ''); ?></div>
+                            <?php else: ?><div class="mt-1">Slot da <?php echo (int)$r['durata_slot']; ?> minuti<?php echo (int)$r['approvazione'] ? ' · su approvazione' : ''; ?> · <?php echo $h(ACCESSI_RISORSA[$r['accesso']] ?? ''); ?></div><?php endif; ?>
                         </div>
+                        <?php if ($a_richiesta): ?>
+                        <a href="<?php echo $h($pagina_url . '?risorsa=' . (int)$r['id']); ?>" class="btn fw-bold mt-auto" style="background: <?php echo $col; ?>; color: <?php echo $col_txt; ?>;"><i class="fa fa-paper-plane me-1" aria-hidden="true"></i>Invia una richiesta</a>
+                        <?php elseif ($a_periodo): ?>
+                        <a href="<?php echo $h($pagina_url . '?risorsa=' . (int)$r['id']); ?>" class="btn fw-bold mt-auto" style="background: <?php echo $col; ?>; color: <?php echo $col_txt; ?>;"><i class="fa fa-route me-1" aria-hidden="true"></i>Prenota dal… al…</a>
+                        <?php else: ?>
                         <a href="<?php echo $h($pagina_url . '?risorsa=' . (int)$r['id']); ?>" class="btn fw-bold mt-auto" style="background: <?php echo $col; ?>; color: <?php echo $col_txt; ?>;"><i class="fa fa-calendar-days me-1" aria-hidden="true"></i>Vedi disponibilità</a>
+                        <?php endif; ?>
                     </div>
                 </div>
             </div>
         <?php endforeach; ?>
         </div>
         <?php endif; // schede o calendario ?>
+    <?php elseif (($sel['modalita'] ?? 'orario') === 'richiesta'): ?>
+        <nav aria-label="Percorso" class="small mb-2"><a href="<?php echo $h($pagina_url); ?>" class="text-decoration-none"><i class="fa fa-arrow-left me-1" aria-hidden="true"></i>Tutte le risorse</a></nav>
+        <div class="mb-3">
+            <h2 class="h4 fw-bold mb-0"><?php echo $h($sel['nome']); ?></h2>
+            <div class="small text-secondary"><?php echo $h(implode(' · ', array_filter([TIPI_RISORSA[$sel['tipo']][0] ?? '', $sel['luogo'], $sel['referente'] ? 'Referente: ' . $sel['referente'] : '']))); ?></div>
+        </div>
+        <?php if (trim((string)$sel['descrizione']) !== ''): ?><p class="small"><?php echo nl2br($h($sel['descrizione'])); ?></p><?php endif; ?>
+        <div class="card shadow-sm border-0 p-3 mb-4 ui-r-12">
+            <h3 class="h6 fw-bold mb-2"><i class="fa fa-flask me-1" style="color: <?php echo $col; ?>;" aria-hidden="true"></i>Questo laboratorio lavora su richiesta</h3>
+            <p class="small mb-2">Il laboratorio lavora i campioni in ordine di arrivo: dopo l'invio ti dirà quando pensa di consegnare. Non c'è un orario da scegliere.</p>
+            <?php if (!$utente): ?>
+                <div><a href="<?php echo $h($url_login); ?>" class="btn fw-bold" style="background: <?php echo $col; ?>; color: <?php echo $col_txt; ?>;"><i class="fa fa-key me-1" aria-hidden="true"></i>Accedi per inviare una richiesta</a></div>
+            <?php elseif (!$puo): ?>
+                <div class="alert alert-warning mb-0">Questa risorsa è aperta solo a: <strong><?php echo $h(ACCESSI_RISORSA[$sel['accesso']] ?? ''); ?></strong>. Se pensi di averne diritto scrivi ai gestori dell'area.</div>
+            <?php else: ?>
+                <div><a href="richiesta_risorsa.php?risorsa=<?php echo (int)$sel['id']; ?>" class="btn fw-bold" style="background: <?php echo $col; ?>; color: <?php echo $col_txt; ?>;"><i class="fa fa-paper-plane me-1" aria-hidden="true"></i>Invia una richiesta</a></div>
+            <?php endif; ?>
+        </div>
+    <?php elseif (($sel['modalita'] ?? 'orario') === 'periodo'):
+        // Un mezzo si prenota «dal… al…» su più giorni: un modulo con inizio e fine (non gli slot di un giorno) e, accanto, quando il mezzo è già preso o indisponibile
+        $campi_p = \App\Core\App::per($conn)->get(\App\Risorse\ServizioCampiRisorsa::class)->campi($sel);
+        $perm_p = \App\Core\App::per($conn)->get(\App\Risorse\PermessiRisorsa::class);
+        $vede_p = $perm_p->vedeNomi($utente)($sel);
+        $prese_p = array_slice($repo_ris->appuntamentiFuturi((int)$sel['id']), 0, 15);
+        $chiuse_p = $repo_ris->chiusureFutureConArea((int)$sel['id'], (int)$p_id);
+        $dt_locale = fn(string $v) => date('Y-m-d\TH:i', (int)strtotime($v));
+        $passo_p = max(5, (int)$sel['durata_slot']);
+        $passo_txt = $passo_p < 60 ? $passo_p . ' minuti' : ($passo_p % 60 === 0 ? ($passo_p / 60) . ($passo_p === 60 ? ' ora' : ' ore') : $passo_p . ' minuti');
+    ?>
+        <nav aria-label="Percorso" class="small mb-2"><a href="<?php echo $h($pagina_url); ?>" class="text-decoration-none"><i class="fa fa-arrow-left me-1" aria-hidden="true"></i>Tutte le risorse</a></nav>
+        <div class="mb-3">
+            <h2 class="h4 fw-bold mb-0"><?php echo $h($sel['nome']); ?></h2>
+            <div class="small text-secondary"><?php echo $h(implode(' · ', array_filter([TIPI_RISORSA[$sel['tipo']][0] ?? '', $sel['luogo'], $sel['referente'] ? 'Referente: ' . $sel['referente'] : '']))); ?></div>
+        </div>
+        <?php if (trim((string)$sel['descrizione']) !== ''): ?><p class="small"><?php echo nl2br($h($sel['descrizione'])); ?></p><?php endif; ?>
+        <div class="row g-3 mb-4">
+            <div class="col-lg-5">
+                <div class="card shadow-sm border-0 p-3 ui-r-12 h-100" id="mezzo-occupato">
+                    <h3 class="h6 fw-bold mb-2"><i class="fa fa-calendar-xmark me-1" style="color: <?php echo $col; ?>;" aria-hidden="true"></i>Quando il mezzo è già preso</h3>
+                    <?php if (!$prese_p && !$chiuse_p): ?>
+                        <p class="small mb-0 text-secondary">Nessuna prenotazione né indisponibilità in programma: il mezzo è libero.</p>
+                    <?php else: ?>
+                    <ul class="list-unstyled small mb-0">
+                        <?php foreach ($chiuse_p as $c_p): ?>
+                        <li class="py-1 border-bottom"><span class="badge bg-danger me-1">Non disponibile</span><strong><?php echo $h(date('d/m/Y', strtotime($c_p['dal'])) . ($c_p['al'] !== $c_p['dal'] ? ' – ' . date('d/m/Y', strtotime($c_p['al'])) : '')); ?></strong><?php echo \App\Risorse\Chiusure::giornoIntero($c_p) ? '' : ' · ' . $h(\App\Risorse\Chiusure::testoOre($c_p)); ?> · <?php echo $h(\App\Risorse\Chiusure::motivo($c_p)); ?></li>
+                        <?php endforeach; ?>
+                        <?php foreach ($prese_p as $pp): $mia_p = $utente && (int)$pp['utente_id'] === (int)$utente['id']; ?>
+                        <li class="py-1 border-bottom"><span class="badge <?php echo $pp['stato'] === 'da_approvare' ? 'bg-warning text-dark' : 'bg-secondary'; ?> me-1"><?php echo $pp['stato'] === 'da_approvare' ? 'Da approvare' : 'Prenotato'; ?></span>
+                            <strong>dal <?php echo $h(date('d/m H:i', strtotime($pp['inizio']))); ?> al <?php echo $h(date('d/m H:i', strtotime($pp['fine']))); ?></strong><?php echo $vede_p ? ' · ' . $h(trim($pp['nome'] . ' ' . $pp['cognome'])) : ($mia_p ? ' · la tua prenotazione' : ''); ?></li>
+                        <?php endforeach; ?>
+                    </ul>
+                    <?php endif; ?>
+                    <p class="small text-secondary mt-2 mb-0">Per vedere il mezzo sul calendario: <a href="<?php echo $h($pagina_url . '?vista=condensata'); ?>">calendario settimanale</a>. Un clic su un'ora libera porta qui con l'inizio già scelto.</p>
+                </div>
+            </div>
+            <div class="col-lg-7">
+        <?php if (!$utente): ?>
+            <div class="card shadow-sm border-0 p-3 ui-r-12 h-100"><h3 class="h6 fw-bold mb-2">Prenota il mezzo</h3><div><a href="<?php echo $h($url_login); ?>" class="btn fw-bold" style="background: <?php echo $col; ?>; color: <?php echo $col_txt; ?>;"><i class="fa fa-key me-1" aria-hidden="true"></i>Accedi per prenotare</a></div></div>
+        <?php elseif (!$puo): ?>
+            <div class="alert alert-warning mb-0">Questa risorsa è prenotabile solo da: <strong><?php echo $h(ACCESSI_RISORSA[$sel['accesso']] ?? ''); ?></strong>. Se pensi di averne diritto scrivi ai gestori dell'area.</div>
+        <?php else: ?>
+            <form method="POST" id="formPrenPeriodo" class="card shadow-sm border-0 p-3 ui-r-12 h-100 ui-modulo">
+                <?php csrf_field(); ?>
+                <input type="hidden" name="risorsa_id" value="<?php echo (int)$sel['id']; ?>">
+                <h3 class="h6 fw-bold mb-1"><i class="fa fa-route me-1" style="color: <?php echo $col; ?>;" aria-hidden="true"></i>Prenota dal… al…</h3>
+                <p class="small text-secondary mb-2">Scegli quando prendi il mezzo e quando lo riporti, anche in giorni diversi. Gli orari si scelgono a passi di <?php echo $h($passo_txt); ?>; si prenota fino a <?php echo (int)$sel['max_giorni']; ?> giorni da oggi<?php echo (int)$sel['anticipo_ore'] > 0 ? ' e con almeno ' . (int)$sel['anticipo_ore'] . ((int)$sel['anticipo_ore'] === 1 ? ' ora' : ' ore') . ' di anticipo' : ''; ?>. Per questo mezzo non c'è la ripetizione né la lista d'attesa.</p>
+                <div class="row g-2">
+                    <div class="col-md-6"><label class="form-label small fw-bold" for="mzIni">Dal giorno e dall'ora *</label><input type="datetime-local" class="form-control form-control-sm" id="mzIni" name="inizio" step="<?php echo $passo_p * 60; ?>" required value="<?php echo $h($slot_pre !== '' ? $dt_locale($slot_pre) : ''); ?>"></div>
+                    <div class="col-md-6"><label class="form-label small fw-bold" for="mzFine">Al giorno e all'ora *</label><input type="datetime-local" class="form-control form-control-sm" id="mzFine" name="fine" step="<?php echo $passo_p * 60; ?>" required></div>
+                    <div class="col-12"><label class="form-label small fw-bold" for="mzMotivo">Motivo<?php echo (int)$sel['chiede_motivo'] ? ' *' : ''; ?></label>
+                        <input type="text" class="form-control form-control-sm" name="motivo" id="mzMotivo" maxlength="500" placeholder="es. Missione di rilevamento a …"<?php echo (int)$sel['chiede_motivo'] ? ' required' : ''; ?>></div>
+                    <?php if ((int)$sel['diario_attivo']): ?>
+                    <div class="col-12">
+                        <div class="small fw-bold mb-1"><i class="fa fa-user-group me-1" aria-hidden="true"></i>Altri conducenti <span class="fw-normal text-secondary">(facoltativo: potranno ritirare il mezzo e compilare il diario di bordo)</span></div>
+                        <datalist id="dlConducenti"><?php foreach (\App\Core\App::per($conn)->get(\App\Risorse\ServizioDiarioBordo::class)->nominativi() as $nom_c): ?><option value="<?php echo $h($nom_c); ?>"><?php endforeach; ?></datalist>
+                        <div id="mzConducenti" class="d-flex flex-column gap-1 mb-1"></div>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="mzAggConducente"><i class="fa fa-plus me-1" aria-hidden="true"></i>Aggiungi un conducente</button>
+                    </div>
+                    <?php endif; ?>
+                    <?php if ($campi_p): ?>
+                    <div class="col-12"><div class="row g-2"><?php echo html_datalist_didattica($conn, $campi_p); foreach ($campi_p as $c_p) echo html_campo_pratica($c_p, '', $conn, true); ?></div></div>
+                    <?php endif; ?>
+                </div>
+                <div class="mt-3"><button type="submit" name="prenota_risorsa" value="1" class="btn fw-bold" style="background: <?php echo $col; ?>; color: <?php echo $col_txt; ?>;"><i class="fa fa-check me-1" aria-hidden="true"></i><?php echo (int)$sel['approvazione'] ? 'Invia la richiesta' : 'Conferma la prenotazione'; ?></button></div>
+                <?php if ((int)$sel['approvazione']): ?><div class="small text-secondary mt-2">Questo mezzo richiede l'approvazione dei gestori: il periodo resta riservato finché non rispondono.</div><?php endif; ?>
+            </form>
+            <script nonce="<?php echo csp_nonce(); ?>">
+            (function () {
+                var ini = document.getElementById('mzIni'), fine = document.getElementById('mzFine');
+                // la fine non può precedere l'inizio; se l'inizio cambia e la fine è vuota si parte dallo stesso giorno
+                ini.addEventListener('change', function () { fine.min = ini.value; if (!fine.value && ini.value) fine.value = ini.value.substr(0, 11) + '18:00' > ini.value ? ini.value.substr(0, 11) + '18:00' : ini.value; });
+                if (ini.value) fine.min = ini.value;
+                var btn = document.getElementById('mzAggConducente');
+                if (btn) btn.addEventListener('click', function () {
+                    var d = document.createElement('div'); d.className = 'd-flex gap-1';
+                    d.innerHTML = '<input type="text" class="form-control form-control-sm" name="conducenti[]" list="dlConducenti" maxlength="150" placeholder="Cognome e nome (dall\'elenco del personale)" aria-label="Altro conducente" autocomplete="off"><button type="button" class="btn btn-sm btn-outline-danger" aria-label="Togli il conducente"><i class="fa fa-times" aria-hidden="true"></i></button>';
+                    d.querySelector('button').addEventListener('click', function () { d.remove(); });
+                    document.getElementById('mzConducenti').appendChild(d); d.querySelector('input').focus();
+                });
+            })();
+            </script>
+        <?php endif; ?>
+            </div>
+        </div>
     <?php else:
         $giorni = [];
         for ($i = 0; $i < 7; $i++) {
@@ -254,7 +393,7 @@ require_once 'header.php';
                     <?php elseif ($s['stato'] === 'occupato' && $puo): $in_coda = $in_coda_giorno[$d][$s['inizio']] ?? 0; ?>
                         <button type="button" class="slot slot-no slot-attesa" data-inizio="<?php echo $h($s['inizio']); ?>" title="Occupato: mettiti in lista d'attesa<?php echo $in_coda ? ' (' . $in_coda . ' in coda)' : ''; ?>" aria-label="Occupato alle <?php echo $h(date('H:i', strtotime($s['inizio']))); ?>: mettiti in lista d'attesa"><?php echo $t; ?><span class="d-block fw-normal ui-fs-80" style="text-decoration:none;"><i class="fa fa-hourglass-half me-1" aria-hidden="true"></i><?php echo $in_coda ? $in_coda . ' in coda' : "lista d'attesa"; ?></span></button>
                     <?php else: ?>
-                        <span class="slot slot-no" title="<?php echo ['occupato' => 'Occupato', 'passato' => 'Non più prenotabile', 'lontano' => 'Non ancora prenotabile'][$s['stato']] ?? ''; ?>"><span class="visually-hidden"><?php echo ['occupato' => 'Occupato', 'passato' => 'Non più prenotabile', 'lontano' => 'Non ancora prenotabile'][$s['stato']] ?? ''; ?>: </span><?php echo $t; ?></span>
+                        <span class="slot slot-no" title="<?php echo ['occupato' => 'Occupato', 'passato' => 'Non più prenotabile', 'lontano' => 'Non ancora prenotabile', 'chiuso' => 'Chiuso (indisponibile)'][$s['stato']] ?? ''; ?>"><span class="visually-hidden"><?php echo ['occupato' => 'Occupato', 'passato' => 'Non più prenotabile', 'lontano' => 'Non ancora prenotabile', 'chiuso' => 'Chiuso (indisponibile)'][$s['stato']] ?? ''; ?>: </span><?php echo $t; ?></span>
                     <?php endif; ?>
                 <?php endforeach; endif; ?>
             </div>
@@ -392,6 +531,9 @@ require_once 'header.php';
                     document.getElementById('prMotivo').focus({ preventScroll: true });
                 });
             });
+            // Arrivati dal clic su un'ora libera del calendario: lo slot è già scelto e il modulo aperto
+            var pre = <?php echo json_encode($slot_pre); ?>;
+            if (pre) { var scelto = document.querySelector('#settimana .slot-libero[data-inizio="' + pre + '"]'); if (scelto) scelto.click(); }
             document.getElementById('prAnnulla').addEventListener('click', function () {
                 form.style.display = 'none';
                 var s = document.querySelector('#settimana .scelto'); if (s) { s.classList.remove('scelto'); s.focus(); }
