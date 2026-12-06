@@ -450,7 +450,10 @@ final class VistaTest extends TestCase
                     'approvazione' => 1, 'ripetizione' => 0, 'chiedeMotivo' => 1,
                     'righeOrari' => [['giorno' => '1', 'nome' => 'Lunedì', 'dalle1' => '09:00', 'alle1' => '13:00', 'dalle2' => '', 'alle2' => ''], ['giorno' => '2', 'nome' => $cattivo, 'dalle1' => $cattivo, 'alle1' => '', 'dalle2' => '', 'alle2' => '']],
                     'campi' => [['etichetta' => $cattivo, 'tipo' => 'select', 'opzioni' => $cattivo, 'aiuto' => $cattivo, 'obbl' => 1], ['etichetta' => 'Gruppo', 'tipo' => 'text', 'opzioni' => '', 'aiuto' => '', 'obbl' => 0]],
-                    'tipiCampo' => [['chiave' => 'text', 'nome' => 'Testo breve'], ['chiave' => 'select', 'nome' => $cattivo]]];
+                    'tipiCampo' => [['chiave' => 'text', 'nome' => 'Testo breve'], ['chiave' => 'select', 'nome' => $cattivo]],
+                    'aServizi' => 1, 'serviziErrore' => '', 'serviziMostraCampioni' => 1, 'serviziChiedeCampioni' => 1,
+                    'serviziRighe' => [['id' => 1, 'nome' => $cattivo, 'descrizione' => $cattivo, 'max' => '5', 'giorni' => '10', 'attivo' => 1], ['id' => 2, 'nome' => 'Analisi ICP', 'descrizione' => '', 'max' => '', 'giorni' => '', 'attivo' => 0]],
+                    'serviziAltre' => [['id' => 8, 'nome' => $cattivo]]];
                 $coperta = ['id' => 9, 'quando' => 'Sabato 08/03/2999, 15:00–16:00', 'chi' => $cattivo, 'email' => $cattivo, 'motivo' => $cattivo, 'codice' => 'RS-1', 'stato' => 'Confermata', 'inAttesa' => 0];
 
                 return [$base, ['chiusuraId' => 1, 'coperte' => [$coperta, ['inAttesa' => 1, 'stato' => 'Da approvare'] + $coperta], 'errore' => $cattivo, 'erroreScheda' => $cattivo, 'attiva' => 0, 'schSenzaColore' => 1] + $base,
@@ -459,15 +462,17 @@ final class VistaTest extends TestCase
                     ['aRichiesta' => 0, 'aPeriodo' => 1, 'gruppi' => [], 'richieste' => [], 'richiesteNascoste' => 0] + $base,
                     ['diarioAttivo' => 1, 'regRighe' => [], 'regSenza' => [], 'regViaggi' => 0, 'regTratte' => 0, 'regKm' => '0', 'regLitri' => '0,0'] + $base,
                     ['diarioAttivo' => 0, 'regDal' => '', 'regAl' => '', 'regRighe' => [], 'regViaggi' => 0, 'regTratte' => 0, 'regKm' => '', 'regLitri' => '', 'regSenza' => [], 'regScarica' => []] + $base,
-                    ['gruppi' => [['chiave' => 'tutte', 'nome' => 'Tutte', 'n' => 0, 'scelto' => 1, 'url' => 'risorsa_gestisci.php?id=5&gruppo=tutte#richieste']], 'richieste' => [], 'richiesteNascoste' => 4] + $base];
+                    ['gruppi' => [['chiave' => 'tutte', 'nome' => 'Tutte', 'n' => 0, 'scelto' => 1, 'url' => 'risorsa_gestisci.php?id=5&gruppo=tutte#richieste']], 'richieste' => [], 'richiesteNascoste' => 4] + $base,
+                    ['serviziErrore' => $cattivo, 'serviziMostraCampioni' => 0, 'serviziChiedeCampioni' => 0, 'serviziRighe' => [], 'serviziAltre' => []] + $base,
+                    ['aServizi' => 0] + $base];
             })(),
             'pannello/richieste_laboratori' => (static function () use ($cattivo): array {
                 $riga = ['codice' => 'RQ-1A2B3C4D', 'url' => '../richiesta_risorsa.php?c=RQ-1A2B3C4D', 'inviata' => '05/12/2026', 'chi' => $cattivo, 'email' => $cattivo, 'laboratorio' => $cattivo, 'titolo' => $cattivo, 'campioni' => 6,
-                    'stato' => 'In lavorazione', 'classeStato' => 'bg-primary', 'consegna' => '04/12/2026', 'ritardo' => 1, 'presoDa' => $cattivo, 'chiusa' => '', 'risposte' => [['domanda' => $cattivo, 'risposta' => $cattivo]]];
+                    'stato' => 'In lavorazione', 'classeStato' => 'bg-primary', 'consegna' => '04/12/2026', 'ritardo' => 1, 'presoDa' => $cattivo, 'chiusa' => '', 'servizi' => 'Analisi XRF ×2; ' . $cattivo . ' ×1', 'risposte' => [['domanda' => $cattivo, 'risposta' => $cattivo]]];
                 $base = ['pid' => 7, 'filtri' => ['stato' => 'inviata', 'risorsa' => 3, 'dal' => '2026-12-01', 'al' => '2026-12-31', 'q' => $cattivo],
                     'stati' => [['valore' => 'inviata', 'testo' => 'Inviata', 'scelto' => true], ['valore' => 'chiusa', 'testo' => $cattivo, 'scelto' => false]],
                     'laboratori' => [['id' => 3, 'nome' => $cattivo, 'scelto' => true], ['id' => 4, 'nome' => 'Acque', 'scelto' => false]], 'filtrato' => 1,
-                    'scaricaHtml' => '<div class="dropdown pn-scarica"></div>', 'totale' => 2, 'voci' => [$riga, ['ritardo' => 0, 'consegna' => '', 'presoDa' => '', 'chiusa' => '07/12/2026', 'risposte' => []] + $riga]];
+                    'scaricaHtml' => '<div class="dropdown pn-scarica"></div>', 'totale' => 2, 'voci' => [$riga, ['ritardo' => 0, 'consegna' => '', 'presoDa' => '', 'chiusa' => '07/12/2026', 'servizi' => '', 'risposte' => []] + $riga]];
 
                 return [$base, ['filtrato' => 0, 'totale' => 0, 'voci' => [], 'filtri' => ['stato' => '', 'risorsa' => 0, 'dal' => '', 'al' => '', 'q' => '']] + $base];
             })(),
@@ -477,7 +482,8 @@ final class VistaTest extends TestCase
                     'note' => $cattivo, 'autore' => $cattivo, 'puoCambiare' => 1, 'inCorrezione' => 0];
                 $base = ['codice' => 'RS-1A2B3C4D', 'risorsa' => $cattivo, 'luogo' => $cattivo, 'area' => $cattivo, 'chi' => $cattivo, 'quando' => 'da sabato 05/12/2026 09:00 a lunedì 07/12/2026 18:00', 'motivo' => $cattivo,
                     'aPeriodo' => 1, 'punto' => $cattivo, 'classePunto' => 'bg-primary', 'ritirata' => '', 'riconsegnata' => '', 'fineOriginale' => '', 'km' => '', 'ultimiKm' => $cattivo, 'kmProposti' => $cattivo,
-                    'puoRitirare' => 1, 'puoRiconsegnare' => 0, 'aspettaRitiro' => 0, 'errore' => '', 'valKm' => $cattivo, 'campoCsrf' => '<input type="hidden" name="csrf_token" value="tok">', 'avvisoHtml' => '',
+                    'puoRitirare' => 1, 'puoRiconsegnare' => 0, 'aspettaRitiro' => 0, 'errore' => '', 'nota' => $cattivo, 'decisioneHtml' => Vista::rendi('pubblico/_decisione_prenotazione', self::datiDecisione($cattivo)),
+                    'modificaHtml' => Vista::rendi('pubblico/_modifica_prenotazione', self::datiModifica($cattivo, 1)), 'cronologiaHtml' => Vista::rendi('pubblico/_cronologia_prenotazione', self::datiCronologia($cattivo, 1)), 'valKm' => $cattivo, 'campoCsrf' => '<input type="hidden" name="csrf_token" value="tok">', 'avvisoHtml' => '',
                     'temaHtml' => '<script nonce="x"></script>', 'indietro' => 'calendario_area.php', 'testoIndietro' => $cattivo,
                     'diarioAttivo' => 1, 'tratte' => [$tratta, ['id' => 12, 'puoCambiare' => 0, 'inCorrezione' => 1, 'percorsi' => '', 'litri' => '', 'note' => ''] + $tratta], 'nTratte' => 2, 'totKm' => '80', 'totLitri' => '7,0',
                     'puoScrivere' => 1, 'puoCambiareDiario' => 1, 'puoVerificare' => 1, 'verificato' => 0, 'verificatoDa' => '', 'verificatoIl' => '', 'compilatoDa' => $cattivo,
@@ -492,28 +498,50 @@ final class VistaTest extends TestCase
                     ['aPeriodo' => 0, 'puoRitirare' => 0, 'diarioAttivo' => 0, 'tratte' => [], 'nTratte' => 0, 'totKm' => '', 'totLitri' => '', 'puoScrivere' => 0, 'puoCambiareDiario' => 0, 'puoVerificare' => 0, 'haCampiTestata' => 0,
                         'campiTestataHtml' => '', 'f' => [], 'dalGiorno' => '', 'alGiorno' => '', 'compilatoDa' => ''] + $base];
             })(),
+            'pubblico/prenotazione_risorsa' => (static function () use ($cattivo): array {
+                $base = ['codice' => 'RS-1A2B3C4D', 'risorsa' => $cattivo, 'luogo' => $cattivo, 'area' => $cattivo, 'chi' => $cattivo, 'emailChi' => $cattivo, 'quando' => 'Mercoledì 09/12/2026, 10:00–11:00', 'motivo' => $cattivo, 'descrizione' => $cattivo,
+                    'stato' => 'Da approvare', 'classeStato' => 'bg-warning text-dark', 'coloreStato' => '#d97706', 'nota' => $cattivo, 'inviata' => '04/12/2026 15:30', 'serie' => 1, 'conducenti' => $cattivo,
+                    'campioni' => '12', 'servizi' => [['nome' => $cattivo, 'quantita' => 2, 'giorni' => '10'], ['nome' => 'Analisi ICP', 'quantita' => 1, 'giorni' => '']], 'tempo' => 'fino a 10 giorni lavorativi', 'quantita' => $cattivo,
+                    'risposte' => [['domanda' => $cattivo, 'risposta' => $cattivo]],
+                    'diarioUrl' => 'prenotazione_mezzo.php?c=RS-1A2B3C4D', 'ruolo' => $cattivo, 'decisioneHtml' => Vista::rendi('pubblico/_decisione_prenotazione', self::datiDecisione($cattivo)),
+                    'modificaHtml' => Vista::rendi('pubblico/_modifica_prenotazione', self::datiModifica($cattivo, 0)), 'cronologiaHtml' => Vista::rendi('pubblico/_cronologia_prenotazione', self::datiCronologia($cattivo, 1)), 'errore' => $cattivo,
+                    'indietro' => 'admin/prenotazioni_risorse.php?p_id=5&modo=elenco', 'testoIndietro' => $cattivo, 'avvisoHtml' => '', 'temaHtml' => '<script nonce="x"></script>'];
+
+                return [$base, ['nota' => '', 'descrizione' => '', 'serie' => 0, 'conducenti' => '', 'campioni' => '', 'servizi' => [], 'tempo' => '', 'quantita' => '', 'risposte' => [], 'diarioUrl' => '', 'emailChi' => '', 'errore' => '', 'decisioneHtml' => '', 'modificaHtml' => '',
+                    'cronologiaHtml' => Vista::rendi('pubblico/_cronologia_prenotazione', self::datiCronologia($cattivo, 0))] + $base];
+            })(),
+            'pubblico/prenotazioni' => (static function () use ($cattivo): array {
+                $area = ['id' => 5, 'titolo' => $cattivo, 'sottotitolo' => $cattivo, 'slug' => 'laboratori', 'n' => 2, 'nascosta' => 0, 'url' => 'laboratori.php', 'risorse' => '2 risorse'];
+                $base = ['collegato' => 1, 'accedi' => 'saml_login.php?redirect=prenotazioni.php', 'temaHtml' => '<script nonce="x"></script>',
+                    'mie' => [['titolo' => $cattivo, 'testo' => $cattivo, 'url' => 'miei_eventi.php#mie-richieste', 'icona' => 'fa-calendar-check', 'colore' => '#0056B3']],
+                    'gruppi' => [['chiave' => 'laboratori', 'titolo' => $cattivo, 'icona' => 'fa-flask', 'colore' => '#7c3aed', 'aree' => [$area, ['nascosta' => 1, 'sottotitolo' => '', 'risorse' => '1 risorsa'] + $area]]]];
+
+                return [$base, ['collegato' => 0, 'mie' => []] + $base, ['collegato' => 0, 'mie' => [], 'gruppi' => []] + $base];
+            })(),
             'pubblico/richiesta_risorsa_modulo' => (static function () use ($cattivo): array {
                 $base = ['id' => 5, 'nome' => $cattivo, 'luogo' => $cattivo, 'area' => $cattivo, 'descrizione' => $cattivo, 'indietro' => 'laboratori.php?risorsa=5', 'errori' => [],
                     'campoCsrf' => '<input type="hidden" name="csrf_token" value="tok">', 'avvisoHtml' => '', 'temaHtml' => '<script nonce="x"></script>', 'campiHtml' => '',
-                    'valTitolo' => $cattivo, 'valCampioni' => '6', 'valDescrizione' => $cattivo, 'accept' => '.pdf,.jpg', 'estensioni' => 'pdf, jpg', 'maxFile' => '10 MB', 'maxAllegati' => 5];
+                    'valTitolo' => $cattivo, 'valCampioni' => '6', 'valDescrizione' => $cattivo, 'accept' => '.pdf,.jpg', 'estensioni' => 'pdf, jpg', 'maxFile' => '10 MB', 'maxAllegati' => 5, 'serviziHtml' => ''];
 
-                return [$base, ['errori' => [$cattivo, 'Indica quanti campioni.'], 'descrizione' => '', 'luogo' => '', 'campiHtml' => '<div class="col-12"><input name="campo_c1"></div>'] + $base];
+                return [$base, ['errori' => [$cattivo, 'Indica quanti campioni.'], 'descrizione' => '', 'luogo' => '', 'campiHtml' => '<div class="col-12"><input name="campo_c1"></div>', 'serviziHtml' => '<fieldset id="svScelta"><legend>Servizi e analisi *</legend></fieldset>'] + $base];
             })(),
             'pubblico/richiesta_risorsa_scheda' => (static function () use ($cattivo): array {
-                $azione = ['azione' => 'prendi_in_carico', 'testo' => 'Prendi in carico', 'conData' => 1, 'conMotivo' => 0, 'conferma' => 0, 'pericolo' => 0, 'valConsegna' => '2026-12-20', 'valMotivo' => '', 'valNota' => $cattivo];
+                $azione = ['azione' => 'prendi_in_carico', 'testo' => 'Prendi in carico', 'conData' => 1, 'conMotivo' => 0, 'conferma' => 0, 'pericolo' => 0, 'valConsegna' => '2026-12-20', 'valMotivo' => '', 'valNota' => $cattivo, 'proposta' => 1];
                 $base = ['codice' => 'RQ-1A2B3C4D', 'titolo' => $cattivo, 'risorsa' => $cattivo, 'area' => $cattivo, 'richiedente' => $cattivo, 'emailRichiedente' => $cattivo, 'campioni' => 6, 'descrizione' => $cattivo,
                     'inviata' => '05/12/2026 09:00', 'stato' => 'Inviata', 'classeStato' => 'bg-warning text-dark', 'coloreStato' => '#b45309', 'consegna' => '', 'presoDa' => '', 'motivoRifiuto' => '', 'chiusa' => '', 'finale' => 0,
                     'ruolo' => 'Questa è una tua richiesta.', 'risposte' => [['domanda' => $cattivo, 'risposta' => $cattivo]],
+                    'servizi' => [['nome' => $cattivo, 'quantita' => 2, 'giorni' => '10'], ['nome' => 'Analisi ICP', 'quantita' => 1, 'giorni' => '']], 'tempo' => 'fino a 10 giorni lavorativi',
                     'allegati' => [['nome' => $cattivo, 'url' => 'richiesta_allegato.php?id=2', 'quando' => '05/12/2026 09:00', 'autore' => $cattivo]],
                     'cronologia' => [
                         ['sistema' => 1, 'ruolo' => '', 'autore' => $cattivo, 'quando' => '05/12/2026 09:00', 'testo' => $cattivo, 'stato' => 'Inviata', 'allegato' => '', 'urlAllegato' => ''],
                         ['sistema' => 0, 'ruolo' => 'Laboratorio', 'autore' => $cattivo, 'quando' => '05/12/2026 10:00', 'testo' => $cattivo, 'stato' => '', 'allegato' => $cattivo, 'urlAllegato' => 'richiesta_allegato.php?id=3'],
                     ],
-                    'azioni' => [$azione, ['azione' => 'respingi', 'testo' => 'Respingi', 'conData' => 0, 'conMotivo' => 1, 'pericolo' => 1, 'valMotivo' => $cattivo] + $azione, ['azione' => 'annulla', 'testo' => 'Annulla la richiesta', 'conData' => 0, 'conferma' => 1, 'pericolo' => 1] + $azione],
+                    'azioni' => [$azione, ['azione' => 'respingi', 'testo' => 'Respingi', 'conData' => 0, 'conMotivo' => 1, 'pericolo' => 1, 'valMotivo' => $cattivo, 'proposta' => 0] + $azione, ['azione' => 'annulla', 'testo' => 'Annulla la richiesta', 'conData' => 0, 'conferma' => 1, 'pericolo' => 1, 'proposta' => 0] + $azione],
+                    'puoModificare' => 1, 'serviziModificaHtml' => '<fieldset id="svScelta"><legend>Servizi e analisi *</legend></fieldset>', 'valConsegnaModifica' => '2026-12-20', 'valNotaModifica' => $cattivo, 'erroriModifica' => [$cattivo, 'Indica quanti campioni.'],
                     'puoScrivere' => 1, 'valTesto' => $cattivo, 'errore' => '', 'oggi' => '2026-12-05', 'indietro' => 'risorsa_gestisci.php?id=5', 'testoIndietro' => 'Gestisci la risorsa',
                     'campoCsrf' => '<input type="hidden" name="csrf_token" value="tok">', 'avvisoHtml' => '', 'temaHtml' => '<script nonce="x"></script>', 'accept' => '.pdf', 'estensioni' => 'pdf', 'maxFile' => '10 MB'];
 
-                return [$base, ['errore' => $cattivo, 'stato' => 'Respinta', 'finale' => 1, 'motivoRifiuto' => $cattivo, 'chiusa' => '06/12/2026 09:00', 'azioni' => [], 'puoScrivere' => 0, 'allegati' => [], 'risposte' => []] + $base,
+                return [$base, ['errore' => $cattivo, 'stato' => 'Respinta', 'finale' => 1, 'motivoRifiuto' => $cattivo, 'chiusa' => '06/12/2026 09:00', 'azioni' => [], 'puoModificare' => 0, 'erroriModifica' => [], 'puoScrivere' => 0, 'allegati' => [], 'risposte' => [], 'servizi' => [], 'tempo' => ''] + $base,
                     ['stato' => 'Presa in carico', 'consegna' => '20/12/2026', 'presoDa' => $cattivo, 'azioni' => [['azione' => 'chiudi', 'testo' => 'Chiudi la richiesta', 'conData' => 0, 'conMotivo' => 0, 'conferma' => 1, 'pericolo' => 0] + $azione]] + $base];
             })(),
             'pubblico/sos' => self::datiSos($cattivo),
@@ -578,6 +606,37 @@ final class VistaTest extends TestCase
     }
 
     /** «Chi gestisce cosa»: l'elenco pieno (tutti i moduli) e quello vuoto di un modulo solo. @return list<array<string, mixed>> */
+    /** I dati dei pulsanti della scheda di una prenotazione (viste/pubblico/_decisione_prenotazione.php): tutte e tre le azioni, con motivo obbligatorio, facoltativo e la casella della serie. */
+    private static function datiDecisione(string $cattivo): array
+    {
+        return ['pagina' => 'prenotazione_risorsa.php', 'codice' => 'RS-1A2B3C4D', 'campoCsrf' => '<input type="hidden" name="csrf_token" value="tok">', 'azioni' => [
+            ['azione' => 'approva', 'testo' => 'Approva', 'motivo' => 0, 'pericolo' => 0, 'valMotivo' => '', 'serie' => 2, 'valSerie' => 1],
+            ['azione' => 'rifiuta', 'testo' => 'Rifiuta', 'motivo' => 1, 'pericolo' => 0, 'valMotivo' => $cattivo, 'serie' => 2, 'valSerie' => 0],
+            ['azione' => 'annulla', 'testo' => $cattivo, 'motivo' => 2, 'pericolo' => 1, 'valMotivo' => $cattivo, 'serie' => 0, 'valSerie' => 0],
+        ]];
+    }
+
+    /** La cronologia con i messaggi (viste/pubblico/_cronologia_prenotazione.php): righe automatiche, un messaggio con file, la casella (o il solo avviso di chi può solo leggere). */
+    private static function datiCronologia(string $cattivo, int $scrive): array
+    {
+        return ['pagina' => 'prenotazione_risorsa.php', 'codice' => 'RS-1A2B3C4D', 'cronologia' => [
+            ['quando' => '04/12/2026 15:30', 'testo' => $cattivo, 'sistema' => 1, 'autore' => '', 'ruolo' => '', 'allegato' => '', 'urlAllegato' => ''],
+            ['quando' => '05/12/2026 09:00', 'testo' => 'Modificata da Gino. Quando: era «A», ora «B».', 'sistema' => 1, 'autore' => '', 'ruolo' => '', 'allegato' => '', 'urlAllegato' => ''],
+            ['quando' => '05/12/2026 10:00', 'testo' => $cattivo, 'sistema' => 0, 'autore' => $cattivo, 'ruolo' => 'Chi gestisce la risorsa', 'allegato' => $cattivo, 'urlAllegato' => 'prenotazione_risorsa_allegato.php?id=3'],
+            ['quando' => '05/12/2026 11:00', 'testo' => '', 'sistema' => 0, 'autore' => $cattivo, 'ruolo' => 'Chi ha prenotato', 'allegato' => '', 'urlAllegato' => ''],
+        ], 'puoScrivere' => $scrive, 'siLegge' => 0, 'scriviA' => 'Scrivi a chi ha prenotato', 'valTesto' => $cattivo, 'errore' => $scrive === 1 ? $cattivo : '',
+            'accept' => '.pdf,.jpg', 'estensioni' => 'pdf, jpg', 'maxFile' => '10 MB', 'campoCsrf' => '<input type="hidden" name="csrf_token" value="tok">'];
+    }
+
+    /** Il modulo di modifica di una prenotazione (viste/pubblico/_modifica_prenotazione.php): a orario (0) o per un mezzo «dal… al…» (1). */
+    private static function datiModifica(string $cattivo, int $periodo): array
+    {
+        return ['pagina' => $periodo === 1 ? 'prenotazione_mezzo.php' : 'prenotazione_risorsa.php', 'codice' => 'RS-1A2B3C4D', 'periodo' => $periodo, 'valGiorno' => '2026-12-09', 'valOra' => '10:00', 'valSlot' => '2', 'maxSlot' => 4, 'minutiSlot' => 30,
+            'valInizio' => '2026-12-09T10:00', 'valFine' => '2026-12-11T18:00', 'chiedeMotivo' => 1, 'valMotivo' => $cattivo, 'chiedeDescrizione' => 1 - $periodo, 'valDescrizione' => $cattivo,
+            'serviziHtml' => '<fieldset id="svScelta"><legend>Servizi e analisi *</legend></fieldset>', 'campiHtml' => '<div class="col-12"><input name="campo_c1"></div>', 'valNota' => $cattivo,
+            'errori' => [$cattivo, 'Indica il giorno e l\'ora di inizio.'], 'aperto' => 1, 'campoCsrf' => '<input type="hidden" name="csrf_token" value="tok">'];
+    }
+
     private static function datiGestori(string $cattivo): array
     {
         $csrf = '<input type="hidden" name="csrf_token" value="tok">';

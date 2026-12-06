@@ -49,9 +49,21 @@ final class CatalogoRisorse
             '!dettagli' => $raw('Le risposte ai campi della risorsa (vuoto se non ce ne sono)', ''),
             '!nota' => $raw('La nota scritta in più, se c\'è (vuota altrimenti)', '<blockquote>Portare i campioni già polverizzati.</blockquote>'),
             '!messaggio' => $raw('Il testo del messaggio (e il nome del file allegato, se c\'è)', '<blockquote>Possiamo portare i campioni giovedì?</blockquote>'),
+            '!cambiamenti' => $raw('Cosa è cambiato, con il prima e il dopo (lo prepara il portale)', '<ul><li>Campioni: <s>6</s> → <strong>8</strong></li></ul>'),
         ];
         $rq = static fn (string ...$chiavi): array => array_intersect_key($tuttiRq, array_flip($chiavi));
         $btnRq = 'Apri la richiesta';
+
+        // v168: le prenotazioni a orario che chi gestisce modifica, e i messaggi sulla scheda della prenotazione
+        $tuttiPm = [
+            'nome' => $nome, 'autore' => ['d' => 'Chi ha scritto il messaggio', 'esempio' => 'Gino Rossi'], 'risorsa' => $risorsa,
+            'codice' => ['d' => 'Il codice della prenotazione', 'esempio' => 'RS-1A2B3C4D'], 'quando' => $quando,
+            '!cambiamenti' => $raw('Cosa è cambiato, con il prima e il dopo (lo prepara il portale)', '<ul><li>Quando: <s>lunedì 15/03/2027, 10:00–11:00</s> → <strong>martedì 16/03/2027, 10:00–12:00</strong></li></ul>'),
+            '!nota' => $raw('La nota scritta da chi ha modificato, se c\'è (vuota altrimenti)', '<blockquote>Lo strumento è libero solo martedì.</blockquote>'),
+            '!messaggio' => $raw('Il testo del messaggio (e il nome del file allegato, se c\'è)', '<blockquote>Per le analisi ci vogliono circa dieci giorni.</blockquote>'),
+        ];
+        $pm = static fn (string ...$chiavi): array => array_intersect_key($tuttiPm, array_flip($chiavi));
+        $btnPm = 'Apri la prenotazione';
 
         return [
             'risorsa_registrata' => $m($P, 'Prenotazione confermata', 'Chi prenota una risorsa con conferma immediata.', 'Chi ha prenotato', $pren,
@@ -60,8 +72,9 @@ final class CatalogoRisorse
                 'Richiesta ricevuta, in attesa di approvazione: {{risorsa}}', $corpo('Richiesta ricevuta, in attesa di approvazione', "Riceverai un'email quando la richiesta sarà approvata."), $btn),
             'risorsa_approvata' => $m($P, 'Prenotazione approvata', 'Il gestore approva la richiesta.', 'Chi ha prenotato', $pren,
                 'Prenotazione approvata: {{risorsa}}', $corpo('Prenotazione approvata'), $btn),
-            'risorsa_rifiutata' => $m($P, 'Prenotazione non approvata', 'Il gestore rifiuta la richiesta.', 'Chi ha prenotato', $senzaIcs,
-                'Prenotazione non approvata: {{risorsa}}', $corpo('Prenotazione non approvata', '', false), $btn),
+            'risorsa_rifiutata' => $m($P, 'Prenotazione non approvata', 'Chi gestisce la risorsa rifiuta la richiesta, scrivendo il motivo.', 'Chi ha prenotato',
+                $senzaIcs + ['!nota' => $raw('Il motivo scritto da chi ha rifiutato (vuoto se non c\'è)', '<p>Motivo:<strong>Strumento fermo per manutenzione.</strong></p>')],
+                'Prenotazione non approvata: {{risorsa}}', $corpo('Prenotazione non approvata', '{{!nota}}', false), $btn),
             'risorsa_annullata_gestore' => $m($P, 'Prenotazione annullata dal gestore', 'Chi gestisce la risorsa (gestore o referente) annulla una prenotazione.', 'Chi ha prenotato',
                 $senzaIcs + ['!nota' => $raw('La nota scritta da chi ha annullato, se c\'è (vuota altrimenti)', '<p>Nota di chi gestisce la risorsa: <strong>Strumento fermo per manutenzione.</strong></p>')],
                 'Prenotazione annullata: {{risorsa}}', $corpo('Prenotazione annullata', '{{!nota}}', false), $btn),
@@ -127,12 +140,26 @@ Se hai già riportato il mezzo, apri la prenotazione e scrivi i km letti al cont
                 'Messaggio dal laboratorio: {{risorsa}}',
                 "Gentile **{{nome}}**,\n\n**{{autore}}** ha scritto sulla tua richiesta **{{titolo}}** ({{codice}}):\n\n{{!messaggio}}\n\nPuoi rispondere dalla pagina della richiesta.", $btnRq),
 
+            'risorsa_richiesta_modificata' => $m($P, 'Richiesta modificata dal laboratorio (laboratorio a campioni)', 'Chi gestisce il laboratorio cambia servizi, quantità, campioni o la consegna stimata di una richiesta.', 'Chi ha fatto la richiesta', $rq('nome', 'risorsa', 'titolo', 'codice', '!cambiamenti', '!nota'),
+                'Richiesta modificata: {{risorsa}}',
+                "Gentile **{{nome}}**,\n\nil laboratorio ha modificato la tua richiesta **{{titolo}}** ({{codice}}) per **{{risorsa}}**.\n\nCosa è cambiato:\n\n{{!cambiamenti}}\n\n{{!nota}}\n\nPuoi scrivere al laboratorio dalla pagina della richiesta.", $btnRq),
+
+            'risorsa_modificata' => $m($P, 'Prenotazione modificata da chi gestisce la risorsa', 'Chi gestisce la risorsa cambia quando, il motivo, i servizi o i campi di una prenotazione.', 'Chi ha prenotato', $pm('nome', 'risorsa', 'codice', 'quando', '!cambiamenti', '!nota'),
+                'Prenotazione modificata: {{risorsa}}',
+                "Gentile **{{nome}}**,\n\nchi gestisce **{{risorsa}}** ha modificato la tua prenotazione ({{codice}}). Adesso è: **{{quando}}**.\n\nCosa è cambiato:\n\n{{!cambiamenti}}\n\n{{!nota}}\n\nSe non va bene puoi scrivere a chi gestisce la risorsa dalla pagina della prenotazione, oppure annullarla.", $btnPm),
+            'risorsa_msg_gestore' => $m($P, 'Messaggio da chi gestisce la risorsa (prenotazione)', 'Chi gestisce la risorsa scrive un messaggio sulla prenotazione.', 'Chi ha prenotato', $pm('nome', 'autore', 'risorsa', 'codice', 'quando', '!messaggio'),
+                'Messaggio su una prenotazione: {{risorsa}}',
+                "Gentile **{{nome}}**,\n\n**{{autore}}** ha scritto sulla tua prenotazione di **{{risorsa}}** ({{quando}}, {{codice}}):\n\n{{!messaggio}}\n\nPuoi rispondere dalla pagina della prenotazione.", $btnPm),
+
             'risorsa_richiesta_nuova' => $m($G, 'Nuova richiesta (laboratorio a campioni)', 'Qualcuno invia una richiesta di lavorazione per una risorsa a richiesta.', 'I referenti della risorsa (e i suoi indirizzi di notifica)', $rq('persona', 'email', 'risorsa', 'titolo', 'campioni', 'codice', '!descrizione', '!dettagli'),
                 'Nuova richiesta: {{risorsa}} – {{titolo}}',
                 "**{{persona}}** ({{email}}) ha inviato una richiesta a **{{risorsa}}**: **{{titolo}}**, {{campioni}} campioni ({{codice}}).\n\n{{!descrizione}}\n\n{{!dettagli}}\n\nPrendila in carico indicando quando pensi di consegnare.", 'Apri la richiesta'),
             'risorsa_richiesta_msg_richiedente' => $m($G, 'Messaggio di chi ha fatto la richiesta (laboratorio a campioni)', 'Chi ha fatto la richiesta scrive un messaggio.', 'I referenti della risorsa (e i suoi indirizzi di notifica)', $rq('autore', 'risorsa', 'titolo', 'codice', '!messaggio'),
                 'Messaggio sulla richiesta: {{risorsa}} – {{titolo}}',
                 "**{{autore}}** ha scritto sulla richiesta **{{titolo}}** ({{codice}}) per **{{risorsa}}**:\n\n{{!messaggio}}", 'Apri la richiesta'),
+            'risorsa_msg_prenotante' => $m($G, 'Messaggio di chi ha prenotato (prenotazione)', 'Chi ha prenotato scrive un messaggio sulla propria prenotazione.', 'I referenti della risorsa (e i suoi indirizzi di notifica)', $pm('autore', 'risorsa', 'codice', 'quando', '!messaggio'),
+                'Messaggio su una prenotazione: {{risorsa}} – {{autore}}',
+                "**{{autore}}** ha scritto sulla prenotazione di **{{risorsa}}** ({{quando}}, {{codice}}):\n\n{{!messaggio}}", $btnPm),
             'risorsa_richiesta_annullata' => $m($G, 'Richiesta annullata da chi l\'aveva fatta (laboratorio a campioni)', 'Chi aveva fatto la richiesta la annulla.', 'I referenti della risorsa (e i suoi indirizzi di notifica)', $rq('persona', 'email', 'risorsa', 'titolo', 'codice', '!nota'),
                 'Richiesta annullata: {{risorsa}} – {{titolo}}',
                 "**{{persona}}** ({{email}}) ha annullato la richiesta **{{titolo}}** ({{codice}}) per **{{risorsa}}**.\n\n{{!nota}}", 'Apri la richiesta'),

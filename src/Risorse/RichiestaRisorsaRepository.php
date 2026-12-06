@@ -75,6 +75,23 @@ final class RichiestaRisorsaRepository
         return $this->db->esegui('UPDATE richieste_risorse SET consegna_stimata = ?, aggiornata_il = ? WHERE id = ? AND stato = ?', [$data, $adesso, $id, $stato]) > 0;
     }
 
+    /**
+     * Cambia il numero di campioni e, se data, la consegna stimata, solo se la richiesta è ancora nello stato dato (R10: chi gestisce modifica la richiesta senza cambiarne lo stato).
+     * Ritorna true se la riga è cambiata (si chiama solo quando qualcosa cambia davvero).
+     */
+    public function aggiornaContenuto(int $id, string $stato, int $campioni, ?string $consegna, string $adesso): bool
+    {
+        $set = ['numero_campioni = ?', 'aggiornata_il = ?'];
+        $par = [$campioni, $adesso];
+        if ($consegna !== null) {
+            $set[] = 'consegna_stimata = ?';
+            $par[] = $consegna;
+        }
+        array_push($par, $id, $stato);
+
+        return $this->db->esegui('UPDATE richieste_risorse SET ' . implode(', ', $set) . ' WHERE id = ? AND stato = ?', $par) > 0;
+    }
+
     public function tocca(int $id, string $adesso): void
     {
         $this->db->esegui('UPDATE richieste_risorse SET aggiornata_il = ? WHERE id = ?', [$adesso, $id]);

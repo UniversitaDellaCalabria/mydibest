@@ -24,7 +24,7 @@ use App\Risorse\ServizioRichieste;
  */
 final class PaginaRichiestaRisorsaTest extends RichiesteBase
 {
-    private const MODELLI = ['viste/pubblico/richiesta_risorsa_modulo.php', 'viste/pubblico/richiesta_risorsa_scheda.php'];
+    private const MODELLI = ['viste/pubblico/richiesta_risorsa_modulo.php', 'viste/pubblico/richiesta_risorsa_scheda.php', 'viste/pubblico/_servizi_scelta.php'];
 
     private string $radiceVista = '';
     private ?string $radicePrima = null;
@@ -397,6 +397,117 @@ final class PaginaRichiestaRisorsaTest extends RichiesteBase
         self::assertSame(302, $this->allegato(0, $mid)->codice(), 'non collegato: login');
         self::assertSame('saml_login.php?redirect=' . urlencode('richiesta_allegato.php?id=' . $mid), $this->allegato(0, $mid)->intestazione('Location'));
         self::assertSame(404, $this->allegato(3, 0)->codice());
+    }
+
+    // ───────────────────────────── Servizi e analisi (R8) ─────────────────────────────
+
+    /** Il Microscopio con tre servizi; restituisce gli id (XRF: al massimo 5, 3 giorni · Diffrazione: 5 giorni · Preparazione: senza giorni). @return array<string, int> */
+    private function conServizi(): array
+    {
+        $this->c->get(\App\Risorse\ServiziRisorsaRepository::class)->sostituisci($this->ris['Microscopio'], [
+            ['id' => 0, 'nome' => 'Analisi XRF', 'descrizione' => 'Fluorescenza <b>X</b>', 'quantita_max' => 5, 'giorni_stimati' => 3, 'attivo' => 1],
+            ['id' => 0, 'nome' => 'Diffrazione', 'descrizione' => '', 'quantita_max' => null, 'giorni_stimati' => 5, 'attivo' => 1],
+            ['id' => 0, 'nome' => 'Preparazione', 'descrizione' => '', 'quantita_max' => null, 'giorni_stimati' => null, 'attivo' => 1],
+        ]);
+        $ids = [];
+        foreach ($this->db->righe('SELECT id, nome FROM risorse_servizi WHERE risorsa_id = ?', [$this->ris['Microscopio']]) as $s) {
+            $ids[(string) $s['nome']] = (int) $s['id'];
+        }
+
+        return $ids;
+    }
+
+    public function testIlModuloMostraIServiziConQuantitaETempoEIlCodiceCheLiLegge(): void
+    {
+        $ids = $this->conServizi();
+
+        $r = $this->pagina(self::MARIA, 'GET', ['risorsa' => $this->ris['Microscopio']]);
+
+        self::assertSame(200, $r->codice());
+        self::assertStringContainsString('Servizi e analisi *', $r->corpo());
+        foreach ($ids as $nome => $id) {
+            self::assertStringContainsString('name="sv_scelto[' . $id . ']"', $r->corpo(), $nome);
+            self::assertStringContainsString('name="sv_qta[' . $id . ']"', $r->corpo(), $nome);
+        }
+        self::assertStringContainsString('max="5"', $r->corpo(), 'il limite di Analisi XRF sta nel campo');
+        self::assertStringContainsString('al massimo 5', $r->corpo());
+        self::assertStringContainsString('circa 5 giorni lavorativi', $r->corpo());
+        self::assertStringContainsString('Fluorescenza &lt;b&gt;X&lt;/b&gt;', $r->corpo(), 'la descrizione è escapata');
+        self::assertStringContainsString('Tempo indicativo: fino a', $r->corpo(), 'il testo che il codice compone');
+        self::assertMatchesRegularExpression('/<script nonce="[^"]+">/', $r->corpo());
+        self::assertStringNotContainsString('onclick=', $r->corpo());
+        self::assertStringContainsString('name="numero_campioni"', $r->corpo(), 'il campo dei campioni resta uno solo');
+        self::assertSame(1, substr_count($r->corpo(), 'name="numero_campioni"'));
+    }
+
+    public function testSenzaServiziIlModuloNonHaLaSezione(): void
+    {
+        $r = $this->pagina(self::MARIA, 'GET', ['risorsa' => $this->ris['Microscopio']]);
+
+        self::assertStringNotContainsString('Servizi e analisi', $r->corpo());
+        self::assertStringNotContainsString('svScelta', $r->corpo());
+    }
+
+    public function testConServiziUnInvioSenzaSceltaRiapreIlModuloEUnoBuonoSalva(): void
+    {
+        $ids = $this->conServizi();
+
+        $senza = $this->modulo(self::MARIA, 'Microscopio', ['titolo' => 'Rocce di Sila']);
+        self::assertSame(422, $senza->codice());
+        self::assertStringContainsString('Scegli almeno un servizio', $senza->corpo());
+        self::assertStringContainsString('Rocce di Sila', $senza->corpo(), 'quello che era scritto resta');
+        self::assertSame(0, (int) $this->db->valore('SELECT COUNT(*) FROM richieste_risorse'));
+
+        $oltre = $this->modulo(self::MARIA, 'Microscopio', ['sv_scelto' => [$ids['Analisi XRF'] => '1'], 'sv_qta' => [$ids['Analisi XRF'] => '9']]);
+        self::assertSame(422, $oltre->codice());
+        self::assertStringContainsString('al massimo 5', $oltre->corpo());
+        self::assertStringContainsString('name="sv_scelto[' . $ids['Analisi XRF'] . ']" value="1" id="svS' . $ids['Analisi XRF'] . '" checked', $oltre->corpo(), 'la voce scelta resta spuntata');
+        self::assertStringContainsString('value="9"', $oltre->corpo(), 'e la quantità scritta resta');
+        self::assertSame(0, (int) $this->db->valore('SELECT COUNT(*) FROM richieste_risorse'));
+
+        $buono = $this->modulo(self::MARIA, 'Microscopio', ['sv_scelto' => [$ids['Analisi XRF'] => '1', $ids['Diffrazione'] => '1'], 'sv_qta' => [$ids['Analisi XRF'] => '4']]);
+        self::assertSame(303, $buono->codice());
+        $q = $this->db->riga('SELECT * FROM richieste_risorse');
+        self::assertSame('Analisi XRF ×4; Diffrazione ×1', \App\Risorse\ServizioServiziRisorsa::testo($this->c->get(ServizioRichieste::class)->servizi((int) $q['id'])));
+        self::assertSame(6, (int) $q['numero_campioni']);
+    }
+
+    public function testLaSchedaElencaIServiziEIlTempoEAlReferenteProponeLaConsegna(): void
+    {
+        $ids = $this->conServizi();
+        $this->modulo(self::MARIA, 'Microscopio', ['sv_scelto' => [$ids['Analisi XRF'] => '1', $ids['Diffrazione'] => '1'], 'sv_qta' => [$ids['Analisi XRF'] => '2']]);
+        $codice = (string) $this->db->valore('SELECT codice FROM richieste_risorse');
+
+        $maria = $this->scheda(self::MARIA, $codice);
+        self::assertStringContainsString('Servizi e analisi', $maria->corpo());
+        self::assertStringContainsString('Analisi XRF', $maria->corpo());
+        self::assertStringContainsString('×2', $maria->corpo());
+        self::assertStringContainsString('Tempo indicativo: fino a 5 giorni lavorativi', $maria->corpo());
+        self::assertStringNotContainsString('Data proposta dai servizi', $maria->corpo(), 'la proposta è per chi prende in carico');
+
+        // oggi è sabato 05/12/2026: cinque giorni lavorativi dopo è venerdì 11/12
+        $rita = $this->scheda(3, $codice);
+        self::assertStringContainsString('value="2026-12-11"', $rita->corpo(), 'la data si propone già scritta');
+        self::assertStringContainsString('Data proposta dai servizi', $rita->corpo());
+
+        // con una data scelta da lei, dopo un errore, non si ripropone quella dei servizi
+        $errore = $this->scheda(3, $codice, 'POST', ['azione' => 'prendi_in_carico', 'consegna' => '']);
+        self::assertSame(422, $errore->codice());
+        self::assertStringNotContainsString('Data proposta dai servizi', $errore->corpo());
+    }
+
+    public function testSenzaGiorniNelleVociNonSiProponeNessunaData(): void
+    {
+        $ids = $this->conServizi();
+        $this->modulo(self::MARIA, 'Microscopio', ['sv_scelto' => [$ids['Preparazione'] => '1']]);
+        $codice = (string) $this->db->valore('SELECT codice FROM richieste_risorse');
+
+        $rita = $this->scheda(3, $codice);
+
+        self::assertStringContainsString('Preparazione', $rita->corpo());
+        // (il testo «Tempo indicativo» sta anche nello script del modulo di modifica del referente, R10: si cerca la riga della scheda)
+        self::assertStringNotContainsString('aria-hidden="true"></i>Tempo indicativo', $rita->corpo());
+        self::assertStringNotContainsString('Data proposta dai servizi', $rita->corpo());
     }
 
     public function testIlServizioEIlContainerSiTrovanoInsieme(): void

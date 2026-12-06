@@ -1,0 +1,133 @@
+# commit_prenotazioni_risorse_2.txt - un commit solo. Le righe che iniziano con # non entrano nel messaggio.
+# NESSUNA attribuzione a strumenti: ne' Co-Authored-By ne' «Generated with».
+#
+# I COMANDI, dalla cartella del portale (PowerShell), uno per volta:
+#
+#   git diff --cached --name-only          (deve essere vuoto: nessun file gia' preparato)
+#
+#   Get-Content documentazione\commit_prenotazioni_risorse_2.txt | Where-Object { $_ -like '#F *' } | ForEach-Object { git add -- $_.Substring(3).Trim() }
+#
+#   git diff --cached --stat               (72 file: 40 modificati e 32 nuovi, comprese le due note in documentazione/ e lo stato del lavoro)
+#
+#   git grep --cached -c "VERSIONE = 169" -- src/Core/Schema/Migrazioni.php        (deve rispondere ...:1)
+#
+#   git commit --cleanup=strip -F documentazione/commit_prenotazioni_risorse_2.txt
+#
+# MAI «git add -u», «git add .» o «git commit -a».
+# RESTANO FUORI (git status li mostra ancora): i file non tracciati degli altri lavori (PASSAGGIO_GATEWAY.txt, RIPRENDI_DA_QUI.md,
+# comandi_server_unico.txt, comandi_sonnet_riordino.md, istruzioni_aggiornamento_firma_qui.txt, istruzioni_email_vere_prova.txt, mappa/.htaccess,
+# prova_titulus/, schermate_*/ (tutte), schizzo_*.html, strumenti/locale/*.ps1). I piani (piano_*.md) sono ignorati da git.
+# Niente cache/, niente copie del database (C:/Temp/prenotazioni_copia.sql sta fuori dal repository), niente file di LibreBooking.
+# L'IMPORTAZIONE DA LIBREBOOKING RESTA SPENTA (come nel primo commit): servizi, scelte e allegati di LibreBooking si importano a gennaio 2027 (R6).
+# I file del commit (72):
+#F admin/prenotazioni_risorse.php
+#F admin/risorse.php
+#F calendario_area.php
+#F documentazione/commit_prenotazioni_risorse_2.txt
+#F documentazione/inventario_accessi.md
+#F documentazione/istruzioni_aggiornamento_prenotazioni_risorse_2.txt
+#F documentazione/prenotazioni_risorse_stato.md
+#F prenotazione_risorsa.php
+#F prenotazione_risorsa_allegato.php
+#F prenotazioni.php
+#F risorse_responsabile.php
+#F src/Core/Schema/Definizioni.php
+#F src/Core/Schema/Migrazioni.php
+#F src/Email/CatalogoRisorse.php
+#F src/Portale/CatalogoPagineMenu.php
+#F src/Portale/DaFarePersona.php
+#F src/Portale/Instradamento/Rotte.php
+#F src/Portale/Pagine/PaginaAllegatoPrenotazioneRisorsa.php
+#F src/Portale/Pagine/PaginaGestisciRisorsa.php
+#F src/Portale/Pagine/PaginaMezzo.php
+#F src/Portale/Pagine/PaginaPrenotazioneRisorsa.php
+#F src/Portale/Pagine/PaginaPrenotazioni.php
+#F src/Portale/Pagine/PaginaRichiestaRisorsa.php
+#F src/Portale/Pagine/PartiSchedaPrenotazione.php
+#F src/Risorse/AllegatiRichieste.php
+#F src/Risorse/AreePrenotabili.php
+#F src/Risorse/Cambiamenti.php
+#F src/Risorse/ElencoRichieste.php
+#F src/Risorse/MessaggiPrenotazioneRepository.php
+#F src/Risorse/NotificheRichieste.php
+#F src/Risorse/NotificheRisorse.php
+#F src/Risorse/RichiestaRisorsaRepository.php
+#F src/Risorse/RisorsaRepository.php
+#F src/Risorse/ServiziRisorsaRepository.php
+#F src/Risorse/ServizioMessaggiPrenotazione.php
+#F src/Risorse/ServizioModificaPrenotazione.php
+#F src/Risorse/ServizioResponsabiliRisorse.php
+#F src/Risorse/ServizioRichieste.php
+#F src/Risorse/ServizioRisorse.php
+#F src/Risorse/ServizioSchedaPrenotazione.php
+#F src/Risorse/ServizioServiziRisorsa.php
+#F strumenti/prove/esegui.php
+#F strumenti/prove/oop/pagine_risorse.php
+#F tests/Integration/Portale/CatalogoPagineMenuTest.php
+#F tests/Integration/Portale/DaFareEdEmailTest.php
+#F tests/Integration/Risorse/AllegatiPrenotazioneTest.php
+#F tests/Integration/Risorse/ElencoRichiesteTest.php
+#F tests/Integration/Risorse/GestisciRisorsaBase.php
+#F tests/Integration/Risorse/MezzoPaginaBase.php
+#F tests/Integration/Risorse/ModificaPrenotazioneTest.php
+#F tests/Integration/Risorse/ModificaRichiestaTest.php
+#F tests/Integration/Risorse/PaginaGestisciRisorsaTest.php
+#F tests/Integration/Risorse/PaginaPrenotazioniTest.php
+#F tests/Integration/Risorse/PaginaRichiestaRisorsaTest.php
+#F tests/Integration/Risorse/RisorseIntegrazioneTest.php
+#F tests/Integration/Risorse/SchedaPrenotazioneTest.php
+#F tests/Integration/Risorse/ServiziRisorsaTest.php
+#F tests/Integration/Risorse/SpostamentoListaAttesaTest.php
+#F tests/Unit/Http/VistaTest.php
+#F tests/Unit/Risorse/ServiziRisorsaUnitTest.php
+#F viste/pannello/_risorse_servizi.php
+#F viste/pannello/richieste_laboratori.php
+#F viste/pubblico/_cronologia_prenotazione.php
+#F viste/pubblico/_decisione_prenotazione.php
+#F viste/pubblico/_modifica_prenotazione.php
+#F viste/pubblico/_servizi_scelta.php
+#F viste/pubblico/prenotazione_mezzo.php
+#F viste/pubblico/prenotazione_risorsa.php
+#F viste/pubblico/prenotazioni.php
+#F viste/pubblico/richiesta_risorsa_modulo.php
+#F viste/pubblico/richiesta_risorsa_scheda.php
+#F viste/pubblico/risorsa_gestisci.php
+
+Prenotazioni e risorse: servizi dei laboratori, scheda della prenotazione, modifica e messaggi, pagina «Prenotazioni»
+
+Seconda tornata del modulo delle risorse, dopo la prova delle quattro aree in copia di prova: i campi di LibreBooking che mancavano e
+la decisione presa dalla scheda, in cinque passi (R8-R12).
+Schema del database da v166 a v169, solo colonne e tabelle aggiunte: nessun dato tolto.
+
+R8 - Servizi e analisi dei laboratori (v167: risorse_servizi, risorse_servizi_scelti, risorse.chiede_campioni,
+prenotazioni_risorse.numero_campioni). I «Prodotti/servizi» di LibreBooking diventano un elenco per risorsa (nome, descrizione, quantita'
+massima, giorni lavorativi indicativi, ordine, attivo), con «Copia i servizi da» tra risorse della stessa area, gestito dal pannello e da
+chi gestisce la risorsa. Chi prenota o chiede ne sceglie almeno uno con la quantita' (il nome resta copiato, anche se il servizio poi
+cambia); il laboratorio a orario puo' chiedere anche il numero di campioni. «Tempo indicativo: fino a N giorni lavorativi», la consegna
+stimata di una richiesta si propone da sola, le scelte compaiono in email, schede, elenchi ed export. Il controllo e' anche dentro la
+prenotazione: un POST fatto a mano non lo aggira.
+
+R9 - Scheda della prenotazione e decisione dalla scheda. Nuova pagina prenotazione_risorsa.php?c=CODICE (sul nucleo): chi ha prenotato e
+chi gestisce vedono dati, servizi, campioni, risposte ai campi, stato e cronologia; gli altri 403. Approva, rifiuta (con il motivo, che
+va nell'email) e annulla si fanno SOLO dalla scheda: negli elenchi del pannello, in «Le mie risorse», nelle email e in «Cose da fare» c'e'
+«Apri». I mezzi hanno gli stessi pulsanti nella loro scheda (prenotazione_mezzo.php).
+
+R10 - Modifica e messaggi (v168: prenotazioni_risorse_messaggi). Chi gestisce la risorsa modifica la prenotazione dalla scheda (quando,
+motivo, campioni, servizi, campi) con gli stessi controlli della prenotazione, le sovrapposizioni dentro la transazione che sposta e
+un'email a chi ha prenotato con il prima e il dopo. Chi ha prenotato e chi gestisce si scrivono dalla scheda, con un file facoltativo in
+una cartella chiusa al web. La cronologia legge solo la tabella dei messaggi (il registro delle operazioni resta per il controllo).
+Le richieste a campioni si possono modificare (servizi, quantita', campioni, consegna stimata) in ogni stato non finito.
+
+R11 - Pagina «Prenotazioni». Nuovo prenotazioni.php (sul nucleo, e' un file: la cartella /prenotazioni/ di LibreBooking non si tocca)
+con le aree divise per laboratori, aule, parco auto e altro, il link alle proprie prenotazioni e richieste e a «Le mie risorse»; le aree
+nascoste le vede solo chi le gestisce. Spostare una prenotazione a orario avvisa la lista d'attesa per i pezzi di orario che restano liberi.
+
+R12 - Descrizione e file nelle prenotazioni a orario dei laboratori (v169: prenotazioni_risorse.descrizione). Il modulo chiede anche una
+descrizione facoltativa e fino a 5 file, con le regole e la cartella chiusa delle richieste (AllegatiRichieste generalizzato, non copiato);
+si vedono nella scheda e li scarica solo chi la vede. La voce «Prenotazioni» entra nel catalogo del menu.
+
+F2 - Chiusura. La descrizione entra anche nel modulo «Modifica la prenotazione» dei laboratori a orario (solo per quelli: un POST a
+mano su un'aula non scrive niente) e compare nel prima e dopo dell'email.
+
+Prove: nuove e aggiornate per ogni passo (servizi, scheda, modifica, messaggi, pagina Prenotazioni, allegati); VistaTest, le basi di
+prova, strumenti/prove/esegui.php e oop/pagine_risorse.php allineati; inventario_accessi.md rigenerato con le rotte nuove.

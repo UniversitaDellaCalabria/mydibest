@@ -23,7 +23,7 @@ use App\Portale\Colori;
  */
 final class NotificheRichieste
 {
-    public function __construct(private InvioEmail $invio, private Sito $sito, private NotificheRisorse $risorse)
+    public function __construct(private InvioEmail $invio, private Sito $sito, private NotificheRisorse $risorse, private ?ServiziRisorsaRepository $servizi = null)
     {
     }
 
@@ -44,7 +44,7 @@ final class NotificheRichieste
     {
         return $this->aiReferenti($q, 'risorsa_richiesta_nuova', [
             'persona' => $this->persona($q), 'email' => (string) $q['email'], 'risorsa' => (string) $q['risorsa_nome'], 'titolo' => (string) $q['titolo'], 'codice' => (string) $q['codice'],
-            'campioni' => (string) $q['numero_campioni'], 'descrizione' => InvioEmail::citazione((string) ($q['descrizione'] ?? '')), 'dettagli' => self::dettagli($q),
+            'campioni' => (string) $q['numero_campioni'], 'descrizione' => InvioEmail::citazione((string) ($q['descrizione'] ?? '')), 'dettagli' => $this->dettagli($q),
         ], $attore);
     }
 
@@ -112,6 +112,21 @@ final class NotificheRichieste
         return $this->alRichiedente($q, $chiave, $dati, $attore);
     }
 
+    /**
+     * Il referente ha modificato la richiesta (servizi, quantità, campioni, consegna stimata; R10): l'email a chi ha chiesto, con il prima e il dopo.
+     * $q è la richiesta DOPO la modifica; $cambiamenti è l'elenco HTML già pronto (Cambiamenti::html).
+     *
+     * @param array<string, mixed> $q
+     * @param array<string, mixed>|null $attore
+     */
+    public function modificata(array $q, string $cambiamenti, string $nota = '', ?array $attore = null): int
+    {
+        return $this->alRichiedente($q, 'risorsa_richiesta_modificata', [
+            'nome' => $this->persona($q), 'risorsa' => (string) $q['risorsa_nome'], 'titolo' => (string) $q['titolo'], 'codice' => (string) $q['codice'],
+            'cambiamenti' => $cambiamenti, 'nota' => InvioEmail::citazione($nota),
+        ], $attore);
+    }
+
     /** @param array<string, mixed> $q @param array<string, scalar|null> $dati @param array<string, mixed>|null $attore */
     private function aiReferenti(array $q, string $chiave, array $dati, ?array $attore): int
     {
@@ -143,10 +158,15 @@ final class NotificheRichieste
         return $this->invio->invia($email, $chiave, $dati, $this->link($q), [], '', Colori::valido($q['colore_primario'] ?? '')) ? 1 : 0;
     }
 
-    /** Le risposte ai campi della risorsa come elenco HTML (vuoto se non ce ne sono). @param array<string, mixed> $q */
-    private static function dettagli(array $q): string
+    /** I servizi e le analisi scelti (R8) e le risposte ai campi della risorsa come elenco HTML (vuoto se non ce ne sono). @param array<string, mixed> $q */
+    private function dettagli(array $q): string
     {
-        $righe = ServizioCampiRisorsa::coppie($q['valori_json'] ?? null);
+        $righe = [];
+        $scelte = !empty($q['id']) && $this->servizi !== null ? $this->servizi->scelteDellaRichiesta((int) $q['id']) : [];
+        if ($scelte) {
+            $righe[] = ['Servizi e analisi', ServizioServiziRisorsa::testo($scelte)];
+        }
+        $righe = array_merge($righe, ServizioCampiRisorsa::coppie($q['valori_json'] ?? null));
         if ($righe === []) {
             return '';
         }

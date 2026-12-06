@@ -32,6 +32,8 @@ final class ServizioRichieste
         private AllegatiRichieste $allegati,
         private NotificheRichieste $notifiche,
         private Orologio $orologio,
+        private ServizioServiziRisorsa $servizi,
+        private RisorsaRepository $risorse,
     ) {
     }
 
@@ -117,43 +119,27 @@ final class ServizioRichieste
         if ($titolo === '') {
             $errori[] = 'Scrivi in breve cosa chiedi.';
         }
-        $n = self::testo($post, 'numero_campioni');
-        if (preg_match('/^\d{1,4}$/', $n) !== 1 || (int) $n < 1) {
-            $errori[] = 'Indica quanti campioni (un numero da 1 a 9999).';
-        }
+        // Numero di campioni (una richiesta lo chiede sempre) e servizi o analisi scelti (R8): li legge e li controlla ServizioServiziRisorsa, contro l'elenco della risorsa
+        $letto = $this->servizi->leggi($risorsa, $post);
+        $errori = array_merge($errori, $letto['errori']);
         $descrizione = mb_substr(trim(strip_tags(self::testo($post, 'descrizione'))), 0, 5000);
         [$valori, $erroriCampi] = $this->campi->leggi($this->campi->campi($risorsa), $post);
         $errori = array_merge($errori, $erroriCampi);
-        if (count($allegati) > AllegatiRichieste::MAX_ALLA_CREAZIONE) {
-            $errori[] = 'Puoi allegare al massimo ' . AllegatiRichieste::MAX_ALLA_CREAZIONE . ' file alla richiesta (altri li puoi mandare dopo, nei messaggi).';
-        }
-        foreach ($allegati as $f) {
-            if (($e = AllegatiRichieste::errore($f)) !== null) {
-                $errori[] = $e;
-            }
-        }
+        $errori = array_merge($errori, AllegatiRichieste::erroriElenco($allegati, 'alla richiesta'));
         if ($errori !== []) {
             return ['errori' => $errori, 'codice' => null];
         }
 
         // Prima i file (se uno non si salva si toglie quello che c'era e non si scrive niente), poi la richiesta
-        $salvati = [];
-        foreach ($allegati as $f) {
-            $percorso = $this->allegati->salva($f);
-            if ($percorso === null) {
-                foreach ($salvati as [$p]) {
-                    $this->allegati->elimina($p);
-                }
-
-                return ['errori' => ['«' . (string) ($f['name'] ?? 'file') . '»: non sono riuscito a salvare il file, riprova.'], 'codice' => null];
-            }
-            $salvati[] = [$percorso, (string) ($f['name'] ?? 'file')];
+        [$salvati, $erroreSalvataggio] = $this->allegati->salvaTutti($allegati);
+        if ($erroreSalvataggio !== null) {
+            return ['errori' => [$erroreSalvataggio], 'codice' => null];
         }
         $adesso = $this->adesso();
         $codice = $this->nuovoCodice();
         $id = $this->richieste->crea([
             'risorsa_id' => (int) $risorsa['id'], 'utente_id' => (int) $utente['id'], 'nome' => (string) ($utente['nome'] ?? ''), 'cognome' => (string) ($utente['cognome'] ?? ''),
-            'email' => strtolower((string) ($utente['email'] ?? '')), 'codice' => $codice, 'titolo' => $titolo, 'numero_campioni' => (int) $n, 'descrizione' => $descrizione, 'valori_json' => $valori,
+            'email' => strtolower((string) ($utente['email'] ?? '')), 'codice' => $codice, 'titolo' => $titolo, 'numero_campioni' => (int) $letto['campioni'], 'descrizione' => $descrizione, 'valori_json' => $valori,
         ], $adesso);
         if ($id <= 0) {
             foreach ($salvati as [$p]) {
@@ -162,10 +148,11 @@ final class ServizioRichieste
 
             return ['errori' => ['Non sono riuscito a registrare la richiesta: riprova tra poco.'], 'codice' => null];
         }
+        $this->servizi->salvaPerRichiesta($id, $letto['scelte']);
         $chi = self::nome($utente);
         $this->richieste->aggiungiMessaggio($id, (int) $utente['id'], $chi, 'sistema', 'Richiesta inviata.', 'inviata', '', '', $adesso);
         foreach ($salvati as [$percorso, $nome]) {
-            $this->richieste->aggiungiMessaggio($id, (int) $utente['id'], $chi, StatiRichiesta::RICHIEDENTE, '', null, mb_substr($nome, 0, 255), $percorso, $adesso);
+            $this->richieste->aggiungiMessaggio($id, (int) $utente['id'], $chi, StatiRichiesta::RICHIEDENTE, '', null, $nome, $percorso, $adesso);
         }
         $q = $this->richieste->perId($id);
         if ($q !== null) {
@@ -271,6 +258,101 @@ final class ServizioRichieste
         return null;
     }
 
+    // ───────────────────────────── Modificare (R10) ─────────────────────────────
+
+    /**
+     * Chi gestisce la risorsa (il referente: PermessiRisorsa::puoGestire) può cambiare servizi, quantità, numero di campioni e consegna stimata in ogni stato non finito.
+     * Chi ha chiesto non modifica: scrive un messaggio o annulla.
+     *
+     * @param array<string, mixed>|null $utente
+     * @param array<string, mixed> $richiesta
+     */
+    public function puoModificare(?array $utente, array $richiesta): bool
+    {
+        return in_array(StatiRichiesta::REFERENTE, $this->ruoli($utente, $richiesta), true) && !StatiRichiesta::eFinale((string) $richiesta['stato']);
+    }
+
+    /**
+     * Modifica la richiesta senza cambiarne lo stato. $post: sv_scelto[ID], sv_qta[ID], numero_campioni, consegna (Y-m-d, facoltativa: vuota = non si tocca), nota (facoltativa).
+     * Servizi e campioni passano dallo stesso controllo del modulo di richiesta (ServizioServiziRisorsa::leggi); la consegna, se cambia, dalla stessa regola della presa in carico.
+     * Prima si controlla tutto, poi si scrive: con un errore non resta scritto niente. Una riga automatica nella cronologia («Modificata da…» con il prima e il dopo), la nota come
+     * messaggio del referente e l'email a chi ha chiesto (non a chi modifica, se ha chiesto lui). Ritorna gli errori (vuoto = fatta).
+     *
+     * @param array<string, mixed> $utente
+     * @param array<string, mixed> $post
+     * @return list<string>
+     */
+    public function modifica(array $utente, int $id, array $post): array
+    {
+        $q = $id > 0 ? $this->richieste->perId($id) : null;
+        if ($q === null) {
+            return ['Richiesta non trovata.'];
+        }
+        if (!in_array(StatiRichiesta::REFERENTE, $this->ruoli($utente, $q), true)) {
+            return ['La richiesta la modifica solo chi gestisce la risorsa. Se l\'hai fatta tu puoi scrivere un messaggio o annullarla.'];
+        }
+        if (StatiRichiesta::eFinale((string) $q['stato'])) {
+            return ['La richiesta è ' . mb_strtolower(StatiRichiesta::etichetta((string) $q['stato'])) . ': non si può più modificare.'];
+        }
+        $risorsa = $this->risorse->perId((int) $q['risorsa_id']);
+        if ($risorsa === null) {
+            return ['La risorsa non esiste più.'];
+        }
+        $errori = [];
+        $letto = $this->servizi->leggi($risorsa, $post);
+        $errori = array_merge($errori, $letto['errori']);
+
+        // Consegna stimata: vuota = non si tocca; se cambia vale la regola della presa in carico (da oggi in poi, entro due anni)
+        $consegnaPrima = (string) ($q['consegna_stimata'] ?? '');
+        $consegna = trim(self::testo($post, 'consegna'));
+        $consegnaNuova = null;
+        if ($consegna !== '' && $consegna !== $consegnaPrima) {
+            $consegnaNuova = $this->dataValida($consegna);
+            if ($consegnaNuova === null) {
+                $errori[] = 'La consegna stimata dev\'essere una data da oggi in poi, entro due anni.';
+            }
+        }
+        if ($errori !== []) {
+            return $errori;
+        }
+
+        // Cosa cambia (il prima e il dopo)
+        $cambi = [];
+        $prima = $this->servizi->dellaRichiesta($id);
+        if (ServizioServiziRisorsa::testo($prima) !== ServizioServiziRisorsa::testo($letto['scelte'])) {
+            $cambi[] = ['Servizi e analisi', ServizioServiziRisorsa::testo($prima), ServizioServiziRisorsa::testo($letto['scelte'])];
+        }
+        $campioni = (int) $letto['campioni'];
+        if ($campioni !== (int) $q['numero_campioni']) {
+            $cambi[] = ['Campioni', (string) (int) $q['numero_campioni'], (string) $campioni];
+        }
+        if ($consegnaNuova !== null) {
+            $cambi[] = ['Consegna stimata', self::data($consegnaPrima), self::data($consegnaNuova)];
+        }
+        if ($cambi === []) {
+            return ['Non hai cambiato niente. Per scrivere a chi ha chiesto usa i messaggi.'];
+        }
+        $nota = mb_substr(trim(strip_tags(self::testo($post, 'nota'))), 0, 1000);
+
+        // Si scrive: prima il numero di campioni e la consegna (solo se la richiesta è ancora nello stato che si vedeva), poi i servizi
+        $adesso = $this->adesso();
+        if (!$this->richieste->aggiornaContenuto($id, (string) $q['stato'], $campioni, $consegnaNuova, $adesso)) {
+            return ['La richiesta è stata cambiata da qualcun altro nel frattempo: ricarica la pagina.'];
+        }
+        $this->servizi->salvaPerRichiesta($id, $letto['scelte']);
+        $chi = self::nome($utente);
+        $this->richieste->aggiungiMessaggio($id, (int) $utente['id'], $chi, 'sistema', 'Modificata da ' . $chi . '. ' . Cambiamenti::testo($cambi), null, '', '', $adesso);
+        if ($nota !== '') {
+            $this->richieste->aggiungiMessaggio($id, (int) $utente['id'], $chi, StatiRichiesta::REFERENTE, $nota, null, '', '', $adesso);
+        }
+        $dopo = $this->richieste->perId($id);
+        if ($dopo !== null) {
+            $this->notifiche->modificata($dopo, Cambiamenti::html($cambi), $nota, $utente);
+        }
+
+        return [];
+    }
+
     // ───────────────────────────── Messaggi ─────────────────────────────
 
     /**
@@ -333,6 +415,37 @@ final class ServizioRichieste
     public function perId(int $id): ?array
     {
         return $id > 0 ? $this->richieste->perId($id) : null;
+    }
+
+    /**
+     * I servizi e le analisi della risorsa come righe del modulo di richiesta, con quello che era già scelto (sv_scelto e sv_qta di un POST rifiutato).
+     *
+     * @param array<string, mixed> $risorsa
+     * @param array<string, mixed> $post
+     * @return list<array{id: int, nome: string, descrizione: string, max: string, giorni: string, scelto: int, qta: string}>
+     */
+    public function serviziDelModulo(array $risorsa, array $post = []): array
+    {
+        return $this->servizi->righeModulo($risorsa, $post);
+    }
+
+    /**
+     * I servizi e le analisi scelti con la richiesta (R8), con la quantità.
+     *
+     * @return list<array{servizio_id: ?int, nome: string, quantita: int, giorni: ?int}>
+     */
+    public function servizi(int $id): array
+    {
+        return $this->servizi->dellaRichiesta($id);
+    }
+
+    /**
+     * La data di consegna che si propone a chi prende in carico: oggi più il massimo dei giorni lavorativi dei servizi scelti (vuota se non lo dicono).
+     * La cambia il referente: serve solo a non partire da un campo vuoto.
+     */
+    public function consegnaProposta(int $id): string
+    {
+        return ServizioServiziRisorsa::consegnaProposta($this->orologio->adesso(), $this->servizi->dellaRichiesta($id));
     }
 
     /** @return list<array<string, string|null>> la cronologia in ordine di arrivo */

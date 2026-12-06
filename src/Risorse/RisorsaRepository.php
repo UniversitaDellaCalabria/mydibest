@@ -163,6 +163,27 @@ final class RisorsaRepository
     }
 
     /**
+     * Le aree «Calendari e risorse», visibili o nascoste, con quante risorse prenotabili hanno per ogni TIPO (una riga per area e tipo): la pagina «Prenotazioni» le divide in
+     * Laboratori, Aule, Parco auto e Altro. Una nascosta c'è con `visibile` = 0: a chi la mostra decide la pagina. Un'area senza risorse prenotabili non compare. In ordine di titolo.
+     *
+     * @return list<array{id: int, slug: string, titolo: string, sottotitolo: string, visibile: int, tipo: string, n: int}>
+     */
+    public function areeCalendarioPerTipo(): array
+    {
+        $out = [];
+        foreach ($this->db->righe("SELECT p.id, p.slug, p.titolo, p.sottotitolo, p.visibile, r.tipo, COUNT(*) AS n
+            FROM pagine_eventi p JOIN risorse r ON r.pagina_id = p.id AND r.attiva = 1
+            WHERE p.tipo_area = 'calendario'
+            GROUP BY p.id, p.slug, p.titolo, p.sottotitolo, p.visibile, r.tipo
+            ORDER BY p.titolo, p.id, r.tipo") as $a) {
+            $out[] = ['id' => (int) $a['id'], 'slug' => (string) $a['slug'], 'titolo' => (string) $a['titolo'], 'sottotitolo' => (string) ($a['sottotitolo'] ?? ''),
+                'visibile' => (int) $a['visibile'], 'tipo' => (string) $a['tipo'], 'n' => (int) $a['n']];
+        }
+
+        return $out;
+    }
+
+    /**
      * Risorse con il titolo dell'area e i conteggi delle prenotazioni in programma (da approvare e confermate), per «Le mie risorse».
      * $ids null = tutte; altrimenti solo quelle indicate. In ordine di area e di risorsa.
      *
@@ -230,6 +251,18 @@ final class RisorsaRepository
     public function impostaRisposte(int $prenotazioneId, ?string $json): void
     {
         $this->db->esegui('UPDATE prenotazioni_risorse SET risposte_json = ? WHERE id = ?', [$json, $prenotazioneId]);
+    }
+
+    /** Numero di campioni della prenotazione (solo se la risorsa lo chiede; null = non indicato). */
+    public function impostaNumeroCampioni(int $prenotazioneId, ?int $campioni): void
+    {
+        $this->db->esegui('UPDATE prenotazioni_risorse SET numero_campioni = ? WHERE id = ?', [$campioni, $prenotazioneId]);
+    }
+
+    /** Descrizione che chi prenota un laboratorio scrive nel modulo (v169; vuota = niente). */
+    public function impostaDescrizione(int $prenotazioneId, string $descrizione): void
+    {
+        $this->db->esegui('UPDATE prenotazioni_risorse SET descrizione = ? WHERE id = ?', [$descrizione, $prenotazioneId]);
     }
 
     /** Registra la prenotazione; false se l'INSERT non riesce (es. codice già usato). */
@@ -428,6 +461,9 @@ final class RisorsaRepository
         $this->db->esegui('DELETE FROM risorse_contatori_usi WHERE contatore_id IN (SELECT id FROM risorse_contatori WHERE risorsa_id = ?)', [$id]);
         $this->db->esegui('DELETE FROM risorse_contatori_movimenti WHERE contatore_id IN (SELECT id FROM risorse_contatori WHERE risorsa_id = ?)', [$id]);
         $this->db->esegui('DELETE FROM risorse_contatori WHERE risorsa_id = ?', [$id]);
+        $this->db->esegui('DELETE FROM risorse_servizi_scelti WHERE prenotazione_id IN (SELECT id FROM prenotazioni_risorse WHERE risorsa_id = ?)', [$id]);
+        $this->db->esegui('DELETE FROM risorse_servizi_scelti WHERE servizio_id IN (SELECT id FROM risorse_servizi WHERE risorsa_id = ?)', [$id]);
+        $this->db->esegui('DELETE FROM risorse_servizi WHERE risorsa_id = ?', [$id]);
         $this->db->esegui('DELETE FROM prenotazioni_risorse WHERE risorsa_id = ?', [$id]);
         $this->db->esegui('DELETE FROM risorse WHERE id = ?', [$id]);
     }
@@ -555,6 +591,12 @@ final class RisorsaRepository
     public function impostaNota(int $prenotazioneId, string $nota): void
     {
         $this->db->esegui('UPDATE prenotazioni_risorse SET nota_gestore = ? WHERE id = ?', [$nota, $prenotazioneId]);
+    }
+
+    /** Il motivo della prenotazione (lo cambia chi gestisce la risorsa dalla scheda, R10). */
+    public function impostaMotivo(int $prenotazioneId, string $motivo): void
+    {
+        $this->db->esegui('UPDATE prenotazioni_risorse SET motivo = ? WHERE id = ?', [$motivo, $prenotazioneId]);
     }
 
     // ---- pannello prenotazioni (admin/prenotazioni_risorse.php) ----
@@ -701,6 +743,28 @@ final class RisorsaRepository
             if ($dopoInserimento !== null) {
                 $dopoInserimento();
             }
+
+            return null;
+        });
+    }
+
+    /**
+     * Sposta una prenotazione (nuovo inizio e nuova fine) dentro una transazione, come inserisciSeLibero: blocca la riga della risorsa, ricontrolla che nessun'altra
+     * prenotazione attiva si sovrapponga (la prenotazione stessa non conta) e solo allora scrive. Ritorna null se è riuscita, altrimenti la prenotazione che si sovrappone
+     * (e in quel caso non è stato scritto niente).
+     *
+     * @return array<string, mixed>|null
+     */
+    public function spostaSeLibero(int $prenotazioneId, int $risorsaId, string $inizio, string $fine): ?array
+    {
+        return $this->db->transazione(function (Database $db) use ($prenotazioneId, $risorsaId, $inizio, $fine): ?array {
+            $db->valore('SELECT id FROM risorse WHERE id = ? FOR UPDATE', [$risorsaId]);
+            $conflitto = $this->sovrapposta($risorsaId, $inizio, $fine, $prenotazioneId, true);
+            if ($conflitto !== null) {
+                return $conflitto;
+            }
+            // promemoria_inviato torna a 0: se il promemoria era già partito per la data di prima, deve ripartire per quella nuova
+            $db->esegui('UPDATE prenotazioni_risorse SET inizio = ?, fine = ?, promemoria_inviato = 0 WHERE id = ?', [$inizio, $fine, $prenotazioneId]);
 
             return null;
         });

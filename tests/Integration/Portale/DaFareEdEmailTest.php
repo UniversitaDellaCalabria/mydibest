@@ -153,7 +153,7 @@ final class DaFareEdEmailTest extends DatabaseDiProva
         // risorsa da approvare e verbale da firmare
         $ris = $this->db->inserisci("INSERT INTO risorse (nome, tipo) VALUES ('Aula 3', 'aula')");
         $this->db->esegui("INSERT INTO risorse_responsabili (risorsa_id, persona_id, email, puo_approvare) VALUES (?, 'p1', 'resp@x.it', 1)", [$ris]);
-        $this->db->esegui("INSERT INTO prenotazioni_risorse (risorsa_id, stato, nome, cognome, inizio, fine, creata_il) VALUES (?, 'da_approvare', 'Luca', 'Rossi', NOW() + INTERVAL 3 DAY, NOW() + INTERVAL 3 DAY + INTERVAL 2 HOUR, NOW() - INTERVAL 2 DAY)", [$ris]);
+        $this->db->esegui("INSERT INTO prenotazioni_risorse (risorsa_id, stato, nome, cognome, inizio, fine, creata_il, codice) VALUES (?, 'da_approvare', 'Luca', 'Rossi', NOW() + INTERVAL 3 DAY, NOW() + INTERVAL 3 DAY + INTERVAL 2 HOUR, NOW() - INTERVAL 2 DAY, 'RS-DAFARE')", [$ris]);
         $this->db->esegui("INSERT INTO didattica_consigli_persone (consiglio_id, ruolo, email, nominativo) VALUES (1, 'segretario', 'seg@x.it', 'Maria Segretaria'), (1, 'componente', 'comp@x.it', 'Paolo')");
         $this->db->esegui("INSERT INTO didattica_sedute (consiglio_id, organo, data, verbale_stato, verbale_token) VALUES (1, 'Consiglio di Biologia', '2026-10-01', 'segretario', 'vt1')");
         // pratiche dell'operatore
@@ -174,6 +174,7 @@ final class DaFareEdEmailTest extends DatabaseDiProva
         $this->assertSame([], $this->gruppi('doc@scuola.it'));
 
         $this->assertSame(['risorse'], array_keys($this->gruppi('RESP@x.it')));
+        $this->assertSame('prenotazione_risorsa.php?c=RS-DAFARE', $this->gruppi('RESP@x.it')['risorse']['righe'][0]['link'], 'la riga porta alla scheda della prenotazione (R9), dove si approva');
         $this->assertSame(['verbali'], array_keys($this->gruppi('seg@x.it')));
         $this->assertSame('firma_verbale.php?t=vt1', $this->gruppi('seg@x.it')['verbali']['righe'][0]['link']);
         $this->assertSame([], $this->gruppi('comp@x.it'), 'un componente semplice non firma');

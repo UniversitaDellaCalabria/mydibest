@@ -28,6 +28,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['prenota_risorsa'])) {
         // Campi personalizzati della risorsa e quantità dei contatori (vedi admin: Risorse → «Campi della prenotazione» e «Contatori»)
         $svc_campi = \App\Core\App::per($conn)->get(\App\Risorse\ServizioCampiRisorsa::class);
         [$risposte_json, $err_campi] = $svc_campi->leggi($svc_campi->campi($r), $_POST);
+        // Servizi e analisi del laboratorio e numero di campioni (R8): letti e controllati contro l'elenco della risorsa, non contro quello che dice il browser
+        $letto_servizi = ($r['modalita'] ?? 'orario') === 'orario' ? \App\Core\App::per($conn)->get(\App\Risorse\ServizioServiziRisorsa::class)->leggi($r, $_POST) : null;
+        if ($letto_servizi !== null) $err_campi = array_merge($err_campi, $letto_servizi['errori']);
+        // Descrizione e file allegati (R12, solo laboratori a orario): i file si controllano prima di prenotare (se uno non va non si prenota niente), si salvano dopo
+        $svc_messaggi = \App\Core\App::per($conn)->get(\App\Risorse\ServizioMessaggiPrenotazione::class);
+        $file_pren = \App\Risorse\AllegatiRichieste::elenco($_FILES['allegati'] ?? null);
+        $err_campi = array_merge($err_campi, $svc_messaggi->erroriAllegatiCreazione($r, $file_pren));
         $conducenti_json = (int)$r['diario_attivo'] ? \App\Core\App::per($conn)->get(\App\Risorse\ServizioDiarioBordo::class)->coConducentiDaForm($_POST) : null;
         $esito = $err_campi ? ['errore' => implode(' ', $err_campi), 'codici' => [], 'saltate' => [], 'stato' => '', 'serie' => null]
             : (($r['modalita'] ?? 'orario') === 'periodo'
@@ -36,10 +43,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['prenota_risorsa'])) {
                     ['risposte_json' => $risposte_json, 'co_conducenti_json' => $conducenti_json])
             : prenota_risorsa($conn, $r, $utente, (string)($_POST['inizio'] ?? ''), (int)($_POST['n_slot'] ?? 1), (string)($_POST['motivo'] ?? ''),
                               !empty($_POST['ripeti']) ? (string)($_POST['ripeti_fino'] ?? '') : null, ['quantita' => array_map('intval', (array)($_POST['qta'] ?? [])), 'risposte_json' => $risposte_json,
-                               'co_conducenti_json' => $conducenti_json], (string)($_POST['frequenza'] ?? 'settimana')));
+                               'co_conducenti_json' => $conducenti_json, 'descrizione' => (string)($_POST['descrizione'] ?? '')] + ($letto_servizi !== null ? ['servizi' => $letto_servizi] : []), (string)($_POST['frequenza'] ?? 'settimana')));
         if ($esito['errore']) flash_set($esito['errore'], 'danger');
         else {
             $pren = array_values(array_filter(array_map(fn($c) => prenotazione_risorsa($conn, $c), $esito['codici'])));
+            $err_file = $svc_messaggi->allegaAllaCreazione($r, $utente, $esito['codici'], $file_pren);
             if ($pren) {
                 email_prenotazione_risorsa($conn, $pren[0], 'registrata', array_slice($pren, 1), $esito['saltate']);
                 notifica_gestori_risorsa($conn, $pren[0], 'nuova', count($pren));
@@ -48,8 +56,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['prenota_risorsa'])) {
                  . (($r['modalita'] ?? 'orario') === 'periodo' ? " Quando prendi il mezzo e quando lo riporti segnalo dalla prenotazione (qui sotto): «Ritiro e riconsegna»." : '')
                  . (count($pren) > 1 ? " Date prenotate: " . count($pren) . "." : '')
                  . ($esito['saltate'] ? " Non disponibili e quindi saltate: " . $h(implode(', ', array_map(fn($d) => date('d/m', strtotime($d)), array_keys($esito['saltate'])))) . "." : '')
-                 . " Ti abbiamo inviato un'email di riepilogo.";
-            flash_set($msg, $esito['saltate'] ? 'warning' : 'success');
+                 . " Ti abbiamo inviato un'email di riepilogo."
+                 . ($err_file !== null ? " Ma i file allegati non si sono salvati (" . $h($err_file) . "): puoi mandarli dai messaggi della prenotazione." : '');
+            flash_set($msg, ($esito['saltate'] || $err_file !== null) ? 'warning' : 'success');
         }
     }
     header('Location: ' . $torna); exit;
@@ -359,6 +368,8 @@ require_once 'header.php';
         $prec = strtotime('-7 days', $dal); $succ = strtotime('+7 days', $dal);
         $contatori_f = \App\Core\App::per($conn)->get(\App\Risorse\ServizioContatoriRisorse::class)->riepilogo((int)$sel['id'], array_keys($giorni));
         $campi_f = \App\Core\App::per($conn)->get(\App\Risorse\ServizioCampiRisorsa::class)->campi($sel);
+        $svc_servizi = \App\Core\App::per($conn)->get(\App\Risorse\ServizioServiziRisorsa::class);
+        $servizi_f = \App\Http\Vista::rendi('pubblico/_servizi_scelta', ['righe' => $svc_servizi->righeModulo($sel), 'mostraCampioni' => \App\Risorse\ServizioServiziRisorsa::chiedeCampioni($sel) ? 1 : 0, 'valCampioni' => '']);
     ?>
         <nav aria-label="Percorso" class="small mb-2"><a href="<?php echo $h($pagina_url); ?>" class="text-decoration-none"><i class="fa fa-arrow-left me-1" aria-hidden="true"></i>Tutte le risorse</a></nav>
         <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
@@ -406,7 +417,8 @@ require_once 'header.php';
         <?php elseif (!$puo): ?>
             <div class="alert alert-warning">Questa risorsa è prenotabile solo da: <strong><?php echo $h(ACCESSI_RISORSA[$sel['accesso']] ?? ''); ?></strong>. Se pensi di averne diritto scrivi ai gestori dell'area.</div>
         <?php else: ?>
-        <form method="POST" id="formPrenRis" class="card shadow-sm border-0 p-3 mb-4 ui-r-12" style="display:none;" aria-live="polite">
+        <?php $con_allegati = \App\Risorse\ServizioRisorse::chiedeDescrizioneEAllegati($sel); ?>
+        <form method="POST" id="formPrenRis" class="card shadow-sm border-0 p-3 mb-4 ui-r-12" style="display:none;" aria-live="polite"<?php echo $con_allegati ? ' enctype="multipart/form-data"' : ''; ?>>
             <?php csrf_field(); ?>
             <input type="hidden" name="risorsa_id" value="<?php echo (int)$sel['id']; ?>">
             <input type="hidden" name="settimana" value="<?php echo date('Y-m-d', $dal); ?>">
@@ -423,6 +435,15 @@ require_once 'header.php';
                     <div class="form-text pr-resta" aria-live="polite"></div>
                 </div>
                 <?php endforeach; ?>
+                <?php if (trim($servizi_f) !== ''): ?><div class="col-12"><?php echo $servizi_f; ?></div><?php endif; ?>
+                <?php if ($con_allegati): ?>
+                <div class="col-12"><label class="form-label small fw-bold" for="prDescrizione">Descrizione <span class="fw-normal text-secondary">(facoltativa)</span></label>
+                    <textarea class="form-control form-control-sm" name="descrizione" id="prDescrizione" rows="3" maxlength="5000" aria-describedby="prDescrizioneAiuto"></textarea>
+                    <div class="form-text" id="prDescrizioneAiuto">Che cosa farai, con quali campioni o materiali: lo legge chi gestisce il laboratorio.</div></div>
+                <div class="col-12"><label class="form-label small fw-bold" for="prAllegati">File allegati <span class="fw-normal text-secondary">(facoltativi)</span></label>
+                    <input type="file" class="form-control form-control-sm" name="allegati[]" id="prAllegati" multiple accept="<?php echo $h(\App\Risorse\AllegatiRichieste::accept()); ?>" aria-describedby="prAllegatiAiuto">
+                    <div class="form-text" id="prAllegatiAiuto">Fino a <?php echo (int)\App\Risorse\AllegatiRichieste::MAX_ALLA_CREAZIONE; ?> file (<?php echo $h(\App\Risorse\AllegatiRichieste::estensioni()); ?>), al massimo <?php echo $h(\App\Pubblicazioni\LimitiCaricamento::dalServer(\App\Risorse\AllegatiRichieste::MAX_ALLA_CREAZIONE)->fileMaxInParole()); ?> l'uno. Altri li potrai mandare dopo, dai messaggi della prenotazione.</div></div>
+                <?php endif; ?>
                 <?php if ((int)$sel['diario_attivo']): ?>
                 <div class="col-12">
                     <div class="small fw-bold mb-1"><i class="fa fa-user-group me-1" aria-hidden="true"></i>Altri conducenti <span class="fw-normal text-secondary">(facoltativo: potranno compilare il diario di bordo)</span></div>

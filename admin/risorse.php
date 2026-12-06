@@ -115,6 +115,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['salva_diario_risorsa'
     flash_set(!empty($_POST['diario_attivo']) ? "Diario di bordo salvato: chi usa il mezzo lo compila dalle sue prenotazioni." : "Diario di bordo salvato (non attivo).");
     $torna("&modifica=$rid#diario"); exit;
 }
+// ── Servizi e analisi (R8): la stessa validazione di «Gestisci la risorsa» (ServizioServiziRisorsa). Se qualcosa non va non si scrive niente e la scheda si riapre con quello che era scritto ──
+$err_servizi = ''; $righe_servizi_post = null; $chiede_campioni_post = null;
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && (isset($_POST['salva_servizi_risorsa']) || isset($_POST['copia_servizi_risorsa']))) {
+    csrf_verify($_POST['csrf_token'] ?? '');
+    $rid = (int)($_POST['risorsa_id'] ?? 0);
+    $r_c = $rid ? risorsa($conn, $rid) : null;
+    if (!$r_c || (int)$r_c['pagina_id'] !== (int)$filtro_p) { flash_set("Risorsa non trovata.", 'danger'); $torna(); exit; }
+    $servizi_svc = \App\Core\App::per($conn)->get(\App\Risorse\ServizioServiziRisorsa::class);
+    if (isset($_POST['copia_servizi_risorsa'])) {
+        $da_r = (int)($_POST['da_risorsa'] ?? 0); $altra_r = $da_r ? risorsa($conn, $da_r) : null;
+        $ok = $altra_r && (int)$altra_r['pagina_id'] === (int)$filtro_p && ($r_c['modalita'] ?? 'orario') !== 'periodo' && $servizi_svc->copiaDa($rid, $da_r);
+        if ($ok) registra_log_audit($conn, "Risorsa: servizi copiati da un'altra risorsa", ["Risorsa" => $r_c['nome'], "Da" => $altra_r['nome']]);
+        flash_set($ok ? "Servizi copiati: controllali e ritocca quello che cambia." : "L'altra risorsa non ha servizi da copiare.", $ok ? 'success' : 'warning');
+        $torna("&modifica=$rid#servizi"); exit;
+    }
+    $errori_s = $servizi_svc->salvaDaModulo($r_c, $_POST);
+    if ($errori_s) {
+        $err_servizi = implode(' ', $errori_s); $righe_servizi_post = \App\Risorse\ServizioServiziRisorsa::righeDalModulo($_POST); $chiede_campioni_post = !empty($_POST['chiede_campioni']);
+        $_GET['modifica'] = $rid;
+    } else {
+        registra_log_audit($conn, "Risorsa: servizi e analisi salvati", ["Risorsa" => $r_c['nome']]);
+        flash_set("Servizi e analisi salvati: compaiono nel modulo di prenotazione.");
+        $torna("&modifica=$rid#servizi"); exit;
+    }
+}
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && array_intersect(array_keys($_POST), ['salva_campi_risorsa', 'copia_campi_risorsa', 'salva_contatore', 'elimina_contatore', 'movimento_contatore'])) {
     csrf_verify($_POST['csrf_token'] ?? '');
     $rid = (int)($_POST['risorsa_id'] ?? 0);
@@ -341,6 +366,20 @@ $url_pub = '../' . $page_cfg['slug'] . '.php';
     </form>
     <?php endif; ?>
 </div></div>
+
+<?php if (($modifica['modalita'] ?? 'orario') !== 'periodo'):
+    $servizi_svc = \App\Core\App::per($conn)->get(\App\Risorse\ServizioServiziRisorsa::class);
+    $altre_servizi = [];
+    foreach ($con_campi_r as $x) if (($x['modalita'] ?? 'orario') !== 'periodo' && $servizi_svc->quanti((int)$x['id']) > 0) $altre_servizi[] = ['id' => (int)$x['id'], 'nome' => (string)$x['nome']]; ?>
+<div class="card border-0 shadow-sm mb-4 ui-bsx-4-viola" id="servizi"><div class="card-body">
+    <h6 class="fw-bold mb-1"><i class="fa fa-flask-vial me-1 ui-c-viola" aria-hidden="true"></i>Servizi e analisi</h6>
+    <p class="small text-secondary mb-3">Le analisi e i servizi che questa risorsa offre (i «Prodotti/servizi» di LibreBooking). Se ce ne sono, chi prenota o chiede ne sceglie almeno uno con la quantità (entro il massimo che scrivi qui); i giorni lavorativi sono un tempo indicativo, e la data di consegna di una richiesta si propone da sola. Il referente li può cambiare anche da «Gestisci la risorsa».</p>
+    <?php echo \App\Http\Vista::rendi('pannello/_risorse_servizi', ['righe' => $righe_servizi_post ?? $servizi_svc->righeEditor((int)$modifica['id']), 'mostraCampioni' => ($modifica['modalita'] ?? 'orario') === 'richiesta' ? 0 : 1,
+        'chiedeCampioni' => ($chiede_campioni_post ?? (int)($modifica['chiede_campioni'] ?? 0) === 1) ? 1 : 0, 'errore' => $err_servizi, 'campoCsrf' => (new \App\Auth\Csrf(new \App\Auth\SessioneNativa()))->campo(),
+        'nascosti' => [['nome' => 'risorsa_id', 'valore' => (string)(int)$modifica['id']]], 'azione' => '', 'pulsanteNome' => 'salva_servizi_risorsa', 'pulsanteValore' => '1',
+        'altre' => $altre_servizi, 'copiaNascosti' => [['nome' => 'risorsa_id', 'valore' => (string)(int)$modifica['id']]], 'copiaPulsanteNome' => 'copia_servizi_risorsa', 'copiaPulsanteValore' => '1']); ?>
+</div></div>
+<?php endif; ?>
 
 <div class="card border-0 shadow-sm mb-4 ui-bsx-4-ambra" id="contatori"><div class="card-body">
     <h6 class="fw-bold mb-1"><i class="fa fa-gauge-high me-1 ui-c-ambra" aria-hidden="true"></i>Contatori (quantità prenotabili)</h6>

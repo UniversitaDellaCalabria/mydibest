@@ -1,4 +1,4 @@
-<?php if (!($d ?? null) instanceof \App\Http\DatiVista) { exit; } // «Invia una richiesta» a un laboratorio a campioni. Dati: id, nome, luogo, area, descrizione, indietro, errori, campoCsrf, avvisoHtml, temaHtml, campiHtml (i campi della risorsa, già disegnati), valTitolo, valCampioni, valDescrizione, accept, estensioni, maxFile, maxAllegati: vedi PaginaRichiestaRisorsa ?>
+<?php if (!($d ?? null) instanceof \App\Http\DatiVista) { exit; } // «Invia una richiesta» a un laboratorio a campioni. Dati: id, nome, luogo, area, descrizione, indietro, errori, campoCsrf, avvisoHtml, temaHtml, campiHtml (i campi della risorsa, già disegnati), serviziHtml (la scelta dei servizi e delle analisi, già disegnata: viste/pubblico/_servizi_scelta, vuota se la risorsa non ne ha), valTitolo, valCampioni, valDescrizione, accept, estensioni, maxFile, maxAllegati: vedi PaginaRichiestaRisorsa ?>
 <?php echo $d->grezzo('temaHtml'); ?>
 <div class="container my-4 ui-maxw-760" id="richiesta-risorsa">
     <?php echo $d->grezzo('avvisoHtml'); ?>
@@ -41,6 +41,9 @@
                     <div class="form-text mb-1">Che tipo di campioni sono, che cosa ti serve sapere, eventuali urgenze.</div>
                     <textarea class="form-control" id="rqDescr" name="descrizione" rows="4" maxlength="5000"><?php echo $d->valDescrizione; ?></textarea>
                 </div>
+                <?php $serviziHtml = (string) $d->grezzo('serviziHtml'); if (trim($serviziHtml) !== ''): ?>
+                <div class="col-12"><?php echo $serviziHtml; ?></div>
+                <?php endif; ?>
                 <?php $campiHtml = (string) $d->grezzo('campiHtml'); if ($campiHtml !== ''): ?>
                 <div class="col-12"><div class="row g-2"><?php echo $campiHtml; ?></div></div>
                 <?php endif; ?>

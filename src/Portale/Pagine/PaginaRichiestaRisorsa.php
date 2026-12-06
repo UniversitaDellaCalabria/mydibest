@@ -23,16 +23,19 @@ use App\Risorse\AllegatiRichieste;
 use App\Risorse\RisorsaRepository;
 use App\Risorse\ServizioCampiRisorsa;
 use App\Risorse\ServizioRichieste;
+use App\Risorse\ServizioServiziRisorsa;
 use App\Risorse\StatiRichiesta;
 
 /**
  * Le richieste ai laboratori a campioni (richiesta_risorsa.php): due pagine in una, perché il modulo e la scheda parlano della stessa richiesta.
  *
- *  - `?risorsa=N` — il MODULO per inviare una richiesta (titolo, numero di campioni, descrizione, i campi personalizzati della risorsa, fino a 5 file).
+ *  - `?risorsa=N` — il MODULO per inviare una richiesta (titolo, numero di campioni, descrizione, i servizi e le analisi del laboratorio con la quantità e il tempo
+ *    indicativo (R8: se la risorsa ne ha, se ne sceglie almeno uno), i campi personalizzati della risorsa, fino a 5 file).
  *    Serve una risorsa attiva con modalità «a richiesta», dell'area visibile (o gestita da chi guarda), aperta a chi guarda (accesso della risorsa): tutto
  *    il resto è un 404 («Questa risorsa non riceve richieste.») o, se la risorsa c'è ma non è aperta a chi guarda, un 403. Dopo l'invio si va alla scheda;
  *  - `?c=CODICE` — la SCHEDA: dati, risposte, allegati, cronologia (messaggi e cambi di stato), casella per scrivere, e i pulsanti delle sole azioni permesse
- *    a chi guarda in quello stato (StatiRichiesta). La vedono solo chi l'ha inviata e chi gestisce la risorsa; chiunque altro, o un codice che non c'è, trova
+ *    a chi guarda in quello stato (StatiRichiesta); mostra anche i servizi scelti con il tempo indicativo, e a chi prende in carico propone la data di consegna
+ *    (oggi più il massimo dei giorni lavorativi dei servizi scelti). La vedono solo chi l'ha inviata e chi gestisce la risorsa; chiunque altro, o un codice che non c'è, trova
  *    lo stesso 403 (non si scopre quali richieste esistono).
  * Non collegato = login SSO e ritorno qui. Il token CSRF di ogni POST lo controlla il Nucleo; permessi e regole degli stati si ricontrollano a ogni richiesta, nel
  * servizio (ServizioRichieste), anche per un POST fatto a mano. Ogni azione resta nel registro delle operazioni. Il disegno è in viste/pubblico/richiesta_risorsa_*.php.
@@ -140,6 +143,8 @@ final class PaginaRichiestaRisorsa implements Pagina
             $html .= $this->htmlCampi->campo($c, $post !== [] ? $this->htmlCampi->valoriPostCampo($c, $post) : '', false, true);
         }
         $limiti = LimitiCaricamento::dalServer(AllegatiRichieste::MAX_ALLA_CREAZIONE);
+        // I servizi e le analisi del laboratorio (R8): casella e quantità per ognuno; il numero di campioni sta già nel modulo
+        $serviziHtml = Vista::rendi('pubblico/_servizi_scelta', ['righe' => $this->servizio->serviziDelModulo($risorsa, $post), 'mostraCampioni' => 0, 'valCampioni' => '']);
 
         return Risposta::html(Vista::pagina('Invia una richiesta', Vista::rendi('pubblico/richiesta_risorsa_modulo', [
             'id' => (int) $risorsa['id'],
@@ -153,6 +158,7 @@ final class PaginaRichiestaRisorsa implements Pagina
             'avvisoHtml' => $this->flash->html(),
             'temaHtml' => ui_tema_script(),
             'campiHtml' => $html,
+            'serviziHtml' => $serviziHtml,
             'valTitolo' => (string) ($post['titolo'] ?? ''),
             'valCampioni' => (string) ($post['numero_campioni'] ?? ''),
             'valDescrizione' => (string) ($post['descrizione'] ?? ''),
@@ -190,6 +196,18 @@ final class PaginaRichiestaRisorsa implements Pagina
 
             return Risposta::vai(self::url($codice) . '#cronologia');
         }
+        if ($azione === 'modifica') {
+            // R10: chi gestisce la risorsa cambia servizi, quantità, campioni e consegna stimata in ogni stato non finito
+            $post = $r->datiModulo();
+            $errori = $this->servizio->modifica($utente, $id, $post);
+            if ($errori !== []) {
+                return $this->mostraScheda($utente, $q, ['azione' => 'modifica', 'post' => $post, 'errori' => $errori], '', 422);
+            }
+            $this->registro->registra((int) $utente['id'], 'Richiesta a una risorsa: modificata', ['Risorsa' => $q['risorsa_nome'], 'Codice' => $codice], $ip);
+            $this->flash->imposta('Richiesta modificata: abbiamo avvisato chi l\'ha fatta.', 'success');
+
+            return Risposta::vai(self::url($codice));
+        }
         $errore = isset(StatiRichiesta::AZIONI[$azione]) ? $this->servizio->azione($utente, $id, $azione, $dati) : 'Azione non riconosciuta.';
         if ($errore !== null) {
             return $this->mostraScheda($utente, $q, $dati + ['azione' => $azione], $errore, 422);
@@ -203,7 +221,7 @@ final class PaginaRichiestaRisorsa implements Pagina
     /**
      * @param array<string, mixed> $utente
      * @param array<string, string|null> $q
-     * @param array<string, string> $valori quello che era scritto (dopo un errore): testo, nota, consegna, motivo, azione
+     * @param array<string, mixed> $valori quello che era scritto (dopo un errore): testo, nota, consegna, motivo, azione; per `modifica` anche post (il modulo) ed errori
      */
     private function mostraScheda(array $utente, array $q, array $valori, string $errore, int $codice = 200): Risposta
     {
@@ -234,20 +252,44 @@ final class PaginaRichiestaRisorsa implements Pagina
             }
         }
 
+        // I servizi e le analisi scelti, con il tempo indicativo; a chi prende in carico si propone la consegna (oggi + il massimo dei giorni lavorativi)
+        $scelte = $this->servizio->servizi($id);
+        $giorni = ServizioServiziRisorsa::giorniMassimi($scelte);
+        $proposta = $this->servizio->consegnaProposta($id);
+
         $azioni = [];
         foreach (StatiRichiesta::azioniPer($stato, $ruoli) as $a) {
             $azioni[] = [
                 'azione' => $a, 'testo' => StatiRichiesta::testoPulsante($a), 'conData' => StatiRichiesta::chiedeLaData($a) ? 1 : 0, 'conMotivo' => StatiRichiesta::chiedeIlMotivo($a) ? 1 : 0,
                 'conferma' => in_array($a, ['annulla', 'chiudi'], true) ? 1 : 0, 'pericolo' => in_array($a, ['annulla', 'respingi'], true) ? 1 : 0,
-                'valConsegna' => ($valori['azione'] ?? '') === $a ? ($valori['consegna'] ?? '') : ((string) $q['consegna_stimata'] !== '' && $a === 'aggiorna_stima' ? (string) $q['consegna_stimata'] : ''),
+                'valConsegna' => ($valori['azione'] ?? '') === $a ? ($valori['consegna'] ?? '') : ((string) $q['consegna_stimata'] !== '' && $a === 'aggiorna_stima' ? (string) $q['consegna_stimata'] : ($a === 'prendi_in_carico' ? $proposta : '')),
+                'proposta' => $a === 'prendi_in_carico' && $proposta !== '' && ($valori['azione'] ?? '') !== $a ? 1 : 0,
                 'valMotivo' => ($valori['azione'] ?? '') === $a ? ($valori['motivo'] ?? '') : '',
                 'valNota' => ($valori['azione'] ?? '') === $a ? ($valori['nota'] ?? '') : '',
             ];
         }
 
+        // Il modulo di modifica (R10): solo per chi gestisce la risorsa, in ogni stato non finito; dopo un errore riparte da quello che era scritto
+        $puoModificare = $this->servizio->puoModificare($utente, $q);
+        $dopoErrore = ($valori['azione'] ?? '') === 'modifica';
+        $postModifica = $dopoErrore ? (array) $valori['post'] : [];
+        $serviziHtml = '';
+        if ($puoModificare && ($risorsa = $this->risorse->perId((int) $q['risorsa_id'])) !== null) {
+            $serviziHtml = Vista::rendi('pubblico/_servizi_scelta', [
+                'righe' => $this->servizio->serviziDelModulo($risorsa, $dopoErrore ? $postModifica : ServizioServiziRisorsa::postDaScelte($scelte)),
+                'mostraCampioni' => 1,
+                'valCampioni' => $dopoErrore ? (string) ($postModifica['numero_campioni'] ?? '') : (string) (int) $q['numero_campioni'],
+            ]);
+        }
+
         $slug = (string) ($q['area_slug'] ?? '');
 
         return Risposta::html(Vista::pagina('Richiesta ' . $q['codice'], Vista::rendi('pubblico/richiesta_risorsa_scheda', [
+            'puoModificare' => $puoModificare ? 1 : 0,
+            'serviziModificaHtml' => $serviziHtml,
+            'valConsegnaModifica' => $dopoErrore ? (string) ($postModifica['consegna'] ?? '') : (string) ($q['consegna_stimata'] ?? ''),
+            'valNotaModifica' => $dopoErrore ? (string) ($postModifica['nota'] ?? '') : '',
+            'erroriModifica' => $dopoErrore ? (array) ($valori['errori'] ?? []) : [],
             'codice' => (string) $q['codice'],
             'titolo' => (string) $q['titolo'],
             'risorsa' => (string) $q['risorsa_nome'],
@@ -266,6 +308,8 @@ final class PaginaRichiestaRisorsa implements Pagina
             'chiusa' => $quando($q['chiusa_il']),
             'finale' => StatiRichiesta::eFinale($stato) ? 1 : 0,
             'ruolo' => $referente ? 'Stai guardando la richiesta come referente del laboratorio.' : 'Questa è una tua richiesta.',
+            'servizi' => array_map(static fn (array $s): array => ['nome' => $s['nome'], 'quantita' => $s['quantita'], 'giorni' => $s['giorni'] !== null ? (string) $s['giorni'] : ''], $scelte),
+            'tempo' => $giorni !== null ? ServizioServiziRisorsa::testoTempo($giorni) : '',
             'risposte' => array_map(static fn (array $c): array => ['domanda' => $c[0], 'risposta' => $c[1]], ServizioCampiRisorsa::coppie($q['valori_json'])),
             'allegati' => $allegati,
             'cronologia' => $cronologia,

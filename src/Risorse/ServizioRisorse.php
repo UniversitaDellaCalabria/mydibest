@@ -16,7 +16,7 @@ use App\Core\Orologio;
  */
 final class ServizioRisorse
 {
-    public function __construct(private RisorsaRepository $risorse, private NotificheRisorse $notifiche, private Orologio $orologio, private ServizioContatoriRisorse $contatori, private DiarioBordoRepository $diario, private GruppiUtente $gruppi, private ?ListaAttesaRisorse $attesa = null)
+    public function __construct(private RisorsaRepository $risorse, private NotificheRisorse $notifiche, private Orologio $orologio, private ServizioContatoriRisorse $contatori, private DiarioBordoRepository $diario, private GruppiUtente $gruppi, private ?ListaAttesaRisorse $attesa = null, private ?ServizioServiziRisorsa $servizi = null)
     {
     }
 
@@ -177,6 +177,17 @@ final class ServizioRisorse
     }
 
     /**
+     * Il modulo a orario di questa risorsa chiede anche «Descrizione» e accetta file allegati (R12)? Solo i laboratori prenotati a orario: aule e sportelli no, e un laboratorio a campioni
+     * ha già i suoi (nella richiesta). La pagina decide con questa se disegnare i due campi, e il servizio se tenerli: un POST fatto a mano su un'altra risorsa non scrive niente.
+     *
+     * @param array<string, mixed> $r
+     */
+    public static function chiedeDescrizioneEAllegati(array $r): bool
+    {
+        return (string) ($r['tipo'] ?? '') === 'laboratorio' && (string) ($r['modalita'] ?? 'orario') === 'orario';
+    }
+
+    /**
      * Prenota $nSlot slot consecutivi da $inizio (Y-m-d H:i:s) e, se la risorsa lo consente, anche ripetuta (ogni settimana, ogni due settimane o ogni mese: $frequenza) fino a $ripetiFino.
      * La prima occorrenza deve riuscire; le successive in conflitto vengono saltate.
      *
@@ -215,6 +226,30 @@ final class ServizioRisorse
 
             return $esito;
         }
+        // Servizi e analisi della risorsa (R8): chi ne ha di attivi vuole almeno una scelta, e il numero di campioni se la risorsa lo chiede. La pagina legge e controlla il modulo
+        // (ServizioServiziRisorsa::leggi) e passa il risultato in $extra['servizi']; senza (un POST fatto a mano, un altro chiamante) si rifà il controllo qui e si rifiuta.
+        $scelte = [];
+        $campioni = null;
+        if ($this->servizi !== null && ($this->servizi->attivi($r) !== [] || ServizioServiziRisorsa::chiedeCampioni($r))) {
+            $letto = $extra['servizi'] ?? null;
+            if (!is_array($letto) || !array_key_exists('scelte', $letto) || !array_key_exists('campioni', $letto)) {
+                $esito['errore'] = "Scegli almeno un servizio o un'analisi" . (ServizioServiziRisorsa::chiedeCampioni($r) ? ' e indica quanti campioni' : '') . '.';
+
+                return $esito;
+            }
+            if ($this->servizi->attivi($r) !== [] && $letto['scelte'] === []) {
+                $esito['errore'] = "Scegli almeno un servizio o un'analisi.";
+
+                return $esito;
+            }
+            if (ServizioServiziRisorsa::chiedeCampioni($r) && (int) $letto['campioni'] < 1) {
+                $esito['errore'] = 'Indica quanti campioni (un numero da 1 in su).';
+
+                return $esito;
+            }
+            $scelte = $letto['scelte'];
+            $campioni = $letto['campioni'] !== null ? (int) $letto['campioni'] : null;
+        }
         $nSlot = max(1, min(max(1, (int) $r['max_slot']), $nSlot));
         $t0 = strtotime($inizio);
         if (!$t0) {
@@ -237,6 +272,8 @@ final class ServizioRisorse
         $qta = (array) ($extra['quantita'] ?? []);
         $risposte = isset($extra['risposte_json']) ? (string) $extra['risposte_json'] : null;
         $coConducenti = isset($extra['co_conducenti_json']) ? (string) $extra['co_conducenti_json'] : null;
+        // Descrizione facoltativa (R12): solo per chi ha il campo nel modulo, cioè i laboratori a orario
+        $descrizione = self::chiedeDescrizioneEAllegati($r) ? mb_substr(trim(strip_tags((string) ($extra['descrizione'] ?? ''))), 0, 5000) : '';
         if (!$this->risorse->bloccaCalendario($rid)) {
             $esito['errore'] = 'Il calendario è occupato: riprova tra un istante.';
 
@@ -293,12 +330,18 @@ final class ServizioRisorse
                 if ($this->risorse->inserisciPrenotazione($rid, (int) $u['id'], (string) ($u['nome'] ?? ''), (string) ($u['cognome'] ?? ''), strtolower((string) ($u['email'] ?? '')), $ini, $fin, $motivo, $esito['stato'], $esito['serie'], $codice)) {
                     $esito['codici'][] = $codice;
                     $this->attesa?->soddisfatta((int) $u['id'], $rid, $ini, $fin);
-                    if ($contatori || $risposte !== null || $coConducenti !== null) {
+                    if ($contatori || $risposte !== null || $coConducenti !== null || $scelte !== [] || $campioni !== null || $descrizione !== '') {
                         $nuova = $this->risorse->prenotazione($codice);
                         if ($nuova) {
+                            if ($scelte !== [] || $campioni !== null) {
+                                $this->servizi?->salvaPerPrenotazione((int) $nuova['id'], $scelte, $campioni);
+                            }
                             $this->contatori->registra((int) $nuova['id'], $contatori, $qta, $d);
                             if ($risposte !== null) {
                                 $this->risorse->impostaRisposte((int) $nuova['id'], $risposte);
+                            }
+                            if ($descrizione !== '') {
+                                $this->risorse->impostaDescrizione((int) $nuova['id'], $descrizione);
                             }
                             if ($coConducenti !== null) {
                                 $this->diario->impostaCoConducenti((int) $nuova['id'], $coConducenti);
@@ -360,45 +403,8 @@ final class ServizioRisorse
 
             return $esito;
         }
-        $t0 = (int) strtotime($ini);
-        $t1 = (int) strtotime($fin);
-        $durata = max(5, (int) $r['durata_slot']);
-        foreach ([$t0, $t1] as $t) {
-            if (((int) date('G', $t) * 60 + (int) date('i', $t)) % $durata !== 0) {
-                $esito['errore'] = 'Gli orari si scelgono a passi di ' . ($durata < 60 ? $durata . ' minuti' : ($durata % 60 === 0 ? ($durata / 60) . (($durata / 60) === 1 ? ' ora' : ' ore') : $durata . ' minuti')) . '.';
-
-                return $esito;
-            }
-        }
-        if ($t1 <= $t0) {
-            $esito['errore'] = 'La fine deve essere dopo l\'inizio.';
-
-            return $esito;
-        }
-        $adesso = $this->orologio->adesso()->getTimestamp();
-        if ($t0 < $adesso + max(0, (int) $r['anticipo_ore']) * 3600) {
-            $esito['errore'] = (int) $r['anticipo_ore'] > 0 ? 'Si prenota con almeno ' . (int) $r['anticipo_ore'] . ((int) $r['anticipo_ore'] === 1 ? ' ora' : ' ore') . ' di anticipo.' : 'L\'inizio è già passato.';
-
-            return $esito;
-        }
-        $massimo = (int) strtotime(date('Y-m-d', (int) strtotime('+' . max(1, (int) $r['max_giorni']) . ' days', $adesso)) . ' 23:59:59');
-        if ($t1 > $massimo) {
-            $esito['errore'] = 'Si può prenotare al massimo fino al ' . date('d/m/Y', $massimo) . ' (' . max(1, (int) $r['max_giorni']) . ' giorni da oggi).';
-
-            return $esito;
-        }
-        // Dentro gli orari, solo se la risorsa ne ha scritti: l'inizio e la fine devono cadere in una fascia di apertura del loro giorno
-        if ($this->risorse->orari((int) $r['id']) !== []) {
-            foreach ([['L\'inizio', $t0, false], ['La fine', $t1, true]] as [$nome, $t, $eFine]) {
-                if (!self::dentroLeFasce($this->risorse->orari((int) $r['id']), $t, $eFine)) {
-                    $esito['errore'] = $nome . ' è fuori dagli orari di apertura (' . date('d/m/Y H:i', $t) . ').';
-
-                    return $esito;
-                }
-            }
-        }
-        if (($motivoChiuso = $this->risorse->chiusuraInIntervallo((int) $r['id'], (int) $r['pagina_id'], $ini, $fin)) !== null) {
-            $esito['errore'] = 'Il mezzo non è disponibile in quel periodo (' . $motivoChiuso . ').';
+        if (($errore = $this->controllaPeriodo($r, $ini, $fin)) !== null) {
+            $esito['errore'] = $errore;
 
             return $esito;
         }
@@ -441,6 +447,97 @@ final class ServizioRisorse
         $esito['codici'][] = $codice;
 
         return $esito;
+    }
+
+    /**
+     * I controlli del periodo di un mezzo, gli stessi alla prenotazione e alla modifica di chi gestisce (R10): orari a passi di durata_slot, fine dopo l'inizio, anticipo e
+     * massimo di giorni, dentro gli orari della risorsa solo se ne ha, nessuna indisponibilità (anche in un giorno di mezzo). Ritorna il motivo per cui non va, null se va.
+     * La sovrapposizione con altre prenotazioni NON è qui: si ricontrolla dentro la transazione che scrive (inserisciSeLibero, spostaSeLibero).
+     * Con $vecchio (inizio e fine di prima: chi gestisce modifica una prenotazione che c'è) l'anticipo minimo e il massimo di giorni non valgono: basta che quello che cambia non
+     * sia già passato.
+     *
+     * @param array<string, mixed> $r la risorsa
+     * @param array{inizio: string, fine: string}|null $vecchio
+     */
+    public function controllaPeriodo(array $r, string $ini, string $fin, ?array $vecchio = null): ?string
+    {
+        $t0 = (int) strtotime($ini);
+        $t1 = (int) strtotime($fin);
+        $durata = max(5, (int) $r['durata_slot']);
+        foreach ([$t0, $t1] as $t) {
+            if (((int) date('G', $t) * 60 + (int) date('i', $t)) % $durata !== 0) {
+                return 'Gli orari si scelgono a passi di ' . ($durata < 60 ? $durata . ' minuti' : ($durata % 60 === 0 ? ($durata / 60) . (($durata / 60) === 1 ? ' ora' : ' ore') : $durata . ' minuti')) . '.';
+            }
+        }
+        if ($t1 <= $t0) {
+            return 'La fine deve essere dopo l\'inizio.';
+        }
+        $adesso = $this->orologio->adesso()->getTimestamp();
+        if ($vecchio === null) {
+            if ($t0 < $adesso + max(0, (int) $r['anticipo_ore']) * 3600) {
+                return (int) $r['anticipo_ore'] > 0 ? 'Si prenota con almeno ' . (int) $r['anticipo_ore'] . ((int) $r['anticipo_ore'] === 1 ? ' ora' : ' ore') . ' di anticipo.' : 'L\'inizio è già passato.';
+            }
+            $massimo = (int) strtotime(date('Y-m-d', (int) strtotime('+' . max(1, (int) $r['max_giorni']) . ' days', $adesso)) . ' 23:59:59');
+            if ($t1 > $massimo) {
+                return 'Si può prenotare al massimo fino al ' . date('d/m/Y', $massimo) . ' (' . max(1, (int) $r['max_giorni']) . ' giorni da oggi).';
+            }
+        } else {
+            if ($ini !== (string) $vecchio['inizio'] && $t0 < $adesso) {
+                return 'L\'inizio è già passato.';
+            }
+            if ($fin !== (string) $vecchio['fine'] && $t1 <= $adesso) {
+                return 'La fine è già passata.';
+            }
+        }
+        // Dentro gli orari, solo se la risorsa ne ha scritti: l'inizio e la fine devono cadere in una fascia di apertura del loro giorno
+        if ($this->risorse->orari((int) $r['id']) !== []) {
+            foreach ([['L\'inizio', $t0, false], ['La fine', $t1, true]] as [$nome, $t, $eFine]) {
+                if (!self::dentroLeFasce($this->risorse->orari((int) $r['id']), $t, $eFine)) {
+                    return $nome . ' è fuori dagli orari di apertura (' . date('d/m/Y H:i', $t) . ').';
+                }
+            }
+        }
+        if (($motivoChiuso = $this->risorse->chiusuraInIntervallo((int) $r['id'], (int) $r['pagina_id'], $ini, $fin)) !== null) {
+            return 'Il mezzo non è disponibile in quel periodo (' . $motivoChiuso . ').';
+        }
+
+        return null;
+    }
+
+    /**
+     * I controlli del nuovo orario di una prenotazione a slot quando la sposta chi gestisce (R10): inizio e fine nello stesso giorno, dentro una fascia di apertura, a passi di
+     * durata_slot dall'inizio della fascia (come gli slot che si vedono nel calendario) e nessuna indisponibilità, intera o a ore. Non valgono l'anticipo minimo né il massimo
+     * di giorni (la risorsa la gestisce chi modifica); la sovrapposizione si ricontrolla dentro la transazione (RisorsaRepository::spostaSeLibero). Ritorna il motivo per cui
+     * non va, null se va.
+     *
+     * @param array<string, mixed> $r la risorsa
+     */
+    public function controllaOrario(array $r, string $ini, string $fin): ?string
+    {
+        $t0 = (int) strtotime($ini);
+        $t1 = (int) strtotime($fin);
+        $giorno = date('Y-m-d', $t0);
+        if ($t1 <= $t0 || date('Y-m-d', $t1) !== $giorno) {
+            return 'L\'orario deve stare dentro un solo giorno.';
+        }
+        $passo = max(5, (int) $r['durata_slot']) * 60;
+        $dentro = false;
+        foreach ($this->risorse->orariEffettivi($r)[(int) date('N', $t0)] ?? [] as [$dalle, $alle]) {
+            $a = (int) strtotime("$giorno $dalle");
+            $b = (int) strtotime("$giorno $alle");
+            if ($t0 >= $a && $t1 <= $b && ($t0 - $a) % $passo === 0 && ($t1 - $t0) % $passo === 0) {
+                $dentro = true;
+                break;
+            }
+        }
+        if (!$dentro) {
+            return 'L\'orario scelto (' . date('d/m/Y H:i', $t0) . '–' . date('H:i', $t1) . ') non sta dentro gli orari di apertura, a passi di ' . max(5, (int) $r['durata_slot']) . ' minuti.';
+        }
+        if (($motivoChiuso = $this->risorse->chiusuraInIntervallo((int) $r['id'], (int) $r['pagina_id'], $ini, $fin)) !== null) {
+            return 'La risorsa non è disponibile in quel momento (' . $motivoChiuso . ').';
+        }
+
+        return null;
     }
 
     /** «Y-m-d H:i:s» da «Y-m-d H:i», «Y-m-d\TH:i» o con i secondi; null se non è una data e ora vera. */

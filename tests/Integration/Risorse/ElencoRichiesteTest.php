@@ -106,18 +106,36 @@ final class ElencoRichiesteTest extends RichiesteBase
         $righe = array_map(static fn (string $r): array => str_getcsv($r, ';', '"', '\\'), array_values(array_filter(explode("\n", ltrim($csv, "\xEF\xBB\xBF")), static fn (string $r): bool => trim($r) !== '')));
 
         self::assertSame(
-            ['Codice', 'Inviata il', 'Richiedente', 'Email', 'Laboratorio', 'Titolo', 'Campioni', 'Stato', 'Consegna stimata', 'Presa in carico da', 'Chiusa il', 'Matrice', 'Tipo di analisi', 'Campo tolto dopo'],
+            ['Codice', 'Inviata il', 'Richiedente', 'Email', 'Laboratorio', 'Titolo', 'Campioni', 'Servizi', 'Stato', 'Consegna stimata', 'Presa in carico da', 'Chiusa il', 'Matrice', 'Tipo di analisi', 'Campo tolto dopo'],
             $righe[0],
             'una colonna per campo (quelli di oggi nell\'ordine dei laboratori, poi quelli rimasti solo nelle risposte); «Leggi prima» è un testo informativo, non un dato'
         );
         self::assertCount(4, $righe, 'intestazione + 3 richieste');
-        self::assertSame(['RQ-AAAA0003', '02/12/2026', 'Maria Richiedente', 'maria@x.it', 'Laser', 'Polveri sottili', '5', 'Pronta', '04/12/2026', 'Rita Referente', '04/12/2026', 'aria', '', ''], $righe[1]);
-        self::assertSame(['RQ-AAAA0002', '25/11/2026', 'Maria Richiedente', 'maria@x.it', 'Microscopio', 'Suoli agricoli', '5', 'Presa in carico', '01/12/2026', 'Rita Referente', '', '', 'SEM', 'sì'], $righe[2]);
-        self::assertSame('XRD', $righe[3][12]);
+        self::assertSame(['RQ-AAAA0003', '02/12/2026', 'Maria Richiedente', 'maria@x.it', 'Laser', 'Polveri sottili', '5', '', 'Pronta', '04/12/2026', 'Rita Referente', '04/12/2026', 'aria', '', ''], $righe[1]);
+        self::assertSame(['RQ-AAAA0002', '25/11/2026', 'Maria Richiedente', 'maria@x.it', 'Microscopio', 'Suoli agricoli', '5', '', 'Presa in carico', '01/12/2026', 'Rita Referente', '', '', 'SEM', 'sì'], $righe[2]);
+        self::assertSame('XRD', $righe[3][13]);
         self::assertStringNotContainsString('ZZZZ9999', $csv);
         self::assertStringNotContainsString('altra area', mb_strtolower($csv));
         self::assertStringNotContainsString('riservato', $csv);
         self::assertStringNotContainsString('Leggi prima', $csv);
+    }
+
+    public function testIServiziSceltiSiVedonoNelFileENelleRighePerLoSchermo(): void
+    {
+        $servizi = $this->c->get(\App\Risorse\ServizioServiziRisorsa::class);
+        $id = (int) $this->db->valore("SELECT id FROM richieste_risorse WHERE codice = 'RQ-AAAA0002'");
+        $servizi->salvaPerRichiesta($id, [['servizio_id' => null, 'nome' => 'Analisi XRF', 'quantita' => 3, 'giorni' => 5], ['servizio_id' => null, 'nome' => 'Diffrazione', 'quantita' => 1, 'giorni' => null]]);
+
+        $righe = array_map(static fn (string $r): array => str_getcsv($r, ';', '"', '\\'), array_values(array_filter(explode("
+", ltrim($this->elenco->tabella(self::AREA1, $this->elenco->filtri(self::AREA1, []), 'Laboratori')->csv(), "ï»¿")), static fn (string $r): bool => trim($r) !== '')));
+        $colonna = array_search('Servizi', $righe[0], true);
+        self::assertSame(7, $colonna);
+        self::assertSame('', $righe[1][7], 'chi non ha scelto servizi ha la cella vuota');
+        self::assertSame('Analisi XRF ×3; Diffrazione ×1', $righe[2][7]);
+
+        $voci = $this->elenco->voci($this->elenco->righe(self::AREA1, $this->elenco->filtri(self::AREA1, [])), '../richiesta_risorsa.php?c=', '2026-12-05');
+        self::assertSame('Analisi XRF ×3; Diffrazione ×1', array_column($voci, null, 'codice')['RQ-AAAA0002']['servizi']);
+        self::assertSame('', array_column($voci, null, 'codice')['RQ-AAAA0001']['servizi']);
     }
 
     public function testFiltrandoUnLaboratorioNelFileRestanoSoloISuoiCampi(): void
@@ -137,8 +155,8 @@ final class ElencoRichiesteTest extends RichiesteBase
 
         $righe = array_map(static fn (string $r): array => str_getcsv($r, ';', '"', '\\'), array_values(array_filter(explode("\n", ltrim($this->elenco->tabella(self::AREA1, $this->elenco->filtri(self::AREA1, []), 'Laboratori')->csv(), "\xEF\xBB\xBF")), static fn (string $r): bool => trim($r) !== '')));
 
-        self::assertCount(11, $righe[0]);
-        self::assertSame('Chiusa il', $righe[0][10]);
+        self::assertCount(12, $righe[0]);
+        self::assertSame('Chiusa il', $righe[0][11]);
     }
 
     public function testLeRighePerLoSchermoHannoLinkDateEIlRitardo(): void

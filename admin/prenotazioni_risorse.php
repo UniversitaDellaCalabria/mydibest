@@ -1,6 +1,6 @@
 <?php
 // admin/prenotazioni_risorse.php - Calendari e risorse: agenda e prenotazioni dell'area (è anche la dashboard
-// delle aree di tipo "calendario"). Approvazione, rifiuto e annullamento con email a chi ha prenotato; esportazione CSV.
+// delle aree di tipo "calendario"). Elenco con filtri ed esportazione; ogni riga ha «Apri» (la scheda della prenotazione, dove si approva, si rifiuta e si annulla, con email a chi ha prenotato).
 // Se l'area ha un laboratorio a campioni (risorsa «su richiesta») c'è anche la scheda «Richieste ai laboratori»: elenco con filtri ed esportazione in Excel, PDF e CSV
 // (App\Risorse\ElencoRichieste; la scheda di ogni richiesta è richiesta_risorsa.php).
 if (isset($_GET['csv'])) ob_start(); // il CSV scarta la pagina prodotta dall'intestazione
@@ -21,35 +21,19 @@ $filtri = [
 ];
 $qs = fn(array $cambia = []) => 'prenotazioni_risorse.php?' . http_build_query(array_merge(['p_id' => $pid, 'modo' => 'elenco'], array_filter($filtri, fn($v) => $v !== '' && $v !== 0), $cambia));
 
-// ── Azioni: approva / rifiuta / annulla (anche tutta la serie settimanale) ──
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['azione_pren'])) {
-    csrf_verify($_POST['csrf_token'] ?? '');
-    $nuovo = ['approva' => 'confermata', 'rifiuta' => 'rifiutata', 'annulla' => 'annullata'][$_POST['azione_pren']] ?? null;
-    $id = (int)($_POST['pren_id'] ?? 0);
-    $p = $nuovo ? prenotazione_risorsa($conn, $id) : null;
-    $fatte = 0;
-    if ($p && (int)$p['pagina_id'] === $pid) {
-        $nota = mb_substr(trim((string)($_POST['nota'] ?? '')), 0, 500);
-        $ids = [$id];
-        if (!empty($_POST['tutta_serie']) && $p['serie']) {
-            $ids = $repo_ris->idPrenotazioniDellaSerie((string)$p['serie'], (int)$p['risorsa_id']);
-        }
-        foreach ($ids as $i) {
-            if ($nota !== '') $repo_ris->impostaNota((int)$i, $nota);
-            if (cambia_stato_prenotazione_risorsa($conn, (int)$i, $nuovo, true)) $fatte++;
-        }
-        registra_log_audit($conn, "Prenotazione risorsa: " . $_POST['azione_pren'], ["Risorsa" => $p['risorsa_nome'], "Codice" => $p['codice'], "Quante" => $fatte]);
-    }
-    flash_set($fatte ? ($fatte === 1 ? "Prenotazione aggiornata: abbiamo avvisato chi l'ha fatta." : "$fatte prenotazioni aggiornate: abbiamo avvisato chi le ha fatte.") : "Nessuna prenotazione aggiornata (forse era già stata gestita).", $fatte ? 'success' : 'warning');
-    vai_a($qs());
-}
+// Approvare, rifiutare e annullare NON si fa da questo elenco: ogni riga ha «Apri», che porta alla scheda della prenotazione (prenotazione_risorsa.php?c=, R9),
+// dove si decide (il rifiuto chiede il motivo) e si legge la cronologia.
 
 // ── Elenco filtrato ──
 $righe = $repo_ris->elenco($pid, $filtri);
 // Quantità dei contatori e risposte ai campi personalizzati di ogni prenotazione
 $usi_pren = \App\Core\App::per($conn)->get(\App\Risorse\ServizioContatoriRisorse::class)->usiDi(array_map('intval', array_column($righe, 'id')));
-$dettagli_pren = function (array $p) use ($usi_pren): array {
+$serv_pren = \App\Core\App::per($conn)->get(\App\Risorse\ServizioServiziRisorsa::class)->dellePrenotazioni(array_map('intval', array_column($righe, 'id')));
+$dettagli_pren = function (array $p) use ($usi_pren, $serv_pren): array {
     $out = [];
+    // Servizi e analisi scelti («Nome ×quantità; …») e numero di campioni (R8): nell'elenco e, come colonne, nell'esportazione
+    if (!empty($serv_pren[(int)$p['id']])) $out[] = ['Servizi', \App\Risorse\ServizioServiziRisorsa::testo($serv_pren[(int)$p['id']])];
+    if (!empty($p['numero_campioni'])) $out[] = ['Campioni', (string)(int)$p['numero_campioni']];
     if (!empty($usi_pren[(int)$p['id']])) $out[] = ['Quantità', \App\Risorse\ServizioContatoriRisorse::testoUsi($usi_pren[(int)$p['id']])];
     return array_merge($out, \App\Risorse\ServizioCampiRisorsa::coppie($p['risposte_json'] ?? null));
 };
@@ -128,9 +112,9 @@ $url_pub = '../' . $page_cfg['slug'] . '.php';
         'url' => $url_cal, 'url_risorsa' => fn(int $id, string $g) => $url_pub . '?risorsa=' . $id . '&dal=' . $g,
         'url_richiesta' => fn(array $q, array $r) => '../richiesta_risorsa.php?c=' . urlencode((string)$q['codice']),
         'url_slot' => fn(array $r, string $inizio) => (int)$r['attiva'] ? $url_pub . '?' . http_build_query(['risorsa' => (int)$r['id'], 'dal' => substr($inizio, 0, 10), 'slot' => $inizio]) : null,
-        'url_prenotazione' => fn(array $p, array $r) => 'prenotazioni_risorse.php?' . http_build_query(['p_id' => $pid, 'modo' => 'elenco', 'periodo' => 'tutte', 'q' => $p['codice']]),
+        'url_prenotazione' => fn(array $p, array $r) => '../prenotazione_risorsa.php?c=' . urlencode((string)$p['codice']),
         'filtri' => ['tipo' => $f_tipo, 'capienza' => $f_cap], 'campi_nascosti' => ['p_id' => $pid, 'modo' => 'calendario']]);
-    echo '<p class="small text-secondary mt-2 mb-0"><i class="fa fa-circle-info me-1" aria-hidden="true"></i>Clicca un orario libero per prenotare la risorsa dalla pagina pubblica; clicca una prenotazione per approvarla o annullarla nell\'elenco.</p></div></div>';
+    echo '<p class="small text-secondary mt-2 mb-0"><i class="fa fa-circle-info me-1" aria-hidden="true"></i>Clicca un orario libero per prenotare la risorsa dalla pagina pubblica; clicca una prenotazione per aprirne la scheda (lì si approva, si rifiuta o si annulla).</p></div></div>';
     require_once 'admin_footer.php'; exit;
 endif; ?>
 
@@ -255,32 +239,17 @@ endif; ?>
 <div class="card border-0 shadow-sm">
     <div class="table-responsive">
         <table class="table table-sm align-middle mb-0 small">
-            <thead class="table-light"><tr><th>Quando</th><th>Risorsa</th><th>Chi</th><th>Motivo</th><th>Stato</th><th class="text-end">Azioni</th></tr></thead>
+            <thead class="table-light"><tr><th>Quando</th><th>Risorsa</th><th>Chi</th><th>Motivo</th><th>Stato</th><th class="text-end"></th></tr></thead>
             <tbody>
             <?php if (!$righe): ?><tr><td colspan="6" class="text-center text-muted py-4">Nessuna prenotazione con questi filtri.</td></tr><?php endif; ?>
-            <?php foreach ($righe as $p): [$n_st, $c_st] = $NOMI_STATO[$p['stato']] ?? [$p['stato'], 'secondary']; $futura = strtotime($p['fine']) >= time(); ?>
+            <?php foreach ($righe as $p): [$n_st, $c_st] = $NOMI_STATO[$p['stato']] ?? [$p['stato'], 'secondary']; ?>
                 <tr>
                     <td class="text-nowrap"><strong><?php echo $h(quando_risorsa($p)); ?></strong><div class="text-muted font-monospace ui-fs-80"><?php echo $h($p['codice']); ?><?php echo $p['serie'] ? ' · serie ' . $h($p['serie']) : ''; ?></div></td>
                     <td><?php echo $h($p['risorsa_nome']); ?></td>
                     <td><?php echo $h(trim($p['cognome'] . ' ' . $p['nome'])); ?><div><a href="mailto:<?php echo $h($p['email']); ?>" class="text-decoration-none"><?php echo $h($p['email']); ?></a></div></td>
                     <td class="ui-maxw-260"><?php echo $h($p['motivo']); ?><?php foreach ($dettagli_pren($p) as [$k_d, $v_d]): ?><div class="small"><span class="text-secondary"><?php echo $h($k_d); ?>:</span> <strong><?php echo $h($v_d); ?></strong></div><?php endforeach; ?><?php if ($p['nota_gestore'] !== ''): ?><div class="text-secondary fst-italic">Nota: <?php echo $h($p['nota_gestore']); ?></div><?php endif; ?></td>
                     <td><span class="badge bg-<?php echo $c_st; ?><?php echo $c_st === 'warning' ? ' text-dark' : ''; ?>"><?php echo $n_st; ?></span></td>
-                    <td class="text-end">
-                        <?php if ($futura && in_array($p['stato'], ['confermata', 'da_approvare'], true)): ?>
-                        <form method="POST" action="prenotazioni_risorse.php?p_id=<?php echo $pid; ?>" class="d-inline-flex gap-1 flex-wrap justify-content-end align-items-center">
-                            <?php csrf_field(); ?>
-                            <input type="hidden" name="pren_id" value="<?php echo (int)$p['id']; ?>">
-                            <input type="text" name="nota" class="form-control form-control-sm ui-w-130" placeholder="Nota (facolt.)" aria-label="Nota per chi ha prenotato" maxlength="500">
-                            <?php if ($p['serie']): ?><label class="small text-nowrap"><input type="checkbox" name="tutta_serie" value="1" class="form-check-input me-1">tutta la serie</label><?php endif; ?>
-                            <?php if ($p['stato'] === 'da_approvare'): ?>
-                                <button type="submit" name="azione_pren" value="approva" class="btn btn-sm btn-success fw-bold" title="Approva"><i class="fa fa-check" aria-hidden="true"></i><span class="visually-hidden">Approva</span></button>
-                                <button type="submit" name="azione_pren" value="rifiuta" class="btn btn-sm btn-outline-danger" title="Rifiuta" data-confirm="Rifiutare la richiesta? Chi l'ha fatta riceverà un'email."><i class="fa fa-xmark" aria-hidden="true"></i><span class="visually-hidden">Rifiuta</span></button>
-                            <?php else: ?>
-                                <button type="submit" name="azione_pren" value="annulla" class="btn btn-sm btn-outline-danger" title="Annulla" data-confirm="Annullare la prenotazione? Chi l'ha fatta riceverà un'email."><i class="fa fa-ban" aria-hidden="true"></i><span class="visually-hidden">Annulla</span></button>
-                            <?php endif; ?>
-                        </form>
-                        <?php endif; ?>
-                    </td>
+                    <td class="text-end"><a class="btn btn-sm btn-outline-primary" href="../prenotazione_risorsa.php?c=<?php echo urlencode((string)$p['codice']); ?>"><i class="fa fa-folder-open me-1" aria-hidden="true"></i>Apri</a></td>
                 </tr>
             <?php endforeach; ?>
             </tbody>

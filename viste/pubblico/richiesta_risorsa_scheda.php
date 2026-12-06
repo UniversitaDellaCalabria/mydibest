@@ -1,4 +1,4 @@
-<?php if (!($d ?? null) instanceof \App\Http\DatiVista) { exit; } // La scheda di una richiesta a un laboratorio a campioni. Dati: codice, titolo, risorsa, area, richiedente, emailRichiedente, campioni, descrizione, inviata, stato, classeStato, coloreStato, consegna, presoDa, motivoRifiuto, chiusa, finale, ruolo, risposte (domanda, risposta), allegati (nome, url, quando, autore), cronologia (sistema, ruolo, autore, quando, testo, stato, allegato, urlAllegato), azioni (azione, testo, conData, conMotivo, conferma, pericolo, valConsegna, valMotivo, valNota), puoScrivere, valTesto, errore, oggi, indietro, testoIndietro, campoCsrf, avvisoHtml, temaHtml, accept, estensioni, maxFile: vedi PaginaRichiestaRisorsa ?>
+<?php if (!($d ?? null) instanceof \App\Http\DatiVista) { exit; } // La scheda di una richiesta a un laboratorio a campioni. Dati: codice, titolo, risorsa, area, richiedente, emailRichiedente, campioni, descrizione, inviata, stato, classeStato, coloreStato, consegna, presoDa, motivoRifiuto, chiusa, finale, ruolo, risposte (domanda, risposta), allegati (nome, url, quando, autore), cronologia (sistema, ruolo, autore, quando, testo, stato, allegato, urlAllegato), servizi (nome, quantita, giorni), tempo, azioni (azione, testo, conData, conMotivo, conferma, pericolo, valConsegna, proposta, valMotivo, valNota), puoModificare (0/1, R10), serviziModificaHtml, valConsegnaModifica, valNotaModifica, erroriModifica (il modulo di modifica del referente), puoScrivere, valTesto, errore, oggi, indietro, testoIndietro, campoCsrf, avvisoHtml, temaHtml, accept, estensioni, maxFile: vedi PaginaRichiestaRisorsa ?>
 <?php echo $d->grezzo('temaHtml'); ?>
 <div class="container my-4 ui-maxw-960" id="richiesta-scheda">
     <?php echo $d->grezzo('avvisoHtml'); ?>
@@ -41,6 +41,7 @@
                         <?php if ((int) $a->conData === 1): ?>
                         <label class="form-label small fw-bold" for="az-<?php echo $a->azione; ?>-data">Consegna stimata *</label>
                         <input type="date" class="form-control mb-2" id="az-<?php echo $a->azione; ?>-data" name="consegna" min="<?php echo $d->oggi; ?>" required value="<?php echo $a->valConsegna; ?>">
+                        <?php if ((int) $a->proposta === 1): ?><div class="form-text mb-2" id="az-<?php echo $a->azione; ?>-proposta"><i class="fa fa-wand-magic-sparkles me-1" aria-hidden="true"></i>Data proposta dai servizi scelti (oggi più i giorni lavorativi indicati): cambiala se serve.</div><?php endif; ?>
                         <?php endif; ?>
                         <?php if ((int) $a->conMotivo === 1): ?>
                         <label class="form-label small fw-bold" for="az-<?php echo $a->azione; ?>-motivo">Motivo * <span class="fw-normal text-secondary">(lo legge chi ha chiesto)</span></label>
@@ -60,12 +61,48 @@
     </section>
     <?php endif; ?>
 
+    <?php if ((int) $d->puoModificare === 1): ?>
+    <section class="mb-4" id="modifica" aria-labelledby="titolo-modifica">
+        <details class="card border-0 shadow-sm"<?php echo $d->elenco('erroriModifica') ? ' open' : ''; ?>>
+            <summary class="card-body fw-bold" id="titolo-modifica"><i class="fa fa-pen-to-square me-1" aria-hidden="true"></i>Modifica la richiesta <span class="fw-normal text-secondary small">· chi l'ha fatta riceve un'email con il prima e il dopo</span></summary>
+            <form method="POST" action="richiesta_risorsa.php?c=<?php echo $d->codice; ?>#modifica" class="card-body border-top ui-modulo" id="rq-modulo-modifica">
+                <?php echo $d->grezzo('campoCsrf'); ?>
+                <input type="hidden" name="c" value="<?php echo $d->codice; ?>">
+                <input type="hidden" name="azione" value="modifica">
+                <?php $erroriModifica = $d->elenco('erroriModifica'); if ($erroriModifica): ?>
+                <div class="alert alert-danger" role="alert">
+                    <strong><i class="fa fa-triangle-exclamation me-1" aria-hidden="true"></i>La richiesta non è stata modificata:</strong>
+                    <ul class="mb-0"><?php foreach ($erroriModifica as $e): ?><li><?php echo $e; ?></li><?php endforeach; ?></ul>
+                </div>
+                <?php endif; ?>
+                <div class="mb-3"><?php echo $d->grezzo('serviziModificaHtml'); ?></div>
+                <div class="mb-3">
+                    <label class="form-label fw-bold" for="rqModConsegna">Consegna stimata <span class="fw-normal text-secondary">(vuota = non cambia)</span></label>
+                    <input type="date" class="form-control ui-maxw-170" id="rqModConsegna" name="consegna" min="<?php echo $d->oggi; ?>" value="<?php echo $d->valConsegnaModifica; ?>">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-bold" for="rqModNota">Nota per chi ha chiesto <span class="fw-normal text-secondary">(facoltativa)</span></label>
+                    <div class="form-text mb-1">Per esempio perché hai cambiato le analisi: va nell'email e nella cronologia.</div>
+                    <input type="text" class="form-control" id="rqModNota" name="nota" maxlength="1000" value="<?php echo $d->valNotaModifica; ?>">
+                </div>
+                <button type="submit" class="btn btn-primary fw-bold"><i class="fa fa-floppy-disk me-1" aria-hidden="true"></i>Salva le modifiche</button>
+            </form>
+        </details>
+    </section>
+    <?php endif; ?>
+
     <section class="card border-0 shadow-sm mb-4" aria-labelledby="titolo-dati">
         <div class="card-body">
             <h2 class="ui-sezione mb-2" id="titolo-dati">La richiesta</h2>
             <dl class="row small mb-0">
                 <dt class="col-sm-3">Inviata</dt><dd class="col-sm-9"><?php echo $d->inviata; ?> da <?php echo $d->richiedente; ?> (<?php echo $d->emailRichiedente; ?>)</dd>
                 <dt class="col-sm-3">Campioni</dt><dd class="col-sm-9"><?php echo (int) $d->campioni; ?></dd>
+                <?php $servizi = $d->elenco('servizi'); if ($servizi): ?>
+                <dt class="col-sm-3">Servizi e analisi</dt><dd class="col-sm-9" id="richiesta-servizi">
+                    <ul class="list-unstyled mb-0"><?php foreach ($servizi as $sv): ?><li><?php echo $sv->nome; ?> <span class="text-secondary">×<?php echo (int) $sv->quantita; ?></span><?php if ($sv->giorni !== ''): ?> <span class="text-secondary small">· circa <?php echo $sv->giorni; ?> giorni lavorativi</span><?php endif; ?></li><?php endforeach; ?></ul>
+                    <?php if ($d->tempo !== ''): ?><div class="fw-semibold mt-1"><i class="fa fa-hourglass-half me-1" aria-hidden="true"></i>Tempo indicativo: <?php echo $d->tempo; ?></div><?php endif; ?>
+                </dd>
+                <?php endif; ?>
                 <?php if ($d->descrizione !== ''): ?><dt class="col-sm-3">Descrizione</dt><dd class="col-sm-9"><?php echo nl2br($d->descrizione); ?></dd><?php endif; ?>
                 <?php foreach ($d->elenco('risposte') as $r): ?><dt class="col-sm-3"><?php echo $r->domanda; ?></dt><dd class="col-sm-9"><?php echo nl2br($r->risposta); ?></dd><?php endforeach; ?>
             </dl>

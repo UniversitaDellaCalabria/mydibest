@@ -506,11 +506,11 @@ final class DaFarePersona
         $dove = "pr.stato = 'da_approvare' AND pr.fine >= NOW() AND LOWER(rr.email) = ? AND rr.puo_approvare = 1";
         $da = "FROM prenotazioni_risorse pr JOIN risorse r ON r.id = pr.risorsa_id JOIN risorse_responsabili rr ON rr.risorsa_id = r.id";
         $n = (int) $this->db->valore("SELECT COUNT(DISTINCT pr.id) $da WHERE $dove", [$email]);
-        $r = $this->db->righe("SELECT DISTINCT pr.id, pr.inizio, pr.nome, pr.cognome, r.nome AS risorsa, DATEDIFF(NOW(), pr.creata_il) AS gg $da WHERE $dove ORDER BY pr.inizio LIMIT " . $this->limite, [$email]);
+        $r = $this->db->righe("SELECT DISTINCT pr.id, pr.codice, pr.inizio, pr.nome, pr.cognome, r.nome AS risorsa, DATEDIFF(NOW(), pr.creata_il) AS gg $da WHERE $dove ORDER BY pr.inizio LIMIT " . $this->limite, [$email]);
 
         return $this->gruppo('risorse', 'Prenotazioni di risorse da approvare', 'fa-door-open', '#0f766e', $n, $r, fn (array $x): array => [
             'testo' => (string) $x['risorsa'] . ' · ' . self::nome($x), 'dettaglio' => 'per il ' . date('d/m/Y H:i', (int) strtotime((string) $x['inizio'])),
-            'link' => 'risorse_responsabile.php', 'giorni' => max(0, (int) $x['gg']),
+            'link' => 'prenotazione_risorsa.php?c=' . urlencode((string) $x['codice']), 'giorni' => max(0, (int) $x['gg']),
         ]);
     }
 

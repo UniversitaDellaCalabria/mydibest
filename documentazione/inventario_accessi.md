@@ -252,11 +252,14 @@ Le pagine servite da `App\Http\Nucleo` (tabella `App\Portale\Instradamento\Rotte
 | `stampa_ricevuta` | `stampa_ricevuta`, `stampa_ricevuta.php` | `App\Portale\Pagine\PaginaStampaRicevuta` | `stampa_ricevuta.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
 | `allegato_prenotazione` | `allegato_prenotazione`, `allegato_prenotazione.php` | `App\Portale\Pagine\PaginaAllegatoPrenotazione` | `allegato_prenotazione.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
 | `i_miei_dati` | `i_miei_dati`, `i_miei_dati.php` | `App\Portale\Pagine\PaginaIMieiDati` | `i_miei_dati.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
+| `prenotazioni` | `prenotazioni`, `prenotazioni.php` | `App\Portale\Pagine\PaginaPrenotazioni` | `prenotazioni.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
 | `risorsa_gestisci` | `risorsa_gestisci`, `risorsa_gestisci.php` | `App\Portale\Pagine\PaginaGestisciRisorsa` | `risorsa_gestisci.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
 | `richiesta_risorsa` | `richiesta_risorsa`, `richiesta_risorsa.php` | `App\Portale\Pagine\PaginaRichiestaRisorsa` | `richiesta_risorsa.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
+| `prenotazione_risorsa` | `prenotazione_risorsa`, `prenotazione_risorsa.php` | `App\Portale\Pagine\PaginaPrenotazioneRisorsa` | `prenotazione_risorsa.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
 | `prenotazione_mezzo` | `prenotazione_mezzo`, `prenotazione_mezzo.php` | `App\Portale\Pagine\PaginaMezzo` | `prenotazione_mezzo.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
 | `diario_bordo` | `diario_bordo`, `diario_bordo.php` | `App\Portale\Pagine\PaginaDiarioBordo` | `diario_bordo.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
 | `richiesta_allegato` | `richiesta_allegato`, `richiesta_allegato.php` | `App\Portale\Pagine\PaginaAllegatoRichiestaRisorsa` | `richiesta_allegato.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
+| `prenotazione_risorsa_allegato` | `prenotazione_risorsa_allegato`, `prenotazione_risorsa_allegato.php` | `App\Portale\Pagine\PaginaAllegatoPrenotazioneRisorsa` | `prenotazione_risorsa_allegato.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
 
 ## 5. SOS aule: chi entra dove
 

@@ -1,4 +1,4 @@
-<?php if (!($d ?? null) instanceof \App\Http\DatiVista) { exit; } // «Gestisci la risorsa». Dati: id, nome, tipo, luogo, area, attiva, calendarioHtml (stile e vista a calendario già composti: App\Risorse\Vista\Calendario), elenco (indisponibilità), coperte (prenotazioni coperte), chiusuraId, valDal/valAl/valDalle/valAlle/valMotivo, errore, campoCsrf, avvisoHtml, temaHtml, oggi; aPeriodo (un mezzo «dal… al…»), registro (solo se diarioAttivo: regDal, regAl, regRighe con data, conducente, partenza, arrivo, kmIniziali, kmFinali, percorsi, litri, codice, url, verificato, verificatoDa; regViaggi, regTratte, regKm, regLitri, regSenza con codice, quando, chi, url; regScarica con formato e url), richieste (solo se aRichiesta: gruppi con conteggio e filtro scelto, richieste: codice, inviata, chi, titolo, campioni, stato, classeStato, consegna, url, ritardo; richiesteNascoste), scheda (sch*, erroreScheda), regole (aRichiesta, durate, maxSlot, anticipo, maxGiorni, accessi, approvazione, ripetizione, chiedeMotivo), righeOrari, campi, tipiCampo: vedi PaginaGestisciRisorsa ?>
+<?php if (!($d ?? null) instanceof \App\Http\DatiVista) { exit; } // «Gestisci la risorsa». Dati: id, nome, tipo, luogo, area, attiva, calendarioHtml (stile e vista a calendario già composti: App\Risorse\Vista\Calendario), elenco (indisponibilità), coperte (prenotazioni coperte), chiusuraId, valDal/valAl/valDalle/valAlle/valMotivo, errore, campoCsrf, avvisoHtml, temaHtml, oggi; aPeriodo (un mezzo «dal… al…»), registro (solo se diarioAttivo: regDal, regAl, regRighe con data, conducente, partenza, arrivo, kmIniziali, kmFinali, percorsi, litri, codice, url, verificato, verificatoDa; regViaggi, regTratte, regKm, regLitri, regSenza con codice, quando, chi, url; regScarica con formato e url), richieste (solo se aRichiesta: gruppi con conteggio e filtro scelto, richieste: codice, inviata, chi, titolo, campioni, stato, classeStato, consegna, url, ritardo; richiesteNascoste), scheda (sch*, erroreScheda), regole (aRichiesta, durate, maxSlot, anticipo, maxGiorni, accessi, approvazione, ripetizione, chiedeMotivo), righeOrari, campi, tipiCampo; aServizi, serviziRighe, serviziErrore, serviziMostraCampioni, serviziChiedeCampioni, serviziAltre (R8, i servizi e le analisi): vedi PaginaGestisciRisorsa ?>
 <?php echo $d->grezzo('temaHtml'); ?>
 <div class="container my-4 ui-maxw-960" id="risorsa-gestisci">
     <?php echo $d->grezzo('avvisoHtml'); ?>
@@ -11,7 +11,7 @@
 
     <?php $ar = (int) $d->aRichiesta === 1;   // un laboratorio a campioni non ha orari né slot: Orari e le regole di durata non servono ?>
     <nav class="small mb-3 d-flex flex-wrap gap-3" aria-label="Sezioni della pagina">
-        <a href="#calendario">Calendario</a><?php if ($ar): ?><a href="#richieste">Richieste</a><?php endif; ?><?php if ((int) $d->diarioAttivo === 1): ?><a href="#registro">Registro del mezzo</a><?php endif; ?><a href="#indisponibilita">Indisponibilità</a><a href="#scheda">Scheda</a><?php if (!$ar): ?><a href="#orari">Orari</a><?php endif; ?><a href="#regole">Regole</a><a href="#campi">Campi del modulo</a>
+        <a href="#calendario">Calendario</a><?php if ($ar): ?><a href="#richieste">Richieste</a><?php endif; ?><?php if ((int) $d->diarioAttivo === 1): ?><a href="#registro">Registro del mezzo</a><?php endif; ?><a href="#indisponibilita">Indisponibilità</a><a href="#scheda">Scheda</a><?php if (!$ar): ?><a href="#orari">Orari</a><?php endif; ?><a href="#regole">Regole</a><?php if ((int) $d->aServizi === 1): ?><a href="#servizi">Servizi e analisi</a><?php endif; ?><a href="#campi">Campi del modulo</a>
     </nav>
 
     <section id="calendario" class="mb-5" aria-labelledby="titolo-calendario">
@@ -262,6 +262,19 @@
             <div class="card-footer bg-white"><button type="submit" class="btn btn-primary fw-bold"><i class="fa fa-save me-1" aria-hidden="true"></i>Salva le regole</button></div>
         </form>
     </section>
+
+    <?php if ((int) $d->aServizi === 1): ?>
+    <section id="servizi" class="mt-5" aria-labelledby="titolo-servizi">
+        <h2 class="ui-sezione mb-2" id="titolo-servizi">Servizi e analisi</h2>
+        <p class="text-secondary small">Le analisi e i servizi che il laboratorio offre. Se ce ne sono, chi prenota o chiede ne sceglie almeno uno e indica la quantità (nei limiti che scrivi qui). I giorni lavorativi sono un tempo indicativo: chi sceglie vede il massimo tra le voci scelte, e quando prendi in carico una richiesta la data di consegna si propone da sola. Le scelte già fatte restano leggibili anche se poi cambi il nome o togli un servizio.</p>
+        <div class="card border-0 shadow-sm"><div class="card-body">
+            <?php echo $d->parziale('pannello/_risorse_servizi', ['righe' => $d->grezzo('serviziRighe'), 'mostraCampioni' => $d->grezzo('serviziMostraCampioni'), 'chiedeCampioni' => $d->grezzo('serviziChiedeCampioni'), 'errore' => $d->grezzo('serviziErrore'),
+                'campoCsrf' => $d->grezzo('campoCsrf'), 'nascosti' => [['nome' => 'azione', 'valore' => 'servizi'], ['nome' => 'id', 'valore' => $d->grezzo('id')]],
+                'azione' => 'risorsa_gestisci.php?id=' . (int) $d->id . '#servizi', 'pulsanteNome' => 'salva', 'pulsanteValore' => '1', 'altre' => $d->grezzo('serviziAltre'),
+                'copiaNascosti' => [['nome' => 'azione', 'valore' => 'copia_servizi'], ['nome' => 'id', 'valore' => $d->grezzo('id')]], 'copiaPulsanteNome' => 'copia', 'copiaPulsanteValore' => '1']); ?>
+        </div></div>
+    </section>
+    <?php endif; ?>
 
     <section id="campi" class="mt-5" aria-labelledby="titolo-campi">
         <h2 class="ui-sezione mb-2" id="titolo-campi">Campi del modulo</h2>

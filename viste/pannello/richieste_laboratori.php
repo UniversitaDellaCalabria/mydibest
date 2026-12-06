@@ -1,4 +1,4 @@
-<?php if (!($d ?? null) instanceof \App\Http\DatiVista) { exit; } // «Richieste ai laboratori» del pannello (scheda di admin/prenotazioni_risorse.php, solo per le aree con un laboratorio a richiesta). Dati: pid, filtri (stato, risorsa, dal, al, q), stati (valore, testo, scelto), laboratori (id, nome, scelto), filtrato (1 se c'è un filtro), scaricaHtml (il menu Scarica, già pronto), totale, voci (codice, url, inviata, chi, email, laboratorio, titolo, campioni, stato, classeStato, consegna, ritardo, presoDa, chiusa, risposte: domanda, risposta): vedi ElencoRichieste::voci ?>
+<?php if (!($d ?? null) instanceof \App\Http\DatiVista) { exit; } // «Richieste ai laboratori» del pannello (scheda di admin/prenotazioni_risorse.php, solo per le aree con un laboratorio a richiesta). Dati: pid, filtri (stato, risorsa, dal, al, q), stati (valore, testo, scelto), laboratori (id, nome, scelto), filtrato (1 se c'è un filtro), scaricaHtml (il menu Scarica, già pronto), totale, voci (codice, url, inviata, chi, email, laboratorio, titolo, campioni, servizi, stato, classeStato, consegna, ritardo, presoDa, chiusa, risposte: domanda, risposta): vedi ElencoRichieste::voci ?>
 <form method="GET" action="prenotazioni_risorse.php" class="card border-0 shadow-sm mb-3">
     <input type="hidden" name="p_id" value="<?php echo (int) $d->pid; ?>"><input type="hidden" name="modo" value="richieste">
     <div class="card-body row g-2 align-items-end">
@@ -30,7 +30,7 @@
                     <td class="text-nowrap"><?php echo $q->inviata; ?></td>
                     <td><?php echo $q->chi; ?><div><a href="mailto:<?php echo $q->email; ?>" class="text-decoration-none"><?php echo $q->email; ?></a></div></td>
                     <td><?php echo $q->laboratorio; ?></td>
-                    <td class="ui-maxw-260"><?php echo $q->titolo; ?><?php foreach ($q->elenco('risposte') as $r): ?><div class="small"><span class="text-secondary"><?php echo $r->domanda; ?>:</span> <strong><?php echo $r->risposta; ?></strong></div><?php endforeach; ?></td>
+                    <td class="ui-maxw-260"><?php echo $q->titolo; ?><?php if ($q->servizi !== ''): ?><div class="small"><span class="text-secondary">Servizi:</span> <strong><?php echo $q->servizi; ?></strong></div><?php endif; ?><?php foreach ($q->elenco('risposte') as $r): ?><div class="small"><span class="text-secondary"><?php echo $r->domanda; ?>:</span> <strong><?php echo $r->risposta; ?></strong></div><?php endforeach; ?></td>
                     <td class="text-end"><?php echo (int) $q->campioni; ?></td>
                     <td><span class="badge <?php echo $q->classeStato; ?>"><?php echo $q->stato; ?></span></td>
                     <td class="text-nowrap"><?php echo $q->consegna !== '' ? $q->consegna : '—'; ?><?php if ((int) $q->ritardo === 1): ?> <span class="badge text-bg-danger">in ritardo</span><?php endif; ?></td>

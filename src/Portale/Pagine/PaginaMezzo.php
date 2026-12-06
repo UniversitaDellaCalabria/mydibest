@@ -19,12 +19,15 @@ use App\Portale\Instradamento\SincronizzaAccesso;
 use App\Risorse\Prenotazioni;
 use App\Risorse\ServizioDiarioBordo;
 use App\Risorse\ServizioMezzo;
+use App\Risorse\ServizioSchedaPrenotazione;
 
 /**
  * La SCHEDA DEL VIAGGIO (prenotazione_mezzo.php?c=CODICE): una sola pagina per ogni prenotazione di una risorsa con il diario di bordo acceso e per ogni mezzo «dal… al…».
  * Dall'alto: a che punto è (da ritirare, in corso, da riconsegnare, riconsegnato) con i pulsanti «Ho ritirato il mezzo» e «Ho riconsegnato il mezzo» (km del
  * contachilometri, già proposti dall'ultima tratta; solo per i mezzi a periodo), poi LE TRATTE del diario (elenco con totali e modulo «Aggiungi una tratta», si cambia
  * o si toglie la propria), poi i campi personalizzati della testata e «Verifica» per chi gestisce la risorsa. diario_bordo.php (nelle email) porta qui con un 302.
+ * Per chi decide sul mezzo (chi gestisce l'area, il referente abilitato) ci sono anche Approva, Rifiuta (con il motivo) e Annulla, le stesse della scheda delle altre
+ * prenotazioni (ServizioSchedaPrenotazione, R9); prenotazione_risorsa.php?c= di un mezzo rimanda qui.
  * La vedono e ci operano chi ha prenotato, un altro conducente indicato (email verificata) e chi gestisce la risorsa; chiunque altro, o un codice che non c'è o non è
  * di un mezzo né di una risorsa con il diario, trova lo stesso 403 (non si scopre quali prenotazioni esistono). Non collegato = login SSO e ritorno qui.
  * Il token CSRF di ogni POST lo controlla il Nucleo; permessi e regole (ritiro da 1 ora prima dell'inizio, km, una sola riconsegna, controlli delle tratte, tratte
@@ -44,8 +47,19 @@ final class PaginaMezzo implements Pagina
         private readonly IndirizzoClient $indirizzo,
         private readonly ServizioDiarioBordo $diario,
         private readonly HtmlCampi $htmlCampi,
+        private readonly ServizioSchedaPrenotazione $scheda,
+        private readonly PartiSchedaPrenotazione $parti,
     ) {
     }
+
+    /** Quello che era scritto nel modulo di modifica o nel messaggio rifiutati, e i loro errori (R10): la scheda si riapre con le stesse parole. @var array<string, mixed> */
+    private array $parteScritta = [];
+
+    /** @var list<string> */
+    private array $erroriParte = [];
+
+    /** Quello che era scritto nel modulo di una decisione rifiutata (azione, motivo, tutta_serie): la scheda si riapre con le stesse parole. @var array<string, mixed> */
+    private array $decisioneScritta = [];
 
     public static function url(string $codice): string
     {
@@ -71,6 +85,26 @@ final class PaginaMezzo implements Pagina
 
         $azione = (string) $r->post('azione', '');
         $ip = (string) ($this->indirizzo->ip() ?? '');
+        if (in_array($azione, PartiSchedaPrenotazione::AZIONI, true)) {
+            // R10: chi gestisce modifica il viaggio (dal… al…, motivo, campi); chi ha prenotato e chi gestisce si scrivono
+            [$this->erroriParte, $this->parteScritta] = $this->parti->esegui($r, $utente, $codice, $azione);
+            if ($this->erroriParte !== []) {
+                return $this->mostra($p, $utente, '', '', 422);
+            }
+
+            return Risposta::vai(self::url($codice) . ($azione === 'messaggio' ? '#cronologia' : ''));
+        }
+        if (isset(ServizioSchedaPrenotazione::AZIONI[$azione])) {
+            // Approva, Rifiuta (motivo obbligatorio) e Annulla: la stessa regola della scheda delle prenotazioni a orario (R9), qui per i mezzi
+            $this->decisioneScritta = ['azione' => $azione, 'motivo' => (string) $r->post('motivo', ''), 'tutta_serie' => (string) $r->post('tutta_serie', '')];
+            [$errore, $fatte] = $this->scheda->esegui($utente, $codice, $azione, $this->decisioneScritta['motivo'], $this->decisioneScritta['tutta_serie'] === '1', $ip);
+            if ($errore !== null) {
+                return $this->mostra($p, $utente, $errore, '', 422);
+            }
+            $this->flash->imposta(PaginaPrenotazioneRisorsa::messaggio($azione, $fatte), 'success');
+
+            return Risposta::vai(self::url($codice));
+        }
         if ($azione === 'ritira') {
             $errore = $this->servizio->ritira($utente, $codice);
             if ($errore !== null) {
@@ -193,6 +227,10 @@ final class PaginaMezzo implements Pagina
             'puoRiconsegnare' => $aPeriodo && $this->servizio->puoRiconsegnare($p) ? 1 : 0,
             'aspettaRitiro' => $aPeriodo && $punto === 'da_ritirare' && !$this->servizio->puoRitirare($p) ? 1 : 0,
             'errore' => $azioneErrore === '' ? $errore : '',
+            'nota' => trim((string) ($p['nota_gestore'] ?? '')),
+            'decisioneHtml' => Vista::rendi('pubblico/_decisione_prenotazione', ['pagina' => 'prenotazione_mezzo.php', 'codice' => (string) $p['codice'], 'azioni' => $this->scheda->moduli($utente, $p, $this->decisioneScritta), 'campoCsrf' => $this->csrf->campo()]),
+            'modificaHtml' => $this->parti->modificaHtml($utente, $p, 'prenotazione_mezzo.php', $this->parteScritta, $this->erroriParte),
+            'cronologiaHtml' => $this->parti->cronologiaHtml($utente, $p, 'prenotazione_mezzo.php', $this->scheda->cronologia($p), $this->parteScritta, $this->erroriParte),
             'valKm' => $valKm !== '' ? $valKm : ($kmProposti !== null ? (string) $kmProposti : ''),
             'campoCsrf' => $this->csrf->campo(),
             'avvisoHtml' => $this->flash->html(),

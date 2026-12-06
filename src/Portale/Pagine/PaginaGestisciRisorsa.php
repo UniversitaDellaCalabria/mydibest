@@ -27,6 +27,7 @@ use App\Risorse\ServizioDiarioBordo;
 use App\Risorse\ServizioGestioneRisorse;
 use App\Risorse\ServizioRichieste;
 use App\Risorse\ServizioRisorse;
+use App\Risorse\ServizioServiziRisorsa;
 use App\Risorse\StatiRichiesta;
 use App\Risorse\Vista\Calendario;
 
@@ -52,6 +53,9 @@ use App\Risorse\Vista\Calendario;
  *    messa; modulo per aggiungerne una (dal/al, ore facoltative, motivo obbligatorio) e pulsante per toglierle (quelle di tutta l'area sono del
  *    gestore); dopo il salvataggio, le prenotazioni già fatte che la nuova indisponibilità copre: nessuna si cancella da sola, ognuna si annulla dal
  *    suo pulsante con una nota (ServizioGestioneRisorse::annullaPrenotazione, l'annullamento del gestore di sempre, con la sua email);
+ *  - «Servizi e analisi» (R8, non per un mezzo): l'elenco dei servizi del laboratorio (nome, descrizione breve, quantità massima, giorni lavorativi indicativi, attivo,
+ *    ordine) che chi prenota o chiede sceglie nel modulo, con «Copia i servizi da» un'altra risorsa dell'area e, per le risorse a orario, l'interruttore «Chiedi anche
+ *    quanti campioni» (ServizioServiziRisorsa: la stessa validazione del pannello; se non è valido non si scrive niente e la sezione si riapre con quello che era scritto);
  *  - «Scheda» (nome, descrizione, luogo, capienza, colore, prenotabile), «Orari» (due fasce per giorno), «Regole» (slot, anticipo, giorni, chi può
  *    prenotare, approvazione, ripetizione, motivo) e «Campi del modulo»: un solo salvataggio per sezione, con le stesse regole del pannello
  *    (ServizioGestioneRisorse::salvaSezione, ServizioCampiRisorsa). NON si cambiano da qui area, tipo, referenti e uffici, email di notifica,
@@ -78,6 +82,7 @@ final class PaginaGestisciRisorsa implements Pagina
         private readonly ServizioRisorse $servizio,
         private readonly ServizioRichieste $richieste,
         private readonly ServizioDiarioBordo $diario,
+        private readonly ServizioServiziRisorsa $servizi,
     ) {
     }
 
@@ -195,6 +200,29 @@ final class PaginaGestisciRisorsa implements Pagina
             return Risposta::vai(self::url($rid, (int) $r->post('chiusura', 0)));
         }
 
+        if ($azione === 'servizi') {
+            $post = $r->datiModulo();
+            $errori = $this->servizi->salvaDaModulo($risorsa, $post);
+            if ($errori !== []) {
+                // niente da salvare: la sezione si riapre con quello che era scritto e il motivo (non si perde il lavoro)
+                return $this->mostra($risorsa, 0, [], '', 422, [], '', ServizioServiziRisorsa::righeDalModulo($post), implode(' ', $errori), !empty($post['chiede_campioni']));
+            }
+            $this->registro->registra((int) $utente['id'], 'Risorsa: servizi e analisi salvati', ['Risorsa' => $risorsa['nome']], $ip);
+            $this->flash->imposta('Servizi e analisi salvati: compaiono nel modulo di prenotazione.', 'success');
+
+            return Risposta::vai(self::url($rid) . '#servizi');
+        }
+        if ($azione === 'copia_servizi') {
+            $da = (int) $r->post('da_risorsa', 0);
+            $altra = $da > 0 ? $this->risorse->perId($da) : null;
+            $fatto = $altra !== null && (int) $altra['pagina_id'] === (int) $risorsa['pagina_id'] && (string) ($risorsa['modalita'] ?? 'orario') !== 'periodo' && $this->servizi->copiaDa($rid, $da);
+            if ($fatto) {
+                $this->registro->registra((int) $utente['id'], 'Risorsa: servizi copiati da un\'altra risorsa', ['Risorsa' => $risorsa['nome'], 'Da' => $altra['nome']], $ip);
+            }
+            $this->flash->imposta($fatto ? 'Servizi copiati: controllali e ritocca quello che cambia.' : 'L\'altra risorsa non ha servizi da copiare.', $fatto ? 'success' : 'warning');
+
+            return Risposta::vai(self::url($rid) . '#servizi');
+        }
         if (isset(ServizioGestioneRisorse::SEZIONI[$azione]) || $azione === 'campi') {
             return $this->salvaSezione($r, $utente, $risorsa, $azione);
         }
@@ -363,8 +391,9 @@ final class PaginaGestisciRisorsa implements Pagina
      * @param array<string, string|null> $risorsa
      * @param array<string, string> $valori quello che era scritto nel modulo delle indisponibilità (dopo un errore)
      * @param array<string, mixed> $modulo quello che era scritto nella scheda (dopo un errore), vuoto = i dati della risorsa
+     * @param list<array<string, mixed>>|null $righeServizi quello che era scritto nei servizi (dopo un errore), null = quelli salvati
      */
-    private function mostra(array $risorsa, int $chiusuraId, array $valori = [], string $errore = '', int $codice = 200, array $modulo = [], string $erroreScheda = ''): Risposta
+    private function mostra(array $risorsa, int $chiusuraId, array $valori = [], string $errore = '', int $codice = 200, array $modulo = [], string $erroreScheda = '', ?array $righeServizi = null, string $erroreServizi = '', ?bool $chiedeCampioni = null): Risposta
     {
         $rid = (int) $risorsa['id'];
         $pagina = (int) $risorsa['pagina_id'];
@@ -443,6 +472,16 @@ final class PaginaGestisciRisorsa implements Pagina
         $durata = (int) $risorsa['durata_slot'];
         $accesso = (string) $risorsa['accesso'];
 
+        // Servizi e analisi (non per un mezzo): le righe salvate o quelle appena scritte, e le altre risorse dell'area da cui copiare
+        $altreServizi = [];
+        if (!$aPeriodo) {
+            foreach ($this->risorse->dellArea($pagina) as $x) {
+                if ((int) $x['id'] !== $rid && (string) ($x['modalita'] ?? 'orario') !== 'periodo' && $this->servizi->quanti((int) $x['id']) > 0) {
+                    $altreServizi[] = ['id' => (int) $x['id'], 'nome' => (string) $x['nome']];
+                }
+            }
+        }
+
         return Risposta::html(Vista::pagina('Gestisci la risorsa', Vista::rendi('pubblico/risorsa_gestisci', [
             'id' => $rid,
             'nome' => (string) $risorsa['nome'],
@@ -481,6 +520,13 @@ final class PaginaGestisciRisorsa implements Pagina
             'righeOrari' => ServizioGestioneRisorse::righeOrari($this->risorse->orari($rid)),
             'campi' => $this->campi->righeEditor($risorsa),
             'tipiCampo' => ServizioCampiRisorsa::tipiEditor(),
+            // servizi e analisi
+            'aServizi' => $aPeriodo ? 0 : 1,
+            'serviziRighe' => $righeServizi ?? $this->servizi->righeEditor($rid),
+            'serviziErrore' => $erroreServizi,
+            'serviziMostraCampioni' => $aRichiesta ? 0 : 1,
+            'serviziChiedeCampioni' => ($chiedeCampioni ?? (int) ($risorsa['chiede_campioni'] ?? 0) === 1) ? 1 : 0,
+            'serviziAltre' => $altreServizi,
         ] + $this->datiRegistro($risorsa))), $codice);
     }
 }

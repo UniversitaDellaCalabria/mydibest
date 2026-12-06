@@ -1,6 +1,7 @@
 <?php
 // risorse_responsabile.php - Le mie risorse (Area personale): per chi è responsabile di aule, laboratori, auto… scelto dall'admin dall'anagrafe di Ateneo.
-// Le richieste da approvare (approva / rifiuta con una nota) e le prenotazioni future di ognuna delle sue risorse. Logica in src/Risorse/ServizioResponsabiliRisorse.php.
+// Le prenotazioni future di ognuna delle sue risorse, con «Apri»: la scheda della prenotazione (prenotazione_risorsa.php?c=) è dove si approva, si rifiuta e si annulla (R9).
+// Logica in src/Risorse/ServizioResponsabiliRisorse.php e ServizioSchedaPrenotazione.php.
 require_once __DIR__ . '/middleware.php';
 
 $h = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
@@ -15,6 +16,7 @@ $badge_richieste = function (int $rid) use ($ric_ris): string {
     return $n > 0 ? '<a class="badge text-bg-warning text-decoration-none" href="risorsa_gestisci.php?id=' . $rid . '&amp;gruppo=inviate#richieste">' . $n . ($n === 1 ? ' richiesta da prendere in carico' : ' richieste da prendere in carico') . '</a> ' : '';
 };
 $cont_r = \App\Core\App::per($conn)->get(\App\Risorse\ServizioContatoriRisorse::class);
+$servizi_r = \App\Core\App::per($conn)->get(\App\Risorse\ServizioServiziRisorsa::class);
 $diario_r = \App\Core\App::per($conn)->get(\App\Risorse\ServizioDiarioBordo::class);
 $scad_r = [];
 foreach (\App\Core\App::per($conn)->get(\App\Risorse\ServizioScadenzeRisorsa::class)->daControllare(array_map(fn($x) => (int)$x['id'], $mie)) as $sc_x) $scad_r[(int)$sc_x['risorsa_id']][] = $sc_x;
@@ -25,15 +27,6 @@ if (isset($_GET['diario_xlsx']) && $svc->responsabileDi($user_info, (int)$_GET['
     $diario_r->tabellaRegistro($r_x)->scarica('xlsx', 'Registro_' . preg_replace('/[^A-Za-z0-9]+/', '_', (string)$r_x['nome']) . '_' . date('Ymd'));
 }
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['decidi'])) {
-    csrf_verify($_POST['csrf_token'] ?? '');
-    $azione = (string)($_POST['decidi'] ?? '');
-    $err = $svc->decidi($user_info, (int)($_POST['pren_id'] ?? 0), $azione, (string)($_POST['nota'] ?? ''));
-    if (!$err) registra_log_audit($conn, "Prenotazione risorsa (responsabile): " . $azione, ["Prenotazione" => (int)($_POST['pren_id'] ?? 0)]);
-    flash_set($err ?? "Fatto: chi ha prenotato è stato avvisato.", $err ? 'danger' : 'success');
-    header('Location: risorse_responsabile.php?r=' . time() . (isset($_POST['risorsa']) ? '#ris' . (int)$_POST['risorsa'] : '')); exit;
-}
-
 $page_cfg['titolo'] = 'Le mie risorse';
 require_once 'header.php';
 $NOMI_STATO = ['confermata' => ['Confermata', 'success'], 'da_approvare' => ['Da approvare', 'warning']];
@@ -41,7 +34,7 @@ $NOMI_STATO = ['confermata' => ['Confermata', 'success'], 'da_approvare' => ['Da
 <div class="container my-4" style="max-width: 1000px;">
     <nav aria-label="Percorso" class="mb-3 small"><a href="area_personale.php">Area personale</a> <span class="text-secondary mx-1">/</span> <span class="text-secondary">Le mie risorse</span></nav>
     <h1 class="fw-bold h3 mb-1"><i class="fa fa-user-shield me-2 text-success" aria-hidden="true"></i>Le mie risorse</h1>
-    <p class="text-secondary">Le risorse che gestisci: aule, laboratori, auto… Qui accetti o rifiuti le richieste, vedi le prenotazioni in arrivo e da «Gestisci» metti le indisponibilità e cambi orari e regole. Chi ha prenotato riceve un'email a ogni tua decisione.</p>
+    <p class="text-secondary">Le risorse che gestisci: aule, laboratori, auto… Qui vedi le prenotazioni in arrivo (con «Apri» accetti o rifiuti le richieste) e da «Gestisci» metti le indisponibilità e cambi orari e regole. Chi ha prenotato riceve un'email a ogni tua decisione.</p>
     <?php echo flash_html(); ?>
     <?php if (!$mie && !$altre): ?>
         <div class="alert alert-light border">Non gestisci nessuna risorsa. Se pensi di doverlo fare, scrivi all'amministratore del portale.</div>
@@ -68,22 +61,12 @@ $NOMI_STATO = ['confermata' => ['Confermata', 'success'], 'da_approvare' => ['Da
                         <td class="text-nowrap"><strong><?php echo $h(\App\Risorse\Prenotazioni::quando($p)); ?></strong><div class="text-secondary"><?php echo $h($p['codice']); ?></div></td>
                         <td><?php echo $h(trim($p['nome'] . ' ' . $p['cognome'])); ?><div class="text-secondary"><?php echo $h($p['email']); ?></div></td>
                         <td><?php echo $h($p['motivo']); ?>
+                            <?php $serv_p = $servizi_r->dellaPrenotazione((int)$p['id']); if ($serv_p): ?><div><span class="text-secondary">Servizi:</span> <strong><?php echo $h(\App\Risorse\ServizioServiziRisorsa::testo($serv_p)); ?></strong></div><?php endif; ?>
+                            <?php if (!empty($p['numero_campioni'])): ?><div><span class="text-secondary">Campioni:</span> <strong><?php echo (int)$p['numero_campioni']; ?></strong></div><?php endif; ?>
                             <?php $usi_p = $cont_r->usi((int)$p['id']); if ($usi_p): ?><div><span class="text-secondary">Quantità:</span> <strong><?php echo $h(\App\Risorse\ServizioContatoriRisorse::testoUsi($usi_p)); ?></strong></div><?php endif; ?>
                             <?php foreach (\App\Risorse\ServizioCampiRisorsa::coppie($p['risposte_json'] ?? null) as [$k_d, $v_d]): ?><div><span class="text-secondary"><?php echo $h($k_d); ?>:</span> <?php echo $h($v_d); ?></div><?php endforeach; ?></td>
                         <td><span class="badge text-bg-<?php echo $st[1]; ?>"><?php echo $h($st[0]); ?></span></td>
-                        <td class="text-end">
-                            <?php if ($puo): ?>
-                            <form method="POST" class="d-flex flex-wrap gap-1 justify-content-end m-0"><?php csrf_field(); ?><input type="hidden" name="pren_id" value="<?php echo (int)$p['id']; ?>"><input type="hidden" name="risorsa" value="<?php echo $rid; ?>">
-                                <input type="text" name="nota" class="form-control form-control-sm" style="max-width:150px;" maxlength="500" placeholder="nota (facoltativa)" aria-label="Nota per chi ha prenotato">
-                                <?php if ($p['stato'] === 'da_approvare'): ?>
-                                    <button type="submit" name="decidi" value="approva" class="btn btn-sm btn-success fw-bold">Approva</button>
-                                    <button type="submit" name="decidi" value="rifiuta" class="btn btn-sm btn-outline-danger">Rifiuta</button>
-                                <?php else: ?>
-                                    <button type="submit" name="decidi" value="annulla" class="btn btn-sm btn-outline-secondary" data-confirm="Annullare la prenotazione? Chi l'ha fatta riceve un'email.">Annulla</button>
-                                <?php endif; ?>
-                            </form>
-                            <?php endif; ?>
-                        </td>
+                        <td class="text-end"><a class="btn btn-sm <?php echo $p['stato'] === 'da_approvare' && $puo ? 'btn-success fw-bold' : 'btn-outline-primary'; ?>" href="prenotazione_risorsa.php?c=<?php echo urlencode((string)$p['codice']); ?>"><i class="fa fa-folder-open me-1" aria-hidden="true"></i>Apri</a></td>
                     </tr>
                 <?php endforeach; ?>
                 </tbody></table></div>

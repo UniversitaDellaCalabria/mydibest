@@ -1,0 +1,188 @@
+AGGIORNAMENTO DEL PORTALE IN DUE TEMPI - prima la COPIA DI PROVA, poi il SITO VERO
+Prenotazioni e risorse, seconda tornata (R8-R12): servizi dei laboratori, scheda della prenotazione, modifica e messaggi, pagina «Prenotazioni»
+Pacchetto: aggiornamento_completo.tgz (strumenti/crea_pacchetto.sh)  -  commit: ________  -  creato il: ________
+====================================================================================================
+SCHEMA DEL DATABASE: dalla v166 alla v169. Nessun comando SQL: si aggiorna da solo alla prima pagina aperta.
+Solo cose AGGIUNTE (nessun dato, tabella o colonna tolti):
+  v167  tabelle risorse_servizi e risorse_servizi_scelti (servizi e analisi dei laboratori: restano VUOTE finche' non ne scrivi);
+        colonna risorse.chiede_campioni (di partenza 0) e prenotazioni_risorse.numero_campioni (vuota per le prenotazioni di prima)
+  v168  tabella prenotazioni_risorse_messaggi (messaggi e cronologia di una prenotazione: parte VUOTA; le decisioni prese prima
+        non hanno una riga e non compaiono nella cronologia della scheda: e' voluto)
+  v169  colonna prenotazioni_risorse.descrizione (vuota per le prenotazioni di prima)
+Il numero di partenza dipende da cosa e' gia' stato caricato: la copia di prova e' alla v166 (primo pacchetto); il sito vero, se
+il primo pacchetto non c'e' ancora, parte da v160 o v161 e questo pacchetto (che e' completo) applica v162-v169 tutte insieme,
+lo stesso: sono tutte aggiunte. Nel sito vero senza il primo pacchetto valgono anche le istruzioni di
+istruzioni_aggiornamento_prenotazioni_risorse.txt (cose che cambiano subito, controlli): leggile prima.
+
+NESSUNA IMPORTAZIONE DA LIBREBOOKING, ne' ora ne' in queste istruzioni. LibreBooking resta acceso e si usa come prima fino a
+gennaio 2027: servizi, scelte e allegati di LibreBooking si importeranno allora (R6). Gli indirizzi /prenotazioni/... NON cambiano.
+
+ATTENZIONE - COSA CAMBIA SUBITO, SENZA CONFIGURARE NIENTE
+ - APPROVARE E RIFIUTARE una prenotazione a orario si fa SOLO dalla sua scheda (prenotazione_risorsa.php?c=CODICE; per i mezzi,
+   prenotazione_mezzo.php). Negli elenchi del pannello (l'area -> elenco delle prenotazioni), in «Le mie risorse» e nelle email ai referenti
+   al posto dei pulsanti c'e' «Apri». Chi era abituato ai pulsanti in riga lo deve sapere.
+ - Le email «nuova prenotazione da approvare» portano alla scheda, e cosi' «Cose da fare».
+ - Chi gestisce la risorsa vede nella scheda «Modifica la prenotazione» e la casella dei messaggi: se modifica o scrive, chi
+   aveva prenotato riceve un'email.
+ - Un laboratorio senza servizi si prenota e si chiede come prima. Con i servizi (che scrivi tu) ne serve almeno uno.
+ - Nuova pagina prenotazioni.php (laboratori, aule, parco auto): non e' nel menu del sito finche' non la aggiungi tu dal pannello
+   (Menu di navigazione: la voce «Prenotazioni» e' la prima del gruppo «Aule, laboratori e ricevimento»). La testata non si tocca da codice.
+ - I laboratori a orario ricevono nel modulo «Descrizione» e «File allegati» (facoltativi): nessun'altra risorsa.
+
+PREPARAZIONE (dal tuo computer, rete di Ateneo o VPN)
+ P0) Il commit (lo fai tu): i comandi sono scritti in cima a documentazione/commit_prenotazioni_risorse_2.txt.
+ P1) Crea il pacchetto da una COPIA PULITA del commit, fuori da Google Drive. NON dalla cartella del portale (lo script
+     prende i file come sono nella cartella, e li' ci sono modifiche a meta' di altri lavori). In PowerShell, dalla
+     cartella del portale (dopo il commit):
+      git worktree add --detach C:\Temp\mydibest_risorse2 HEAD
+     Poi in Git Bash (deve finire con "Commit incluso: ..." e NON deve avvisare di modifiche non committate):
+      bash /c/Temp/mydibest_risorse2/strumenti/crea_pacchetto.sh
+     Controlla che ci siano le pagine nuove (devono uscire tre righe) e che l'importatore NON ci sia (nessuna riga):
+      tar tzf /c/Temp/mydibest_risorse2/aggiornamento_completo.tgz | grep -E '^(prenotazione_risorsa|prenotazione_risorsa_allegato|prenotazioni)\.php$'
+      tar tzf /c/Temp/mydibest_risorse2/aggiornamento_completo.tgz | grep -E 'importa_librebooking|strumenti/'
+     (La cartella src/Risorse/LibreBooking/ nel pacchetto e' normale: e' codice che nessuna pagina chiama.)
+ P2) Copia sul server (PowerShell):
+      scp C:\Temp\mydibest_risorse2\aggiornamento_completo.tgz dodaroe@160.97.37.188:~/
+     Quando il sito vero e' a posto, la copia si toglie:   git worktree remove --force C:\Temp\mydibest_risorse2
+     (La cartella C:\Temp\mydibest_risorse del pacchetto precedente si puo' togliere nello stesso modo.)
+
+All'inizio di ogni tempo, sul server:
+      P=/opt/lampp/htdocs/mydibest_pp; U=https://dibest2.unical.it/mydibest_pp     (tempo 1: copia di prova)
+      P=/opt/lampp/htdocs/mydibest;    U=https://dibest2.unical.it/mydibest        (tempo 2: sito vero)
+      DATA=$(date +%Y%m%d_%H%M)
+      DB=$(sudo grep -m1 '^DB_NAME=' $P/.env | cut -d= -f2- | tr -d "\"'"); echo "database: $DB"
+
+ K1) COPIA DEL DATABASE (il file non deve essere vuoto, altrimenti NON andare avanti):
+      sudo mysqldump --single-transaction --no-tablespaces $DB | gzip > ~/db_prima_risorse2_$DATA.sql.gz
+      gzip -t ~/db_prima_risorse2_$DATA.sql.gz && ls -lh ~/db_prima_risorse2_$DATA.sql.gz
+ K2) COPIA DEI FILE che stai per sostituire (l'avviso di tar sui file nuovi e' normale):
+      tar tzf ~/aggiornamento_completo.tgz > ~/elenco_file_$DATA.txt
+      (cd $P && sudo tar czf ~/backup_file_prima2_$DATA.tgz --ignore-failed-read -T ~/elenco_file_$DATA.txt)
+ K3) QUANTE RISORSE, PRENOTAZIONI, RICHIESTE E TRATTE CI SONO (annota i numeri: dopo devono essere uguali):
+      sudo mysql $DB -e "SELECT COUNT(*) AS risorse FROM risorse; SELECT COUNT(*) AS prenotazioni FROM prenotazioni_risorse; SELECT COUNT(*) AS richieste FROM richieste_risorse; SELECT COUNT(*) AS messaggi_richieste FROM richieste_risorse_messaggi; SELECT COUNT(*) AS tratte FROM risorse_diario_tratte; SELECT COUNT(*) AS chiusure FROM risorse_chiusure"
+     (Sito vero senza il primo pacchetto: le tabelle richieste_risorse e risorse_diario_tratte non ci sono ancora: togli quelle righe.)
+
+TEMPO 1 - COPIA DI PROVA
+ 1) K1, K2, K3.
+ 2) Solo il codice della copia (deve finire con "CODICE DELLA COPIA AGGIORNATO"; se finisce con un ERRORE la copia
+    e' in pausa: NON passare al tempo 2):
+      sudo bash ~/crea_ambiente_prova.sh aggiorna-codice --pacchetto ~/aggiornamento_completo.tgz
+ 3) Apri $U/admin/ (una qualunque pagina del pannello applica lo schema); poi:
+      ls $P/cache/schema_v169*.ok
+    e in Sistema «Versione caricata» = il commit di P1 (la versione dello schema deve essere 169).
+ 4) K4 (qui sotto) e i CONTROLLI DOPO IL CARICAMENTO, poi la GUIDA DI PROVA in fondo.
+
+ K4) Le tabelle e le colonne nuove, e gli STESSI numeri di K3:
+      sudo mysql $DB -e "SELECT COUNT(*) AS risorse FROM risorse; SELECT COUNT(*) AS prenotazioni FROM prenotazioni_risorse; SELECT COUNT(*) AS richieste FROM richieste_risorse; SELECT COUNT(*) AS messaggi_richieste FROM richieste_risorse_messaggi; SELECT COUNT(*) AS tratte FROM risorse_diario_tratte; SELECT COUNT(*) AS chiusure FROM risorse_chiusure; SELECT COUNT(*) AS servizi FROM risorse_servizi; SELECT COUNT(*) AS servizi_scelti FROM risorse_servizi_scelti; SELECT COUNT(*) AS messaggi_prenotazioni FROM prenotazioni_risorse_messaggi; SELECT COUNT(*) AS risorse_che_chiedono_campioni FROM risorse WHERE chiede_campioni = 1; SELECT COUNT(*) AS con_descrizione FROM prenotazioni_risorse WHERE descrizione IS NOT NULL; SELECT COUNT(*) AS con_campioni FROM prenotazioni_risorse WHERE numero_campioni IS NOT NULL"
+     risorse, prenotazioni, richieste, messaggi_richieste, tratte e chiusure UGUALI a K3. Le tabelle nuove (servizi, servizi_scelti,
+     messaggi_prenotazioni) rispondono 0 (la query non da' errore: se dice «doesn't exist» lo schema non e' stato applicato); anche
+     risorse_che_chiedono_campioni, con_descrizione e con_campioni rispondono 0, a meno che tu abbia gia' provato le novita' qui.
+
+TEMPO 2 - SITO VERO (solo se il tempo 1 e' andato bene)
+ A) K1, K2, K3.
+ B) Codice e OPcache:
+      tar xzf ~/aggiornamento_completo.tgz -C $P --no-same-owner
+      sudo systemctl reload php84-fpm
+ C) Controllo dei file (deve finire con TUTTO_OK):
+      cd $P && sha256sum -c --quiet inc/SHA256SUMS_pacchetto.txt && echo TUTTO_OK
+ D) Apri $U/admin/ ; poi:   ls $P/cache/schema_v169*.ok     e K4.
+ E) Dal tuo computer:   bash strumenti/verifica_sito.sh https://dibest2.unical.it/mydibest
+    Poi i CONTROLLI DOPO IL CARICAMENTO. I servizi e le prove della guida NON si fanno nel sito vero finche' la prova nella copia
+    non e' andata bene.
+
+CONTROLLI DOPO IL CARICAMENTO (con un amministratore; nel sito vero non si cambia niente a nessuno)
+ 1) Pannello -> un'area -> elenco delle prenotazioni: l'elenco si apre, ogni riga ha «Apri» (niente Approva/Rifiuta in riga).
+ 2) Apri una prenotazione qualsiasi dall'elenco: si apre la scheda (prenotazione_risorsa.php?c=...): chi, quando, motivo, stato.
+    Un mezzo si apre su prenotazione_mezzo.php.
+ 3) $U/prenotazioni.php si apre e mostra le aree (le nascoste solo a te, con «Nascosta»).
+ 4) LibreBooking NON e' cambiato: https://dibest2.unical.it/prenotazioni/ si apre come prima (e prenotazioni.php non lo copre).
+    Se /prenotazioni (senza barra) finisce su una delle due strade strane, dimmelo: serve guardare MultiViews sul server.
+ 5) «Le mie risorse» di un referente (con «Entra come...» se serve): si apre senza errori.
+
+DIDACTICUS / DIBY
+ Nessuna voce da importare per questo aggiornamento.
+
+DOPO
+ - Se la prova nella copia e' andata bene: metti nel sito vero i servizi dei laboratori (la scaletta e' in
+   documentazione/configurazione_risorse_sito_vero.md) e la voce «Prenotazioni» nel menu quando sei pronto.
+ - GitHub (dal tuo computer):   git push tutti main
+ - A GENNAIO 2027 (non ora): importazione da LibreBooking, che dovra' portare anche accessories -> risorse_servizi,
+   reservation_accessories -> risorse_servizi_scelti e i file delle prenotazioni; si riprende con Opus (documentazione/piano_prenotazioni_risorse.md).
+
+COME TORNARE INDIETRO
+ 1) I FILE (lo schema nuovo e' solo aggiunto e puo' restare):
+      cd $P && sudo tar xzf ~/backup_file_prima2_$DATA.tgz && sudo systemctl reload php84-fpm
+    I file nuovi che prima non c'erano si vedono con:
+      tar tzf ~/backup_file_prima2_$DATA.tgz | sort > ~/gia_presenti_$DATA.txt; sort ~/elenco_file_$DATA.txt | comm -13 ~/gia_presenti_$DATA.txt -
+    Con il codice di prima i pulsanti Approva/Rifiuta tornano negli elenchi; le tabelle nuove restano nel database ma il codice di
+    prima non le conosce (servizi, messaggi e descrizioni scritti nel frattempo non si vedono piu', ma non si perdono).
+ 2) IL DATABASE solo se serve (CANCELLA quello fatto dopo la copia: chiedimi prima):
+      gunzip -c ~/db_prima_risorse2_$DATA.sql.gz | sudo mysql $DB
+
+====================================================================================================
+GUIDA DI PROVA - le novita' (solo nella COPIA DI PROVA, per te; usa le aree nascoste di prima)
+====================================================================================================
+Serve un amministratore e DUE persone di prova dell'anagrafe: UNA che prenota o chiede, UNA referente (con «riceve le email» e «puo'
+approvare») dei laboratori usati qui sotto; con «Entra come...» sei l'una o l'altra. LE EMAIL: nella copia di prova arrivano tutte
+all'indirizzo di prova della copia (--email-prova): «l'email al referente» e «l'email a chi ha prenotato» si controllano li'.
+Usa un laboratorio A ORARIO con approvazione (per esempio «Laboratorio SEM») e un laboratorio A CAMPIONI (per esempio «Laboratorio di Geotecnica delle Terre»).
+
+1) SERVIZI E ANALISI  (Pannello -> la risorsa -> scheda «Servizi e analisi», oppure il referente da «Gestisci la risorsa»)
+   a. Nel laboratorio a campioni aggiungi tre voci: «Analisi granulometrica» (quantita' massima 20, 5 giorni), «Limiti di Atterberg»
+      (massima 10, 3 giorni) e «Preparazione campioni» (nessun massimo, nessun tempo). Spunta la seconda come attiva, la terza spenta.
+      Prova su/giu' per l'ordine e «Copia i servizi da» (conferma richiesta: sostituisce quelli di prima, solo tra risorse della stessa area).
+   b. Nel laboratorio a orario aggiungi una voce e accendi «Chiedi anche quanti campioni».
+   c. Come chi chiede (laboratorio a campioni): «Invia una richiesta». Senza scegliere niente deve rifiutare; con una quantita' oltre il
+      massimo anche. Scegli due voci con quantita': sotto l'elenco compare «Tempo indicativo: fino a N giorni lavorativi» (il massimo).
+   d. Come referente: la richiesta riporta i servizi con le quantita'; «Prendi in carico» propone da sola la consegna (oggi + i giorni
+      indicati) e la puoi cambiare. Guarda i servizi anche nell'email, in «Le mie risorse» e nell'export Excel/PDF/CSV delle richieste.
+   e. Come chi prenota (laboratorio a orario): prenota un'ora scegliendo la voce e il numero di campioni; senza campioni deve rifiutare.
+   f. Cambia il nome di una voce o toglila: la prenotazione di prima si legge ancora con il nome di allora.
+
+2) SCHEDA E DECISIONE  (laboratorio a orario con approvazione: la prenotazione nasce «da approvare»)
+   a. Come chi prenota: «Le mie prenotazioni» o l'email -> apri la scheda: vedi dati, servizi, campioni, campi, stato e cronologia; hai
+      solo «Annulla». Una terza persona che non c'entra con il codice giusto riceve «Accesso negato».
+   b. Come referente: l'email «da approvare» porta alla scheda (non al pannello). Nel pannello (elenco delle prenotazioni) e in
+      «Le mie risorse» c'e' «Apri», non Approva/Rifiuta. Dalla scheda «Rifiuta» chiede il motivo (obbligatorio): l'email a chi ha
+      prenotato lo riporta. Poi fai un'altra prenotazione e «Approva». Prova «Annulla» (con nota) su una confermata.
+   c. Su una serie (ripetizione), «Annulla» ha la casella «vale per tutta la serie».
+   d. Un mezzo: la sua scheda (prenotazione_mezzo.php) ha gli stessi Approva, Rifiuta e Annulla per chi gestisce; l'indirizzo
+      prenotazione_risorsa.php?c= di un mezzo rimanda li'.
+
+3) MODIFICA  (come referente o amministratore, nella scheda di una prenotazione attiva e non finita)
+   a. «Modifica la prenotazione» (blocco da aprire): cambia ora e durata, il motivo, i servizi e il numero di campioni, i campi; nel
+      laboratorio a orario anche la «Descrizione». Aggiungi una nota («Il laboratorio e' chiuso, ti ho spostato a giovedi'»).
+   b. Salva: chi aveva prenotato riceve un'email con il prima e il dopo (la descrizione compare, accorciata se lunga) e la nota; la
+      cronologia ha la riga «Modificata da ...». Se non hai cambiato niente, la pagina te lo dice e non scrive niente.
+   c. Prova un orario gia' occupato, fuori orario, di domenica o nel passato: deve rifiutare e non cambiare niente.
+   d. Se sposti una prenotazione e c'era una persona in lista d'attesa per l'orario che si libera, riceve l'avviso.
+   e. Un'aula: il blocco non ha la «Descrizione». Un mezzo: dal... al... con gli stessi controlli di quando si prenota.
+   f. Chi ha prenotato NON vede il blocco (annulla e rifa').
+   g. Nel laboratorio a campioni, dalla scheda della richiesta, «Modifica la richiesta»: servizi, quantita', campioni e consegna
+      stimata, con nota ed email; lo stato non cambia.
+
+4) MESSAGGI
+   a. Come referente scrivi dalla scheda: «Scrivi a chi ha prenotato» (per esempio «per le analisi ci vogliono 10 giorni»), con un PDF.
+      Chi ha prenotato riceve l'email e risponde da «Scrivi a chi gestisce la risorsa». Il file si scarica solo dalla scheda
+      (un indirizzo prenotazione_risorsa_allegato.php?id=N da non collegati porta all'accesso, da un estraneo dice «File non trovato.»).
+   b. Prova un messaggio vuoto e un file .exe: devono rifiutare.
+   c. Su una prenotazione finita o annullata la casella non c'e'.
+
+5) PAGINA «PRENOTAZIONI»  ($U/prenotazioni.php)
+   a. Collegato: vedi le aree divise per Laboratori, Aule, Parco auto, Altro, con numero di risorse e link, e in alto «Le mie
+      prenotazioni e richieste» e (se gestisci) «Le mie risorse». Le aree ancora nascoste le vedi tu con «Nascosta», una persona
+      qualsiasi no. Non collegato: l'elenco senza i link personali e l'invito ad accedere.
+   b. Dal pannello, Menu di navigazione, aggiungi la voce «Prenotazioni» (e' nel catalogo): la testata non cambia da sola.
+
+6) DESCRIZIONE E ALLEGATI  (laboratorio a orario)
+   a. Nel modulo di prenotazione compaiono «Descrizione» e «File allegati» (fino a 5, PDF o foto, il limite e' scritto sotto il campo).
+      Prenota con una descrizione e due file: nella scheda vedi la descrizione e i file nella cronologia.
+   b. Con un file non ammesso (per esempio .exe) la prenotazione NON si fa e vedi l'errore. Su un'aula o un mezzo i campi non ci sono.
+   c. I file li scaricano chi ha prenotato, chi gestisce l'area, il referente e l'amministratore; nessun altro.
+   d. In una serie (ripetizione) i file sono salvati una volta sola per tutta la serie.
+
+COSA SEGNALARE (scrivimi): una pagina che da' «Accesso negato» a chi dovrebbe entrare; una prenotazione che passa dove non
+dovrebbe (stesso orario, indisponibilita'); un pulsante di decisione che e' rimasto negli elenchi; un'email che manca, arriva doppia
+o con il link al pannello invece che alla scheda; un servizio che non si salva o un tempo indicativo che non torna; il blocco di
+modifica troppo lungo o difficile da capire su telefono; un file che si scarica senza essere collegati; un testo difficile da capire.
+A fine prova, nella COPIA DI PROVA, le prenotazioni, i servizi e i messaggi di prova si possono lasciare o togliere dal pannello.

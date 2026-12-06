@@ -10,8 +10,9 @@ use App\Pubblicazioni\AllegatiPubblicazioni;
 use App\Pubblicazioni\LimitiCaricamento;
 
 /**
- * I file allegati alle richieste dei laboratori a campioni (richiesta_risorsa.php). Stanno in una cartella chiusa al web (uploads/richieste_risorse/,
- * «Require all denied»): si scaricano solo da richiesta_allegato.php, che controlla chi chiede il file. Fino a 10 MB l'uno; estensione e tipo letto dal
+ * I file allegati alle richieste dei laboratori a campioni (richiesta_risorsa.php), ai messaggi e, dalla R12, alle prenotazioni a orario dei laboratori (calendario_area.php).
+ * Il nome della classe è quello di partenza: le regole sono le stesse per tutti, e le usano ServizioRichieste, ServizioMessaggiPrenotazione e l'importatore. Stanno in una cartella
+ * chiusa al web (uploads/richieste_risorse/, «Require all denied»): si scaricano solo da richiesta_allegato.php e da prenotazione_risorsa_allegato.php, che controllano chi chiede il file. Fino a 10 MB l'uno; estensione e tipo letto dal
  * contenuto del file (finfo) devono andare d'accordo; nome sul disco casuale (il nome vero resta nel database, per il download).
  * Ammessi: pdf, jpg, png, xlsx, xls, csv, docx, zip. Mai SVG, HTML, XML, script (lo vieta anche Upload).
  *
@@ -23,7 +24,7 @@ final class AllegatiRichieste
 
     public const MAX_BYTE = 10 * 1024 * 1024;
 
-    /** Quanti file alla creazione della richiesta e quanti in ogni messaggio. */
+    /** Quanti file alla creazione della richiesta (o della prenotazione) e quanti in ogni messaggio. */
     public const MAX_ALLA_CREAZIONE = 5;
     public const MAX_PER_MESSAGGIO = 1;
 
@@ -96,6 +97,53 @@ final class AllegatiRichieste
     }
 
     /**
+     * Gli errori di un elenco di file mandati insieme alla creazione di una richiesta o di una prenotazione: troppi file, e il motivo di ciascuno che non va. $a dice a cosa si allega
+     * («alla richiesta», «alla prenotazione»). Elenco vuoto = tutto a posto.
+     *
+     * @param list<array<string, mixed>> $file
+     * @return list<string>
+     */
+    public static function erroriElenco(array $file, string $a): array
+    {
+        $errori = [];
+        if (count($file) > self::MAX_ALLA_CREAZIONE) {
+            $errori[] = 'Puoi allegare al massimo ' . self::MAX_ALLA_CREAZIONE . " file $a (altri li puoi mandare dopo, nei messaggi).";
+        }
+        foreach ($file as $f) {
+            if (($e = self::errore($f)) !== null) {
+                $errori[] = $e;
+            }
+        }
+
+        return $errori;
+    }
+
+    /**
+     * Salva tutti i file di un elenco (già controllato con erroriElenco()): [[percorso, nome vero], …] se sono andati tutti bene. Se uno non si salva toglie quelli già salvati e
+     * ritorna l'errore da mostrare: o tutti o nessuno.
+     *
+     * @param list<array<string, mixed>> $file
+     * @return array{0: list<array{0: string, 1: string}>, 1: ?string}
+     */
+    public function salvaTutti(array $file): array
+    {
+        $salvati = [];
+        foreach ($file as $f) {
+            $percorso = $this->salva($f);
+            if ($percorso === null) {
+                foreach ($salvati as [$p]) {
+                    $this->elimina($p);
+                }
+
+                return [[], '«' . (string) ($f['name'] ?? 'file') . '»: non sono riuscito a salvare il file, riprova.'];
+            }
+            $salvati[] = [$percorso, mb_substr((string) ($f['name'] ?? 'file'), 0, 255)];
+        }
+
+        return [$salvati, null];
+    }
+
+    /**
      * Salva il file (già controllato con errore()): percorso relativo alla radice del sito, null se non riesce.
      *
      * @param array<string, mixed> $file
@@ -106,7 +154,7 @@ final class AllegatiRichieste
             return null;
         }
         $dir = $this->sito->radice() . '/' . self::CARTELLA;
-        $this->upload->cartellaProtetta($dir, 'Allegati delle richieste ai laboratori: si scaricano solo da richiesta_allegato.php');
+        $this->upload->cartellaProtetta($dir, 'Allegati delle richieste e delle prenotazioni ai laboratori: si scaricano solo da richiesta_allegato.php e prenotazione_risorsa_allegato.php');
         $ext = strtolower(pathinfo((string) $file['name'], PATHINFO_EXTENSION));
         if ($this->soloFileCaricati) {
             $nome = $this->upload->salva($file, $dir, array_keys(self::TIPI), array_values(array_unique(array_merge(...array_values(self::TIPI)))));

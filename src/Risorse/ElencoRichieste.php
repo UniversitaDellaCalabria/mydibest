@@ -12,7 +12,7 @@ use App\Infrastructure\Documenti\TabellaEsportabile;
  * (TabellaEsportabile, come gli altri elenchi del pannello). L'area è sempre quella della pagina: il filtro «laboratorio» di un'altra area non vale e la
  * query è comunque ristretta all'area, quindi nessun dato di un'altra area arriva né sullo schermo né nel file.
  *
- * Le colonne del file: codice, inviata il, richiedente, email, laboratorio, titolo, campioni, stato, consegna stimata, presa in carico da, chiusa il, poi UNA
+ * Le colonne del file: codice, inviata il, richiedente, email, laboratorio, titolo, campioni, servizi (R8: «Nome ×quantità; …»), stato, consegna stimata, presa in carico da, chiusa il, poi UNA
  * COLONNA PER OGNI CAMPO PERSONALIZZATO (l'etichetta come intestazione): quelli che i laboratori a richiesta dell'area hanno oggi nel modulo (o il solo
  * laboratorio filtrato) e, in coda, quelli che compaiono solo nelle risposte già date (un campo tolto dopo). Chi può vedere la pagina lo decide il pannello
  * (gestore dell'area), non questa classe.
@@ -23,6 +23,7 @@ final class ElencoRichieste
         private readonly RichiestaRisorsaRepository $richieste,
         private readonly RisorsaRepository $risorse,
         private readonly ServizioCampiRisorsa $campi,
+        private readonly ServiziRisorsaRepository $servizi,
     ) {
     }
 
@@ -76,13 +77,14 @@ final class ElencoRichieste
     public function voci(array $righe, string $schedaBase, string $oggi): array
     {
         $data = static fn (?string $d): string => $d !== null && $d !== '' && strtotime($d) !== false ? date('d/m/Y', (int) strtotime($d)) : '';
+        $scelte = $this->servizi->scelteDelleR(array_map(static fn (array $q): int => (int) $q['id'], $righe));
         $out = [];
         foreach ($righe as $q) {
             $stato = (string) $q['stato'];
             $consegna = (string) ($q['consegna_stimata'] ?? '');
             $out[] = [
                 'codice' => (string) $q['codice'], 'url' => $schedaBase . urlencode((string) $q['codice']), 'inviata' => $data($q['creata_il']), 'chi' => trim($q['nome'] . ' ' . $q['cognome']), 'email' => (string) $q['email'],
-                'laboratorio' => (string) $q['risorsa_nome'], 'titolo' => (string) $q['titolo'], 'campioni' => (int) $q['numero_campioni'], 'stato' => StatiRichiesta::etichetta($stato),
+                'laboratorio' => (string) $q['risorsa_nome'], 'titolo' => (string) $q['titolo'], 'campioni' => (int) $q['numero_campioni'], 'servizi' => ServizioServiziRisorsa::testo($scelte[(int) $q['id']] ?? []), 'stato' => StatiRichiesta::etichetta($stato),
                 'classeStato' => StatiRichiesta::classeBadge($stato), 'consegna' => $data($consegna), 'presoDa' => (string) ($q['preso_da'] ?? ''), 'chiusa' => $data($q['chiusa_il'] ?? null),
                 'ritardo' => $consegna !== '' && $consegna < $oggi && in_array($stato, ['presa_in_carico', 'in_lavorazione'], true) ? 1 : 0,
                 'risposte' => array_map(static fn (array $c): array => ['domanda' => $c[0], 'risposta' => $c[1]], ServizioCampiRisorsa::coppie($q['valori_json'] ?? null)),
@@ -123,11 +125,12 @@ final class ElencoRichieste
         $colonne = array_map('strval', array_keys($colonne));   // un'etichetta fatta di sole cifre è una chiave intera
 
         $data = static fn (?string $d): string => $d !== null && $d !== '' && strtotime($d) !== false ? date('d/m/Y', (int) strtotime($d)) : '';
+        $scelte = $this->servizi->scelteDelleR(array_map(static fn (array $q): int => (int) $q['id'], $righe));
         $dati = [];
         foreach ($righe as $i => $q) {
             $dati[] = array_merge(
                 [
-                    $q['codice'], $data($q['creata_il']), trim($q['nome'] . ' ' . $q['cognome']), $q['email'], $q['risorsa_nome'], $q['titolo'], (int) $q['numero_campioni'],
+                    $q['codice'], $data($q['creata_il']), trim($q['nome'] . ' ' . $q['cognome']), $q['email'], $q['risorsa_nome'], $q['titolo'], (int) $q['numero_campioni'], ServizioServiziRisorsa::testo($scelte[(int) $q['id']] ?? []),
                     StatiRichiesta::etichetta((string) $q['stato']), $data($q['consegna_stimata']), $q['preso_da'], $data($q['chiusa_il']),
                 ],
                 array_map(static fn (string $c): string => (string) ($risposte[$i][$c] ?? ''), $colonne)
@@ -136,7 +139,7 @@ final class ElencoRichieste
 
         return new TabellaEsportabile(
             'Richieste: ' . $titoloArea,
-            array_merge(['Codice', 'Inviata il', 'Richiedente', 'Email', 'Laboratorio', 'Titolo', 'Campioni', 'Stato', 'Consegna stimata', 'Presa in carico da', 'Chiusa il'], $colonne),
+            array_merge(['Codice', 'Inviata il', 'Richiedente', 'Email', 'Laboratorio', 'Titolo', 'Campioni', 'Servizi', 'Stato', 'Consegna stimata', 'Presa in carico da', 'Chiusa il'], $colonne),
             $dati,
             'Stampato il ' . date('d/m/Y')
         );

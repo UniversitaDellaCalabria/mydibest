@@ -55,7 +55,11 @@ final class CatalogoPagineMenu
         $c['Aree (pagine degli eventi e dei progetti)'] = array_map(static fn (array $p): array => [$nome($p), $p['slug'] . '.php'], $eventi);
         $c['Archivi degli eventi'] = array_map(static fn (array $p): array => ['Archivio: ' . $nome($p), $p['slug'] . '_archivio.php'], $eventi);
         // Il ricevimento per gli studenti è in «Cerca un docente» (docenti.php): ricevimento.php è la pagina con cui il docente imposta i propri orari
-        $c['Aule, laboratori e ricevimento'] = array_map(static fn (array $p): array => [$nome($p), $p['slug'] . '.php'], $prenotazioni);
+        // «Prenotazioni» (prenotazioni.php, R11) è la pagina con i link a laboratori, aule e parco auto: prima della lista delle singole aree
+        $c['Aule, laboratori e ricevimento'] = array_merge(
+            [['Prenotazioni: laboratori, aule e parco auto', 'prenotazioni.php']],
+            array_map(static fn (array $p): array => [$nome($p), $p['slug'] . '.php'], $prenotazioni)
+        );
         $c['Formazione Scuola Lavoro'] = [['Programma FSL della scuola (attività da prenotare insieme)', 'programma_fsl.php']];
         $c['Studenti'] = [['Domande frequenti (assistenza): le risposte per argomento e pubblico', 'domande_frequenti.php'], ['Contatti: chi contattare per cosa', 'contatti.php'], ['Notizie e comunicazioni', 'comunicazioni.php'], ['Scadenze e date utili', 'scadenze.php'], ['Corsi di studio e insegnamenti', 'corsi.php'], ['Docenti e ricevimento: cerca e prenota', 'docenti.php'], ['Tesi e laurea: i passi', 'percorso_tesi.php'], ['Tirocinio: i passi', 'percorso_tirocini.php'], ['Modulistica e moduli online', 'modulistica.php'], ['Le mie pratiche', 'pratiche.php'], ['Registro delle attività di tutorato', 'registro_tutorato.php'],
             ['Tirocini curriculari: aziende e laboratori', 'tirocini.php'], ['Tirocini di Scienze motorie: aziende e posti liberi (serve l’accesso)', 'tirocini_motorie.php'], ['Registra la presenza (scanner QR)', 'scanner_studente.php'], ['Come si fa: le guide per ruolo', 'guida.php']];

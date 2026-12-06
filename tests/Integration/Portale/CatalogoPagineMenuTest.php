@@ -50,7 +50,7 @@ final class CatalogoPagineMenuTest extends DatabaseDiProva
                 $url[] = $u;
             }
         }
-        foreach (['agenda.php', 'agenda.php?ambito=ricerca', 'openlab.php', 'openlab_archivio.php', 'fsl.php', 'aule-laboratori.php', 'modulistica.php', 'pratiche.php', 'docenti.php', 'tirocini_motorie.php',
+        foreach (['agenda.php', 'agenda.php?ambito=ricerca', 'openlab.php', 'openlab_archivio.php', 'fsl.php', 'aule-laboratori.php', 'prenotazioni.php', 'modulistica.php', 'pratiche.php', 'docenti.php', 'tirocini_motorie.php',
             'aziende_convenzionate_tesi.php', 'richiedi_convenzione_tesi.php', 'area_personale.php', 'guida.php', 'verifica_attestato.php', 'privacy.php'] as $atteso) {
             $this->assertContains($atteso, $url, $atteso);
         }
@@ -59,6 +59,8 @@ final class CatalogoPagineMenuTest extends DatabaseDiProva
         $this->assertNotContains('aule-laboratori_archivio.php', $url, 'le aule non hanno l\'archivio degli eventi');
         $this->assertSame(count($url), count(array_unique($url)), 'nessun indirizzo ripetuto');
         $this->assertArrayHasKey('Tesi: enti e aziende', $c);
+        $this->assertSame('prenotazioni.php', $c['Aule, laboratori e ricevimento'][0][1], 'la pagina «Prenotazioni» (R11) è la prima del gruppo delle aule e dei laboratori');
+        $this->assertSame('aule-laboratori.php', $c['Aule, laboratori e ricevimento'][1][1], 'e le singole aree vengono dopo');
     }
 
     public function testLeProcedureAmministrativeStannoNelGruppoAmministrazione(): void

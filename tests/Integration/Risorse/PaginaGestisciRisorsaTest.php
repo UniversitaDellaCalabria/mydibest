@@ -23,7 +23,7 @@ use App\Portale\Pagine\PaginaGestisciRisorsa;
  */
 final class PaginaGestisciRisorsaTest extends GestisciRisorsaBase
 {
-    private const MODELLI = ['viste/pubblico/risorsa_gestisci.php', 'viste/pannello/_risorse_orari.php', 'viste/pannello/_risorse_campi.php'];
+    private const MODELLI = ['viste/pubblico/risorsa_gestisci.php', 'viste/pannello/_risorse_orari.php', 'viste/pannello/_risorse_campi.php', 'viste/pannello/_risorse_servizi.php'];
 
     private string $radice = '';
     private ?string $radicePrima = null;
@@ -596,5 +596,121 @@ final class PaginaGestisciRisorsaTest extends GestisciRisorsaBase
         $dopo = $this->riga2('Microscopio');
         self::assertSame([90, 3, 5, 120, 'docenti'], [(int) $dopo['durata_slot'], (int) $dopo['max_slot'], (int) $dopo['anticipo_ore'], (int) $dopo['max_giorni'], $dopo['accesso']]);
         self::assertSame('richiesta', $dopo['modalita'], 'e il modo di prenotare non cambia da qui');
+    }
+
+    // ───────────────────────────── Servizi e analisi (R8) ─────────────────────────────
+
+    /** @return array<string, mixed> il modulo dei servizi come lo manda il browser (righe parallele) */
+    private static function moduloServizi(array $righe, array $extra = []): array
+    {
+        $m = ['azione' => 'servizi', 'sv_id' => [], 'sv_nome' => [], 'sv_descr' => [], 'sv_max' => [], 'sv_giorni' => [], 'sv_attivo' => []];
+        foreach ($righe as $r) {
+            $r += ['id' => '0', 'descr' => '', 'max' => '', 'giorni' => '', 'attivo' => '1'];
+            $m['sv_id'][] = (string) $r['id'];
+            $m['sv_nome'][] = $r['nome'];
+            $m['sv_descr'][] = $r['descr'];
+            $m['sv_max'][] = (string) $r['max'];
+            $m['sv_giorni'][] = (string) $r['giorni'];
+            $m['sv_attivo'][] = (string) $r['attivo'];
+        }
+
+        return $m + $extra;
+    }
+
+    /** @return list<string> i nomi dei servizi di una risorsa, nell'ordine */
+    private function nomiServizi(string $risorsa): array
+    {
+        return array_column($this->db->righe('SELECT nome FROM risorse_servizi WHERE risorsa_id = ? ORDER BY ordine, id', [$this->ris[$risorsa]]), 'nome');
+    }
+
+    public function testIlReferenteVedeLaSezioneServiziESalvaLaLista(): void
+    {
+        $pagina = $this->come(3, 'Microscopio')->corpo();
+        self::assertStringContainsString('id="servizi"', $pagina);
+        self::assertStringContainsString('href="#servizi"', $pagina, 'la voce nel menu della pagina');
+        self::assertStringContainsString('Aggiungi un servizio', $pagina);
+        self::assertStringContainsString('name="chiede_campioni"', $pagina, 'un laboratorio a orario può chiedere i campioni');
+        self::assertMatchesRegularExpression('/<script nonce="[^"]+">/', $pagina);
+
+        $r = $this->come(3, 'Microscopio', 'POST', self::moduloServizi([['nome' => 'Analisi XRF', 'max' => 5, 'giorni' => 10, 'descr' => 'Fluorescenza'], ['nome' => 'Diffrazione']], ['chiede_campioni' => '1']));
+
+        self::assertSame(303, $r->codice());
+        self::assertSame('risorsa_gestisci.php?id=' . $this->ris['Microscopio'] . '#servizi', $r->intestazione('Location'));
+        self::assertSame(['Analisi XRF', 'Diffrazione'], $this->nomiServizi('Microscopio'));
+        self::assertSame(1, (int) $this->riga('Microscopio')['chiede_campioni']);
+        self::assertStringContainsString('Servizi e analisi salvati', $this->c->get(Flash::class)->html());
+        self::assertSame(1, (int) $this->db->valore("SELECT COUNT(*) FROM log_attivita WHERE azione = 'Risorsa: servizi e analisi salvati' AND utente_id = 3"), 'resta nel registro');
+
+        $dopo = $this->come(3, 'Microscopio')->corpo();
+        self::assertStringContainsString('value="Analisi XRF"', $dopo);
+        self::assertStringContainsString('value="Fluorescenza"', $dopo);
+        self::assertStringContainsString('id="svChiedeCampioni" name="chiede_campioni" value="1" checked', $dopo);
+    }
+
+    public function testUnErroreNeiServiziRiapreLaSezioneConQuelloCheEraScrittoESenzaSalvare(): void
+    {
+        $this->come(3, 'Microscopio', 'POST', self::moduloServizi([['nome' => 'Analisi XRF']]));
+
+        $r = $this->come(3, 'Microscopio', 'POST', self::moduloServizi([['nome' => 'Nuova <b>voce</b>', 'max' => 'molti'], ['nome' => 'Altra', 'giorni' => 1000]]));
+
+        self::assertSame(422, $r->codice());
+        self::assertStringContainsString('quantità massima', $r->corpo());
+        self::assertStringContainsString('giorni lavorativi', $r->corpo());
+        self::assertStringContainsString('value="Nuova &lt;b&gt;voce&lt;/b&gt;"', $r->corpo(), 'quello che era scritto torna, escapato');
+        self::assertStringContainsString('value="molti"', $r->corpo());
+        self::assertStringNotContainsString('Nuova <b>voce</b>', $r->corpo());
+        self::assertSame(['Analisi XRF'], $this->nomiServizi('Microscopio'), 'con un errore non cambia niente');
+    }
+
+    public function testChiNonGestisceNonCambiaIServiziNeConUnPostAMano(): void
+    {
+        foreach ([[4, 'Microscopio'], [3, 'Laser'], [0, 'Microscopio']] as [$chi, $ris]) {
+            $r = $this->come($chi, $ris, 'POST', self::moduloServizi([['nome' => 'Intruso']]));
+            self::assertContains($r->codice(), [302, 403], "utente $chi su $ris");
+        }
+        self::assertSame([], $this->nomiServizi('Microscopio'));
+        self::assertSame([], $this->nomiServizi('Laser'));
+    }
+
+    public function testSiCopiaDaUnAltraRisorsaDellaStessaAreaMaNonDiUnAltraArea(): void
+    {
+        $this->come(2, 'Laser', 'POST', self::moduloServizi([['nome' => 'Analisi XRF', 'max' => 5], ['nome' => 'Diffrazione']]));
+        $this->come(1, 'Aula magna', 'POST', self::moduloServizi([['nome' => 'Dell\'altra area']]));
+        $pagina = $this->come(3, 'Microscopio')->corpo();
+        self::assertStringContainsString('Copia i servizi da', $pagina);
+        self::assertStringContainsString('<option value="' . $this->ris['Laser'] . '">Laser</option>', $pagina);
+        self::assertStringNotContainsString('Aula magna', $pagina, 'le risorse di un\'altra area non si offrono');
+
+        $dellaltra = $this->come(3, 'Microscopio', 'POST', ['azione' => 'copia_servizi', 'da_risorsa' => (string) $this->ris['Aula magna']]);
+        self::assertSame(303, $dellaltra->codice());
+        self::assertSame([], $this->nomiServizi('Microscopio'), 'un POST a mano con una risorsa di un\'altra area non copia');
+
+        $r = $this->come(3, 'Microscopio', 'POST', ['azione' => 'copia_servizi', 'da_risorsa' => (string) $this->ris['Laser']]);
+
+        self::assertSame(303, $r->codice());
+        self::assertSame(['Analisi XRF', 'Diffrazione'], $this->nomiServizi('Microscopio'));
+        self::assertStringContainsString('Servizi copiati', $this->c->get(Flash::class)->html());
+    }
+
+    public function testUnMezzoNonHaLaSezioneServiziENonLiAccetta(): void
+    {
+        $this->db->esegui("UPDATE risorse SET modalita = 'periodo' WHERE id = ?", [$this->ris['Microscopio']]);
+
+        self::assertStringNotContainsString('id="servizi"', $this->come(3, 'Microscopio')->corpo());
+
+        $r = $this->come(3, 'Microscopio', 'POST', self::moduloServizi([['nome' => 'Lavaggio']]));
+        self::assertSame(422, $r->codice());
+        self::assertStringContainsString('mezzo', $r->corpo());
+        self::assertSame([], $this->nomiServizi('Microscopio'));
+    }
+
+    public function testInUnLaboratorioARichiestaNonCeLInterruttoreDeiCampioni(): void
+    {
+        $this->db->esegui("UPDATE risorse SET modalita = 'richiesta' WHERE id = ?", [$this->ris['Microscopio']]);
+
+        $corpo = $this->come(3, 'Microscopio')->corpo();
+
+        self::assertStringContainsString('id="servizi"', $corpo);
+        self::assertStringNotContainsString('name="chiede_campioni"', $corpo, 'la richiesta a campioni li chiede già sempre');
     }
 }

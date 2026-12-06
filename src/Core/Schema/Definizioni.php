@@ -443,6 +443,25 @@ final class Definizioni
             id INT AUTO_INCREMENT PRIMARY KEY, tipo VARCHAR(12) NOT NULL, id_librebooking INT NOT NULL, id_mydibest INT NOT NULL, importata_il DATETIME DEFAULT CURRENT_TIMESTAMP,
             UNIQUE KEY uq_tipo_librebooking (tipo, id_librebooking), INDEX idx_mydibest (tipo, id_mydibest)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        // v167: servizi e analisi dei laboratori (i «Prodotti/servizi» di LibreBooking). Ogni risorsa ha il suo elenco: nome, descrizione breve, quantità massima per prenotazione (NULL = nessun limite),
+        // giorni lavorativi indicativi (NULL = non detto), ordine e attivo. Chi prenota (a orario) o chiede (a campioni) ne sceglie almeno uno con la quantità; la scelta si salva con il nome (e i giorni)
+        // copiati, così resta leggibile anche se il servizio poi cambia nome o si toglie (servizio_id torna NULL). Una scelta è di una prenotazione OPPURE di una richiesta.
+        'risorse_servizi' => "CREATE TABLE IF NOT EXISTS risorse_servizi (
+            id INT AUTO_INCREMENT PRIMARY KEY, risorsa_id INT NOT NULL, nome VARCHAR(255) NOT NULL, descrizione VARCHAR(500) NOT NULL DEFAULT '', quantita_max INT DEFAULT NULL,
+            giorni_stimati INT DEFAULT NULL, ordine INT NOT NULL DEFAULT 0, attivo TINYINT(1) NOT NULL DEFAULT 1, INDEX idx_risorsa (risorsa_id, ordine)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        'risorse_servizi_scelti' => "CREATE TABLE IF NOT EXISTS risorse_servizi_scelti (
+            id INT AUTO_INCREMENT PRIMARY KEY, prenotazione_id INT DEFAULT NULL, richiesta_id INT DEFAULT NULL, servizio_id INT DEFAULT NULL, nome VARCHAR(255) NOT NULL DEFAULT '',
+            quantita INT NOT NULL DEFAULT 1, giorni_stimati INT DEFAULT NULL, INDEX idx_prenotazione (prenotazione_id), INDEX idx_richiesta (richiesta_id), INDEX idx_servizio (servizio_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        // v168: messaggi e cronologia di una prenotazione a orario (la scheda prenotazione_risorsa.php): i messaggi di chi ha prenotato (ruolo «prenotante») e di chi gestisce la risorsa
+        // (ruolo «gestore»), e le righe automatiche di approvazione, rifiuto, annullamento e modifica (ruolo «sistema»). Un messaggio può avere un file (nome originale e nome sul disco, in
+        // una cartella chiusa al web). Stessa forma di richieste_risorse_messaggi, senza lo stato nuovo: le prenotazioni hanno il loro stato.
+        'prenotazioni_risorse_messaggi' => "CREATE TABLE IF NOT EXISTS prenotazioni_risorse_messaggi (
+            id INT AUTO_INCREMENT PRIMARY KEY, prenotazione_id INT NOT NULL, utente_id INT DEFAULT NULL, autore VARCHAR(200) NOT NULL DEFAULT '', ruolo VARCHAR(12) NOT NULL DEFAULT 'prenotante',
+            testo TEXT DEFAULT NULL, allegato_nome VARCHAR(255) NOT NULL DEFAULT '', allegato_file VARCHAR(255) NOT NULL DEFAULT '',
+            creato_il DATETIME DEFAULT CURRENT_TIMESTAMP, INDEX idx_prenotazione (prenotazione_id, id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         // v60: contatori delle risorse (quantità prenotabili, es. i campioni di un laboratorio): «periodo» = capacità per giorno / settimana / mese,
         // «scorta» = quantità che si consuma e si ricarica con i movimenti; gli usi sono le quantità delle prenotazioni (contano solo se confermate o da approvare)
         'risorse_contatori' => "CREATE TABLE IF NOT EXISTS risorse_contatori (
@@ -951,6 +970,8 @@ final class Definizioni
             'diario_json'    => "ADD COLUMN diario_json MEDIUMTEXT DEFAULT NULL",
             // v163: come si prenota: 'orario' (a slot, come sempre) oppure 'richiesta' (laboratorio a campioni: si invia una richiesta, richieste_risorse); v164: anche 'periodo' (un mezzo si prenota «dal… al…» su più giorni). Lo sceglie solo il pannello
             'modalita'       => "ADD COLUMN modalita VARCHAR(10) NOT NULL DEFAULT 'orario'",
+            // v167: il modulo di una risorsa a orario chiede anche il numero di campioni (obbligatorio, almeno 1; le richieste a campioni lo chiedono sempre)
+            'chiede_campioni' => "ADD COLUMN chiede_campioni TINYINT(1) NOT NULL DEFAULT 0",
         ],
         'risorse_chiusure' => [
             // v162: indisponibilità a ore. Vuote = tutto il giorno (come le chiusure di prima); con le ore, per ogni giorno da «dal» a «al» la risorsa è chiusa dalle … alle …
@@ -1309,6 +1330,11 @@ final class Definizioni
             'km_riconsegna'   => "ADD COLUMN km_riconsegna INT DEFAULT NULL",
             // v164: un'email al giorno a chi non ha riconsegnato il mezzo (data dell'ultima, per non mandarne due nello stesso giorno)
             'riconsegna_avviso_il' => "ADD COLUMN riconsegna_avviso_il DATE DEFAULT NULL",
+            // v167: numero di campioni della prenotazione (solo se la risorsa lo chiede: risorse.chiede_campioni); vuoto per tutte le prenotazioni di prima
+            'numero_campioni' => "ADD COLUMN numero_campioni INT DEFAULT NULL",
+            // v169: descrizione facoltativa (testo lungo) che chi prenota un laboratorio scrive nel modulo a orario; vuota per tutte le prenotazioni di prima.
+            // I file allegati alla prenotazione non hanno colonne: sono righe di prenotazioni_risorse_messaggi (v168) di chi ha prenotato, con il file.
+            'descrizione' => "ADD COLUMN descrizione TEXT DEFAULT NULL",
         ],
         'sondaggi_domande' => [
             'condizione_json' => "ADD COLUMN condizione_json TEXT NULL",

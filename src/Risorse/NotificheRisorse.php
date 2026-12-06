@@ -13,7 +13,7 @@ use App\Portale\Colori;
 /** Email delle prenotazioni di risorse: a chi ha prenotato (conferma, approvazione, annullamento, promemoria) e ai gestori. */
 final class NotificheRisorse
 {
-    public function __construct(private RisorsaRepository $risorse, private ServizioUtenti $utenti, private InvioEmail $invio, private Sito $sito, private ResponsabileRisorsaRepository $responsabili, private ContatoreRisorsaRepository $contatori)
+    public function __construct(private RisorsaRepository $risorse, private ServizioUtenti $utenti, private InvioEmail $invio, private Sito $sito, private ResponsabileRisorsaRepository $responsabili, private ContatoreRisorsaRepository $contatori, private ?ServiziRisorsaRepository $servizi = null)
     {
     }
 
@@ -54,6 +54,16 @@ final class NotificheRisorse
     private function dettagli(array $p): string
     {
         $righe = [];
+        // Servizi e analisi scelti e numero di campioni (R8)
+        if (!empty($p['id']) && $this->servizi !== null) {
+            $scelte = $this->servizi->scelteDellaPrenotazione((int) $p['id']);
+            if ($scelte) {
+                $righe[] = ['Servizi e analisi', ServizioServiziRisorsa::testo($scelte)];
+            }
+        }
+        if (!empty($p['numero_campioni'])) {
+            $righe[] = ['Campioni', (string) (int) $p['numero_campioni']];
+        }
         $usi = !empty($p['id']) ? $this->contatori->usiDellaPrenotazione((int) $p['id']) : [];
         if ($usi) {
             $righe[] = ['Quantità', ServizioContatoriRisorse::testoUsi($usi)];
@@ -105,7 +115,8 @@ final class NotificheRisorse
                 'elenco' => "<ul>$righe</ul>",
                 'motivo' => $p['motivo'] !== '' ? '<p>Motivo: ' . $h($p['motivo']) . '</p>' : '',
                 'dettagli' => $this->dettagli($p),
-                'nota' => $tipo === 'annullata_gestore' && trim((string) ($p['nota_gestore'] ?? '')) !== '' ? '<p>Nota di chi gestisce la risorsa: <strong>' . $h($p['nota_gestore']) . '</strong></p>' : '',
+                'nota' => in_array($tipo, ['annullata_gestore', 'rifiutata'], true) && trim((string) ($p['nota_gestore'] ?? '')) !== ''
+                    ? '<p>' . ($tipo === 'rifiutata' ? 'Motivo' : 'Nota di chi gestisce la risorsa') . ': <strong>' . $h($p['nota_gestore']) . '</strong></p>' : '',
                 'saltate' => $saltate ? '<p>Non prenotate perché non disponibili: ' . $h(implode(', ', array_map(static fn ($d, $m): string => date('d/m/Y', (int) strtotime((string) $d)) . " ($m)", array_keys($saltate), $saltate))) . '.</p>' : '',
                 'ics' => $ics,
             ],
@@ -114,6 +125,74 @@ final class NotificheRisorse
             '',
             Colori::valido($p['colore_primario'] ?? '')
         );
+    }
+
+    /**
+     * Chi gestisce la risorsa ha modificato la prenotazione (R10): un'email a chi ha prenotato con il prima e il dopo ($cambiamenti, già in HTML: Cambiamenti::html) e la nota
+     * facoltativa. Non parte se chi modifica è chi ha prenotato.
+     *
+     * @param array<string, mixed> $p la prenotazione DOPO la modifica
+     * @param array<string, mixed>|null $attore chi ha modificato
+     */
+    public function emailModifica(array $p, string $cambiamenti, string $nota = '', ?array $attore = null): bool
+    {
+        $email = strtolower(trim((string) ($p['email'] ?? '')));
+        if (filter_var($email, FILTER_VALIDATE_EMAIL) === false || self::eLoStesso($attore, $p, $email)) {
+            return false;
+        }
+
+        return $this->invio->invia(
+            $email,
+            'risorsa_modificata',
+            ['nome' => trim($p['nome'] . ' ' . $p['cognome']), 'risorsa' => (string) $p['risorsa_nome'], 'codice' => (string) $p['codice'], 'quando' => Prenotazioni::quando($p), 'cambiamenti' => $cambiamenti, 'nota' => InvioEmail::citazione($nota)],
+            $this->sito->urlBase() . '/prenotazione_risorsa.php?c=' . urlencode((string) $p['codice']),
+            [],
+            '',
+            Colori::valido($p['colore_primario'] ?? '')
+        );
+    }
+
+    /**
+     * Un messaggio sulla prenotazione (R10): se lo scrive chi gestisce va a chi ha prenotato, se lo scrive chi ha prenotato va a chi gestisce (gli stessi destinatari delle altre
+     * email ai gestori: emailGestori). Chi scrive non riceve la propria email. Ritorna quante email sono partite.
+     *
+     * @param array<string, mixed> $p
+     * @param array<string, mixed> $autore riga di utenti di chi scrive
+     */
+    public function emailMessaggio(array $p, array $autore, string $ruolo, string $testo, string $allegatoNome): int
+    {
+        $nome = trim((string) ($autore['nome'] ?? '') . ' ' . (string) ($autore['cognome'] ?? ''));
+        $corpo = InvioEmail::citazione($testo . ($allegatoNome !== '' ? ($testo !== '' ? "\n" : '') . '📎 ' . $allegatoNome : ''));
+        $link = $this->sito->urlBase() . '/prenotazione_risorsa.php?c=' . urlencode((string) $p['codice']);
+        $colore = Colori::valido($p['colore_primario'] ?? '');
+        if ($ruolo === ServizioMessaggiPrenotazione::GESTORE) {
+            $email = strtolower(trim((string) ($p['email'] ?? '')));
+            if (filter_var($email, FILTER_VALIDATE_EMAIL) === false || self::eLoStesso($autore, $p, $email)) {
+                return 0;
+            }
+
+            return $this->invio->invia($email, 'risorsa_msg_gestore', [
+                'nome' => trim($p['nome'] . ' ' . $p['cognome']), 'autore' => $nome, 'risorsa' => (string) $p['risorsa_nome'], 'codice' => (string) $p['codice'], 'quando' => Prenotazioni::quando($p), 'messaggio' => $corpo,
+            ], $link, [], '', $colore) ? 1 : 0;
+        }
+        $escludi = strtolower(trim((string) ($autore['email'] ?? '')));
+        $n = 0;
+        foreach ($this->emailGestori($p) as $email) {
+            if ($escludi !== '' && strtolower($email) === $escludi) {
+                continue;
+            }
+            $n += $this->invio->invia($email, 'risorsa_msg_prenotante', [
+                'autore' => $nome, 'risorsa' => (string) $p['risorsa_nome'], 'codice' => (string) $p['codice'], 'quando' => Prenotazioni::quando($p), 'messaggio' => $corpo,
+            ], $link, [], '', $colore) ? 1 : 0;
+        }
+
+        return $n;
+    }
+
+    /** Chi agisce è chi ha prenotato (per identificativo o per email)? @param array<string, mixed>|null $attore @param array<string, mixed> $p */
+    private static function eLoStesso(?array $attore, array $p, string $emailPrenotante): bool
+    {
+        return $attore !== null && ((int) ($attore['id'] ?? 0) === (int) ($p['utente_id'] ?? -1) || strtolower(trim((string) ($attore['email'] ?? ''))) === $emailPrenotante);
     }
 
     /**
@@ -210,14 +289,15 @@ final class NotificheRisorse
     }
 
     /**
-     * Email ai gestori: nuova prenotazione (o richiesta da approvare) oppure annullamento da parte dell'utente.
+     * Email ai gestori: nuova prenotazione (o richiesta da approvare) oppure annullamento da parte dell'utente. Il pulsante porta alla scheda della prenotazione.
      *
      * @param array<string, mixed> $p
      */
     public function notificaGestori(array $p, string $tipo, int $n = 1): void
     {
         $h = static fn ($s): string => htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8');
-        $link = $this->sito->urlBase() . '/admin/prenotazioni_risorse.php?p_id=' . (int) $p['pagina_id'] . ($p['stato'] === 'da_approvare' ? '&stato=da_approvare' : '');
+        // Il link porta alla scheda della prenotazione: è lì che si approva, si rifiuta e si annulla (R9)
+        $link = $this->sito->urlBase() . '/prenotazione_risorsa.php?c=' . urlencode((string) $p['codice']);
         $chiave = $tipo === 'annullata' ? 'risorsa_gestori_annullata' : ($p['stato'] === 'da_approvare' ? 'risorsa_gestori_da_approvare' : 'risorsa_gestori_nuova');
         $dati = [
             'persona' => trim($p['nome'] . ' ' . $p['cognome']),
@@ -229,11 +309,8 @@ final class NotificheRisorse
             'motivo' => $p['motivo'] !== '' ? '<p>Motivo: ' . $h($p['motivo']) . '</p>' : '',
             'dettagli' => $this->dettagli($p),
         ];
-        // Chi è solo responsabile della risorsa (senza accesso al pannello dell'area) trova le richieste nella sua Area personale
-        $linkResp = $this->sito->urlBase() . '/risorse_responsabile.php';
-        $soloResp = !empty($p['risorsa_id']) ? $this->responsabili->emailNotifiche((int) $p['risorsa_id']) : [];
         foreach ($this->emailGestori($p) as $em) {
-            $this->invio->invia($em, $chiave, $dati, in_array($em, $soloResp, true) ? $linkResp : $link, [], '', Colori::valido($p['colore_primario'] ?? ''));
+            $this->invio->invia($em, $chiave, $dati, $link, [], '', Colori::valido($p['colore_primario'] ?? ''));
         }
     }
 }
