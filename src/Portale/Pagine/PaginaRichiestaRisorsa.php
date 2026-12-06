@@ -99,7 +99,7 @@ final class PaginaRichiestaRisorsa implements Pagina
     {
         $risorsa = $risorsaId > 0 ? $this->risorse->perId($risorsaId) : null;
         $area = $risorsa !== null ? $this->risorse->area((int) $risorsa['pagina_id']) : null;
-        if ($risorsa === null || !(int) $risorsa['attiva'] || (string) ($risorsa['modalita'] ?? 'orario') !== 'richiesta' || $area === null || (int) ($area['visibile'] ?? 1) !== 1) {
+        if ($risorsa === null || !(int) $risorsa['attiva'] || (string) ($risorsa['modalita'] ?? 'orario') !== 'richiesta' || !$this->servizio->areaAperta($risorsa, $area, $utente)) {
             return Risposta::nonTrovata('Questa risorsa non riceve richieste.', self::pagina('Richiesta non possibile'));
         }
         if (!$this->servizio->puoInviare($risorsa, $utente)) {

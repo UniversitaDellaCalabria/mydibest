@@ -79,6 +79,19 @@ final class ServizioRichieste
         return $this->servizio->puoPrenotare($risorsa, $utente);
     }
 
+    /**
+     * L'area della risorsa è aperta a chi guarda: visibile a tutti, oppure nascosta ma gestita da chi guarda (amministratore o gestore dell'area),
+     * che così prova le richieste prima di renderla visibile.
+     *
+     * @param array<string, mixed> $risorsa
+     * @param array<string, mixed>|null $area riga di pagine_eventi
+     * @param array<string, mixed>|null $utente
+     */
+    public function areaAperta(array $risorsa, ?array $area, ?array $utente): bool
+    {
+        return $area !== null && ((int) ($area['visibile'] ?? 1) === 1 || $this->permessi->gestisceLArea($utente, $risorsa));
+    }
+
     // ───────────────────────────── Creare ─────────────────────────────
 
     /**

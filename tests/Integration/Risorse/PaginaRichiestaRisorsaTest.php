@@ -136,6 +136,20 @@ final class PaginaRichiestaRisorsaTest extends RichiesteBase
         self::assertSame(404, $this->modulo(self::MARIA)->codice(), 'neanche una risorsa non attiva');
     }
 
+    public function testUnAreaNascostaLaProvaSoloChiLaGestisce(): void
+    {
+        $this->db->esegui('ALTER TABLE pagine_eventi ADD COLUMN visibile TINYINT DEFAULT 1');
+        $this->db->esegui('UPDATE pagine_eventi SET visibile = 0 WHERE id = ?', [self::AREA1]);
+
+        $maria = $this->pagina(self::MARIA, 'GET', ['risorsa' => $this->ris['Microscopio']]);
+        self::assertSame(404, $maria->codice(), 'l\'area nascosta non c\'è per chi non la gestisce');
+        self::assertStringContainsString('Questa risorsa non riceve richieste.', $maria->corpo());
+
+        $gestore = $this->pagina(2, 'GET', ['risorsa' => $this->ris['Microscopio']]);
+        self::assertSame(200, $gestore->codice(), 'il gestore dell\'area la prova prima di renderla visibile');
+        self::assertStringContainsString('name="titolo"', $gestore->corpo());
+    }
+
     public function testChiNonPuoPrenotareLaRisorsaTrovaUn403(): void
     {
         $this->db->esegui("UPDATE risorse SET accesso = 'docenti' WHERE id = ?", [$this->ris['Microscopio']]);
