@@ -116,6 +116,27 @@ final class RichiestaRisorsaRepository
         return Righe::testo($this->db->righe('SELECT * FROM richieste_risorse_messaggi WHERE richiesta_id = ? ORDER BY id', [$richiestaId]));
     }
 
+    /**
+     * Quanti messaggi (non le righe automatiche dei cambi di stato) ha ogni richiesta di un elenco, con UNA query: per il pulsante «Messaggi» sulle righe (R13).
+     *
+     * @param list<int> $richiesteId
+     * @return array<int, int> richiesta_id => quanti (manca chi non ne ha)
+     */
+    public function quantiMessaggi(array $richiesteId): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $richiesteId), static fn (int $id): bool => $id > 0)));
+        if ($ids === []) {
+            return [];
+        }
+        $out = [];
+        $segni = implode(',', array_fill(0, count($ids), '?'));
+        foreach ($this->db->righe("SELECT richiesta_id, COUNT(*) AS n FROM richieste_risorse_messaggi WHERE richiesta_id IN ($segni) AND ruolo <> 'sistema' GROUP BY richiesta_id", $ids) as $r) {
+            $out[(int) $r['richiesta_id']] = (int) $r['n'];
+        }
+
+        return $out;
+    }
+
     /** @return array<string, string|null>|null il messaggio con l'allegato e la richiesta a cui appartiene (richiesta_id, utente della richiesta) */
     public function messaggioConAllegato(int $messaggioId): ?array
     {

@@ -194,7 +194,7 @@ final class PaginaRichiestaRisorsa implements Pagina
             $this->registro->registra((int) $utente['id'], 'Richiesta a una risorsa: messaggio', ['Risorsa' => $q['risorsa_nome'], 'Codice' => $codice], $ip);
             $this->flash->imposta('Messaggio inviato.', 'success');
 
-            return Risposta::vai(self::url($codice) . '#cronologia');
+            return Risposta::vai(self::url($codice) . '#messaggi');
         }
         if ($azione === 'modifica') {
             // R10: chi gestisce la risorsa cambia servizi, quantità, campioni e consegna stimata in ogni stato non finito

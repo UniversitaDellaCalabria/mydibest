@@ -33,6 +33,27 @@ final class MessaggiPrenotazioneRepository
         return Righe::testo($this->db->righe('SELECT * FROM prenotazioni_risorse_messaggi WHERE prenotazione_id = ? ORDER BY id', [$prenotazioneId]));
     }
 
+    /**
+     * Quanti messaggi (non le righe automatiche) ha ogni prenotazione di un elenco, con UNA query: per il pulsante «Messaggi» sulle righe (R13).
+     *
+     * @param list<int> $prenotazioniId
+     * @return array<int, int> prenotazione_id => quanti (manca chi non ne ha)
+     */
+    public function quantiPer(array $prenotazioniId): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $prenotazioniId), static fn (int $id): bool => $id > 0)));
+        if ($ids === []) {
+            return [];
+        }
+        $out = [];
+        $segni = implode(',', array_fill(0, count($ids), '?'));
+        foreach ($this->db->righe("SELECT prenotazione_id, COUNT(*) AS n FROM prenotazioni_risorse_messaggi WHERE prenotazione_id IN ($segni) AND ruolo <> 'sistema' GROUP BY prenotazione_id", $ids) as $r) {
+            $out[(int) $r['prenotazione_id']] = (int) $r['n'];
+        }
+
+        return $out;
+    }
+
     /** @return array<string, string|null>|null il messaggio con un file allegato (prenotazione_id dice di quale prenotazione) */
     public function conAllegato(int $messaggioId): ?array
     {

@@ -114,6 +114,14 @@ if ($slug_r9 === '') {
     $http("/mydibest/prenotazione_risorsa.php?c=$cod_r9", ['c' => $cod_r9, 'azione' => 'messaggio', 'testo' => 'Porto i campioni lunedì', 'csrf_token' => $m_ut[1] ?? ''], $jar2);
     prova((int)$val_r9("SELECT COUNT(*) FROM prenotazioni_risorse_messaggi WHERE prenotazione_id = $id_r9 AND ruolo = 'prenotante' AND testo = 'Porto i campioni lunedì'") === 1
         && str_contains($http("/mydibest/prenotazione_risorsa.php?c=$cod_r9", null, $jar)['corpo'], 'Porto i campioni lunedì'), "scheda: il messaggio di chi ha prenotato arriva in cronologia");
+    // R13: la scheda ha prima la prenotazione, poi «Cosa puoi fare», in fondo «Messaggi»; nell'elenco del pannello la riga ha «Messaggi» con il numero (senza le righe automatiche)
+    $s_r13 = $http("/mydibest/prenotazione_risorsa.php?c=$cod_r9", null, $jar)['corpo'];
+    $pos_r13 = array_map(fn($x) => strpos($s_r13, $x), ['id="pr-dati"', 'id="titolo-azioni"', 'id="messaggi"']);
+    prova(!in_array(false, $pos_r13, true) && $pos_r13[0] < $pos_r13[1] && $pos_r13[1] < $pos_r13[2] && !str_contains($s_r13, 'A che punto siamo'), "scheda: la prenotazione, poi «Cosa puoi fare», poi «Messaggi»");
+    $n_msg_r13 = (int)$val_r9("SELECT COUNT(*) FROM prenotazioni_risorse_messaggi WHERE prenotazione_id = $id_r9 AND ruolo <> 'sistema'");
+    $el_r13 = $http('/mydibest/admin/prenotazioni_risorse.php?p_id=20&modo=elenco&periodo=tutte', null, $jar)['corpo'];
+    prova($n_msg_r13 >= 1 && str_contains($el_r13, "prenotazione_risorsa.php?c=$cod_r9#messaggi\"><i class=\"fa fa-comments me-md-1\" aria-hidden=\"true\"></i><span class=\"d-none d-md-inline\">Messaggi</span><span class=\"visually-hidden d-md-none\">Messaggi</span> <span class=\"badge text-bg-primary\">$n_msg_r13</span>"),
+        "admin/prenotazioni_risorse.php: accanto ad «Apri» il pulsante «Messaggi» con il numero ($n_msg_r13)");
     $login_r9 = $http('/mydibest/prenotazione_risorsa_allegato.php?id=1');
     prova($login_r9['codice'] === 302 && str_contains($login_r9['dove'], 'saml_login.php'), "prenotazione_risorsa_allegato.php: non collegato = login");
     prova($http('/mydibest/prenotazione_risorsa_allegato.php?id=999999', null, $jar2)['codice'] === 404, "prenotazione_risorsa_allegato.php: un file che non c'è = «File non trovato.»");

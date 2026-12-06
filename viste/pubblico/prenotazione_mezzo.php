@@ -1,4 +1,4 @@
-<?php if (!($d ?? null) instanceof \App\Http\DatiVista) { exit; } // La scheda del viaggio di una prenotazione: a che punto è, ritiro e riconsegna (solo mezzi «dal… al…») e il diario di bordo a tratte. Dati: codice, risorsa, luogo, area, chi, quando, motivo, aPeriodo, punto, classePunto, ritirata, riconsegnata, fineOriginale, km, ultimiKm, kmProposti, puoRitirare, puoRiconsegnare, aspettaRitiro, errore, nota, decisioneHtml, modificaHtml (il modulo di modifica di chi gestisce, vuoto se non si può), cronologiaHtml (cronologia, messaggi e casella: _cronologia_prenotazione), valKm, campoCsrf, avvisoHtml, temaHtml, indietro, testoIndietro; diario: diarioAttivo, tratte (id, data, conducente, partenza, arrivo, kmIniziali, kmFinali, percorsi, litri, note, autore, puoCambiare, inCorrezione), nTratte, totKm, totLitri, puoScrivere, puoCambiareDiario, puoVerificare, verificato, verificatoDa, verificatoIl, compilatoDa, campiTestataHtml, haCampiTestata, modificaId, f (data, conducente, partenza_luogo, partenza_ora, arrivo_luogo, arrivo_ora, km_iniziali, km_finali, litri, note), dalGiorno, alGiorno, erroreTratta, erroreTestata, erroreVerifica: vedi PaginaMezzo ?>
+<?php if (!($d ?? null) instanceof \App\Http\DatiVista) { exit; } // La scheda del viaggio di una prenotazione, in quest'ordine (R13): la prenotazione (in cima a che punto è e la nota, poi i dati), «Cosa puoi fare» (Modifica, Approva, Rifiuta, Annulla), ritiro e riconsegna (solo mezzi «dal… al…»), il diario di bordo a tratte, le altre informazioni, la verifica e in fondo i messaggi. Dati: codice, risorsa, luogo, area, chi, quando, motivo, aPeriodo, punto, classePunto, ritirata, riconsegnata, fineOriginale, km, ultimiKm, kmProposti, puoRitirare, puoRiconsegnare, aspettaRitiro, errore, nota, decisioneHtml («Cosa puoi fare» con il modulo di modifica di chi gestisce: _decisione_prenotazione), cronologiaHtml (messaggi, cronologia e casella: _cronologia_prenotazione), valKm, campoCsrf, avvisoHtml, temaHtml, indietro, testoIndietro; diario: diarioAttivo, tratte (id, data, conducente, partenza, arrivo, kmIniziali, kmFinali, percorsi, litri, note, autore, puoCambiare, inCorrezione), nTratte, totKm, totLitri, puoScrivere, puoCambiareDiario, puoVerificare, verificato, verificatoDa, verificatoIl, compilatoDa, campiTestataHtml, haCampiTestata, modificaId, f (data, conducente, partenza_luogo, partenza_ora, arrivo_luogo, arrivo_ora, km_iniziali, km_finali, litri, note), dalGiorno, alGiorno, erroreTratta, erroreTestata, erroreVerifica: vedi PaginaMezzo ?>
 <?php echo $d->grezzo('temaHtml'); ?>
 <?php $aPeriodo = (int) $d->aPeriodo === 1; $diario = (int) $d->diarioAttivo === 1; ?>
 <div class="container my-4 ui-maxw-960" id="prenotazione-mezzo">
@@ -15,8 +15,9 @@
 
     <section class="card border-0 shadow-sm mb-4" aria-labelledby="mz-punto">
         <div class="card-body">
-            <h2 class="ui-sezione mb-2" id="mz-punto"><?php echo $aPeriodo ? 'A che punto siamo' : 'Il viaggio'; ?></h2>
+            <h2 class="ui-sezione mb-2" id="mz-punto">La prenotazione</h2>
             <?php if ($aPeriodo): ?><div class="mb-2"><span class="badge fs-6 <?php echo $d->classePunto; ?>"><?php echo $d->punto; ?></span></div><?php endif; ?>
+            <?php if ($d->nota !== ''): ?><div class="alert alert-light border small mb-3"><strong>Nota di chi gestisce il mezzo:</strong> <?php echo $d->nota; ?></div><?php endif; ?>
             <dl class="row small mb-0">
                 <dt class="col-sm-4">Prenotata da</dt><dd class="col-sm-8"><?php echo $d->chi; ?></dd>
                 <dt class="col-sm-4">Periodo</dt><dd class="col-sm-8"><?php echo $d->quando; ?></dd>
@@ -25,12 +26,10 @@
                 <?php if ($d->ritirata !== ''): ?><dt class="col-sm-4">Ritirato il</dt><dd class="col-sm-8"><?php echo $d->ritirata; ?></dd><?php endif; ?>
                 <?php if ($d->riconsegnata !== ''): ?><dt class="col-sm-4">Riconsegnato il</dt><dd class="col-sm-8"><?php echo $d->riconsegnata; ?><?php if ($d->km !== ''): ?> · <?php echo $d->km; ?> km<?php endif; ?></dd><?php endif; ?>
             </dl>
-            <?php if ($d->nota !== ''): ?><div class="alert alert-light border small mt-2 mb-0"><strong>Nota di chi gestisce il mezzo:</strong> <?php echo $d->nota; ?></div><?php endif; ?>
         </div>
     </section>
 
     <?php echo $d->grezzo('decisioneHtml'); ?>
-    <?php echo $d->grezzo('modificaHtml'); ?>
 
     <?php if ((int) $d->puoRitirare === 1): ?>
     <section class="card border-0 shadow-sm mb-4" aria-labelledby="mz-ritiro">

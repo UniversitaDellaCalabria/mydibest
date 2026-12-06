@@ -172,4 +172,32 @@ final class ElencoRichiesteTest extends RichiesteBase
         self::assertSame(0, $perCodice['RQ-AAAA0001']['ritardo'], 'senza consegna stimata: niente ritardo');
         self::assertSame([['domanda' => 'Tipo di analisi', 'risposta' => 'SEM'], ['domanda' => 'Campo tolto dopo', 'risposta' => 'sì']], $perCodice['RQ-AAAA0002']['risposte']);
     }
+
+    public function testOgniRigaHaIlPulsanteMessaggiColNumeroDeiMessaggiSenzaLeRigheAutomatiche(): void
+    {
+        $id = fn (string $codice): int => (int) $this->db->valore('SELECT id FROM richieste_risorse WHERE codice = ?', [$codice]);
+        $messaggio = fn (string $codice, string $ruolo, string $testo) => $this->db->esegui(
+            "INSERT INTO richieste_risorse_messaggi (richiesta_id, utente_id, autore, ruolo, testo, stato_nuovo, allegato_nome, allegato_file, creato_il) VALUES (?, NULL, 'X', ?, ?, NULL, '', '', '2026-12-04 10:00:00')",
+            [$id($codice), $ruolo, $testo]
+        );
+        $messaggio('RQ-AAAA0002', 'sistema', 'Presa in carico da Rita Referente.');
+        $messaggio('RQ-AAAA0002', 'richiedente', 'Quando posso portare i campioni?');
+        $messaggio('RQ-AAAA0002', 'referente', 'Lunedì mattina.');
+        $messaggio('RQ-AAAA0001', 'sistema', 'Richiesta inviata.');
+
+        $voci = $this->elenco->voci($this->elenco->righe(self::AREA1, $this->elenco->filtri(self::AREA1, [])), '../richiesta_risorsa.php?c=', '2026-12-05');
+        $perCodice = array_column($voci, null, 'codice');
+        self::assertSame(2, $perCodice['RQ-AAAA0002']['messaggi'], 'contano i messaggi, non le righe automatiche');
+        self::assertSame(0, $perCodice['RQ-AAAA0001']['messaggi']);
+        self::assertSame(0, $perCodice['RQ-AAAA0003']['messaggi']);
+        self::assertSame([$id('RQ-AAAA0002') => 2], $this->c->get(\App\Risorse\RichiestaRisorsaRepository::class)->quantiMessaggi([$id('RQ-AAAA0001'), $id('RQ-AAAA0002'), 0]));
+        self::assertSame([], $this->c->get(\App\Risorse\RichiestaRisorsaRepository::class)->quantiMessaggi([]), 'un elenco vuoto non interroga niente');
+
+        $html = \App\Http\Vista::rendi('pannello/richieste_laboratori', ['pid' => self::AREA1, 'filtri' => $this->elenco->filtri(self::AREA1, []), 'stati' => [], 'laboratori' => [], 'filtrato' => 0,
+            'scaricaHtml' => '', 'totale' => count($voci), 'voci' => $voci]);
+        self::assertMatchesRegularExpression('~href="\.\./richiesta_risorsa\.php\?c=RQ-AAAA0002#messaggi"><i class="fa fa-comments me-md-1" aria-hidden="true"></i><span class="d-none d-md-inline">Messaggi</span><span class="visually-hidden d-md-none">Messaggi</span> <span class="badge text-bg-primary">2</span>~', $html,
+            'il pulsante porta alla scheda, già sui messaggi, con il numero');
+        self::assertMatchesRegularExpression('~href="\.\./richiesta_risorsa\.php\?c=RQ-AAAA0001#messaggi"><i class="fa fa-comments me-md-1" aria-hidden="true"></i><span class="d-none d-md-inline">Messaggi</span><span class="visually-hidden d-md-none">Messaggi</span><span class="visually-hidden">~', $html, 'senza messaggi niente numero');
+        self::assertStringContainsString('href="../richiesta_risorsa.php?c=RQ-AAAA0001"><i class="fa fa-folder-open me-1" aria-hidden="true"></i>Apri', $html, 'accanto ad «Apri»');
+    }
 }

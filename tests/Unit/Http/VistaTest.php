@@ -443,8 +443,8 @@ final class VistaTest extends TestCase
                     'regSenza' => [['codice' => 'RS-9Z', 'quando' => '20/11/2026', 'chi' => $cattivo, 'url' => 'prenotazione_mezzo.php?c=RS-9Z#tratte']],
                     'regScarica' => [['formato' => 'Excel', 'url' => 'risorsa_gestisci.php?id=5&scarica=xlsx'], ['formato' => 'CSV', 'url' => 'risorsa_gestisci.php?id=5&scarica=csv']],
                     'gruppi' => [['chiave' => 'aperte', 'nome' => 'Aperte', 'n' => 3, 'scelto' => 1, 'url' => 'risorsa_gestisci.php?id=5&gruppo=aperte#richieste'], ['chiave' => 'chiuse', 'nome' => $cattivo, 'n' => 0, 'scelto' => 0, 'url' => 'risorsa_gestisci.php?id=5&gruppo=chiuse#richieste']],
-                    'richieste' => [['codice' => 'RQ-1A2B3C4D', 'inviata' => '05/12/2026', 'chi' => $cattivo, 'titolo' => $cattivo, 'campioni' => 6, 'stato' => 'In lavorazione', 'classeStato' => 'bg-primary', 'consegna' => '04/12/2026', 'url' => 'richiesta_risorsa.php?c=RQ-1A2B3C4D', 'ritardo' => 1],
-                        ['codice' => 'RQ-5E6F7A8B', 'inviata' => '06/12/2026', 'chi' => 'Maria Rossi', 'titolo' => 'Acque', 'campioni' => 1, 'stato' => 'Inviata', 'classeStato' => 'bg-warning text-dark', 'consegna' => '', 'url' => 'richiesta_risorsa.php?c=RQ-5E6F7A8B', 'ritardo' => 0]],
+                    'richieste' => [['codice' => 'RQ-1A2B3C4D', 'inviata' => '05/12/2026', 'chi' => $cattivo, 'titolo' => $cattivo, 'campioni' => 6, 'stato' => 'In lavorazione', 'classeStato' => 'bg-primary', 'consegna' => '04/12/2026', 'url' => 'richiesta_risorsa.php?c=RQ-1A2B3C4D', 'messaggi' => 3, 'ritardo' => 1],
+                        ['codice' => 'RQ-5E6F7A8B', 'inviata' => '06/12/2026', 'chi' => 'Maria Rossi', 'titolo' => 'Acque', 'campioni' => 1, 'stato' => 'Inviata', 'classeStato' => 'bg-warning text-dark', 'consegna' => '', 'url' => 'richiesta_risorsa.php?c=RQ-5E6F7A8B', 'messaggi' => 0, 'ritardo' => 0]],
                     'richiesteNascoste' => 0,
                     'accessi' => [['chiave' => 'tutti', 'nome' => $cattivo, 'scelta' => 1], ['chiave' => 'docenti', 'nome' => 'Docenti', 'scelta' => 0]],
                     'approvazione' => 1, 'ripetizione' => 0, 'chiedeMotivo' => 1,
@@ -467,12 +467,12 @@ final class VistaTest extends TestCase
                     ['aServizi' => 0] + $base];
             })(),
             'pannello/richieste_laboratori' => (static function () use ($cattivo): array {
-                $riga = ['codice' => 'RQ-1A2B3C4D', 'url' => '../richiesta_risorsa.php?c=RQ-1A2B3C4D', 'inviata' => '05/12/2026', 'chi' => $cattivo, 'email' => $cattivo, 'laboratorio' => $cattivo, 'titolo' => $cattivo, 'campioni' => 6,
+                $riga = ['codice' => 'RQ-1A2B3C4D', 'url' => '../richiesta_risorsa.php?c=RQ-1A2B3C4D', 'messaggi' => 2, 'inviata' => '05/12/2026', 'chi' => $cattivo, 'email' => $cattivo, 'laboratorio' => $cattivo, 'titolo' => $cattivo, 'campioni' => 6,
                     'stato' => 'In lavorazione', 'classeStato' => 'bg-primary', 'consegna' => '04/12/2026', 'ritardo' => 1, 'presoDa' => $cattivo, 'chiusa' => '', 'servizi' => 'Analisi XRF ×2; ' . $cattivo . ' ×1', 'risposte' => [['domanda' => $cattivo, 'risposta' => $cattivo]]];
                 $base = ['pid' => 7, 'filtri' => ['stato' => 'inviata', 'risorsa' => 3, 'dal' => '2026-12-01', 'al' => '2026-12-31', 'q' => $cattivo],
                     'stati' => [['valore' => 'inviata', 'testo' => 'Inviata', 'scelto' => true], ['valore' => 'chiusa', 'testo' => $cattivo, 'scelto' => false]],
                     'laboratori' => [['id' => 3, 'nome' => $cattivo, 'scelto' => true], ['id' => 4, 'nome' => 'Acque', 'scelto' => false]], 'filtrato' => 1,
-                    'scaricaHtml' => '<div class="dropdown pn-scarica"></div>', 'totale' => 2, 'voci' => [$riga, ['ritardo' => 0, 'consegna' => '', 'presoDa' => '', 'chiusa' => '07/12/2026', 'servizi' => '', 'risposte' => []] + $riga]];
+                    'scaricaHtml' => '<div class="dropdown pn-scarica"></div>', 'totale' => 2, 'voci' => [$riga, ['messaggi' => 0, 'ritardo' => 0, 'consegna' => '', 'presoDa' => '', 'chiusa' => '07/12/2026', 'servizi' => '', 'risposte' => []] + $riga]];
 
                 return [$base, ['filtrato' => 0, 'totale' => 0, 'voci' => [], 'filtri' => ['stato' => '', 'risorsa' => 0, 'dal' => '', 'al' => '', 'q' => '']] + $base];
             })(),
@@ -482,8 +482,8 @@ final class VistaTest extends TestCase
                     'note' => $cattivo, 'autore' => $cattivo, 'puoCambiare' => 1, 'inCorrezione' => 0];
                 $base = ['codice' => 'RS-1A2B3C4D', 'risorsa' => $cattivo, 'luogo' => $cattivo, 'area' => $cattivo, 'chi' => $cattivo, 'quando' => 'da sabato 05/12/2026 09:00 a lunedì 07/12/2026 18:00', 'motivo' => $cattivo,
                     'aPeriodo' => 1, 'punto' => $cattivo, 'classePunto' => 'bg-primary', 'ritirata' => '', 'riconsegnata' => '', 'fineOriginale' => '', 'km' => '', 'ultimiKm' => $cattivo, 'kmProposti' => $cattivo,
-                    'puoRitirare' => 1, 'puoRiconsegnare' => 0, 'aspettaRitiro' => 0, 'errore' => '', 'nota' => $cattivo, 'decisioneHtml' => Vista::rendi('pubblico/_decisione_prenotazione', self::datiDecisione($cattivo)),
-                    'modificaHtml' => Vista::rendi('pubblico/_modifica_prenotazione', self::datiModifica($cattivo, 1)), 'cronologiaHtml' => Vista::rendi('pubblico/_cronologia_prenotazione', self::datiCronologia($cattivo, 1)), 'valKm' => $cattivo, 'campoCsrf' => '<input type="hidden" name="csrf_token" value="tok">', 'avvisoHtml' => '',
+                    'puoRitirare' => 1, 'puoRiconsegnare' => 0, 'aspettaRitiro' => 0, 'errore' => '', 'nota' => $cattivo, 'decisioneHtml' => Vista::rendi('pubblico/_decisione_prenotazione', self::datiDecisione($cattivo, 1)),
+                    'cronologiaHtml' => Vista::rendi('pubblico/_cronologia_prenotazione', self::datiCronologia($cattivo, 1)), 'valKm' => $cattivo, 'campoCsrf' => '<input type="hidden" name="csrf_token" value="tok">', 'avvisoHtml' => '',
                     'temaHtml' => '<script nonce="x"></script>', 'indietro' => 'calendario_area.php', 'testoIndietro' => $cattivo,
                     'diarioAttivo' => 1, 'tratte' => [$tratta, ['id' => 12, 'puoCambiare' => 0, 'inCorrezione' => 1, 'percorsi' => '', 'litri' => '', 'note' => ''] + $tratta], 'nTratte' => 2, 'totKm' => '80', 'totLitri' => '7,0',
                     'puoScrivere' => 1, 'puoCambiareDiario' => 1, 'puoVerificare' => 1, 'verificato' => 0, 'verificatoDa' => '', 'verificatoIl' => '', 'compilatoDa' => $cattivo,
@@ -503,12 +503,15 @@ final class VistaTest extends TestCase
                     'stato' => 'Da approvare', 'classeStato' => 'bg-warning text-dark', 'coloreStato' => '#d97706', 'nota' => $cattivo, 'inviata' => '04/12/2026 15:30', 'serie' => 1, 'conducenti' => $cattivo,
                     'campioni' => '12', 'servizi' => [['nome' => $cattivo, 'quantita' => 2, 'giorni' => '10'], ['nome' => 'Analisi ICP', 'quantita' => 1, 'giorni' => '']], 'tempo' => 'fino a 10 giorni lavorativi', 'quantita' => $cattivo,
                     'risposte' => [['domanda' => $cattivo, 'risposta' => $cattivo]],
-                    'diarioUrl' => 'prenotazione_mezzo.php?c=RS-1A2B3C4D', 'ruolo' => $cattivo, 'decisioneHtml' => Vista::rendi('pubblico/_decisione_prenotazione', self::datiDecisione($cattivo)),
-                    'modificaHtml' => Vista::rendi('pubblico/_modifica_prenotazione', self::datiModifica($cattivo, 0)), 'cronologiaHtml' => Vista::rendi('pubblico/_cronologia_prenotazione', self::datiCronologia($cattivo, 1)), 'errore' => $cattivo,
+                    'diarioUrl' => 'prenotazione_mezzo.php?c=RS-1A2B3C4D', 'ruolo' => $cattivo, 'decisioneHtml' => Vista::rendi('pubblico/_decisione_prenotazione', self::datiDecisione($cattivo, 0)),
+                    'cronologiaHtml' => Vista::rendi('pubblico/_cronologia_prenotazione', self::datiCronologia($cattivo, 1)), 'errore' => $cattivo,
                     'indietro' => 'admin/prenotazioni_risorse.php?p_id=5&modo=elenco', 'testoIndietro' => $cattivo, 'avvisoHtml' => '', 'temaHtml' => '<script nonce="x"></script>'];
 
-                return [$base, ['nota' => '', 'descrizione' => '', 'serie' => 0, 'conducenti' => '', 'campioni' => '', 'servizi' => [], 'tempo' => '', 'quantita' => '', 'risposte' => [], 'diarioUrl' => '', 'emailChi' => '', 'errore' => '', 'decisioneHtml' => '', 'modificaHtml' => '',
-                    'cronologiaHtml' => Vista::rendi('pubblico/_cronologia_prenotazione', self::datiCronologia($cattivo, 0))] + $base];
+                return [$base, ['nota' => '', 'descrizione' => '', 'serie' => 0, 'conducenti' => '', 'campioni' => '', 'servizi' => [], 'tempo' => '', 'quantita' => '', 'risposte' => [], 'diarioUrl' => '', 'emailChi' => '', 'errore' => '', 'decisioneHtml' => '',
+                    'cronologiaHtml' => Vista::rendi('pubblico/_cronologia_prenotazione', self::datiCronologia($cattivo, 0))] + $base,
+                    // solo Modifica (chi gestisce una prenotazione già confermata e passata non ha pulsanti) e, all'opposto, solo i pulsanti
+                    ['decisioneHtml' => Vista::rendi('pubblico/_decisione_prenotazione', ['azioni' => []] + self::datiDecisione($cattivo, 0))] + $base,
+                    ['decisioneHtml' => Vista::rendi('pubblico/_decisione_prenotazione', ['modificaHtml' => ''] + self::datiDecisione($cattivo, 0))] + $base];
             })(),
             'pubblico/prenotazioni' => (static function () use ($cattivo): array {
                 $area = ['id' => 5, 'titolo' => $cattivo, 'sottotitolo' => $cattivo, 'slug' => 'laboratori', 'n' => 2, 'nascosta' => 0, 'url' => 'laboratori.php', 'risorse' => '2 risorse'];
@@ -606,10 +609,10 @@ final class VistaTest extends TestCase
     }
 
     /** «Chi gestisce cosa»: l'elenco pieno (tutti i moduli) e quello vuoto di un modulo solo. @return list<array<string, mixed>> */
-    /** I dati dei pulsanti della scheda di una prenotazione (viste/pubblico/_decisione_prenotazione.php): tutte e tre le azioni, con motivo obbligatorio, facoltativo e la casella della serie. */
-    private static function datiDecisione(string $cattivo): array
+    /** «Cosa puoi fare» nella scheda di una prenotazione (viste/pubblico/_decisione_prenotazione.php): il modulo di modifica (a orario 0, mezzo 1) e tutte e tre le azioni, con motivo obbligatorio, facoltativo e la casella della serie. */
+    private static function datiDecisione(string $cattivo, int $periodo): array
     {
-        return ['pagina' => 'prenotazione_risorsa.php', 'codice' => 'RS-1A2B3C4D', 'campoCsrf' => '<input type="hidden" name="csrf_token" value="tok">', 'azioni' => [
+        return ['modificaHtml' => Vista::rendi('pubblico/_modifica_prenotazione', self::datiModifica($cattivo, $periodo)), 'pagina' => 'prenotazione_risorsa.php', 'codice' => 'RS-1A2B3C4D', 'campoCsrf' => '<input type="hidden" name="csrf_token" value="tok">', 'azioni' => [
             ['azione' => 'approva', 'testo' => 'Approva', 'motivo' => 0, 'pericolo' => 0, 'valMotivo' => '', 'serie' => 2, 'valSerie' => 1],
             ['azione' => 'rifiuta', 'testo' => 'Rifiuta', 'motivo' => 1, 'pericolo' => 0, 'valMotivo' => $cattivo, 'serie' => 2, 'valSerie' => 0],
             ['azione' => 'annulla', 'testo' => $cattivo, 'motivo' => 2, 'pericolo' => 1, 'valMotivo' => $cattivo, 'serie' => 0, 'valSerie' => 0],

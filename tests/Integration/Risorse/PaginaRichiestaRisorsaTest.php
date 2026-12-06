@@ -246,6 +246,26 @@ final class PaginaRichiestaRisorsaTest extends RichiesteBase
         self::assertStringNotContainsString('value="prendi_in_carico"', $presa->corpo());
     }
 
+    public function testLaSchedaHaPrimaLaRichiestaPoiCosaPuoiFarePoiIMessaggiInFondo(): void
+    {
+        $codice = $this->richiestaDiMaria();
+        $inOrdine = static fn (array $pezzi): string => '~' . implode('.*', array_map(static fn (string $p): string => preg_quote($p, '~'), $pezzi)) . '~s';
+
+        $rita = $this->scheda(3, $codice)->corpo();
+        self::assertMatchesRegularExpression($inOrdine(['id="titolo-dati">La richiesta', 'id="titolo-stato"', 'Inviata</dt>', 'id="titolo-azioni">Cosa puoi fare', 'id="modifica"',
+            'value="prendi_in_carico"', 'value="respingi"', 'id="messaggi"', 'id="rqTesto"']), $rita, 'stato e dati, poi Modifica, Prendi in carico, Respingi, poi i messaggi');
+        self::assertStringNotContainsString('A che punto siamo', $rita);
+        self::assertStringContainsString('<details class="card border-0 shadow-sm">', $rita, 'il modulo di modifica parte chiuso');
+        self::assertLessThan(strpos($rita, 'id="messaggi"'), strrpos($rita, '<section'), 'i messaggi sono l\'ultima sezione');
+        self::assertStringContainsString("location.hash === '#messaggi'", $rita, 'con …#messaggi il cursore va nella casella');
+
+        $maria = $this->scheda(self::MARIA, $codice)->corpo();
+        self::assertMatchesRegularExpression($inOrdine(['id="titolo-dati">La richiesta', 'id="titolo-azioni">Cosa puoi fare', 'value="annulla"', 'id="messaggi"']), $maria);
+        self::assertStringNotContainsString('id="modifica"', $maria, 'chi ha chiesto non modifica');
+
+        self::assertSame('richiesta_risorsa.php?c=' . $codice . '#messaggi', $this->scheda(self::MARIA, $codice, 'POST', ['azione' => 'messaggio', 'testo' => 'Ecco i campioni'])->intestazione('Location'));
+    }
+
     public function testChiNonCentraTrovaUn403AncheColCodiceGiusto(): void
     {
         $codice = $this->richiestaDiMaria();

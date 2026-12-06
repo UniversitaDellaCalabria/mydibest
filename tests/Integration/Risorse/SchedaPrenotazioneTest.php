@@ -306,4 +306,47 @@ final class SchedaPrenotazioneTest extends MezzoPaginaBase
         self::assertSame('Approvata da Gino Gestore.', $testi[1]);
         self::assertCount(1, $servizio->cronologia($servizio->perCodice($b) ?? []), 'l\'altra ha solo l\'invio');
     }
+
+    // ───────────────────────────── R13: l'ordine della scheda ─────────────────────────────
+
+    /** Un'espressione che trova i pezzi nell'ordine dato (ognuno dopo il precedente). @param list<string> $pezzi */
+    private static function inOrdine(array $pezzi): string
+    {
+        return '~' . implode('.*', array_map(static fn (string $p): string => preg_quote($p, '~'), $pezzi)) . '~s';
+    }
+
+    public function testLaSchedaHaPrimaLaPrenotazionePoiCosaPuoiFarePoiIMessaggiInFondo(): void
+    {
+        $c = $this->scrivi(4, 'RS-ORDINE');
+
+        $gino = $this->paginaScheda(2, $c)->corpo();
+        self::assertMatchesRegularExpression(self::inOrdine(['id="pr-dati">La prenotazione', 'id="pr-stato"', 'Prenotata da', 'id="titolo-azioni">Cosa puoi fare', 'id="modifica"',
+            'value="approva"', 'value="rifiuta"', 'value="annulla"', 'id="messaggi"', 'id="prTesto"']), $gino, 'stato e dati, poi Modifica, Approva, Rifiuta, Annulla, poi i messaggi');
+        self::assertStringNotContainsString('A che punto siamo', $gino, 'lo stato sta in cima alla prenotazione, non in una scheda a sé');
+        self::assertMatchesRegularExpression('~<details class="card border-0 shadow-sm">~', $gino, 'il modulo di modifica parte chiuso');
+        self::assertSame(1, substr_count($gino, 'id="messaggi"'));
+        self::assertLessThan(strpos($gino, 'id="messaggi"'), strrpos($gino, '<section'), 'dopo i messaggi non c\'è un\'altra sezione');
+        self::assertMatchesRegularExpression('~<script nonce="[^"]+">\s*\(function \(\) \{\s*function vai\(\) \{ var t = document.getElementById\(\'prTesto\'\); if \(t && location.hash === \'#messaggi\'\)~', $gino,
+            'con …#messaggi il cursore va nella casella (script col nonce)');
+
+        $ugo = $this->paginaScheda(4, $c)->corpo();
+        self::assertMatchesRegularExpression(self::inOrdine(['id="pr-dati">La prenotazione', 'Prenotata da', 'id="titolo-azioni">Cosa puoi fare', 'value="annulla"', 'id="messaggi"']), $ugo);
+        self::assertStringNotContainsString('id="modifica"', $ugo, 'chi ha prenotato vede solo Annulla');
+        self::assertStringNotContainsString('value="approva"', $ugo);
+
+        // un messaggio riporta alla sezione dei messaggi
+        self::assertSame('prenotazione_risorsa.php?c=RS-ORDINE#messaggi', $this->paginaScheda(4, $c, 'POST', ['azione' => 'messaggio', 'testo' => 'Ci vediamo lì'])->intestazione('Location'));
+    }
+
+    public function testNellaSchedaDelMezzoCosaPuoiFareVieneDopoIDatiEIMessaggiInFondo(): void
+    {
+        $c = $this->inserisci(4, '2026-12-09 09:00:00', '2026-12-10 18:00:00', 'RS-MZORD', 'da_approvare');
+        $this->db->esegui('UPDATE prenotazioni_risorse SET nota_gestore = ? WHERE codice = ?', ['Chiavi in portineria', $c]);
+
+        $gino = $this->pagina(2, $c)->corpo();
+        self::assertMatchesRegularExpression(self::inOrdine(['id="mz-punto">La prenotazione', 'Chiavi in portineria', 'Prenotata da', 'id="titolo-azioni">Cosa puoi fare', 'id="modifica"',
+            'value="approva"', 'value="rifiuta"', 'value="annulla"', 'id="messaggi"']), $gino, 'nota in cima, dati, poi Modifica, Approva, Rifiuta, Annulla, poi i messaggi');
+        self::assertStringNotContainsString('A che punto siamo', $gino);
+        self::assertLessThan(strpos($gino, 'id="messaggi"'), strrpos($gino, '<section'), 'i messaggi sono l\'ultima sezione, anche dopo ritiro e diario');
+    }
 }

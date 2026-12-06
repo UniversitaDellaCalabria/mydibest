@@ -66,6 +66,36 @@ Diario di bordo ACCESO (campo in più: Segnalazioni e osservazioni).
 | Ford Transit (CF959XZ) | sì | Sperone Emilio, Dodaro Emanuele |
 | Furgone Volkswagen (VRA04448) | sì | Sperone Emilio, Dodaro Emanuele |
 
+## Servizi e analisi degli 11 laboratori (dai «Prodotti/servizi» di LibreBooking)
+
+Messi nella copia di prova il 06/12/2026 (Pannello → Risorse → scheda della risorsa → «Servizi e analisi»). Tra parentesi la quantità
+massima per prenotazione presa da LibreBooking (— = nessun limite); giorni lavorativi vuoti (in LibreBooking non ci sono: li mettono i
+referenti). «Numero Campioni» di LibreBooking NON è un servizio: nei 5 laboratori a ore è acceso «Chiedi anche quanti campioni»; nei
+laboratori a campioni il numero di campioni si chiede sempre. Nel sito vero conviene «Copia i servizi da» dove due laboratori coincidono
+in parte (Geotecnica, Marino e Preparazione Campioni hanno molte voci uguali).
+
+**Laboratorio SEM** (5): Preparazione campione per SEM (1) · SEM (1) · SEM - Analisi chimica del legante (1) · SEM Mappe RX areali (1) · SEM Mappe RX lineari (1)
+
+**Laboratorio Microsonda** (1): Microsonda EPMA (1)
+
+**Laboratorio TEM** (5): Allestimento secondo la procedura standard (1) · Analisi EDS al TEM Jeol JEM-1400 PLUS (1) · Osservazione TEM Jeol JEM-1400 PLUS (1) · Preparazione di campioni non inclusi (1) · Produzione di sezioni ultrasottili (1)
+
+**Laboratorio Laser Ablation** (1): Determinazione di elementi in Tracce e Terre Rare tramite analisi LA-ICP-MS (1)
+
+**Laboratorio Laser ICP-MS** (5): Analisi su acque tramite ICP-MS (1) · Analisi su rocce e suoli Tramite ICP-MS: Attacco Acido (1) · Analisi su rocce e suoli tramite ICP-MS: Metalli e Terre Rare (1) · Analisi su rocce e suoli tramite ICP-MS: Terre Rare (1) · Determinazione di elementi in Tracce e Terre Rare tramite analisi LA-ICP-MS (1)
+
+**Laboratorio Chimico-Acque** (8): Analisi di soluzioni acquose per Cromatografia Ionica (HPLC) (1) · Analisi Idrochimica: Alcalinità (1) · Analisi Idrochimica: analisi parametri labili (1) · Determinazione del ferro ferroso mediante titolazione (1) · Determinazione della percentuale in peso del ferro ferroso mediante titolazione (1) · Determinazione per specie ioniche (qualitativa e quantitativa) dei Sali Solubili (1) · L.O.I. (determinazione della percentuale in peso di H2O) (1) · Preparazione Sali Solubili (1)
+
+**Laboratorio di Geotecnica delle Terre** (25): Analisi Granulometrica - Trattenuto singolo setaccio (50) · Analisi granulometrica di aggregati con crivelli e setacci (15) · Analisi granulometrica di una terra per sedimentazione (1) · Analisi granulometrica di una terra per vagliatura a secco con crivelli e setacci (15) · Analisi granulometrica di una terra per vagliatura per via umida con crivelli e setacci (1) · Analisi sedimentologica (30) · Apertura Campioni (50) · Asciugatura campioni in forno (30) · Calcimetria di terre e rocce (1) · Conservazione di parte del campione (1) · Contenuto di acqua naturale (50) · Determinazione del colore con il metodo Munsell (—) · Equivalente in sabbia (1) · Limiti di consistenza Atterberg (Plastico e Liquido) (1) · Limiti di consistenza Atterberg (Ritiro) (1) · Percentuale di legante (20) · Percentuale di sostanza organica (1) · Peso dell'unità di volume con pesata idrostatica (1) · Peso specifico dei grani (1) · Peso unità di volume (14) · Prova di consolidazione edometrica (1) · Prova di taglio con scissometro da laboratorio (1) · Prova di taglio diretto CD (1) · Quartatura (30) · Rilievo dimensionale (1)
+
+**Laboratorio di Preparazione Campioni** (12): Apertura Campioni (50) · Asciugatura campioni in forno (30) · Conservazione di parte del campione (1) · Determinazione del colore con il metodo Munsell (—) · Monitoraggio ambientale Analisi Membrana SEM (1) · Monitoraggio ambientale e prelievo di fibre e polveri aero disperse. (1) · Percentuale di legante (20) · Pesatura campioni (1) · Preparazione di polveri con mulini (50) · Preparazione granulati (30) · Quartatura (30) · Separazione magnetica minerali con Frantz (1)
+
+**Laboratorio Marino** (17): Analisi al Granulometro Ottico Analysette 28 (15) · Analisi Granulometrica - Trattenuto singolo setaccio (50) · Analisi granulometrica di aggregati con crivelli e setacci (17) · Analisi granulometrica di una terra per sedimentazione (1) · Analisi granulometrica di una terra per sedimentazione con acquisizione digitale tramite sistema automatizzato Pario (3) · Analisi granulometrica di una terra per vagliatura a secco con crivelli e setacci (15) · Analisi granulometrica di una terra per vagliatura per via umida con crivelli e setacci (1) · Analisi sedimentologica (30) · Apertura Campioni (50) · Asciugatura campioni in forno (30) · Conservazione di parte del campione (1) · Contenuto di acqua naturale (50) · Determinazione del colore con il metodo Munsell (—) · Peso specifico dei grani (1) · Peso unità di volume (15) · Quartatura (30) · Rilievo dimensionale (1)
+
+**Laboratorio Sezioni Sottili** (12): Impregnazione di Materiali Incoerenti con Resine Epossidiche, ( Sabbie, Malte, ecc. ) (1) · Inglobatura di materiali per sezione sottile (1) · Preparati Archeologici ( Orientati e non ) (1) · Preparati di tipo Bulk (1) · Preparati Speciali per i Beni Culturali (1) · Realizzazione di Tagli da Esposizione (1) · Sezione sottile di materiali lapidei naturale e/o artificiali (1) · Sezione sottile lucida di materiali lapidei naturale e/o artificiali (1) · Sezioni Sottili di Separati ( Polveri ) (1) · Sezioni Sottili di Tele, di Dipinti, Malte, Intonaci, Cocci, Laterizi Ecc. (1) · Sezioni Sottili per Argon- Laser. (1) · Sezioni Sottili per Microanalisi Elettronica (1)
+
+**Laboratorio XRF-XRD** (5): Analisi XRD individuazione Minerali argillosi (1) · Analisi XRD qualitativa con interpretazione (1) · Analisi XRD qualitativa senza interpretazione (1) · Analisi XRF qualitativa e quantitativa (1) · Preparazione pastiglie da polveri per analisi XRF (1)
+
 ## Da sistemare a mano dopo (Impostazioni dell'area)
 
 Il testo di benvenuto di ogni area dice «scegli la risorsa e prenota uno slot libero»: per Laboratori a campioni e Parco auto va cambiato.

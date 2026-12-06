@@ -1,6 +1,6 @@
-<?php if (!($d ?? null) instanceof \App\Http\DatiVista) { exit; } // La cronologia di una prenotazione (righe automatiche e messaggi, con i file) e la casella per scrivere all'altra parte. Dati: pagina (il file che riceve il modulo), codice, cronologia (sistema, autore, ruolo, quando, testo, allegato, urlAllegato), puoScrivere, siLegge (0/1: chi guarda può solo leggere), scriviA, valTesto, errore, accept, estensioni, maxFile, campoCsrf: vedi PartiSchedaPrenotazione ?>
-<section class="mb-4" id="cronologia" aria-labelledby="pr-cronologia">
-    <h2 class="ui-sezione mb-2" id="pr-cronologia">Cronologia e messaggi</h2>
+<?php if (!($d ?? null) instanceof \App\Http\DatiVista) { exit; } // «Messaggi», in fondo alla scheda di una prenotazione (R13): i messaggi e le righe automatiche in una sola lista, con i file, poi la casella per scrivere all'altra parte. Con l'indirizzo …#messaggi la pagina arriva qui e mette il cursore nella casella (senza JS basta l'ancora). Dati: pagina (il file che riceve il modulo), codice, cronologia (sistema, autore, ruolo, quando, testo, allegato, urlAllegato), puoScrivere, siLegge (0/1: chi guarda può solo leggere), scriviA, valTesto, errore, accept, estensioni, maxFile, campoCsrf: vedi PartiSchedaPrenotazione ?>
+<section class="mb-4" id="messaggi" aria-labelledby="pr-messaggi">
+    <h2 class="ui-sezione mb-2" id="pr-messaggi">Messaggi</h2>
     <ol class="list-unstyled mb-3">
     <?php foreach ($d->elenco('cronologia') as $m): ?>
         <?php if ((int) $m->sistema === 1): ?>
@@ -21,7 +21,7 @@
     <div class="alert alert-danger" role="alert"><i class="fa fa-triangle-exclamation me-1" aria-hidden="true"></i><?php echo $d->errore; ?></div>
     <?php endif; ?>
     <?php if ((int) $d->puoScrivere === 1): ?>
-    <form method="POST" action="<?php echo $d->pagina; ?>?c=<?php echo $d->codice; ?>#cronologia" enctype="multipart/form-data" class="card border-0 shadow-sm ui-modulo" id="pr-messaggio">
+    <form method="POST" action="<?php echo $d->pagina; ?>?c=<?php echo $d->codice; ?>#messaggi" enctype="multipart/form-data" class="card border-0 shadow-sm ui-modulo" id="pr-messaggio">
         <?php echo $d->grezzo('campoCsrf'); ?>
         <input type="hidden" name="c" value="<?php echo $d->codice; ?>">
         <input type="hidden" name="azione" value="messaggio">
@@ -35,6 +35,12 @@
         </div>
         <div class="card-footer bg-white"><button type="submit" class="btn btn-primary fw-bold"><i class="fa fa-paper-plane me-1" aria-hidden="true"></i>Invia il messaggio</button></div>
     </form>
+    <script nonce="<?php echo csp_nonce(); ?>">
+    (function () {
+        function vai() { var t = document.getElementById('prTesto'); if (t && location.hash === '#messaggi') { t.focus(); } }
+        vai(); window.addEventListener('hashchange', vai);
+    })();
+    </script>
     <?php elseif ((int) $d->siLegge === 1): ?>
     <p class="small text-secondary mb-0">I messaggi sono tra chi ha prenotato e chi gestisce la risorsa: tu puoi leggerli.</p>
     <?php else: ?>

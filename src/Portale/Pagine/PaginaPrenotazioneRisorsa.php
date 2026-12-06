@@ -25,6 +25,8 @@ use App\Risorse\ServizioSchedaPrenotazione;
  * risorse»), nelle email e in «Cose da fare» c'è «Apri», che porta qui.
  * R10: chi gestisce la risorsa può anche MODIFICARE la prenotazione (modulo in PartiSchedaPrenotazione), e chi ha prenotato e chi gestisce si scrivono dalla cronologia
  * (messaggi con un file facoltativo, email all'altra parte).
+ * R13: l'ordine della pagina è la prenotazione (stato in cima, poi i dati), «Cosa puoi fare» (Modifica, Approva, Rifiuta, Annulla) e in fondo «Messaggi» (id="messaggi":
+ * gli elenchi hanno un pulsante «Messaggi» che porta a scheda#messaggi).
  * La vedono chi ha prenotato, un altro conducente indicato (email verificata) e chi gestisce la risorsa; chiunque altro, o un codice che non c'è, trova lo stesso 403
  * (non si scopre quali prenotazioni esistono). Una prenotazione di un mezzo «dal… al…» rimanda (302) alla scheda del viaggio, prenotazione_mezzo.php, che ha gli stessi
  * pulsanti. Non collegato = login SSO e ritorno qui.
@@ -79,7 +81,7 @@ final class PaginaPrenotazioneRisorsa implements Pagina
                 return $this->mostra($utente, $p, [], '', 422, $parte, $errori);
             }
 
-            return Risposta::vai(self::url($codice) . ($azione === 'messaggio' ? '#cronologia' : ''));
+            return Risposta::vai(self::url($codice) . ($azione === 'messaggio' ? '#messaggi' : ''));
         }
         $dati = ['azione' => $azione, 'motivo' => (string) $r->post('motivo', ''), 'tutta_serie' => (string) $r->post('tutta_serie', '')];
         [$errore, $fatte] = $this->servizio->esegui($utente, $codice, $azione, $dati['motivo'], $dati['tutta_serie'] === '1', (string) ($this->indirizzo->ip() ?? ''));
@@ -144,11 +146,12 @@ final class PaginaPrenotazioneRisorsa implements Pagina
             'serie' => !empty($p['serie']) ? 1 : 0,
             'conducenti' => $conducenti,
             'campioni' => $contenuto['campioni'], 'servizi' => $contenuto['servizi'], 'tempo' => $contenuto['tempo'], 'quantita' => $contenuto['quantita'], 'risposte' => $contenuto['risposte'],
-            'modificaHtml' => $this->parti->modificaHtml($utente, $p, 'prenotazione_risorsa.php', $parte, $erroriParte),
             'cronologiaHtml' => $this->parti->cronologiaHtml($utente, $p, 'prenotazione_risorsa.php', $this->servizio->cronologia($p), $parte, $erroriParte),
             'diarioUrl' => (int) ($p['risorsa_riga']['diario_attivo'] ?? 0) === 1 ? PaginaMezzo::url((string) $p['codice']) : '',
             'ruolo' => $this->servizio->puoDecidere($utente, $p) ? 'Stai guardando la prenotazione come chi la gestisce.' : ($gestisce ? 'Gestisci questa risorsa, ma l\'approvazione la fa un altro responsabile.' : ($this->servizio->eChiHaPrenotato($utente, $p) ? 'Questa è una tua prenotazione.' : 'Sei uno dei conducenti indicati in questa prenotazione.')),
-            'decisioneHtml' => Vista::rendi('pubblico/_decisione_prenotazione', ['pagina' => 'prenotazione_risorsa.php', 'codice' => (string) $p['codice'], 'azioni' => $moduli, 'campoCsrf' => $this->csrf->campo()]),
+            // R13: «Cosa puoi fare» dopo i dati: per primo Modifica (il modulo, chiuso), poi Approva, Rifiuta, Annulla
+            'decisioneHtml' => Vista::rendi('pubblico/_decisione_prenotazione', ['modificaHtml' => $this->parti->modificaHtml($utente, $p, 'prenotazione_risorsa.php', $parte, $erroriParte),
+                'pagina' => 'prenotazione_risorsa.php', 'codice' => (string) $p['codice'], 'azioni' => $moduli, 'campoCsrf' => $this->csrf->campo()]),
             'errore' => $errore,
             'indietro' => $indietro, 'testoIndietro' => $testoIndietro,
             'avvisoHtml' => $this->flash->html(),

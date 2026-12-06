@@ -68,7 +68,7 @@ final class ElencoRichieste
     }
 
     /**
-     * Le righe dell'elenco a schermo, già pronte per il modello (date e testi leggibili, link alla scheda, risposte ai campi personalizzati).
+     * Le righe dell'elenco a schermo, già pronte per il modello (date e testi leggibili, link alla scheda, quanti messaggi ha la richiesta, risposte ai campi personalizzati).
      *
      * @param list<array<string, string|null>> $righe quelle di righe()
      * @param string $schedaBase l'indirizzo della scheda senza il codice, secondo da dove si guarda (per esempio «../richiesta_risorsa.php?c=» dal pannello)
@@ -77,13 +77,15 @@ final class ElencoRichieste
     public function voci(array $righe, string $schedaBase, string $oggi): array
     {
         $data = static fn (?string $d): string => $d !== null && $d !== '' && strtotime($d) !== false ? date('d/m/Y', (int) strtotime($d)) : '';
-        $scelte = $this->servizi->scelteDelleR(array_map(static fn (array $q): int => (int) $q['id'], $righe));
+        $ids = array_map(static fn (array $q): int => (int) $q['id'], $righe);
+        $scelte = $this->servizi->scelteDelleR($ids);
+        $messaggi = $this->richieste->quantiMessaggi($ids);   // R13: il numero sul pulsante «Messaggi», una query per tutto l'elenco
         $out = [];
         foreach ($righe as $q) {
             $stato = (string) $q['stato'];
             $consegna = (string) ($q['consegna_stimata'] ?? '');
             $out[] = [
-                'codice' => (string) $q['codice'], 'url' => $schedaBase . urlencode((string) $q['codice']), 'inviata' => $data($q['creata_il']), 'chi' => trim($q['nome'] . ' ' . $q['cognome']), 'email' => (string) $q['email'],
+                'codice' => (string) $q['codice'], 'url' => $schedaBase . urlencode((string) $q['codice']), 'messaggi' => $messaggi[(int) $q['id']] ?? 0, 'inviata' => $data($q['creata_il']), 'chi' => trim($q['nome'] . ' ' . $q['cognome']), 'email' => (string) $q['email'],
                 'laboratorio' => (string) $q['risorsa_nome'], 'titolo' => (string) $q['titolo'], 'campioni' => (int) $q['numero_campioni'], 'servizi' => ServizioServiziRisorsa::testo($scelte[(int) $q['id']] ?? []), 'stato' => StatiRichiesta::etichetta($stato),
                 'classeStato' => StatiRichiesta::classeBadge($stato), 'consegna' => $data($consegna), 'presoDa' => (string) ($q['preso_da'] ?? ''), 'chiusa' => $data($q['chiusa_il'] ?? null),
                 'ritardo' => $consegna !== '' && $consegna < $oggi && in_array($stato, ['presa_in_carico', 'in_lavorazione'], true) ? 1 : 0,

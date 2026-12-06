@@ -21,6 +21,7 @@ use App\Risorse\Chiusure;
 use App\Risorse\Costanti;
 use App\Risorse\PermessiRisorsa;
 use App\Risorse\Prenotazioni;
+use App\Risorse\RichiestaRisorsaRepository;
 use App\Risorse\RisorsaRepository;
 use App\Risorse\ServizioCampiRisorsa;
 use App\Risorse\ServizioDiarioBordo;
@@ -83,6 +84,7 @@ final class PaginaGestisciRisorsa implements Pagina
         private readonly ServizioRichieste $richieste,
         private readonly ServizioDiarioBordo $diario,
         private readonly ServizioServiziRisorsa $servizi,
+        private readonly RichiestaRisorsaRepository $repoRichieste,
     ) {
     }
 
@@ -454,13 +456,15 @@ final class PaginaGestisciRisorsa implements Pagina
             $oggi = $this->orologio->adesso()->format('Y-m-d');
             $tutte = $this->richieste->dellaRisorsaNelGruppo($rid, $this->gruppo);
             $altre = max(0, count($tutte) - self::MAX_RICHIESTE);
-            foreach (array_slice($tutte, 0, self::MAX_RICHIESTE) as $q) {
+            $mostrate = array_slice($tutte, 0, self::MAX_RICHIESTE);
+            $messaggi = $this->repoRichieste->quantiMessaggi(array_map(static fn (array $q): int => (int) $q['id'], $mostrate));   // R13: il numero sul pulsante «Messaggi», una query
+            foreach ($mostrate as $q) {
                 $stato = (string) $q['stato'];
                 $consegna = (string) $q['consegna_stimata'];
                 $richieste[] = [
                     'codice' => (string) $q['codice'], 'inviata' => $giorno((string) $q['creata_il']), 'chi' => trim($q['nome'] . ' ' . $q['cognome']), 'titolo' => (string) $q['titolo'],
                     'campioni' => (int) $q['numero_campioni'], 'stato' => StatiRichiesta::etichetta($stato), 'classeStato' => StatiRichiesta::classeBadge($stato),
-                    'consegna' => $consegna !== '' ? $giorno($consegna) : '', 'url' => 'richiesta_risorsa.php?c=' . urlencode((string) $q['codice']),
+                    'consegna' => $consegna !== '' ? $giorno($consegna) : '', 'url' => 'richiesta_risorsa.php?c=' . urlencode((string) $q['codice']), 'messaggi' => $messaggi[(int) $q['id']] ?? 0,
                     'ritardo' => $consegna !== '' && $consegna < $oggi && in_array($stato, ['presa_in_carico', 'in_lavorazione'], true) ? 1 : 0,
                 ];
             }

@@ -92,7 +92,7 @@ final class PaginaMezzo implements Pagina
                 return $this->mostra($p, $utente, '', '', 422);
             }
 
-            return Risposta::vai(self::url($codice) . ($azione === 'messaggio' ? '#cronologia' : ''));
+            return Risposta::vai(self::url($codice) . ($azione === 'messaggio' ? '#messaggi' : ''));
         }
         if (isset(ServizioSchedaPrenotazione::AZIONI[$azione])) {
             // Approva, Rifiuta (motivo obbligatorio) e Annulla: la stessa regola della scheda delle prenotazioni a orario (R9), qui per i mezzi
@@ -228,8 +228,9 @@ final class PaginaMezzo implements Pagina
             'aspettaRitiro' => $aPeriodo && $punto === 'da_ritirare' && !$this->servizio->puoRitirare($p) ? 1 : 0,
             'errore' => $azioneErrore === '' ? $errore : '',
             'nota' => trim((string) ($p['nota_gestore'] ?? '')),
-            'decisioneHtml' => Vista::rendi('pubblico/_decisione_prenotazione', ['pagina' => 'prenotazione_mezzo.php', 'codice' => (string) $p['codice'], 'azioni' => $this->scheda->moduli($utente, $p, $this->decisioneScritta), 'campoCsrf' => $this->csrf->campo()]),
-            'modificaHtml' => $this->parti->modificaHtml($utente, $p, 'prenotazione_mezzo.php', $this->parteScritta, $this->erroriParte),
+            // R13: «Cosa puoi fare» dopo i dati: per primo Modifica (il modulo, chiuso), poi Approva, Rifiuta, Annulla
+            'decisioneHtml' => Vista::rendi('pubblico/_decisione_prenotazione', ['modificaHtml' => $this->parti->modificaHtml($utente, $p, 'prenotazione_mezzo.php', $this->parteScritta, $this->erroriParte),
+                'pagina' => 'prenotazione_mezzo.php', 'codice' => (string) $p['codice'], 'azioni' => $this->scheda->moduli($utente, $p, $this->decisioneScritta), 'campoCsrf' => $this->csrf->campo()]),
             'cronologiaHtml' => $this->parti->cronologiaHtml($utente, $p, 'prenotazione_mezzo.php', $this->scheda->cronologia($p), $this->parteScritta, $this->erroriParte),
             'valKm' => $valKm !== '' ? $valKm : ($kmProposti !== null ? (string) $kmProposti : ''),
             'campoCsrf' => $this->csrf->campo(),

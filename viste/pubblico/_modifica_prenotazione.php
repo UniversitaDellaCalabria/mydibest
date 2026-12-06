@@ -1,5 +1,5 @@
-<?php if (!($d ?? null) instanceof \App\Http\DatiVista) { exit; } // Il modulo con cui chi gestisce la risorsa modifica una prenotazione: quando (giorno, ora, slot oppure inizio e fine per un mezzo), motivo, servizi, campioni, campi e una nota. Dati: pagina (il file che riceve il modulo), codice, periodo (0/1), valGiorno, valOra, valSlot, maxSlot, minutiSlot, valInizio, valFine, chiedeMotivo, valMotivo, chiedeDescrizione, valDescrizione, serviziHtml, campiHtml, valNota, errori, aperto, campoCsrf: vedi PartiSchedaPrenotazione ?>
-<section class="mb-4" id="modifica" aria-labelledby="pr-modifica">
+<?php if (!($d ?? null) instanceof \App\Http\DatiVista) { exit; } // Il modulo con cui chi gestisce la risorsa modifica una prenotazione (il primo pulsante di «Cosa puoi fare», _decisione_prenotazione: chiuso, aperto solo dopo un errore): quando (giorno, ora, slot oppure inizio e fine per un mezzo), motivo, servizi, campioni, campi e una nota. Dati: pagina (il file che riceve il modulo), codice, periodo (0/1), valGiorno, valOra, valSlot, maxSlot, minutiSlot, valInizio, valFine, chiedeMotivo, valMotivo, chiedeDescrizione, valDescrizione, serviziHtml, campiHtml, valNota, errori, aperto, campoCsrf: vedi PartiSchedaPrenotazione ?>
+<div class="mb-3" id="modifica">
     <details class="card border-0 shadow-sm"<?php echo (int) $d->aperto === 1 ? ' open' : ''; ?>>
         <summary class="card-body fw-bold" id="pr-modifica"><i class="fa fa-pen-to-square me-1" aria-hidden="true"></i>Modifica la prenotazione <span class="fw-normal text-secondary small">· chi l'ha fatta riceve un'email con il prima e il dopo</span></summary>
         <form method="POST" action="<?php echo $d->pagina; ?>?c=<?php echo $d->codice; ?>#modifica" class="card-body border-top ui-modulo" id="pr-modulo-modifica">
@@ -65,4 +65,4 @@
             <button type="submit" class="btn btn-primary fw-bold"><i class="fa fa-floppy-disk me-1" aria-hidden="true"></i>Salva le modifiche</button>
         </form>
     </details>
-</section>
+</div>

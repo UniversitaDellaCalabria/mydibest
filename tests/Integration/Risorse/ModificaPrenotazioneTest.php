@@ -336,7 +336,7 @@ final class ModificaPrenotazioneTest extends MezzoPaginaBase
         // chi ha prenotato scrive ai gestori (con un file)
         $r = $this->paginaScheda(4, $c, 'POST', ['azione' => 'messaggio', 'testo' => 'Posso portare i campioni giovedì?'], ['allegato' => $this->file('elenco.pdf')]);
         self::assertSame(303, $r->codice());
-        self::assertSame('prenotazione_risorsa.php?c=RS-MSG#cronologia', $r->intestazione('Location'));
+        self::assertSame('prenotazione_risorsa.php?c=RS-MSG#messaggi', $r->intestazione('Location'));
         $riga = $this->db->riga("SELECT * FROM prenotazioni_risorse_messaggi WHERE ruolo = 'prenotante'");
         self::assertSame(['Ugo Estraneo', 'Posso portare i campioni giovedì?', 'elenco.pdf'], [$riga['autore'], $riga['testo'], $riga['allegato_nome']]);
         self::assertStringStartsWith('uploads/richieste_risorse/', (string) $riga['allegato_file']);

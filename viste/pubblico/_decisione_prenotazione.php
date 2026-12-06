@@ -1,7 +1,9 @@
-<?php if (!($d ?? null) instanceof \App\Http\DatiVista) { exit; } // I pulsanti della scheda di una prenotazione: Approva, Rifiuta (motivo obbligatorio) e Annulla, solo quelli permessi a chi guarda. Un modulo per azione. Dati: pagina (il file che riceve il modulo), codice, azioni (azione, testo, motivo: 0 niente / 1 obbligatorio / 2 facoltativo, pericolo, valMotivo, serie: quante altre prenotazioni della serie sono ancora aperte (0 = niente casella), valSerie), campoCsrf: vedi ServizioSchedaPrenotazione e PaginaPrenotazioneRisorsa ?>
-<?php $azioni = $d->elenco('azioni'); if ($azioni): ?>
+<?php if (!($d ?? null) instanceof \App\Http\DatiVista) { exit; } // «Cosa puoi fare» nella scheda di una prenotazione (R13: dopo i dati, prima dei messaggi): per primo «Modifica» (il modulo di modifica, chiuso; vuoto se chi guarda non può modificare), poi Approva, Rifiuta (motivo obbligatorio) e Annulla, solo quelli permessi a chi guarda. Un modulo per azione; senza niente da fare la sezione non c'è. Dati: modificaHtml (_modifica_prenotazione, già pronto), pagina (il file che riceve il modulo), codice, azioni (azione, testo, motivo: 0 niente / 1 obbligatorio / 2 facoltativo, pericolo, valMotivo, serie: quante altre prenotazioni della serie sono ancora aperte (0 = niente casella), valSerie), campoCsrf: vedi ServizioSchedaPrenotazione e PaginaPrenotazioneRisorsa ?>
+<?php $azioni = $d->elenco('azioni'); if ($azioni || $d->modificaHtml !== ''): ?>
 <section class="mb-4" id="azioni" aria-labelledby="titolo-azioni">
     <h2 class="ui-sezione mb-2" id="titolo-azioni">Cosa puoi fare</h2>
+    <?php echo $d->grezzo('modificaHtml'); ?>
+    <?php if ($azioni): ?>
     <div class="row g-3">
     <?php foreach ($azioni as $a): ?>
         <div class="col-md-6">
@@ -32,5 +34,6 @@
         </div>
     <?php endforeach; ?>
     </div>
+    <?php endif; ?>
 </section>
 <?php endif; ?>

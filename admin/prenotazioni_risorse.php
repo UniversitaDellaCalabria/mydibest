@@ -1,6 +1,7 @@
 <?php
 // admin/prenotazioni_risorse.php - Calendari e risorse: agenda e prenotazioni dell'area (è anche la dashboard
-// delle aree di tipo "calendario"). Elenco con filtri ed esportazione; ogni riga ha «Apri» (la scheda della prenotazione, dove si approva, si rifiuta e si annulla, con email a chi ha prenotato).
+// delle aree di tipo "calendario"). Elenco con filtri ed esportazione; ogni riga ha «Apri» (la scheda della prenotazione, dove si approva, si rifiuta e si annulla, con email a chi ha prenotato)
+// e «Messaggi» (la stessa scheda, già sulla casella dei messaggi, con il numero dei messaggi scritti).
 // Se l'area ha un laboratorio a campioni (risorsa «su richiesta») c'è anche la scheda «Richieste ai laboratori»: elenco con filtri ed esportazione in Excel, PDF e CSV
 // (App\Risorse\ElencoRichieste; la scheda di ogni richiesta è richiesta_risorsa.php).
 if (isset($_GET['csv'])) ob_start(); // il CSV scarta la pagina prodotta dall'intestazione
@@ -29,6 +30,8 @@ $righe = $repo_ris->elenco($pid, $filtri);
 // Quantità dei contatori e risposte ai campi personalizzati di ogni prenotazione
 $usi_pren = \App\Core\App::per($conn)->get(\App\Risorse\ServizioContatoriRisorse::class)->usiDi(array_map('intval', array_column($righe, 'id')));
 $serv_pren = \App\Core\App::per($conn)->get(\App\Risorse\ServizioServiziRisorsa::class)->dellePrenotazioni(array_map('intval', array_column($righe, 'id')));
+// Quanti messaggi ha ogni prenotazione (R13: il numero sul pulsante «Messaggi» della riga), una query per tutto l'elenco
+$msg_pren = \App\Core\App::per($conn)->get(\App\Risorse\MessaggiPrenotazioneRepository::class)->quantiPer(array_map('intval', array_column($righe, 'id')));
 $dettagli_pren = function (array $p) use ($usi_pren, $serv_pren): array {
     $out = [];
     // Servizi e analisi scelti («Nome ×quantità; …») e numero di campioni (R8): nell'elenco e, come colonne, nell'esportazione
@@ -249,7 +252,8 @@ endif; ?>
                     <td><?php echo $h(trim($p['cognome'] . ' ' . $p['nome'])); ?><div><a href="mailto:<?php echo $h($p['email']); ?>" class="text-decoration-none"><?php echo $h($p['email']); ?></a></div></td>
                     <td class="ui-maxw-260"><?php echo $h($p['motivo']); ?><?php foreach ($dettagli_pren($p) as [$k_d, $v_d]): ?><div class="small"><span class="text-secondary"><?php echo $h($k_d); ?>:</span> <strong><?php echo $h($v_d); ?></strong></div><?php endforeach; ?><?php if ($p['nota_gestore'] !== ''): ?><div class="text-secondary fst-italic">Nota: <?php echo $h($p['nota_gestore']); ?></div><?php endif; ?></td>
                     <td><span class="badge bg-<?php echo $c_st; ?><?php echo $c_st === 'warning' ? ' text-dark' : ''; ?>"><?php echo $n_st; ?></span></td>
-                    <td class="text-end"><a class="btn btn-sm btn-outline-primary" href="../prenotazione_risorsa.php?c=<?php echo urlencode((string)$p['codice']); ?>"><i class="fa fa-folder-open me-1" aria-hidden="true"></i>Apri</a></td>
+                    <td class="text-end text-nowrap"><a class="btn btn-sm btn-outline-primary" href="../prenotazione_risorsa.php?c=<?php echo urlencode((string)$p['codice']); ?>"><i class="fa fa-folder-open me-1" aria-hidden="true"></i>Apri</a>
+                        <?php $n_msg = (int)($msg_pren[(int)$p['id']] ?? 0); ?><a class="btn btn-sm btn-outline-secondary" href="../prenotazione_risorsa.php?c=<?php echo urlencode((string)$p['codice']); ?>#messaggi"><i class="fa fa-comments me-md-1" aria-hidden="true"></i><span class="d-none d-md-inline">Messaggi</span><span class="visually-hidden d-md-none">Messaggi</span><?php if ($n_msg > 0): ?> <span class="badge text-bg-primary"><?php echo $n_msg; ?></span><?php endif; ?></a></td>
                 </tr>
             <?php endforeach; ?>
             </tbody>

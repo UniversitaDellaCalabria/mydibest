@@ -1,6 +1,7 @@
 <?php
 // risorse_responsabile.php - Le mie risorse (Area personale): per chi è responsabile di aule, laboratori, auto… scelto dall'admin dall'anagrafe di Ateneo.
-// Le prenotazioni future di ognuna delle sue risorse, con «Apri»: la scheda della prenotazione (prenotazione_risorsa.php?c=) è dove si approva, si rifiuta e si annulla (R9).
+// Le prenotazioni future di ognuna delle sue risorse, con «Apri»: la scheda della prenotazione (prenotazione_risorsa.php?c=) è dove si approva, si rifiuta e si annulla (R9);
+// «Messaggi» apre la stessa scheda sulla casella dei messaggi, con il numero di quelli scritti (R13).
 // Logica in src/Risorse/ServizioResponsabiliRisorse.php e ServizioSchedaPrenotazione.php.
 require_once __DIR__ . '/middleware.php';
 
@@ -18,6 +19,7 @@ $badge_richieste = function (int $rid) use ($ric_ris): string {
 $cont_r = \App\Core\App::per($conn)->get(\App\Risorse\ServizioContatoriRisorse::class);
 $servizi_r = \App\Core\App::per($conn)->get(\App\Risorse\ServizioServiziRisorsa::class);
 $diario_r = \App\Core\App::per($conn)->get(\App\Risorse\ServizioDiarioBordo::class);
+$msg_repo = \App\Core\App::per($conn)->get(\App\Risorse\MessaggiPrenotazioneRepository::class);
 $scad_r = [];
 foreach (\App\Core\App::per($conn)->get(\App\Risorse\ServizioScadenzeRisorsa::class)->daControllare(array_map(fn($x) => (int)$x['id'], $mie)) as $sc_x) $scad_r[(int)$sc_x['risorsa_id']][] = $sc_x;
 
@@ -39,7 +41,8 @@ $NOMI_STATO = ['confermata' => ['Confermata', 'success'], 'da_approvare' => ['Da
     <?php if (!$mie && !$altre): ?>
         <div class="alert alert-light border">Non gestisci nessuna risorsa. Se pensi di doverlo fare, scrivi all'amministratore del portale.</div>
     <?php endif; ?>
-    <?php foreach ($mie as $r): $rid = (int)$r['id']; $pren = $svc->prenotazioni($user_info, $rid); $puo = (int)$r['puo_approvare'] === 1; ?>
+    <?php foreach ($mie as $r): $rid = (int)$r['id']; $pren = $svc->prenotazioni($user_info, $rid); $puo = (int)$r['puo_approvare'] === 1;
+        $msg_pren = $msg_repo->quantiPer(array_map('intval', array_column($pren, 'id')));   // R13: il numero sul pulsante «Messaggi», una query per risorsa ?>
         <div class="card border-0 shadow-sm mb-4" id="ris<?php echo $rid; ?>"><div class="card-body">
             <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
                 <h2 class="h5 fw-bold mb-0"><?php echo $h($r['nome']); ?></h2>
@@ -66,7 +69,8 @@ $NOMI_STATO = ['confermata' => ['Confermata', 'success'], 'da_approvare' => ['Da
                             <?php $usi_p = $cont_r->usi((int)$p['id']); if ($usi_p): ?><div><span class="text-secondary">Quantità:</span> <strong><?php echo $h(\App\Risorse\ServizioContatoriRisorse::testoUsi($usi_p)); ?></strong></div><?php endif; ?>
                             <?php foreach (\App\Risorse\ServizioCampiRisorsa::coppie($p['risposte_json'] ?? null) as [$k_d, $v_d]): ?><div><span class="text-secondary"><?php echo $h($k_d); ?>:</span> <?php echo $h($v_d); ?></div><?php endforeach; ?></td>
                         <td><span class="badge text-bg-<?php echo $st[1]; ?>"><?php echo $h($st[0]); ?></span></td>
-                        <td class="text-end"><a class="btn btn-sm <?php echo $p['stato'] === 'da_approvare' && $puo ? 'btn-success fw-bold' : 'btn-outline-primary'; ?>" href="prenotazione_risorsa.php?c=<?php echo urlencode((string)$p['codice']); ?>"><i class="fa fa-folder-open me-1" aria-hidden="true"></i>Apri</a></td>
+                        <td class="text-end text-nowrap"><a class="btn btn-sm <?php echo $p['stato'] === 'da_approvare' && $puo ? 'btn-success fw-bold' : 'btn-outline-primary'; ?>" href="prenotazione_risorsa.php?c=<?php echo urlencode((string)$p['codice']); ?>"><i class="fa fa-folder-open me-1" aria-hidden="true"></i>Apri</a>
+                            <?php $n_msg = (int)($msg_pren[(int)$p['id']] ?? 0); ?><a class="btn btn-sm btn-outline-secondary" href="prenotazione_risorsa.php?c=<?php echo urlencode((string)$p['codice']); ?>#messaggi"><i class="fa fa-comments me-md-1" aria-hidden="true"></i><span class="d-none d-md-inline">Messaggi</span><span class="visually-hidden d-md-none">Messaggi</span><?php if ($n_msg > 0): ?> <span class="badge text-bg-primary"><?php echo $n_msg; ?></span><?php endif; ?></a></td>
                     </tr>
                 <?php endforeach; ?>
                 </tbody></table></div>
