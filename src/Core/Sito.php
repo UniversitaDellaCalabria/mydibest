@@ -73,6 +73,8 @@ final class Sito
     /**
      * Radice fuori dalla document root (cartella collegata, copia locale): ricava la cartella dal percorso
      * della pagina in corso. Es. SCRIPT_NAME /mydibest/admin/eventi.php e file <radice>/admin/eventi.php → /mydibest.
+     * Le pagine in pagine/ si aprono da ingresso.php con l'indirizzo di sempre: SCRIPT_NAME <cartella>/agenda.php e file
+     * <radice>/pagine/agenda.php, quindi il pezzo «/pagine» si toglie dal percorso del file prima del confronto.
      */
     private function cartellaDaScript(string $radice): ?string
     {
@@ -87,6 +89,9 @@ final class Sito
             return null;
         }
         $coda = substr($file, strlen($radice)); // es. /admin/eventi.php
+        if (str_starts_with($coda, '/pagine/')) {
+            $coda = substr($coda, strlen('/pagine')); // /pagine/agenda.php → /agenda.php (indirizzo pubblico, vedi ingresso.php)
+        }
         if (strlen($nome) < strlen($coda) || substr($nome, -strlen($coda)) !== $coda) {
             return null;
         }

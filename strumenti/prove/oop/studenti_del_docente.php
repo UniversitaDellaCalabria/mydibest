@@ -39,4 +39,4 @@ $q("DELETE FROM pratiche WHERE id IN (989901, 989902, 989903)");
 $q("DELETE FROM didattica_moduli WHERE id = 989900");
 
 $ms_riq = \App\Portale\Area\CatalogoRiquadri::sistema()['miei_studenti'] ?? null;
-prova($ms_riq !== null && $ms_riq['profili'] === [\App\Portale\Area\Profili::DOCENTE, \App\Portale\Area\Profili::AMMINISTRATORE] && is_file(__DIR__ . '/../../../inc/area/miei_studenti.php') && is_file(__DIR__ . '/../../../miei_studenti.php'), "riquadro miei_studenti: nel catalogo per Docente e Amministratore, con tessera e pagina");
+prova($ms_riq !== null && $ms_riq['profili'] === [\App\Portale\Area\Profili::DOCENTE, \App\Portale\Area\Profili::AMMINISTRATORE] && is_file(__DIR__ . '/../../../inc/area/miei_studenti.php') && is_file(__DIR__ . '/../../../pagine/miei_studenti.php'), "riquadro miei_studenti: nel catalogo per Docente e Amministratore, con tessera e pagina");

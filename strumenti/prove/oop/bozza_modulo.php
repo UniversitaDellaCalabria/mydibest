@@ -30,6 +30,6 @@ require_once dirname(__DIR__, 3) . '/inc/ui.php';
 $js_bm = ui_bozza_automatica('formX', 'tesi', $tok_bm, ['campi' => ['denominazione' => 'Bio </script> Srl'], 'quando' => '2026-11-01 10:30:00']);
 prova(str_contains($js_bm, 'salva_bozza.php') && str_contains($js_bm, '30000') && str_contains($js_bm, '01/11/2026') && !str_contains($js_bm, 'Bio </script>'), "ui: ripropone la bozza con l'ora e non si lascia rompere da testo con </script>");
 $rad_bm = dirname(__DIR__, 3);
-$ep_bm = file_get_contents($rad_bm . '/salva_bozza.php');
+$ep_bm = file_get_contents($rad_bm . '/pagine/salva_bozza.php');
 prova(str_contains($ep_bm, 'Csrf') && str_contains($ep_bm, 'convenzioni_tesi') && str_contains($ep_bm, 'convenzioni_compilate') && str_contains($ep_bm, "'POST'"), "salva_bozza.php: solo POST con codice di sicurezza e link personale esistente");
-prova(str_contains(file_get_contents($rad_bm . '/convenzione_tesi.php'), 'ui_bozza_automatica') && str_contains(file_get_contents($rad_bm . '/convenzione_online.php'), 'ui_bozza_automatica') && str_contains(file_get_contents($rad_bm . '/convenzione_online.php'), '->elimina($bz_cc)'), "le due convenzioni usano la bozza e la cancellano al salvataggio");
+prova(str_contains(file_get_contents($rad_bm . '/pagine/convenzione_tesi.php'), 'ui_bozza_automatica') && str_contains(file_get_contents($rad_bm . '/pagine/convenzione_online.php'), 'ui_bozza_automatica') && str_contains(file_get_contents($rad_bm . '/pagine/convenzione_online.php'), '->elimina($bz_cc)'), "le due convenzioni usano la bozza e la cancellano al salvataggio");

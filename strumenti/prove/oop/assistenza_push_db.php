@@ -201,5 +201,5 @@ prova($push_av->iscrittoPersona($brA['sott']['endpoint'], 989850), "disiscrizion
 $push_av->disiscrivi($brA['sott']['endpoint'], 989850);
 prova(!$push_av->iscrittoPersona($brA['sott']['endpoint'], 989850), "disiscrizione: la persona toglie il suo");
 $rad_av = dirname(__DIR__, 3);
-prova(str_contains(file_get_contents($rad_av . '/cron_background.php'), 'AvvisiPush') && str_contains(file_get_contents($rad_av . '/profilo.php'), 'push_persona_ajax.php') && is_file($rad_av . '/push_persona_ajax.php'), "cron, profilo ed endpoint collegati");
+prova(str_contains(file_get_contents($rad_av . '/cron_background.php'), 'AvvisiPush') && str_contains(file_get_contents($rad_av . '/pagine/profilo.php'), 'push_persona_ajax.php') && is_file($rad_av . '/pagine/push_persona_ajax.php'), "cron, profilo ed endpoint collegati");
 foreach (["DELETE FROM push_sottoscrizioni", "DELETE FROM prenotazioni WHERE id = 989851", "DELETE FROM turni WHERE id = 989850", "DELETE FROM eventi WHERE id = 989850", "DELETE FROM utenti WHERE id IN (989850, 989852)"] as $sql) $q($sql);

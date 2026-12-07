@@ -35,7 +35,7 @@ $q("UPDATE convenzioni_compilate SET stato_iter = 'rifiutata', nota_ufficio = 'f
 $gr = array_values(array_filter($daFare->gruppi(['email' => 'rosa988@example.org']), fn($g) => $g['chiave'] === 'convenzioni_fsl'));
 prova(count($gr) === 1 && str_contains($gr[0]['righe'][0]['dettaglio'], 'rifiutata') && str_contains($gr[0]['righe'][0]['dettaglio'], 'firma mancante'), "da fare: convenzione rifiutata, torna con il motivo");
 
-$pagina = (string) file_get_contents(__DIR__ . '/../../../area_personale.php');
+$pagina = (string) file_get_contents(__DIR__ . '/../../../pagine/area_personale.php');
 prova(str_contains($pagina, "\$vedi_come !== null") && str_contains($pagina, "=== 'lavoro') continue;"), "area personale: guardando «come» un profilo non compare «Il mio lavoro» dell'amministratore");
 
 foreach (["DELETE FROM convenzioni_compilate WHERE id IN (98830, 98831)", "DELETE FROM prenotazioni WHERE id IN (98833, 98834)", "DELETE FROM turni WHERE id = 98832", "DELETE FROM progetti_dettagli WHERE evento_id = 98831", "DELETE FROM eventi WHERE id = 98831", "DELETE FROM pagine_eventi WHERE id = 98830"] as $sql) $q($sql);

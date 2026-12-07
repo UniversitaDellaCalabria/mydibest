@@ -57,10 +57,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['crea_area'])) {
     if ($v['titolo'] === '') $errori[] = "Indica il nome dell'area.";
     if ($v['slug'] === '') $errori[] = "Indica l'indirizzo (slug) dell'area: solo lettere, numeri e trattino basso.";
     // Le aree non sono file: .htaccess manda <slug>.php e <slug>_archivio.php ad area.php.
-    // Uno slug uguale a un file o a una cartella del sito renderebbe l'area irraggiungibile.
+    // Uno slug uguale a un file o a una cartella del sito renderebbe l'area irraggiungibile: le pagine stanno nella radice o in pagine/
+    // (servite da ingresso.php prima di area.php).
     $radice_sito = dirname(__DIR__);
-    if ($v['slug'] !== '' && (str_ends_with($v['slug'], '_archivio') || file_exists("$radice_sito/{$v['slug']}.php")
-        || file_exists("$radice_sito/{$v['slug']}_archivio.php") || is_dir("$radice_sito/{$v['slug']}"))) {
+    $file_occupato = static fn (string $nome): bool => file_exists("$radice_sito/$nome") || file_exists("$radice_sito/pagine/$nome");
+    if ($v['slug'] !== '' && (str_ends_with($v['slug'], '_archivio') || $file_occupato("{$v['slug']}.php")
+        || $file_occupato("{$v['slug']}_archivio.php") || is_dir("$radice_sito/{$v['slug']}"))) {
         $errori[] = "L'indirizzo \"{$v['slug']}\" non è utilizzabile: coincide con un file o una cartella del sito.";
     }
     if ($v['slug'] !== '' && $repo_aree->esisteSlug($v['slug'])) $errori[] = "Esiste già un'area con l'indirizzo \"{$v['slug']}\".";

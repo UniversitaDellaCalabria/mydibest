@@ -12,8 +12,8 @@ prova(strpos($src, "isset(\$_GET['scheda'])") > strpos($src, '$corpo_utente = fu
 prova(!str_contains($src, 'salva_abilitazioni') && !str_contains($src, 'abilita_da_anagrafe') && !str_contains($src, 'toggle_notifiche') && str_contains($src, 'gestori.php?p_id='), "utenti: le abilitazioni si danno in «Chi gestisce cosa», non più qui");
 
 // Chi non ha l'email: invito in area personale e filtro nel pannello
-$src_ap = (string) file_get_contents(__DIR__ . '/../../../area_personale.php');
-$src_pr = (string) file_get_contents(__DIR__ . '/../../../profilo.php');
+$src_ap = (string) file_get_contents(__DIR__ . '/../../../pagine/area_personale.php');
+$src_pr = (string) file_get_contents(__DIR__ . '/../../../pagine/profilo.php');
 prova(str_contains($src_ap, "trim((string)(\$user_info['email'] ?? '')) === ''") && str_contains($src_ap, 'profilo.php#email') && str_contains($src_ap, 'Aggiungi la tua email'), "email mancante: l'area personale invita ad aggiungerla");
 prova(str_contains($src_ap, '$vedi_come === null && trim'), "email mancante: l'invito non compare nell'anteprima «Vedi come» dell'amministratore");
 prova(str_contains($src_pr, 'id="email"'), "email mancante: il link porta alla scheda dell'email nel profilo");

@@ -21,6 +21,13 @@ git ls-files \
   | grep -v -E '(^|/)(desktop\.ini|\.gitkeep|\.gitattributes|\.gitignore|\.php-cs-fixer\.dist\.php)$' \
   | grep -v -E '^(README\.md|CLAUDE\.md|MIGRATION_PLAN\.md|LICENSE|composer\.json|composer\.lock|phpunit\.xml\.dist|phpstan\.neon\.dist|\.env\.example|\.htaccess|install\.php)$' \
   | grep -v -E '\.tgz$' > "$ELENCO"
+# Riordino della radice (documentazione/piano_riordino_radice.md): l'elenco dei file che non stanno più nella radice entra nel pacchetto,
+# perché aggiorna-codice (crea_ambiente_prova.sh) e il comando delle istruzioni per la produzione li cancellano dal server (il .tgz aggiunge
+# ma non toglie). Con lui il .htaccess di strumenti/ («Require all denied»), così sul server la cartella resta chiusa al web.
+for f in strumenti/riordino/file_tolti.txt strumenti/.htaccess; do
+    if git ls-files --error-unmatch -- "$f" >/dev/null 2>&1; then echo "$f" >> "$ELENCO"
+    else echo "ATTENZIONE: $f non è nel repository (non committato?): non entra nel pacchetto."; fi
+done
 N=$(wc -l < "$ELENCO")
 
 # I due file qui sotto nascono in una cartella temporanea ed entrano solo nel pacchetto, dentro inc/ (cartella chiusa al web):

@@ -1,6 +1,7 @@
 <?php
 // router.php - Ambiente locale di prova: server integrato di PHP al posto di Apache.
-// Fa ciò che fa .htaccess (file riservati bloccati, admin senza .php, /slug.php → area.php) e serve
+// Fa ciò che fa .htaccess (file riservati bloccati, admin senza .php, sitemap.xml/robots.txt, pagine/ → ingresso.php,
+// /slug.php → area.php) e serve
 // il portale su http://127.0.0.1:8080/mydibest/ come sul server. Avvio: bash strumenti/locale/avvia.sh
 // Pagine di servizio: /__accesso (accesso di prova), /__email (email intercettate), /__cron (cron a mano).
 // Non viene mai usato sul server: strumenti/ è bloccata dal suo .htaccess e Apache non passa di qui.
@@ -28,6 +29,7 @@ $__r_rel = ltrim(substr($__r_uri, strlen('/mydibest/')), '/');
 // Come .htaccess: file e cartelle riservati
 if (preg_match('#(^|/)\.#', $__r_rel)
     || preg_match('#^(cache|backups|database|strumenti|vendor|modelli_documenti|inc|src|tests)(/|$)#i', $__r_rel)
+    || preg_match('#^pagine(/|$)#i', $__r_rel)    // come la regola 2 del .htaccess: le pagine si aprono solo da ingresso.php
     || preg_match('#^((config|functions|middleware)\.php|composer\.(json|lock)|phpunit\.xml(\.dist)?)$#i', $__r_rel)
     || preg_match('#\.(save|bak|old|orig|swp|sql|log)(\.\d+)?$#i', $__r_rel)
     || preg_match('#^uploads/(convenzioni/|convenzioni_tesi/|convenzioni_compilate/|incarichi/|pratiche/|protocollo_file/|verbali/|autorizzazioni/|.*\.(php\d?|phtml|pl|py|cgi|sh|exe)$)#i', $__r_rel)) {
@@ -37,6 +39,9 @@ if (preg_match('#(^|/)\.#', $__r_rel)
 if ($__r_rel === 'saml_login.php') {
     header('Location: /__accesso?vai=' . urlencode('/mydibest/' . ltrim((string)($_GET['redirect'] ?? ''), '/'))); exit;
 }
+// Come il .htaccess: mappa del sito e indicazioni per i motori di ricerca, generate dal portale (riscrittura interna)
+if ($__r_rel === 'sitemap.xml') { $__r_rel = 'sitemap.php'; }
+elseif ($__r_rel === 'robots.txt') { $__r_rel = 'robots.php'; }
 
 $__r_file = $__r_radice . '/' . $__r_rel;
 if ($__r_rel === '' || is_dir($__r_file)) {
@@ -45,7 +50,11 @@ if ($__r_rel === '' || is_dir($__r_file)) {
     $__r_rel = ltrim(rtrim($__r_rel, '/') . '/index.php', '/');
 }
 if (!is_file($__r_file)) {
-    if (is_file($__r_file . '.php')) { $__r_file .= '.php'; $__r_rel .= '.php'; }
+    if (preg_match('#^([a-zA-Z0-9_-]+?)(\.php)?$#', $__r_rel, $__r_m) && is_file($__r_radice . '/pagine/' . $__r_m[1] . '.php')) {
+        // Come la regola 2 del .htaccess: /agenda.php o /agenda, se la pagina sta in pagine/ → ingresso.php (prima del nucleo e delle aree)
+        $__r_file = $__r_radice . '/ingresso.php'; $__r_rel = 'ingresso.php';
+    }
+    elseif (is_file($__r_file . '.php')) { $__r_file .= '.php'; $__r_rel .= '.php'; }
     elseif (is_file($__r_radice . '/nucleo.php')
         && preg_match('#^(?!(?:admin|assets|uploads|cache|vendor|src|inc|tests|strumenti|database|backups|modelli_documenti)/)[a-zA-Z0-9_-]+/[a-zA-Z0-9_/.-]+$#', $__r_rel)) {
         // Come la regola 3b del .htaccess: un indirizzo con una «/» che non è un file → il Nucleo (se nucleo.php c'è: cancellandolo si torna a prima)

@@ -238,10 +238,10 @@ Le pagine servite da `App\Http\Nucleo` (tabella `App\Portale\Instradamento\Rotte
 
 | Rotta | Indirizzi | Pagina (classe) | File di oggi | Chi la apre |
 |---|---|---|---|---|
-| `contatti` | `contatti`, `contatti.php` | `App\Portale\Pagine\PaginaContatti` | `contatti.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
-| `approva_pubblicazioni` | `approva_pubblicazioni`, `approva_pubblicazioni.php` | `App\Portale\Pagine\PaginaApprovaPubblicazioni` | `approva_pubblicazioni.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
-| `sos` | `sos`, `sos.php` | `App\Portale\Pagine\PaginaSos` | `sos.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
-| `sos_interventi` | `sos_interventi`, `sos_interventi.php` | `App\Portale\Pagine\PaginaSosInterventi` | `sos_interventi.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
+| `contatti` | `contatti`, `pagine/contatti.php`, `pagine/contatti` | `App\Portale\Pagine\PaginaContatti` | `pagine/contatti.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
+| `approva_pubblicazioni` | `approva_pubblicazioni`, `pagine/approva_pubblicazioni.php`, `pagine/approva_pubblicazioni` | `App\Portale\Pagine\PaginaApprovaPubblicazioni` | `pagine/approva_pubblicazioni.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
+| `sos` | `sos`, `pagine/sos.php`, `pagine/sos` | `App\Portale\Pagine\PaginaSos` | `pagine/sos.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
+| `sos_interventi` | `sos_interventi`, `pagine/sos_interventi.php`, `pagine/sos_interventi` | `App\Portale\Pagine\PaginaSosInterventi` | `pagine/sos_interventi.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
 | `admin/contatti` | `admin/contatti`, `admin/contatti.php` | `App\Portale\Pagine\PaginaContattiPannello` | `admin/contatti.php` | contatti del sito |
 | `admin/fsl` | `admin/fsl`, `admin/fsl.php` | `App\Portale\Pagine\PaginaNumeriFsl` | `admin/fsl.php` | convenzioni FSL |
 | `admin/fsl_scuole` | `admin/fsl_scuole`, `admin/fsl_scuole.php` | `App\Portale\Pagine\PaginaScuoleFsl` | `admin/fsl_scuole.php` | convenzioni FSL |
@@ -249,17 +249,17 @@ Le pagine servite da `App\Http\Nucleo` (tabella `App\Portale\Instradamento\Rotte
 | `admin/sos_cartello` | `admin/sos_cartello`, `admin/sos_cartello.php` | `App\Portale\Pagine\PaginaSosCartello` | `admin/sos_cartello.php` | SOS aule |
 | `admin/revisione_permessi` | `admin/revisione_permessi`, `admin/revisione_permessi.php` | `App\Portale\Pagine\PaginaRevisionePermessi` | `admin/revisione_permessi.php` | amministratori |
 | `admin/gestori` | `admin/gestori`, `admin/gestori.php` | `App\Portale\Pagine\PaginaGestori` | `admin/gestori.php` | amministratori |
-| `stampa_ricevuta` | `stampa_ricevuta`, `stampa_ricevuta.php` | `App\Portale\Pagine\PaginaStampaRicevuta` | `stampa_ricevuta.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
-| `allegato_prenotazione` | `allegato_prenotazione`, `allegato_prenotazione.php` | `App\Portale\Pagine\PaginaAllegatoPrenotazione` | `allegato_prenotazione.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
-| `i_miei_dati` | `i_miei_dati`, `i_miei_dati.php` | `App\Portale\Pagine\PaginaIMieiDati` | `i_miei_dati.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
-| `prenotazioni` | `prenotazioni`, `prenotazioni.php` | `App\Portale\Pagine\PaginaPrenotazioni` | `prenotazioni.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
-| `risorsa_gestisci` | `risorsa_gestisci`, `risorsa_gestisci.php` | `App\Portale\Pagine\PaginaGestisciRisorsa` | `risorsa_gestisci.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
-| `richiesta_risorsa` | `richiesta_risorsa`, `richiesta_risorsa.php` | `App\Portale\Pagine\PaginaRichiestaRisorsa` | `richiesta_risorsa.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
-| `prenotazione_risorsa` | `prenotazione_risorsa`, `prenotazione_risorsa.php` | `App\Portale\Pagine\PaginaPrenotazioneRisorsa` | `prenotazione_risorsa.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
-| `prenotazione_mezzo` | `prenotazione_mezzo`, `prenotazione_mezzo.php` | `App\Portale\Pagine\PaginaMezzo` | `prenotazione_mezzo.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
-| `diario_bordo` | `diario_bordo`, `diario_bordo.php` | `App\Portale\Pagine\PaginaDiarioBordo` | `diario_bordo.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
-| `richiesta_allegato` | `richiesta_allegato`, `richiesta_allegato.php` | `App\Portale\Pagine\PaginaAllegatoRichiestaRisorsa` | `richiesta_allegato.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
-| `prenotazione_risorsa_allegato` | `prenotazione_risorsa_allegato`, `prenotazione_risorsa_allegato.php` | `App\Portale\Pagine\PaginaAllegatoPrenotazioneRisorsa` | `prenotazione_risorsa_allegato.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
+| `stampa_ricevuta` | `stampa_ricevuta`, `pagine/stampa_ricevuta.php`, `pagine/stampa_ricevuta` | `App\Portale\Pagine\PaginaStampaRicevuta` | `pagine/stampa_ricevuta.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
+| `allegato_prenotazione` | `allegato_prenotazione`, `pagine/allegato_prenotazione.php`, `pagine/allegato_prenotazione` | `App\Portale\Pagine\PaginaAllegatoPrenotazione` | `pagine/allegato_prenotazione.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
+| `i_miei_dati` | `i_miei_dati`, `pagine/i_miei_dati.php`, `pagine/i_miei_dati` | `App\Portale\Pagine\PaginaIMieiDati` | `pagine/i_miei_dati.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
+| `prenotazioni` | `prenotazioni`, `pagine/prenotazioni.php`, `pagine/prenotazioni` | `App\Portale\Pagine\PaginaPrenotazioni` | `pagine/prenotazioni.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
+| `risorsa_gestisci` | `risorsa_gestisci`, `pagine/risorsa_gestisci.php`, `pagine/risorsa_gestisci` | `App\Portale\Pagine\PaginaGestisciRisorsa` | `pagine/risorsa_gestisci.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
+| `richiesta_risorsa` | `richiesta_risorsa`, `pagine/richiesta_risorsa.php`, `pagine/richiesta_risorsa` | `App\Portale\Pagine\PaginaRichiestaRisorsa` | `pagine/richiesta_risorsa.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
+| `prenotazione_risorsa` | `prenotazione_risorsa`, `pagine/prenotazione_risorsa.php`, `pagine/prenotazione_risorsa` | `App\Portale\Pagine\PaginaPrenotazioneRisorsa` | `pagine/prenotazione_risorsa.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
+| `prenotazione_mezzo` | `prenotazione_mezzo`, `pagine/prenotazione_mezzo.php`, `pagine/prenotazione_mezzo` | `App\Portale\Pagine\PaginaMezzo` | `pagine/prenotazione_mezzo.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
+| `diario_bordo` | `diario_bordo`, `pagine/diario_bordo.php`, `pagine/diario_bordo` | `App\Portale\Pagine\PaginaDiarioBordo` | `pagine/diario_bordo.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
+| `richiesta_allegato` | `richiesta_allegato`, `pagine/richiesta_allegato.php`, `pagine/richiesta_allegato` | `App\Portale\Pagine\PaginaAllegatoRichiestaRisorsa` | `pagine/richiesta_allegato.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
+| `prenotazione_risorsa_allegato` | `prenotazione_risorsa_allegato`, `pagine/prenotazione_risorsa_allegato.php`, `pagine/prenotazione_risorsa_allegato` | `App\Portale\Pagine\PaginaAllegatoPrenotazioneRisorsa` | `pagine/prenotazione_risorsa_allegato.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
 
 ## 5. SOS aule: chi entra dove
 

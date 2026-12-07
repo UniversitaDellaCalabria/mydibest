@@ -47,8 +47,10 @@ $__di_oggi = [
     ['/mydibest/openlab', ''], ['/mydibest/openlab.php', ''], ['/mydibest/slug-che-non-esiste', ''], ['/mydibest/privacy.php', ''], ['/mydibest/admin/non_esiste.php', $jar],
     ['/mydibest/assets/manca.png', ''],
 ];
-// Gli indirizzi nuovi: due o tre pezzi, nessun file (prima un 404 del server)
-$__nuovi = ['/mydibest/pagine/nuova', '/mydibest/pagine/nuova/sotto'];
+// Gli indirizzi nuovi: due o tre pezzi, nessun file (prima un 404 del server). Non cominciano con «pagine/»: dopo il riordino della radice
+// pagine/… è chiusa (403) con e senza nucleo.php, come in strumenti/prove/apache_nucleo.sh
+$__nuovi = ['/mydibest/sezione/nuova', '/mydibest/sezione/nuova/sotto'];
+prova($http('/mydibest/pagine/nuova')['codice'] === 403, "/mydibest/pagine/nuova: la cartella pagine/ non si apre (403)");
 
 $__prima = $__istantanea($__di_oggi);
 $__nuovi_con = [];

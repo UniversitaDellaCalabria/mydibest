@@ -1,0 +1,74 @@
+# Commit del riordino della radice (piano: documentazione/piano_riordino_radice.md, passi R0-R6).
+# Le righe che iniziano con # non entrano nel messaggio. Dalla cartella del portale, in Git Bash:
+#
+# 1) Prima, il controllo di Drive (Regole comuni): per i file grandi riscritti da script Git deve leggere la versione di adesso.
+#      for f in .htaccess strumenti/crea_ambiente_prova.sh strumenti/riordino/elenco.txt strumenti/riordino/inventario.php pagine/area_personale.php; do
+#        a=$(git hash-object "$f"); b=$(python -c "import hashlib,sys; d=open(sys.argv[1],'rb').read(); print(hashlib.sha1(b'blob %d\0'%len(d)+d).hexdigest())" "$f")
+#        [ "$a" = "$b" ] && echo "ok $f" || echo "DIVERSO $f: aspetta qualche secondo e rifai"; done
+#
+# 2) I file NUOVI del riordino (non tracciati), uno per uno:
+#      git add ingresso.php pagine/.htaccess
+#      git add strumenti/riordino/confronta.php strumenti/riordino/elenco.txt strumenti/riordino/file_tolti.php strumenti/riordino/file_tolti.txt strumenti/riordino/inventario.php strumenti/riordino/sposta.php
+#      git add tests/Unit/Portale/Instradamento/RegolaIngressoTest.php strumenti/prove/oop/pagine_nuova_area_slug.php
+#      git add documentazione/comandi_sonnet_riordino.md documentazione/commit_riordino_radice.txt documentazione/istruzioni_aggiornamento_riordino.txt
+#
+# 3) Le 116 pagine spostate (il «git mv» è già nell'indice; questo aggiunge le modifiche fatte dopo, __DIR__ → dirname(__DIR__)):
+#      git add -- pagine/
+#
+# 4) I file già tracciati modificati dal riordino:
+#      git add .htaccess CLAUDE.md admin/nuova_area.php documentazione/nucleo.md documentazione/inventario_accessi.md src/Core/Sito.php src/Portale/Instradamento/Rotte.php src/Risorse/LibreBooking/ImportaLibreBooking.php
+#      git add strumenti/avanzamento_nucleo.php strumenti/crea_ambiente_prova.sh strumenti/crea_pacchetto.sh strumenti/locale/router.php strumenti/modello_istruzioni_aggiornamento.txt strumenti/prove/apache_nucleo.sh strumenti/prove/esegui.php
+#      git add strumenti/prove/oop/assistenza_didacticus.php strumenti/prove/oop/misure_sistema.php strumenti/prove/oop/prossima_cosa.php strumenti/prove/oop/pagine_nucleo.php
+#      git add strumenti/prove/oop/area_personale.php strumenti/prove/oop/assistenza_push_db.php strumenti/prove/oop/benvenuto_scuola.php strumenti/prove/oop/bozza_modulo.php strumenti/prove/oop/da_fare_convenzione_fsl.php strumenti/prove/oop/da_fare_tutorato.php strumenti/prove/oop/disponibilita.php
+#      git add strumenti/prove/oop/firme_scrivania.php strumenti/prove/oop/pagina_iniziale.php strumenti/prove/oop/pannello_utenti.php strumenti/prove/oop/programma_fsl_salvato.php strumenti/prove/oop/registro_tutorato_righe.php strumenti/prove/oop/studenti_del_docente.php strumenti/prove/oop/tirocini_motorie.php
+#      git add tests/Integration/Risorse/DiarioTratteTest.php tests/Integration/Risorse/MezzoRitiroRiconsegnaTest.php tests/Integration/Risorse/PaginaGestisciRisorsaTest.php tests/Integration/Risorse/PaginaRichiestaRisorsaTest.php tests/Integration/Risorse/SchedaPrenotazioneTest.php
+#      git add tests/Unit/Core/SitoTest.php tests/Unit/Http/VistaTest.php tests/Unit/Portale/Instradamento/RotteTest.php
+#
+# 5) Controllo PRIMA del commit:
+#      git status --short | grep -c '^R'                 → deve stampare 116 (le pagine «renamed»: R, non D + A)
+#      git status --short | grep '^.[MD]'                (non deve stampare niente: nessuna modifica rimasta fuori dall'indice)
+#      git status --short | grep '^??'                    → restano fuori solo i file che non c'entrano: documentazione/PASSAGGIO_GATEWAY.txt,
+#        RIPRENDI_DA_QUI.md, comandi_server_unico.txt, istruzioni_*.txt degli altri lavori, mappa/.htaccess, prova_titulus/, schermate_*/,
+#        schizzo_*.html, strumenti/locale/*.ps1
+#
+# 6) Il commit (un solo commit, nessuna attribuzione):
+#      git commit --cleanup=strip -F documentazione/commit_riordino_radice.txt
+#
+Riordino: le pagine della radice in pagine/, gli indirizzi restano gli stessi
+
+Le 116 pagine che stavano nella radice del portale passano nella cartella
+pagine/; nella radice restano 18 file (index, config, functions, testata e
+piè di pagina, middleware, master_template, nucleo, cron, install, area,
+calendario_area, accesso_richiesto, sitemap, robots, ingresso). Nessun
+indirizzo cambia: QR su badge e cartelli, link nelle email e nei PDF
+firmati continuano a rispondere come prima.
+
+- ingresso.php: /agenda.php o /agenda, se nella radice il file non c'è ma
+  c'è pagine/agenda.php, arrivano qui (regola 2 del .htaccess). La pagina
+  lavora dalla radice (chdir) e vede in SCRIPT_NAME e PHP_SELF il suo
+  indirizzo pubblico. Chiamato direttamente, anche con /ingresso.php/x,
+  risponde 404 senza aprire database e sessione.
+- .htaccess: pagine/ non si apre mai dal web (403, anche /Pagine/), con una
+  regola messa prima di tutte le altre, che vale anche se pagine/.htaccess
+  mancasse; gli slug delle aree continuano ad andare ad area.php.
+- Le pagine spostate usano dirname(__DIR__) per i file della radice; le
+  rotte del Nucleo puntano a pagine/<nome>.php; Sito::cartellaDaScript()
+  toglie «/pagine» dal percorso del file.
+- Un'area non può avere lo slug di una pagina in pagine/ (nuova area e
+  importazione da LibreBooking guardano sia la radice sia pagine/).
+- Router locale con le stesse regole, compresi sitemap.xml e robots.txt.
+- Pacchetto e aggiornamento: strumenti/riordino/file_tolti.txt entra nel
+  pacchetto; aggiorna-codice e il passo C2 delle istruzioni cancellano dalla
+  radice del server le copie vecchie (una copia rimasta vincerebbe sulla
+  pagina nuova). Un elenco con anche un solo nome non valido non cancella
+  niente; un file si toglie solo se la sua pagina c'è in pagine/.
+- Strumenti del riordino in strumenti/riordino/ (inventario, spostamento,
+  confronto prima/dopo di ogni indirizzo, da ospite e da collegato).
+- Prove: RegolaIngressoTest (regola del .htaccess e router locale),
+  SitoTest, RotteTest, prova dello slug di un'area uguale a una pagina; le
+  prove che leggono una pagina per percorso puntano a pagine/, quelle che
+  controllano che un link porti a una pagina guardano la radice e pagine/;
+  gli indirizzi nuovi del Nucleo nelle prove non cominciano con «pagine/».
+- CLAUDE.md e documentazione/nucleo.md: una pagina nuova ha il guscio in
+  pagine/; gli URL vecchi rispondono dalla radice o da pagine/.
+  documentazione/inventario_accessi.md rigenerato (i gusci in pagine/).

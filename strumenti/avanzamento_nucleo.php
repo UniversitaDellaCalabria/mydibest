@@ -17,7 +17,8 @@
 // DEFINIZIONE DEI CONTEGGI (una sola, per sempre): si conta il FILE che contiene la CHIAMATA, nel codice, con la parentesi aperta
 // (`nega_accesso(`, `csrf_verify(`). Non contano i commenti, le stringhe e la definizione della funzione (`function nega_accesso(`):
 // si leggono i token di PHP, non il testo. `$h = fn` è la variabile $h assegnata a una funzione freccia (anche `static fn`).
-// «Pagine» = i file .php della radice e di admin/ (primo livello), senza nucleo.php (che è il punto d'ingresso del nucleo, non una pagina).
+// «Pagine» = i file .php di pagine/ e di admin/ (primo livello). Dal riordino della radice (documentazione/piano_riordino_radice.md) le
+// pagine stanno in pagine/: nella radice restano i punti d'ingresso (index, nucleo, ingresso, area…) e i file comuni, che non si contano.
 // «Tutto il progetto» = tutti i .php del portale, senza vendor/, cache/, tests/, strumenti/, documentazione/, uploads/, backups/ e simili.
 // =========================================================================
 if (PHP_SAPI !== 'cli') {
@@ -100,7 +101,7 @@ function analizza(string $file): array
 $tutti = file_del_portale($SITO);
 $pagine = array_values(array_filter(
     $tutti,
-    static fn (string $f): bool => $f !== 'nucleo.php' && (substr_count($f, '/') === 0 || (str_starts_with($f, 'admin/') && substr_count($f, '/') === 1))
+    static fn (string $f): bool => substr_count($f, '/') === 1 && (str_starts_with($f, 'pagine/') || str_starts_with($f, 'admin/'))
 ));
 $eRadicePagina = array_flip($pagine);
 
@@ -254,7 +255,7 @@ if ($json) {
 }
 
 printf("Avanzamento del nucleo · %s\n\n", $dati['data']);
-printf("Pagine (radice + admin/, senza nucleo.php): %d\n", $dati['pagine']['totale']);
+printf("Pagine (pagine/ + admin/):                 %d\n", $dati['pagine']['totale']);
 printf("  servite dal nucleo (rotte in tabella):    %d  (%.1f%%)   gusci di tre righe: %d\n", $dati['pagine']['nel_nucleo'], $dati['pagine']['percentuale'], $dati['pagine']['gusci']);
 printf("  rotte che rinunciano al token CSRF:       %d   (di norma 0: solo un webhook, con il suo motivo)\n\n", $dati['pagine']['rotte_senza_token']);
 

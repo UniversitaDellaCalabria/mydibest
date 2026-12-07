@@ -365,13 +365,15 @@ final class PaginaRichiestaRisorsaTest extends RichiesteBase
         $this->sessione->dati = ['utente_id' => 3];
         $campi = ['azione' => 'prendi_in_carico', 'c' => $codice, 'consegna' => '2026-12-20'];
 
-        $senza = $nucleo->servi(Richiesta::finta('POST', '/richiesta_risorsa.php', ['c' => $codice], $campi));
+        $guscio = $nucleo->trovaPerFile(RADICE_SITO . '/pagine/richiesta_risorsa.php');   // la strada del guscio: Nucleo::serviFile(__FILE__)
+        self::assertNotNull($guscio, 'il guscio pagine/richiesta_risorsa.php ha la sua rotta');
+        $senza = $nucleo->serviRotta($guscio, Richiesta::finta('POST', '/richiesta_risorsa.php', ['c' => $codice], $campi));
         self::assertSame(403, $senza->codice());
-        $sbagliato = $nucleo->servi(Richiesta::finta('POST', '/richiesta_risorsa.php', ['c' => $codice], $campi + ['csrf_token' => 'sbagliato']));
+        $sbagliato = $nucleo->serviRotta($guscio, Richiesta::finta('POST', '/richiesta_risorsa.php', ['c' => $codice], $campi + ['csrf_token' => 'sbagliato']));
         self::assertSame(403, $sbagliato->codice());
         self::assertSame('inviata', (string) $this->db->valore('SELECT stato FROM richieste_risorse'), 'senza il token giusto non cambia niente');
 
-        $buono = $nucleo->servi(Richiesta::finta('POST', '/richiesta_risorsa.php', ['c' => $codice], $campi + ['csrf_token' => $this->csrf()->token()]));
+        $buono = $nucleo->serviRotta($guscio, Richiesta::finta('POST', '/richiesta_risorsa.php', ['c' => $codice], $campi + ['csrf_token' => $this->csrf()->token()]));
         self::assertSame(303, $buono->codice());
         self::assertSame('presa_in_carico', (string) $this->db->valore('SELECT stato FROM richieste_risorse'));
     }
@@ -381,7 +383,7 @@ final class PaginaRichiestaRisorsaTest extends RichiesteBase
         $percorsi = array_map(static fn (Rotta $x): string => $x->percorso, Rotte::elenco());
         foreach (['richiesta_risorsa', 'richiesta_allegato'] as $p) {
             self::assertContains($p, $percorsi);
-            self::assertStringContainsString('Nucleo::serviFile', (string) file_get_contents(RADICE_SITO . '/' . $p . '.php'), "$p.php è un guscio");
+            self::assertStringContainsString('Nucleo::serviFile', (string) file_get_contents(RADICE_SITO . '/pagine/' . $p . '.php'), "$p.php è un guscio");
         }
     }
 

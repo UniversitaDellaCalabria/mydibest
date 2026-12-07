@@ -30,6 +30,8 @@ final class SitoTest extends TestCase
         $_SERVER = $this->serverPrima;
         is_file($this->base . '/portale/admin/eventi.php') && unlink($this->base . '/portale/admin/eventi.php');
         is_file($this->base . '/portale/index.php') && unlink($this->base . '/portale/index.php');
+        is_file($this->base . '/portale/pagine/agenda.php') && unlink($this->base . '/portale/pagine/agenda.php');
+        is_dir($this->base . '/portale/pagine') && rmdir($this->base . '/portale/pagine');
         is_dir($this->base . '/portale/admin') && rmdir($this->base . '/portale/admin');
         is_dir($this->base . '/portale') && rmdir($this->base . '/portale');
         is_dir($this->base . '/htdocs') && rmdir($this->base . '/htdocs');
@@ -68,7 +70,20 @@ final class SitoTest extends TestCase
         self::assertSame('https://127.0.0.1:8080/mydibest', (new Sito($this->base . '/portale', null, false))->urlBase());
     }
 
-    public function testSenzaIndicazioniUtiliRipiegaSuMydibest(): void
+    /** Riordino della radice: ingresso.php apre pagine/agenda.php con SCRIPT_NAME /mydibest/agenda.php (l'indirizzo di sempre). */
+    public function testPaginaInPagineApertaDaIngressoDaLaStessaRadice(): void
+    {
+        mkdir($this->base . '/portale/pagine');
+        touch($this->base . '/portale/pagine/agenda.php');
+        $_SERVER['DOCUMENT_ROOT'] = $this->base . '/htdocs';
+        $_SERVER['HTTP_HOST'] = '127.0.0.1:8080';
+        $_SERVER['SCRIPT_NAME'] = '/mydibest/agenda.php';
+        $_SERVER['SCRIPT_FILENAME'] = $this->base . '/portale/pagine/agenda.php';
+
+        self::assertSame('http://127.0.0.1:8080/mydibest', (new Sito($this->base . '/portale', null, false))->urlBase());
+    }
+
+        public function testSenzaIndicazioniUtiliRipiegaSuMydibest(): void
     {
         $_SERVER['DOCUMENT_ROOT'] = $this->base . '/htdocs';
         $_SERVER['HTTP_HOST'] = 'localhost';

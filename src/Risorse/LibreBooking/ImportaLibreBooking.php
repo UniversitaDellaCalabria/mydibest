@@ -270,7 +270,7 @@ final class ImportaLibreBooking
     {
         for ($n = 1; $n <= 20; ++$n) {
             $slug = $n === 1 ? $base : $base . '_' . $n;
-            $occupato = str_ends_with($slug, '_archivio') || file_exists($this->radiceSito . '/' . $slug . '.php') || file_exists($this->radiceSito . '/' . $slug . '_archivio.php')
+            $occupato = str_ends_with($slug, '_archivio') || $this->fileOccupato($slug . '.php') || $this->fileOccupato($slug . '_archivio.php')
                 || is_dir($this->radiceSito . '/' . $slug) || $this->aree->esisteSlug($slug);
             if (!$occupato) {
                 if ($n > 1) {
@@ -281,6 +281,12 @@ final class ImportaLibreBooking
             }
         }
         throw new RuntimeException('non trovo un indirizzo libero per l\'area «' . $base . '»');
+    }
+
+    /** Un file con questo nome esiste nella radice o in pagine/ (le pagine servite da ingresso.php prima di area.php). */
+    private function fileOccupato(string $nome): bool
+    {
+        return file_exists($this->radiceSito . '/' . $nome) || file_exists($this->radiceSito . '/pagine/' . $nome);
     }
 
     // ───────────────────────────── Risorse ─────────────────────────────

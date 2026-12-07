@@ -84,11 +84,23 @@ final class RotteTest extends TestCase
     /**
      * I link delle due testate sono relativi (href="index.php"): una rotta che ha il layout e un percorso a profondità diversa da quella del suo
      * file aprirebbe link sbagliati. Finché le testate non usano l'indirizzo del sito, il percorso di una rotta con un file di oggi è il file stesso.
+     * Un guscio in pagine/ risponde all'indirizzo della radice (ingresso.php): conta il suo indirizzo, cioè il file senza «pagine/».
      */
     public function testIlPercorsoDiUnaRottaStaAllaStessaProfonditaDelSuoFile(): void
     {
         foreach (self::rotte() as $r) {
-            self::assertSame(dirname($r->file), dirname($r->percorso . '.php'), "{$r->percorso}: profondità diversa dal file {$r->file}");
+            $indirizzo = str_starts_with($r->file, 'pagine/') ? substr($r->file, strlen('pagine/')) : $r->file;
+            self::assertSame(dirname($indirizzo), dirname($r->percorso . '.php'), "{$r->percorso}: profondità diversa dal file {$r->file}");
+        }
+    }
+
+    /** I gusci della radice stanno in pagine/ (riordino della radice): nessuna rotta pubblica punta a un file della radice. */
+    public function testIGusciPubbliciStannoInPagine(): void
+    {
+        foreach (self::rotte() as $r) {
+            if (!AccessoPortale::eDelPannello($r)) {
+                self::assertStringStartsWith('pagine/', $r->file, "{$r->percorso}: il guscio va in pagine/ (l'indirizzo resta /{$r->percorso}.php)");
+            }
         }
     }
 

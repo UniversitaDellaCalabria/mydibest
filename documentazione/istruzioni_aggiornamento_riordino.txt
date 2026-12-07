@@ -1,0 +1,125 @@
+AGGIORNAMENTO DEL PORTALE IN DUE TEMPI - prima la COPIA DI PROVA, poi il SITO VERO
+Riordino della radice: le 116 pagine passano in pagine/, gli indirizzi restano gli stessi (piano: documentazione/piano_riordino_radice.md)
+Pacchetto: aggiornamento_completo.tgz (bash strumenti/crea_pacchetto.sh)  -  commit: ________  -  creato il ________
+====================================================================================================
+COSA CAMBIA SUL SERVER
+ - Nuovi: ingresso.php (radice), pagine/ (116 pagine + pagine/.htaccess), strumenti/riordino/ (con file_tolti.txt).
+ - Il .htaccess della RADICE cambia (regola di ingresso.php, pagine/ chiusa) e NON e' nel pacchetto: si mette a mano, PER PRIMO.
+   Il .htaccess nuovo e' innocuo con il codice vecchio: finche' le pagine sono nella radice, Apache serve quelle (regola 1).
+ - Dopo l'estrazione, le 116 copie vecchie nella radice vanno CANCELLATE (passo C2): una copia rimasta vincerebbe sulla pagina
+   nuova e servirebbe codice superato senza nessun errore visibile. Si cancellano solo se la pagina nuova c'e' in pagine/.
+ SCHEMA DEL DATABASE: invariato. Nessun comando SQL.
+
+PRIMA DI TUTTO (una volta sola, sul server): i cron devono chiamare solo file che restano nella radice
+      sudo crontab -l -u root; sudo crontab -l -u daemon; sudo crontab -l -u www-data
+      sudo grep -rnE "[A-Za-z0-9_]+\.php" /etc/crontab /etc/cron.d /var/spool/cron 2>/dev/null
+    Va bene: chiamate con curl/wget a un indirizzo (https://.../x.php?key=...): l'indirizzo continua a rispondere.
+    Va bene: "php /.../cron_attestati.php" o "php /.../cron_background.php" (restano nella radice).
+    FERMATI se trovi "php /opt/lampp/htdocs/mydibest/<nome>.php" con un <nome> che e' in strumenti/riordino/file_tolti.txt:
+    da riga di comando quel file non ci sarebbe piu'. Mandami l'uscita.
+
+PREPARAZIONE (dal tuo computer, Git Bash nella cartella del portale, rete di Ateneo o VPN)
+ P1) Il pacchetto, dopo il commit (deve finire con "Commit incluso: ..." senza avvisi di modifiche non committate):
+      bash strumenti/crea_pacchetto.sh
+ P2) I due .htaccess della radice: quello di PRIMA del riordino (commit 768ca69) e quello NUOVO:
+      git show 768ca69:.htaccess > /c/Temp/riordino/htaccess_vecchio.txt
+      git show HEAD:.htaccess    > /c/Temp/riordino/htaccess_nuovo.txt
+      grep -c ingresso.php /c/Temp/riordino/htaccess_nuovo.txt          (deve stampare un numero maggiore di 0)
+ P3) Copia sul server (PowerShell):
+      scp "G:\Il mio Drive\SITI WEB\Eventi DiBEST\sito_claude\aggiornamento_completo.tgz" "G:\Il mio Drive\SITI WEB\Eventi DiBEST\sito_claude\strumenti\crea_ambiente_prova.sh" C:\Temp\riordino\htaccess_vecchio.txt C:\Temp\riordino\htaccess_nuovo.txt dodaroe@160.97.37.188:~/
+ P4) (Facoltativo, consigliato) Fotografia della copia di prova PRIMA di toccarla, da ospite (MariaDB locale accesa: legge gli slug
+     delle aree dal database locale). Non e' mai stata provata contro il server: se da' errori di collegamento, salta P4 e il passo 6.
+      php strumenti/riordino/confronta.php --base https://dibest2.unical.it/mydibest_pp/ --salva C:/Temp/riordino/pp_prima.json
+
+All'inizio di ogni tempo, sul server (ssh dodaroe@160.97.37.188):
+      P=/opt/lampp/htdocs/mydibest_pp; U=https://dibest2.unical.it/mydibest_pp     (tempo 1: copia di prova)
+      P=/opt/lampp/htdocs/mydibest;    U=https://dibest2.unical.it/mydibest        (tempo 2: sito vero)
+      DATA=$(date +%Y%m%d_%H%M)
+
+ H) IL .HTACCESS DELLA RADICE (in tutti e due i tempi e' il PRIMO passo sul codice):
+    a) Il .htaccess del server deve essere quello di prima del riordino. Questo confronto NON deve stampare niente:
+      diff ~/htaccess_vecchio.txt $P/.htaccess
+    (se stampa delle righe, il .htaccess del server ha qualcosa di suo: FERMATI e mandami l'uscita, non sostituirlo)
+    b) Copia di sicurezza e sostituzione (cp su un file che esiste ne tiene proprietario e permessi):
+      sudo cp -p $P/.htaccess ~/htaccess_prima_$DATA && sudo cp ~/htaccess_nuovo.txt $P/.htaccess
+    c) Controllo (deve stampare un numero maggiore di 0; se stampa 0 FERMATI: senza la regola le pagine si spengono quando si
+       cancellano le copie della radice):
+      grep -c ingresso.php $P/.htaccess
+    d) Il portale risponde come prima (le pagine sono ancora nella radice): apri $U/ e $U/contatti.php.
+
+TEMPO 1 - LA COPIA DI PROVA
+ 1) Passo H con P=/opt/lampp/htdocs/mydibest_pp.
+ 2) Solo il codice della copia. Lo script si rifiuta di partire se il .htaccess della copia non ha la regola di ingresso.php e se
+    l'elenco dei file tolti contiene anche un solo nome non valido (in quel caso: pacchetto rotto, non tocca niente). Dopo
+    l'estrazione cancella dalla radice della copia le pagine di file_tolti.txt e stampa ogni file cancellato (la prima volta 116).
+      sudo bash ~/crea_ambiente_prova.sh aggiorna-codice --pacchetto ~/aggiornamento_completo.tgz
+    Deve finire con "CODICE DELLA COPIA AGGIORNATO" e "Radice ripulita: 116 file cancellati." poco sopra.
+ 3) Nella radice della copia restano 18 file .php:
+      ls $P/*.php | wc -l ; ls $P/pagine/*.php | wc -l           (18 e 116)
+ 4) Indirizzi a campione (atteso a destra):
+      for u in agenda.php agenda contatti.php calendario.php area_personale.php sitemap.xml robots.txt pagine/agenda.php Pagine/agenda.php ingresso.php ingresso.php/agenda.php; do printf '%-26s %s\n' "/$u" "$(curl -s -o /dev/null -w '%{http_code}' "$U/$u")"; done
+    agenda.php 200, agenda 200, contatti.php 200, calendario.php 200, area_personale.php 302 (al login), sitemap.xml 200,
+    robots.txt 200, pagine/agenda.php 403, Pagine/agenda.php 403 (o 404: su Linux la cartella «Pagine» non c'e'), ingresso.php 404,
+    ingresso.php/agenda.php 404.
+    E un'area (slug della tabella delle aree, per esempio /openlab se c'e' sulla copia): risponde come prima, con e senza .php.
+ 5) A mano nel browser, sulla copia (fascia arancione):
+    - login con l'accesso di Ateneo (SSO): dall'area personale al login e ritorno sull'area personale, collegato;
+    - un QR stampato (badge, cartello o ricevuta: per esempio un checkin.php?code=...), aperto con il telefono, cambiando
+      l'indirizzo da /mydibest/ a /mydibest_pp/: si apre la stessa pagina di sempre;
+    - un modulo che si invia (per esempio Contatti, o una prenotazione di prova): il dato arriva;
+    - una pagina del pannello: https://dibest2.unical.it/mydibest_pp/admin/ ; tema scuro e barra «Entra come» come prima.
+ 6) (Se hai fatto P4) dal tuo computer:
+      php strumenti/riordino/confronta.php --base https://dibest2.unical.it/mydibest_pp/ --confronta C:/Temp/riordino/pp_prima.json
+    Differenze ammesse: /pagine/agenda.php (diventa 403), /ingresso.php (404 di testo). Ogni altra: mandamela.
+ 7) Verifica dall'esterno:   bash strumenti/verifica_sito.sh https://dibest2.unical.it/mydibest_pp
+ Se qualcosa non va, il sito vero non e' stato toccato: fermati e scrivimelo.
+
+TEMPO 2 - IL SITO VERO (solo se il tempo 1 e' andato bene in ogni sua parte)
+ A) Copia di sicurezza del DATABASE (non deve essere vuota; altrimenti NON andare avanti):
+      DB=$(sudo grep -m1 '^DB_NAME=' $P/.env | cut -d= -f2- | tr -d "\"'"); echo "database: $DB"
+      sudo mysqldump --single-transaction --no-tablespaces $DB | gzip > ~/db_prima_riordino_$DATA.sql.gz
+      gzip -t ~/db_prima_riordino_$DATA.sql.gz && ls -lh ~/db_prima_riordino_$DATA.sql.gz
+ B) Copia di sicurezza dei FILE che stai per sostituire, e di TUTTE le pagine della radice che verranno tolte
+    (cosi' il ritorno indietro non dipende dal passo C2):
+      tar tzf ~/aggiornamento_completo.tgz > ~/elenco_file_$DATA.txt
+      (cd $P && sudo tar czf ~/backup_file_prima_$DATA.tgz --ignore-failed-read -T ~/elenco_file_$DATA.txt)
+      (cd $P && sudo tar czf ~/backup_radice_prima_$DATA.tgz --ignore-failed-read *.php .htaccess) && tar tzf ~/backup_radice_prima_$DATA.tgz | wc -l
+    (l'ultimo numero e' circa 134: i 133 file .php della radice di oggi, ingresso.php non c'e' ancora, piu' il .htaccess)
+ C1) Passo H (il .htaccess nuovo PER PRIMO, con il controllo grep -c ingresso.php).
+ C) Estrai il pacchetto:
+      tar xzf ~/aggiornamento_completo.tgz -C $P --no-same-owner
+ C2) Togli dalla radice le pagine passate in pagine/. PRIMA il controllo del .htaccess (se stampa 0 FERMATI):
+      grep -c ingresso.php $P/.htaccess
+    a) L'elenco. Se anche UN SOLO nome non e' semplice (con / o .., o non «nome.php») l'elenco e' sbagliato = pacchetto rotto:
+       stampa ELENCO_NON_VALIDO, l'elenco da cancellare resta VUOTO e ti fermi. Un file resta se manca la sua pagina in pagine/.
+      cd $P && tr -d '\r' < strumenti/riordino/file_tolti.txt | grep -v '^$' > ~/file_tolti_$DATA.txt
+      : > ~/da_cancellare_$DATA.txt; if grep -vxE '[A-Za-z0-9_-]+\.php' ~/file_tolti_$DATA.txt | sed 's/^/RIFIUTATO: /' | grep .; then echo ELENCO_NON_VALIDO; else while read -r f; do [ -f "$f" ] && [ -f "pagine/$f" ] && echo "$f"; done < ~/file_tolti_$DATA.txt > ~/da_cancellare_$DATA.txt; fi; wc -l < ~/da_cancellare_$DATA.txt
+    (deve stampare 116; se compare ELENCO_NON_VALIDO o un numero diverso: fermati e dimmelo, non fare il passo b)
+    b) Copia di sicurezza di quei file, poi la cancellazione (stampa ogni file cancellato):
+      cd $P && sudo tar czf ~/backup_file_tolti_$DATA.tgz -T ~/da_cancellare_$DATA.txt && while read -r f; do sudo rm -f -- "$f" && echo "cancellato $f"; done < ~/da_cancellare_$DATA.txt
+      ls $P/*.php | wc -l          (18)
+ D) Nessun file manca o e' diverso (deve finire con TUTTO_OK):
+      cd $P && sha256sum -c --quiet inc/SHA256SUMS_pacchetto.txt && echo TUTTO_OK
+ E) Sintassi con il PHP del server (nessuna riga di errore; alla fine FINE_CONTROLLO):
+      cd $P && for f in $(awk '{f=$2; sub(/^\*/,"",f); print f}' inc/SHA256SUMS_pacchetto.txt | grep '\.php$'); do /opt/php84/bin/php -l "$f"; done | grep -v '^No syntax errors'; echo FINE_CONTROLLO
+ F) Permessi e OPcache:
+      cd $P && chmod 644 inc/SHA256SUMS_pacchetto.txt && awk '{f=$2; sub(/^\*/,"",f); print f}' inc/SHA256SUMS_pacchetto.txt | xargs chmod 644
+      sudo systemctl reload php84-fpm
+ G) Gli stessi indirizzi a campione del passo 4 (con U del sito vero), un'area vera (con e senza .php), poi a mano:
+    login SSO (area personale → accesso di Ateneo → di nuovo nell'area personale), un QR stampato aperto con il telefono
+    (dati mobili), una pagina del pannello. Solo dati di prova, mai dati veri.
+ H2) Verifica dall'esterno:   bash strumenti/verifica_sito.sh https://dibest2.unical.it/mydibest
+
+RITORNO INDIETRO NEL SITO VERO (se qualcosa non va)
+ Rimettere le pagine nella radice basta a far rispondere il portale come prima, anche con il .htaccess nuovo (vince il file vero):
+      cd $P && sudo tar xzf ~/backup_radice_prima_$DATA.tgz && sudo tar xzf ~/backup_file_prima_$DATA.tgz
+      sudo cp ~/htaccess_prima_$DATA $P/.htaccess
+      sudo systemctl reload php84-fpm
+ (backup_radice_prima rimette i 133 file .php della radice e il .htaccess di prima; backup_file_prima rimette config, functions, src/ ... di prima)
+ I file nuovi possono restare: pagine/ e' chiusa dal suo .htaccess e ingresso.php chiamato da solo risponde 404. Se vuoi toglierli,
+ guarda prima l'elenco dei file del pacchetto che prima non c'erano:
+      tar tzf ~/backup_file_prima_$DATA.tgz | sort > ~/gia_presenti_$DATA.txt; sort ~/elenco_file_$DATA.txt | comm -13 ~/gia_presenti_$DATA.txt -
+ Il database non cambia con questo aggiornamento: si ripristina solo se dei dati sono stati rovinati (chiedimi prima):
+      gunzip -c ~/db_prima_riordino_$DATA.sql.gz | sudo mysql $DB
+ Se $DATA non c'e' piu' (sessione chiusa):  ls -t ~/backup_radice_prima_*.tgz ~/backup_file_prima_*.tgz ~/htaccess_prima_* | head
+ Nella copia di prova non serve: si rifa' con crea_ambiente_prova.sh.

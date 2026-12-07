@@ -68,7 +68,7 @@ prova(count($voci_rep->attive()) === count(VociDiPartenza::elenco()) && count(Vo
 prova(VociDiPartenza::inserisci($db_di) === 0, "voci di partenza: non si inseriscono di nuovo se la base non è vuota");
 foreach (VociDiPartenza::elenco() as $v) {
     foreach ($v['link'] as $l) {
-        if (!VociRepository::urlValido($l['u']) || (!str_starts_with($l['u'], 'http') && !is_file(__DIR__ . '/../../../' . strtok($l['u'], '?')))) prova(false, "voce di partenza «{$v['titolo']}»: il link {$l['u']} non porta a una pagina del portale");
+        if (!VociRepository::urlValido($l['u']) || (!str_starts_with($l['u'], 'http') && !is_file(__DIR__ . '/../../../' . strtok($l['u'], '?')) && !is_file(__DIR__ . '/../../../pagine/' . strtok($l['u'], '?')))) prova(false, "voce di partenza «{$v['titolo']}»: il link {$l['u']} non porta a una pagina del portale");
     }
 }
 prova(true, "voci di partenza: tutti i link portano a pagine del portale che esistono");
@@ -289,7 +289,7 @@ foreach ($voci_did as $v) {
     if (isset($titoli_did[mb_strtolower($v['titolo'])])) $difetti_did[] = "«{$v['titolo']}»: titolo ripetuto";
     $titoli_did[mb_strtolower($v['titolo'])] = 1;
     foreach ($v['link'] as $l) {
-        if (!VociRepository::urlValido($l['u']) || (!str_starts_with($l['u'], 'http') && !is_file(__DIR__ . '/../../../' . strtok($l['u'], '?')))) $difetti_did[] = "«{$v['titolo']}»: link {$l['u']} non valido";
+        if (!VociRepository::urlValido($l['u']) || (!str_starts_with($l['u'], 'http') && !is_file(__DIR__ . '/../../../' . strtok($l['u'], '?')) && !is_file(__DIR__ . '/../../../pagine/' . strtok($l['u'], '?')))) $difetti_did[] = "«{$v['titolo']}»: link {$l['u']} non valido";
     }
 }
 prova(count($voci_did) >= 40 && !$difetti_did, "voci sulla didattica: file ben fatto (argomenti, domande, parole chiave, link validi, titoli unici)", implode(' | ', $difetti_did));

@@ -44,7 +44,7 @@ use App\Portale\Area\CatalogoRiquadri;
 use App\Portale\Area\Profili;
 $cat_dp = CatalogoRiquadri::sistema()['disponibilita'] ?? null;
 prova($cat_dp && $cat_dp['profili'] === [Profili::DOCENTE, Profili::AMMINISTRATORE] && is_file(__DIR__ . '/../../../inc/area/disponibilita.php'), "riquadro: «La mia disponibilità» per i docenti e l'amministratore, con il suo file");
-foreach (['disponibilita_tesi.php', 'disponibilita_tirocini.php', 'la_mia_disponibilita.php'] as $f_dp) prova(is_file(__DIR__ . '/../../../' . $f_dp), "esiste la pagina $f_dp");
+foreach (['disponibilita_tesi.php', 'disponibilita_tirocini.php', 'la_mia_disponibilita.php'] as $f_dp) prova(is_file(__DIR__ . '/../../../pagine/' . $f_dp), "esiste la pagina $f_dp");
 $menu_dp = array_merge(...array_values(\App\Core\App::per($conn)->get(\App\Portale\CatalogoPagineMenu::class)->catalogo()));
 prova(in_array(['Disponibilità dei docenti per la tesi', 'disponibilita_tesi.php'], $menu_dp, true) && in_array(['Disponibilità dei docenti per i tirocini', 'disponibilita_tirocini.php'], $menu_dp, true), "menu: le due pagine sono nel catalogo delle pagine del sito");
 $note_dp = \App\Core\App::per($conn)->get(\App\Portale\CatalogoPagineMenu::class)->conNote();

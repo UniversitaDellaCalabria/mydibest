@@ -1,0 +1,206 @@
+# Inventario dei .php della radice (passo R0 di documentazione/piano_riordino_radice.md), generato il 07/12/2026 18:07 da strumenti/riordino/inventario.php
+# tipo: resta = tabella del piano; parziale = incluso da un file del portale (radice, admin/, inc/, src/, viste/); pagina = il resto
+# colonne __DIR__ / __FILE__ / server: numero di occorrenze nel codice (0 = mai); «incluso da» = file:riga dell'include
+nome	tipo	guscio	__DIR__	__FILE__	PHP_SELF/SCRIPT_NAME/SCRIPT_FILENAME	incluso da
+accesso_richiesto.php	resta	no	2	0	0	pagine/aziende_convenzionate_tesi.php:6, pagine/tirocini.php:6, pagine/tirocini_motorie.php:6
+agenda.php	pagina	no	1	0	0	—
+agenda_ics.php	pagina	no	0	0	0	—
+allegato_pratica.php	pagina	no	1	0	0	—
+allegato_prenotazione.php	pagina	sì	0	1	0	—
+allegato_pubblicazione.php	pagina	no	1	0	0	—
+approva_pubblicazioni.php	pagina	sì	0	1	0	—
+area.php	resta	no	0	0	0	pagine/agenda.php:8, pagine/orientamento.php:8
+area_personale.php	pagina	no	4	0	0	—
+assistenza.php	pagina	no	0	0	0	—
+assistenza_ajax.php	pagina	no	0	0	0	—
+assistenza_storico.php	pagina	no	1	0	0	—
+attestati_gruppo.php	pagina	no	0	0	0	—
+autorizzazione_scuola.php	pagina	no	0	0	0	—
+avvisi.php	pagina	no	0	0	0	—
+aziende_convenzionate_tesi.php	pagina	no	0	0	0	—
+calendario.php	pagina	no	1	0	0	—
+calendario_area.php	resta	no	0	0	0	master_template.php:66
+calendario_ics.php	pagina	no	2	0	0	—
+cerca_insegnamenti.php	pagina	no	2	0	0	—
+cerca_scuole.php	pagina	no	0	0	0	—
+checkin.php	pagina	no	1	0	0	—
+comunicazione.php	pagina	no	0	0	0	—
+comunicazione_file.php	pagina	no	1	0	0	—
+comunicazioni.php	pagina	no	0	0	0	—
+comunicazioni_feed.php	pagina	no	0	0	0	—
+conferma_attestato.php	pagina	no	1	0	0	—
+config.php	resta	no	4	0	0	pagine/agenda.php:5, pagine/agenda_ics.php:4, pagine/allegato_prenotazione.php:3, pagine/approva_pubblicazioni.php:4, area.php:3, pagine/assistenza.php:6, pagine/assistenza_ajax.php:7, pagine/attestati_gruppo.php:5, pagine/autorizzazione_scuola.php:4, pagine/avvisi.php:5, pagine/aziende_convenzionate_tesi.php:4, pagine/calendario_ics.php:4, pagine/cerca_insegnamenti.php:5, pagine/cerca_scuole.php:5, pagine/comunicazione.php:3, pagine/comunicazione_file.php:5, pagine/comunicazioni.php:3, pagine/comunicazioni_feed.php:4, pagine/contatti.php:3, pagine/convenzione_online.php:7, pagine/convenzione_precompilata.php:6, pagine/convenzione_tesi.php:6, pagine/corsi.php:4, pagine/crediti.php:4, cron_attestati.php:3, cron_background.php:3, pagine/csp_report.php:40, pagine/diario_bordo.php:4, pagine/didacticus_file.php:5, pagine/disponibilita_tesi.php:3, pagine/disponibilita_tirocini.php:3, pagine/docenti.php:4, pagine/domande_frequenti.php:4, pagine/elenco_studenti.php:7, footer.php:7, pagine/form.php:5, pagine/forms.php:4, pagine/genera_ics.php:3, pagine/giustifica.php:4, pagine/guida.php:9, header.php:12, pagine/i_miei_dati.php:3, master_archivio.php:8, master_template.php:13, middleware.php:4, pagine/modulistica.php:3, pagine/modulistica_amministrativa.php:8, nucleo.php:18, pagine/orientamento.php:5, pagine/percorso_tesi.php:3, pagine/percorso_tirocini.php:3, pagine/persona.php:5, pagine/prenotazione_mezzo.php:4, pagine/prenotazione_risorsa.php:5, pagine/prenotazione_risorsa_allegato.php:4, pagine/prenotazioni.php:4, pagine/privacy.php:5, pagine/programma_fsl.php:6, pagine/ricerca.php:4, pagine/ricevi_link_convenzione.php:6, pagine/richiedi_convenzione_tesi.php:6, pagine/richiesta_allegato.php:4, pagine/richiesta_pubblicazione.php:13, pagine/richiesta_risorsa.php:4, pagine/riepilogo_persone.php:4, pagine/risorsa_gestisci.php:4, pagine/risorsa_ics.php:4, robots.php:4, pagine/salva_bozza.php:5, pagine/saml_login.php:3, pagine/scadenze.php:3, pagine/simula_esci.php:4, sitemap.php:3, pagine/sondaggio.php:8, pagine/sondaggio_pratica.php:4, pagine/sos.php:3, pagine/sos_interventi.php:3, pagine/stampa_attestato.php:5, pagine/stampa_ricevuta.php:3, pagine/tirocini.php:4, pagine/tirocini_motorie.php:4, pagine/tsp_enti.php:4, pagine/tsp_studente.php:4, pagine/valutazione_fsl.php:4, pagine/verbali.php:11, pagine/verifica_attestato.php:4, admin/cron_reminders.php:3, admin/cron_backup.php:15, admin/iscritti.php:30, admin/iscritti.php:91, admin/admin_header.php:8, admin/api_unread.php:5, admin/cerca_personale.php:4, admin/fsl.php:5, admin/esporta_tabella.php:6, admin/push_ajax.php:5, admin/assistenza_ajax.php:5, admin/contatti.php:4, admin/editor_upload.php:6, admin/fsl_scuole.php:4, admin/sos_aule.php:4, admin/sos_cartello.php:4, admin/revisione_permessi.php:4, admin/gestori.php:4, strumenti/locale/servizio.php:9, strumenti/importa_librebooking.php:71
+contatti.php	pagina	sì	0	1	0	—
+convenzione_online.php	pagina	no	0	0	0	—
+convenzione_precompilata.php	pagina	no	0	0	0	—
+convenzione_tesi.php	pagina	no	0	0	0	—
+corsi.php	pagina	no	0	0	0	—
+crediti.php	pagina	no	0	0	0	—
+cron_attestati.php	resta	no	1	0	0	—
+cron_background.php	resta	no	4	0	0	—
+cruscotto_direttore.php	pagina	no	1	0	0	—
+csp_report.php	pagina	no	3	0	0	—
+da_fare.php	pagina	no	1	0	0	—
+diario_bordo.php	pagina	sì	0	1	0	—
+dichiarazione_tutorato.php	pagina	no	1	0	0	—
+didacticus_file.php	pagina	no	2	0	0	—
+direttore_assente.php	pagina	no	1	0	0	—
+disponibilita_tesi.php	pagina	no	1	0	0	—
+disponibilita_tirocini.php	pagina	no	1	0	0	—
+docenti.php	pagina	no	0	0	0	—
+documento_scuola.php	pagina	no	1	0	0	—
+documento_tutorato.php	pagina	no	1	0	0	—
+domande_frequenti.php	pagina	no	0	0	0	—
+elenco_studenti.php	pagina	no	0	0	0	—
+esci.php	pagina	no	3	0	0	—
+firma_convenzione.php	pagina	no	1	0	0	—
+firma_convenzione_tesi.php	pagina	no	1	0	0	—
+firma_incarico.php	pagina	no	2	0	0	—
+firma_pratica.php	pagina	no	2	0	0	—
+firma_verbale.php	pagina	no	2	0	0	—
+firme.php	pagina	no	2	0	0	—
+footer.php	resta	no	5	0	PHP_SELF(1)	accesso_richiesto.php:26, pagine/agenda.php:67, area.php:30, pagine/area_personale.php:191, pagine/assistenza.php:302, pagine/assistenza_storico.php:61, pagine/avvisi.php:71, pagine/aziende_convenzionate_tesi.php:39, pagine/calendario.php:124, calendario_area.php:652, pagine/comunicazione.php:25, pagine/comunicazione.php:50, pagine/comunicazioni.php:52, pagine/conferma_attestato.php:103, pagine/convenzione_online.php:417, pagine/convenzione_tesi.php:236, pagine/corsi.php:85, pagine/crediti.php:90, pagine/cruscotto_direttore.php:65, pagine/da_fare.php:64, pagine/dichiarazione_tutorato.php:143, pagine/direttore_assente.php:51, pagine/docenti.php:68, pagine/domande_frequenti.php:147, pagine/elenco_studenti.php:265, pagine/firma_convenzione.php:78, pagine/firma_convenzione_tesi.php:77, pagine/firma_incarico.php:151, pagine/firma_pratica.php:129, pagine/firma_verbale.php:93, pagine/firme.php:53, pagine/firme.php:319, pagine/form.php:31, pagine/form.php:236, pagine/forms.php:56, pagine/giustifica.php:47, pagine/guida.php:127, pagine/il_mio_tutorato.php:62, pagine/incarico.php:137, index.php:624, pagine/la_mia_disponibilita.php:102, master_archivio.php:115, master_template.php:59, master_template.php:279, pagine/mie_conferme.php:99, pagine/miei_eventi.php:910, pagine/miei_studenti.php:50, pagine/modulistica.php:31, pagine/modulistica_amministrativa.php:58, pagine/modulo.php:13, pagine/modulo.php:22, pagine/modulo.php:118, pagine/orientamento.php:80, pagine/pagamenti_tutorato.php:125, pagine/percorso_tesi.php:21, pagine/percorso_tirocini.php:21, pagine/persona.php:31, pagine/persona.php:125, pagine/pratiche.php:175, pagine/privacy.php:130, pagine/profilo.php:279, pagine/programma_fsl.php:144, pagine/programma_fsl.php:380, pagine/registro_tutorato.php:208, pagine/ricerca.php:75, pagine/ricevi_link_convenzione.php:48, pagine/ricevimento.php:186, pagine/richiedi_convenzione_tesi.php:51, pagine/richiesta_pubblicazione.php:533, pagine/riepilogo_persone.php:42, pagine/risorse_cruscotto.php:138, pagine/risorse_responsabile.php:125, pagine/scadenze.php:44, pagine/scanner_studente.php:56, pagine/self_checkin.php:44, pagine/sondaggio.php:318, pagine/sondaggio_pratica.php:55, pagine/sono_una_scuola.php:39, pagine/tirocini.php:100, pagine/tirocini_motorie.php:52, pagine/tsp_enti.php:18, pagine/tsp_studente.php:18, pagine/valutazione_fsl.php:92, pagine/verbali.php:326, pagine/verifica_attestato.php:56, inc/disponibilita_pubblica.php:130
+form.php	pagina	no	2	0	0	—
+forms.php	pagina	no	2	0	0	—
+functions.php	resta	no	4	0	0	pagine/agenda.php:6, pagine/agenda_ics.php:5, pagine/allegato_prenotazione.php:4, pagine/approva_pubblicazioni.php:5, area.php:4, pagine/assistenza.php:7, pagine/assistenza_ajax.php:8, pagine/attestati_gruppo.php:6, pagine/autorizzazione_scuola.php:5, pagine/avvisi.php:6, pagine/aziende_convenzionate_tesi.php:5, pagine/calendario_ics.php:5, pagine/cerca_insegnamenti.php:6, pagine/cerca_scuole.php:6, pagine/comunicazione.php:4, pagine/comunicazione_file.php:6, pagine/comunicazioni.php:4, pagine/comunicazioni_feed.php:5, pagine/contatti.php:4, pagine/convenzione_online.php:8, pagine/convenzione_precompilata.php:7, pagine/convenzione_tesi.php:7, pagine/corsi.php:5, pagine/crediti.php:5, cron_attestati.php:4, cron_background.php:4, pagine/csp_report.php:41, pagine/diario_bordo.php:5, pagine/didacticus_file.php:6, pagine/disponibilita_tesi.php:4, pagine/disponibilita_tirocini.php:4, pagine/docenti.php:5, pagine/domande_frequenti.php:5, pagine/elenco_studenti.php:8, footer.php:12, pagine/form.php:6, pagine/forms.php:5, pagine/genera_ics.php:4, pagine/giustifica.php:5, pagine/guida.php:10, header.php:19, pagine/i_miei_dati.php:4, master_archivio.php:9, master_template.php:14, middleware.php:5, pagine/modulistica.php:4, pagine/modulistica_amministrativa.php:9, nucleo.php:19, pagine/orientamento.php:6, pagine/percorso_tesi.php:4, pagine/percorso_tirocini.php:4, pagine/persona.php:6, pagine/prenotazione_mezzo.php:5, pagine/prenotazione_risorsa.php:6, pagine/prenotazione_risorsa_allegato.php:5, pagine/prenotazioni.php:5, pagine/privacy.php:6, pagine/programma_fsl.php:7, pagine/ricerca.php:5, pagine/ricevi_link_convenzione.php:7, pagine/richiedi_convenzione_tesi.php:7, pagine/richiesta_allegato.php:5, pagine/richiesta_pubblicazione.php:14, pagine/richiesta_risorsa.php:5, pagine/riepilogo_persone.php:5, pagine/risorsa_gestisci.php:5, pagine/risorsa_ics.php:5, robots.php:5, pagine/salva_bozza.php:6, pagine/saml_login.php:4, pagine/scadenze.php:4, pagine/simula_esci.php:5, sitemap.php:4, pagine/sondaggio.php:9, pagine/sondaggio_pratica.php:5, pagine/sos.php:4, pagine/sos_interventi.php:4, pagine/stampa_attestato.php:6, pagine/stampa_ricevuta.php:4, pagine/tirocini.php:5, pagine/tirocini_motorie.php:5, pagine/tsp_enti.php:5, pagine/tsp_studente.php:5, pagine/valutazione_fsl.php:5, pagine/verbali.php:12, pagine/verifica_attestato.php:5, admin/cron_reminders.php:4, admin/cron_backup.php:16, admin/iscritti.php:31, admin/iscritti.php:92, admin/admin_header.php:9, admin/api_unread.php:6, admin/cerca_personale.php:5, admin/fsl.php:6, admin/esporta_tabella.php:7, admin/push_ajax.php:6, admin/assistenza_ajax.php:6, admin/contatti.php:5, admin/editor_upload.php:7, admin/fsl_scuole.php:5, admin/sos_aule.php:5, admin/sos_cartello.php:5, admin/revisione_permessi.php:5, admin/gestori.php:5, strumenti/prove/esegui.php:83, strumenti/locale/servizio.php:10, strumenti/locale/scenario_fsl.php:34, strumenti/locale/collaudo_pratiche.php:22, strumenti/locale/scenario_demo.php:22, strumenti/locale/collaudo_convenzioni_tesi.php:109, strumenti/locale/scenario_convenzioni_tesi.php:27, strumenti/locale/scenario_assistenza.php:28, strumenti/locale/collaudo_file_protocollati.php:26, strumenti/importa_librebooking.php:72
+genera_ics.php	pagina	no	0	0	0	—
+giustifica.php	pagina	no	2	0	0	—
+guida.php	pagina	no	2	0	0	—
+guida_studente.php	pagina	no	0	0	0	—
+header.php	resta	no	7	0	PHP_SELF(3)	accesso_richiesto.php:14, pagine/agenda.php:26, area.php:24, pagine/area_personale.php:52, pagine/assistenza.php:118, pagine/assistenza_storico.php:23, pagine/avvisi.php:40, pagine/aziende_convenzionate_tesi.php:15, pagine/calendario.php:37, calendario_area.php:117, pagine/comunicazione.php:23, pagine/comunicazione.php:32, pagine/comunicazioni.php:15, pagine/conferma_attestato.php:41, pagine/convenzione_online.php:201, pagine/convenzione_tesi.php:81, pagine/corsi.php:30, pagine/crediti.php:35, pagine/cruscotto_direttore.php:11, pagine/da_fare.php:28, pagine/dichiarazione_tutorato.php:35, pagine/direttore_assente.php:22, pagine/docenti.php:30, pagine/domande_frequenti.php:9, pagine/elenco_studenti.php:77, pagine/firma_convenzione.php:38, pagine/firma_convenzione_tesi.php:37, pagine/firma_incarico.php:98, pagine/firma_pratica.php:74, pagine/firma_verbale.php:53, pagine/firme.php:51, pagine/firme.php:143, pagine/form.php:29, pagine/form.php:129, pagine/forms.php:15, pagine/giustifica.php:18, pagine/guida.php:63, pagine/il_mio_tutorato.php:22, pagine/incarico.php:42, index.php:3, pagine/la_mia_disponibilita.php:47, master_archivio.php:32, master_template.php:51, master_template.php:194, pagine/mie_conferme.php:37, pagine/miei_eventi.php:199, pagine/miei_studenti.php:21, pagine/modulistica.php:12, pagine/modulistica_amministrativa.php:23, pagine/modulo.php:11, pagine/modulo.php:20, pagine/modulo.php:75, pagine/orientamento.php:28, pagine/pagamenti_tutorato.php:36, pagine/percorso_tesi.php:8, pagine/percorso_tirocini.php:8, pagine/persona.php:29, pagine/persona.php:47, pagine/pratiche.php:37, pagine/privacy.php:20, pagine/profilo.php:66, pagine/programma_fsl.php:73, pagine/programma_fsl.php:163, pagine/registro_tutorato.php:50, pagine/ricerca.php:9, pagine/ricevi_link_convenzione.php:24, pagine/ricevimento.php:72, pagine/richiedi_convenzione_tesi.php:24, pagine/richiesta_pubblicazione.php:85, pagine/riepilogo_persone.php:20, pagine/risorse_cruscotto.php:28, pagine/risorse_responsabile.php:33, pagine/scadenze.php:24, pagine/scanner_studente.php:6, pagine/self_checkin.php:3, pagine/sondaggio.php:52, pagine/sondaggio_pratica.php:24, pagine/sono_una_scuola.php:25, pagine/tirocini.php:46, pagine/tirocini_motorie.php:17, pagine/tsp_enti.php:9, pagine/tsp_studente.php:9, pagine/valutazione_fsl.php:24, pagine/verbali.php:123, pagine/verifica_attestato.php:23, inc/disponibilita_pubblica.php:38
+i_miei_dati.php	pagina	sì	0	1	0	—
+il_mio_tutorato.php	pagina	no	2	0	0	—
+incarico.php	pagina	no	1	0	0	—
+index.php	resta	no	1	0	0	—
+ingresso.php	resta	no	3	0	SCRIPT_NAME(2) PHP_SELF(1) SCRIPT_FILENAME(2)	—
+install.php	resta	no	0	0	0	—
+invita_azienda.php	pagina	no	1	0	0	—
+la_mia_disponibilita.php	pagina	no	2	0	0	—
+logout-success.php	pagina	no	1	0	0	—
+master_archivio.php	resta	no	0	0	PHP_SELF(1)	area.php:38
+master_template.php	resta	no	16	0	PHP_SELF(1)	area.php:40
+middleware.php	resta	no	2	0	0	pagine/allegato_pratica.php:4, pagine/allegato_pubblicazione.php:7, pagine/area_personale.php:12, pagine/assistenza_storico.php:4, pagine/calendario.php:11, pagine/checkin.php:10, pagine/conferma_attestato.php:6, pagine/cruscotto_direttore.php:4, pagine/da_fare.php:10, pagine/dichiarazione_tutorato.php:7, pagine/direttore_assente.php:5, pagine/documento_scuola.php:7, pagine/documento_tutorato.php:8, pagine/firma_convenzione.php:6, pagine/firma_convenzione_tesi.php:5, pagine/firma_incarico.php:8, pagine/firma_pratica.php:7, pagine/firma_verbale.php:6, pagine/firme.php:12, pagine/il_mio_tutorato.php:9, pagine/incarico.php:5, pagine/invita_azienda.php:10, pagine/la_mia_disponibilita.php:11, pagine/mie_conferme.php:11, pagine/miei_eventi.php:10, pagine/miei_studenti.php:10, pagine/modulo.php:3, pagine/pagamenti_tutorato.php:6, pagine/pratiche.php:4, pagine/profilo.php:9, pagine/push_persona_ajax.php:5, pagine/registro_tutorato.php:7, pagine/ricevimento.php:7, pagine/risorse_cruscotto.php:4, pagine/risorse_responsabile.php:6, pagine/scanner_studente.php:5, pagine/sono_una_scuola.php:10
+mie_conferme.php	pagina	no	1	0	0	—
+miei_eventi.php	pagina	no	1	0	0	—
+miei_studenti.php	pagina	no	1	0	0	—
+modulistica.php	pagina	no	2	0	0	—
+modulistica_amministrativa.php	pagina	no	2	0	0	—
+modulo.php	pagina	no	1	0	0	—
+nucleo.php	resta	no	3	0	0	—
+orientamento.php	pagina	no	1	0	0	—
+pagamenti_tutorato.php	pagina	no	1	0	0	—
+percorso_tesi.php	pagina	no	0	0	0	—
+percorso_tirocini.php	pagina	no	0	0	0	—
+persona.php	pagina	no	0	0	0	—
+pratiche.php	pagina	no	1	0	0	—
+prenotazione_mezzo.php	pagina	sì	0	1	0	—
+prenotazione_risorsa.php	pagina	sì	0	1	0	—
+prenotazione_risorsa_allegato.php	pagina	sì	0	1	0	—
+prenotazioni.php	pagina	sì	0	1	0	—
+privacy.php	pagina	no	0	1	0	—
+profilo.php	pagina	no	1	0	0	—
+programma_fsl.php	pagina	no	0	0	0	—
+push_persona_ajax.php	pagina	no	1	0	0	—
+registro_tutorato.php	pagina	no	1	0	0	—
+ricerca.php	pagina	no	0	0	0	—
+ricevi_link_convenzione.php	pagina	no	0	0	0	—
+ricevimento.php	pagina	no	1	0	0	—
+richiedi_convenzione_tesi.php	pagina	no	0	0	0	—
+richiesta_allegato.php	pagina	sì	0	1	0	—
+richiesta_pubblicazione.php	pagina	no	2	0	0	—
+richiesta_risorsa.php	pagina	sì	0	1	0	—
+riepilogo_persone.php	pagina	no	0	0	0	—
+risorsa_gestisci.php	pagina	sì	0	1	0	—
+risorsa_ics.php	pagina	no	0	0	0	—
+risorse_cruscotto.php	pagina	no	1	0	0	—
+risorse_responsabile.php	pagina	no	1	0	0	—
+robots.php	resta	no	0	0	0	—
+salva_bozza.php	pagina	no	0	0	0	—
+saml_login.php	pagina	no	1	0	0	—
+scadenze.php	pagina	no	0	0	0	—
+scanner_studente.php	pagina	no	0	0	0	—
+self_checkin.php	pagina	no	0	0	0	—
+simula_esci.php	pagina	no	2	0	0	—
+sitemap.php	resta	no	0	0	0	—
+sondaggio.php	pagina	no	0	0	0	—
+sondaggio_pratica.php	pagina	no	0	0	0	—
+sono_una_scuola.php	pagina	no	1	0	0	—
+sos.php	pagina	sì	0	1	0	—
+sos_interventi.php	pagina	sì	0	1	0	—
+stampa_attestato.php	pagina	no	0	0	0	—
+stampa_ricevuta.php	pagina	sì	0	1	0	—
+tirocini.php	pagina	no	0	0	0	—
+tirocini_motorie.php	pagina	no	0	0	0	—
+tsp_enti.php	pagina	no	0	0	0	—
+tsp_studente.php	pagina	no	0	0	0	—
+valutazione_fsl.php	pagina	no	0	0	0	—
+verbali.php	pagina	no	0	0	0	—
+verifica_attestato.php	pagina	no	0	0	0	—
+
+# TOTALI
+file .php nella radice e in pagine/: 134
+pagina: 116 (101 piene + 15 gusci del nucleo)
+parziale: 0
+resta: 18 (della tabella del piano mancano: nessuno)
+pagine con __DIR__: 56; con __FILE__: 16 (contando pagine e parziali)
+
+# DA CONTROLLARE
+
+## 4a. tests/ e strumenti/prove/ che puntano a un .php della radice per percorso (solo i file che si spostano)
+# segni di percorso sulla riga: RADICE_SITO, $SITO, $radice, __DIR__, dirname(, file_get_contents, is_file, file_exists, glob,
+# realpath, filemtime, $SITO/ o $RADICE/ negli script .sh. Un indirizzo («/mydibest/x.php», Richiesta::finta) non cambia: non è qui.
+tests/Unit/Portale/Instradamento/RotteTest.php:67	(nome calcolato)	self::assertFileExists(RADICE_SITO . '/' . $r->file, "{$r->percorso}: il file di oggi non c'è più, e il suo indirizzo è morto");
+tests/Unit/Portale/Instradamento/RotteTest.php:68	(nome calcolato)	$src = (string) file_get_contents(RADICE_SITO . '/' . $r->file);
+tests/Unit/Http/VistaTest.php:911	(nome calcolato)	$righe = array_filter(array_map('trim', file(RADICE_SITO . '/' . $guscio) ?: []), static fn (string $r): bool => $r !== '' && !str_starts_with($r, '//') && $r !== '<?php…
+tests/Unit/Sicurezza/SorgentiSicureTest.php:88	(nome calcolato)	return $letti[$file] ??= (string) file_get_contents(RADICE_SITO . '/' . $file);
+tests/Unit/Sicurezza/SorgentiSicureTest.php:286	(nome calcolato)	self::assertFileExists(RADICE_SITO . '/' . $file,'un\'eccezione per un file che non c\'è più si toglie');
+tests/Unit/Sicurezza/CspIntestazioneTest.php:31	csp_report.php	. "img-src 'self' data: blob:; connect-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; report-uri " . $radice . '/csp_report.php';
+tests/Integration/Risorse/PaginaGestisciRisorsaTest.php:40	(nome calcolato)	copy(RADICE_SITO . '/' . $m, $this->radice . '/' . $m);   // i modelli VERI (la pagina e i due parziali condivisi col pannello)
+tests/Integration/Risorse/PaginaRichiestaRisorsaTest.php:40	(nome calcolato)	copy(RADICE_SITO . '/' . $m, $this->radiceVista . '/' . $m);   // i modelli VERI
+tests/Integration/Risorse/MezzoPaginaBase.php:33	(nome calcolato)	copy(RADICE_SITO . '/' . $m, $this->radiceVista . '/' . $m);   // i modelli VERI
+tests/Integration/Risorse/ModificaRichiestaTest.php:36	(nome calcolato)	copy(RADICE_SITO . '/' . $m, $this->radiceVista . '/' . $m);
+tests/Integration/Portale/PaginaGestoriTest.php:67	(nome calcolato)	copy(RADICE_SITO . '/' . $f, $this->cartella . '/' . $f); // i modelli VERI
+tests/Integration/Firme/FirmaRemotaTest.php:211	(nome calcolato)	self::assertSame(self::PDF . "%%FIRMA\n", file_get_contents(RADICE_SITO . '/' . $f['percorso_copia']));
+tests/Integration/Firme/FirmaRemotaTest.php:212	(nome calcolato)	self::assertStringContainsString('Require all denied', (string) file_get_contents(RADICE_SITO . '/' . $this->cartella . 'copie/.htaccess'));
+tests/Integration/Firme/FirmaRemotaTest.php:220	(nome calcolato)	self::assertFileExists(RADICE_SITO . '/' . $f['percorso_copia']);
+tests/Integration/Firme/FirmaRemotaTest.php:380	(nome calcolato)	self::assertFileExists(RADICE_SITO . '/' . $this->file()['percorso_copia']);
+strumenti/prove/esegui.php:1081	(nome calcolato)	$pdf_es = $ev_es && is_file(RADICE_SITO . '/' . $ev_es['allegato']) ? (string)file_get_contents(RADICE_SITO . '/' . $ev_es['allegato']) : '';
+strumenti/prove/esegui.php:1084	(nome calcolato)	if ($ev_es) is_file(RADICE_SITO . '/' . $ev_es['allegato']) && unlink(RADICE_SITO . '/' . $ev_es['allegato']);
+strumenti/prove/esegui.php:1593	(nome calcolato)	$pdf_cv = is_file(RADICE_SITO . '/' . $p_cv['domanda_pdf']) ? (string)file_get_contents(RADICE_SITO . '/' . $p_cv['domanda_pdf']) : '';
+strumenti/prove/esegui.php:1663	(nome calcolato)	$pdf_dom = (string)file_get_contents(RADICE_SITO . '/' . $p_t['domanda_pdf']);
+strumenti/prove/esegui.php:1698	(nome calcolato)	$dir_pr_rel = \App\Core\App::per($conn)->get(\App\Didattica\AllegatiPratiche::class)->cartella(); $cartella_pr = RADICE_SITO . '/' . $dir_pr_rel; is_dir($cartella_pr) ||…
+strumenti/prove/oop/pagine_risorse.php:200	(nome calcolato)	@unlink($SITO . '/' . $f_r12);   // i file di prova non restano sul disco dell'ambiente locale
+strumenti/prove/oop/tutorato.php:68	(nome calcolato)	prova($rel !== null && is_file(RADICE_SITO . '/' . $rel) && is_file($cart . '/.htaccess'), "cartella delle lettere protetta (.htaccess)");
+strumenti/prove/oop/tutorato.php:69	(nome calcolato)	if ($rel) @unlink(RADICE_SITO . '/' . $rel);
+strumenti/prove/oop/didattica.php:69	(nome calcolato)	prova(is_file(RADICE_SITO . '/' . $all->cartella() . '.htaccess') && $all->cartella() === DIR_PRATICHE, "cartella degli allegati delle pratiche protetta (.htaccess)");
+strumenti/prove/oop/pagine_fsl_documenti.php:43	(nome calcolato)	prova(in_array($r['codice'], [302, 303], true) && $file_aut !== null && preg_match('#^uploads/autorizzazioni/[a-f0-9]{32}\.pdf$#', $file_aut) && is_file($SITO . '/' . $f…
+strumenti/prove/oop/pagine_fsl_documenti.php:68	(nome calcolato)	prova(in_array($r['codice'], [302, 303], true) && $stato_aut() === null && !is_file($SITO . '/' . $file_aut), "autorizzazione tolta: il file viene eliminato");
+strumenti/prove/oop/assistenza_push_db.php:204	push_persona_ajax.php	prova(str_contains(file_get_contents($rad_av . '/cron_background.php'), 'AvvisiPush') && str_contains(file_get_contents($rad_av . '/pagine/profilo.php'), 'push_persona_a…
+strumenti/prove/oop/area_personale.php:261	miei_eventi.php	foreach (['miei_eventi.php', 'profilo.php', 'il_mio_tutorato.php'] as $pg_ap) prova(is_file(__DIR__ . '/../../../pagine/' . $pg_ap), "la pagina $pg_ap esiste");
+strumenti/prove/oop/disponibilita.php:47	disponibilita_tesi.php	foreach (['disponibilita_tesi.php', 'disponibilita_tirocini.php', 'la_mia_disponibilita.php'] as $f_dp) prova(is_file(__DIR__ . '/../../../pagine/' . $f_dp), "esiste la …
+strumenti/prove/oop/indicizzazione_e_chiusure.php:16	ricevimento.php	prova(!str_contains((string) file_get_contents($r . 'src/Portale/CatalogoPagineMenu.php'), "'Ricevimento dei docenti', 'ricevimento.php'"), "catalogo menu: il riceviment…
+strumenti/prove/oop/firme_scrivania.php:8	(nome calcolato)	$pdf_verbale = $radice . '/' . $rel_verbale;
+strumenti/prove/oop/firme_scrivania.php:136	mie_conferme.php	prova(str_contains($mc_fi, 'csrf_verify') && str_contains($mc_fi, "empty(\$_POST['dichiaro'])") && str_contains($mc_fi, 'ConfermeInBlocco') && str_contains((string) file…
+strumenti/prove/oop/firme_scrivania.php:168	firme.php	prova(str_contains((string) file_get_contents($radice . '/pagine/firme.php'), 'StoricoFirme'), "firme.php: mostra le firme già fatte");
+strumenti/prove/oop/prossima_cosa.php:37	saml_login.php	prova(str_contains((string) file_get_contents(__DIR__ . '/../../../middleware.php'), 'saml_login.php?redirect=" . urlencode($_SERVER[\'REQUEST_URI\'])'), "i link con il …
+strumenti/prove/oop/pagine_amministrazione.php:28	(nome calcolato)	if (str_starts_with($x['percorso'], 'uploads/pubblicazioni/') && is_file($SITO . '/' . $x['percorso'])) unlink($SITO . '/' . $x['percorso']);
+strumenti/prove/oop/pagine_amministrazione.php:152	modulistica.php	(nome in un elenco dello stesso file) foreach (['modulistica.php', 'modulistica.php?q=prova%20am2'] as $pag) {
+strumenti/prove/oop/pagine_approvazione.php:24	(nome calcolato)	if (str_starts_with($x['percorso'], 'uploads/pubblicazioni/') && is_file($SITO . '/' . $x['percorso'])) unlink($SITO . '/' . $x['percorso']);
+
+## 4b. Pagine e parziali con percorsi relativi a una cartella del portale (stringhe che cominciano con «cartella/», non dopo un «.»)
+# Con il chdir() di ingresso.php continuano a funzionare; qui per controllo. «file» = sulla riga c'è una funzione dei file o un include;
+# «link» = sembra un indirizzo per il browser (assets/, admin/, href/src/Location) e non cambia; «?» = da guardare.
+miei_eventi.php:515	?	<?php if (strpos($val_c, 'uploads/allegati_prenotazioni/') !== false): ?>
+percorso_tesi.php:5	file	require_once 'inc/percorso_vista.php';
+percorso_tirocini.php:5	file	require_once 'inc/percorso_vista.php';
+tsp_enti.php:6	file	require_once 'inc/tsp_guida_vista.php';
+tsp_studente.php:6	file	require_once 'inc/tsp_guida_vista.php';
+link (non cambiano), quanti per file: area_personale.php 2, verbali.php 1
+
+## 4c. Include con un percorso calcolato (variabili, funzioni) che nominano un file della radice: chi include cosa, a mano
+(nessuno)
+
+## 4d. Slug delle aree (tabella pagine_eventi del database locale) uguali al nome di un .php della radice
+# Oggi /slug.php apre il file (regola 1) prima di area.php (regola 4); dopo, la pagina in pagine/ (regola 2) prima di area.php: stesso esito.
+database eventi_locale: 8 aree lette
+(nessuno slug coincide con il nome di una pagina)

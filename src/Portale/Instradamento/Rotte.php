@@ -35,10 +35,10 @@ final class Rotte
     public static function elenco(): array
     {
         return [
-            new Rotta('contatti', PaginaContatti::class, 'Contatti', 'contatti.php'),
-            new Rotta('approva_pubblicazioni', PaginaApprovaPubblicazioni::class, 'Richieste di pubblicazione da approvare', 'approva_pubblicazioni.php'),
-            new Rotta('sos', PaginaSos::class, 'SOS assistenza didattica', 'sos.php'),
-            new Rotta('sos_interventi', \App\Portale\Pagine\PaginaSosInterventi::class, 'SOS aule · Interventi', 'sos_interventi.php'),
+            new Rotta('contatti', PaginaContatti::class, 'Contatti', 'pagine/contatti.php'),
+            new Rotta('approva_pubblicazioni', PaginaApprovaPubblicazioni::class, 'Richieste di pubblicazione da approvare', 'pagine/approva_pubblicazioni.php'),
+            new Rotta('sos', PaginaSos::class, 'SOS assistenza didattica', 'pagine/sos.php'),
+            new Rotta('sos_interventi', \App\Portale\Pagine\PaginaSosInterventi::class, 'SOS aule · Interventi', 'pagine/sos_interventi.php'),
             new Rotta('admin/contatti', PaginaContattiPannello::class, 'Sito pubblico › Contatti', 'admin/contatti.php'),
             new Rotta('admin/fsl', PaginaNumeriFsl::class, 'Formazione Scuola Lavoro › Numeri e report', 'admin/fsl.php'),
             new Rotta('admin/fsl_scuole', PaginaScuoleFsl::class, 'Formazione Scuola Lavoro › Scuole e convenzioni', 'admin/fsl_scuole.php'),
@@ -46,17 +46,17 @@ final class Rotte
             new Rotta('admin/sos_cartello', PaginaSosCartello::class, 'Amministrazione › SOS aule › Cartelli', 'admin/sos_cartello.php'),
             new Rotta('admin/revisione_permessi', \App\Portale\Pagine\PaginaRevisionePermessi::class, 'Sistema › Revisione dei permessi', 'admin/revisione_permessi.php'),
             new Rotta('admin/gestori', \App\Portale\Pagine\PaginaGestori::class, 'Persone e permessi › Chi gestisce cosa', 'admin/gestori.php'),
-            new Rotta('stampa_ricevuta', PaginaStampaRicevuta::class, 'Ricevuta di prenotazione', 'stampa_ricevuta.php'),
-            new Rotta('allegato_prenotazione', PaginaAllegatoPrenotazione::class, 'Allegato di una prenotazione', 'allegato_prenotazione.php'),
-            new Rotta('i_miei_dati', \App\Portale\Pagine\PaginaIMieiDati::class, 'I miei dati', 'i_miei_dati.php'),
-            new Rotta('prenotazioni', \App\Portale\Pagine\PaginaPrenotazioni::class, 'Prenotazioni', 'prenotazioni.php'),
-            new Rotta('risorsa_gestisci', \App\Portale\Pagine\PaginaGestisciRisorsa::class, 'Gestisci la risorsa', 'risorsa_gestisci.php'),
-            new Rotta('richiesta_risorsa', \App\Portale\Pagine\PaginaRichiestaRisorsa::class, 'Richiesta a un laboratorio', 'richiesta_risorsa.php'),
-            new Rotta('prenotazione_risorsa', \App\Portale\Pagine\PaginaPrenotazioneRisorsa::class, 'Scheda di una prenotazione', 'prenotazione_risorsa.php'),
-            new Rotta('prenotazione_mezzo',\App\Portale\Pagine\PaginaMezzo::class, 'Ritiro e riconsegna di un mezzo', 'prenotazione_mezzo.php'),
-            new Rotta('diario_bordo', \App\Portale\Pagine\PaginaDiarioBordo::class, 'Diario di bordo', 'diario_bordo.php'),
-            new Rotta('richiesta_allegato', \App\Portale\Pagine\PaginaAllegatoRichiestaRisorsa::class, 'Allegato di una richiesta', 'richiesta_allegato.php'),
-            new Rotta('prenotazione_risorsa_allegato', \App\Portale\Pagine\PaginaAllegatoPrenotazioneRisorsa::class, 'Allegato di un messaggio di una prenotazione', 'prenotazione_risorsa_allegato.php'),
+            new Rotta('stampa_ricevuta', PaginaStampaRicevuta::class, 'Ricevuta di prenotazione', 'pagine/stampa_ricevuta.php'),
+            new Rotta('allegato_prenotazione', PaginaAllegatoPrenotazione::class, 'Allegato di una prenotazione', 'pagine/allegato_prenotazione.php'),
+            new Rotta('i_miei_dati', \App\Portale\Pagine\PaginaIMieiDati::class, 'I miei dati', 'pagine/i_miei_dati.php'),
+            new Rotta('prenotazioni', \App\Portale\Pagine\PaginaPrenotazioni::class, 'Prenotazioni', 'pagine/prenotazioni.php'),
+            new Rotta('risorsa_gestisci', \App\Portale\Pagine\PaginaGestisciRisorsa::class, 'Gestisci la risorsa', 'pagine/risorsa_gestisci.php'),
+            new Rotta('richiesta_risorsa', \App\Portale\Pagine\PaginaRichiestaRisorsa::class, 'Richiesta a un laboratorio', 'pagine/richiesta_risorsa.php'),
+            new Rotta('prenotazione_risorsa', \App\Portale\Pagine\PaginaPrenotazioneRisorsa::class, 'Scheda di una prenotazione', 'pagine/prenotazione_risorsa.php'),
+            new Rotta('prenotazione_mezzo',\App\Portale\Pagine\PaginaMezzo::class, 'Ritiro e riconsegna di un mezzo', 'pagine/prenotazione_mezzo.php'),
+            new Rotta('diario_bordo', \App\Portale\Pagine\PaginaDiarioBordo::class, 'Diario di bordo', 'pagine/diario_bordo.php'),
+            new Rotta('richiesta_allegato', \App\Portale\Pagine\PaginaAllegatoRichiestaRisorsa::class, 'Allegato di una richiesta', 'pagine/richiesta_allegato.php'),
+            new Rotta('prenotazione_risorsa_allegato', \App\Portale\Pagine\PaginaAllegatoPrenotazioneRisorsa::class, 'Allegato di un messaggio di una prenotazione', 'pagine/prenotazione_risorsa_allegato.php'),
         ];
     }
 }

@@ -216,7 +216,7 @@ foreach (CatalogoRiquadri::sistema() as $chiave_ap => $v_ap) {
 }
 prova($senza_file_ap === [], "ogni riquadro speciale del catalogo ha il suo file in inc/area", implode(', ', $senza_file_ap));
 prova(is_file(__DIR__ . '/../../../inc/area/_generico.php'), "c'è il disegno dei riquadri scritti dall'amministratore");
-$pag_ap = (string) file_get_contents(__DIR__ . '/../../../area_personale.php');
+$pag_ap = (string) file_get_contents(__DIR__ . '/../../../pagine/area_personale.php');
 prova(str_contains($pag_ap, 'perProfili($profili_mostrati)') && str_contains($pag_ap, "inc/area/' . \$riq['chiave']"), "la pagina legge i riquadri del profilo e li include in ordine");
 require_once __DIR__ . '/../../../inc/area/_tutorato_tappe.php';
 $inc_ap = ['id' => 0, 'stato' => 'firmata', 'fine_stato' => '', 'pagamento_stato' => '', 'confermata_il' => '2026-10-01 10:00:00', 'protocollo' => '', 'ore_approvate' => null,
@@ -256,9 +256,9 @@ ob_start();
 area_tessera('fa-user-graduate', '#0f766e', 'Il mio tutorato', 'Prossimo passo', 'il_mio_tutorato.php', 1, 'da fare', [[$ac_ap[0], $ac_ap[1], false, true]]);
 $html_tt = ob_get_clean();
 prova(str_contains($html_tt, 'ha-novita') && str_contains($html_tt, '1 da fare') && str_contains($html_tt, 'btn-danger') && str_contains($html_tt, 'tokacc77'), "tessera del tutor: numero rosso «da fare» e pulsante del passo");
-$cruscotto_ap = (string) file_get_contents(__DIR__ . '/../../../area_personale.php');
+$cruscotto_ap = (string) file_get_contents(__DIR__ . '/../../../pagine/area_personale.php');
 prova(str_contains($cruscotto_ap, '_tessera.php') && str_contains($cruscotto_ap, "'Location: miei_eventi.php?'"), "il cruscotto usa le tessere e rimanda i vecchi indirizzi degli eventi a miei_eventi.php");
-foreach (['miei_eventi.php', 'profilo.php', 'il_mio_tutorato.php'] as $pg_ap) prova(is_file(__DIR__ . '/../../../' . $pg_ap), "la pagina $pg_ap esiste");
+foreach (['miei_eventi.php', 'profilo.php', 'il_mio_tutorato.php'] as $pg_ap) prova(is_file(__DIR__ . '/../../../pagine/' . $pg_ap), "la pagina $pg_ap esiste");
 prova(!str_contains($cruscotto_ap, 'name="aggiorna_email"') && !str_contains($cruscotto_ap, 'pills-tab'), "il cruscotto non contiene più i tab degli eventi né il modulo del profilo");
 $riq_t_ap = $rep_ap->tutti();
 $pag_riq_ap = array_values(array_filter($riq_t_ap, fn($r) => $r['chiave'] === 'tutorato_pagamenti'));
@@ -268,7 +268,7 @@ prova(count($doc_ap) === 2 && in_array('approvazioni_docente', $doc_ap, true) &&
 $amm_ap = array_column($rep_ap->perProfili(['amministratore']), 'chiave');
 $tutte_ap = array_keys(array_filter(CatalogoRiquadri::sistema(), fn($v) => ($v['attivo'] ?? 1) === 1));
 prova(array_diff($tutte_ap, $amm_ap) === [], "l'amministratore vede tutti i riquadri accesi", implode(', ', array_diff($tutte_ap, $amm_ap)));
-$tir_pag_ap = (string) file_get_contents(__DIR__ . '/../../../percorso_tirocini.php');
+$tir_pag_ap = (string) file_get_contents(__DIR__ . '/../../../pagine/percorso_tirocini.php');
 prova(substr_count($tir_pag_ap, 'unical.tsp.esse3.cineca.it') >= 2, "la guida dei tirocini rimanda alla piattaforma TSP 2.0");
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------------
@@ -287,8 +287,9 @@ prova(count($lav_fermo) === 1 && $lav_fermo[0]['altri'][0][3] === false, "il mio
 $lav_adm = PostazioniLavoro::elenco(array_fill_keys(PostazioniLavoro::PERMESSI, true), ['protocollare' => 1]);
 prova(count($lav_adm) === 11 && end($lav_adm)['titolo'] === 'Pannello di gestione' && count(array_unique(array_column($lav_adm, 'chiave'))) === count($lav_adm), "il mio lavoro: l'amministratore ha tutte le postazioni, una volta sola");
 $lav_ok = true;
-foreach ($lav_adm as $v_l) $lav_ok = $lav_ok && is_file(__DIR__ . '/../../../' . strtok($v_l['href'], '?')) && RiquadriRepository::iconaValida($v_l['icona']) && RiquadriRepository::coloreValido($v_l['colore'])
-    && array_reduce($v_l['altri'], fn($c, $a) => $c && is_file(__DIR__ . '/../../../' . strtok($a[1], '?')), true);
+$pagina_c_e = fn (string $u): bool => is_file(__DIR__ . '/../../../' . strtok($u, '?')) || is_file(__DIR__ . '/../../../pagine/' . strtok($u, '?')); // radice o pagine/ (riordino)
+foreach ($lav_adm as $v_l) $lav_ok = $lav_ok && $pagina_c_e($v_l['href']) && RiquadriRepository::iconaValida($v_l['icona']) && RiquadriRepository::coloreValido($v_l['colore'])
+    && array_reduce($v_l['altri'], fn($c, $a) => $c && $pagina_c_e($a[1]), true);
 prova($lav_ok, "il mio lavoro: ogni tessera e ogni pulsante portano a una pagina che esiste");
 prova(in_array('lavoro', array_keys(CatalogoRiquadri::sistema()), true) && in_array(Profili::STUDENTE, CatalogoRiquadri::sistema()['lavoro']['profili'], true), "il mio lavoro: è un riquadro di sistema e lo hanno anche gli studenti (i part-time di SOS aule)");
 $dopo_lav = (string) file_get_contents(__DIR__ . '/../../../admin/admin_header.php');

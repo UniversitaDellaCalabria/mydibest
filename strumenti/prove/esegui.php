@@ -162,7 +162,7 @@ if (class_exists('ZipArchive')) {
     $ta = strip_tags($xa);
     prova($fa && !preg_match('/\{\{\w+\}\}/', $xa) && str_contains($ta, 'Numero di studenti: 20') && str_contains($ta, 'Tutor Dipartimento') && !str_contains($ta, 'A.A.'), "Allegato A precompilato (senza anno accademico nel titolo)");
     if ($fa) is_file($fa) && unlink($fa);
-    prova(str_contains(html_istruzioni_convenzione([], true, 'FS-1'), 'Allegato A') && file_exists(RADICE_SITO . '/convenzione_precompilata.php'), "Allegato A nel modulo online (restano validi i link precompilati già inviati)");
+    prova(str_contains(html_istruzioni_convenzione([], true, 'FS-1'), 'Allegato A') && file_exists(RADICE_SITO . '/pagine/convenzione_precompilata.php'), "Allegato A nel modulo online (restano validi i link precompilati già inviati)");
 } else prova(false, "ZipArchive non disponibile: lancia con -d extension=zip");
 
 sezione("Scheda di valutazione FSL");

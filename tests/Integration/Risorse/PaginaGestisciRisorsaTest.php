@@ -264,13 +264,15 @@ final class PaginaGestisciRisorsaTest extends GestisciRisorsaBase
         $id = $this->ris['Microscopio'];
         $campi = ['azione' => 'aggiungi', 'id' => $id, 'dal' => '2999-03-08', 'al' => '', 'dalle' => '', 'alle' => '', 'motivo' => 'Ferie'];
 
-        $senza = $nucleo->servi(Richiesta::finta('POST', '/risorsa_gestisci.php', ['id' => $id], $campi));
+        $guscio = $nucleo->trovaPerFile(RADICE_SITO . '/pagine/risorsa_gestisci.php');   // la strada del guscio: Nucleo::serviFile(__FILE__)
+        self::assertNotNull($guscio, 'il guscio pagine/risorsa_gestisci.php ha la sua rotta');
+        $senza = $nucleo->serviRotta($guscio, Richiesta::finta('POST', '/risorsa_gestisci.php', ['id' => $id], $campi));
         self::assertSame(403, $senza->codice());
-        $sbagliato = $nucleo->servi(Richiesta::finta('POST', '/risorsa_gestisci.php', ['id' => $id], $campi + ['csrf_token' => 'sbagliato']));
+        $sbagliato = $nucleo->serviRotta($guscio, Richiesta::finta('POST', '/risorsa_gestisci.php', ['id' => $id], $campi + ['csrf_token' => 'sbagliato']));
         self::assertSame(403, $sbagliato->codice());
         self::assertSame(0, $this->chiusure(), 'senza il token giusto non si salva niente');
 
-        $buono = $nucleo->servi(Richiesta::finta('POST', '/risorsa_gestisci.php', ['id' => $id], $campi + ['csrf_token' => $this->csrf()->token()]));
+        $buono = $nucleo->serviRotta($guscio, Richiesta::finta('POST', '/risorsa_gestisci.php', ['id' => $id], $campi + ['csrf_token' => $this->csrf()->token()]));
         self::assertSame(303, $buono->codice());
         self::assertSame(1, $this->chiusure());
     }

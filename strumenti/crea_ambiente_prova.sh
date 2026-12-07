@@ -21,6 +21,7 @@
 #   crea             crea la copia (cartella, database, .env, Apache) con il codice del pacchetto
 #   aggiorna-codice  aggiorna SOLO il codice della copia con un pacchetto: .env, uploads e cache non si toccano.
 #                    È il primo dei due passi di ogni aggiornamento (il secondo è lo stesso pacchetto nel sito vero).
+#                    Dopo l'estrazione toglie dalla radice le pagine passate in pagine/ (strumenti/riordino/file_tolti.txt del pacchetto).
 #   aggiorna-dati    rimette nella copia i dati nuovi del sito vero (la copia resta spenta mentre i dati cambiano)
 #   stato            mostra com'è messa la copia
 #   elimina          cancella la copia (chiede di scrivere ELIMINA)
@@ -69,6 +70,7 @@ PACCHETTO=""                                           # --pacchetto
 SHA_PACCHETTO="inc/SHA256SUMS_pacchetto.txt"           # lista di controllo dentro il pacchetto (crea_pacchetto.sh)
 FILE_NECESSARI="inc/ambiente.php src/Core/Ambiente.php src/Core/FasciaProva.php"   # senza questi la copia non sarebbe una copia di prova
 SEGNO="$PP/.env.ambiente_prova"                        # appunti dello script (il nome comincia per «.env»: il web non lo serve)
+FILE_TOLTI="strumenti/riordino/file_tolti.txt"          # pagine non più nella radice (riordino): aggiorna-codice le cancella dalla radice
 
 # Cartelle di uploads che nel sito vero sono collegamenti al NAS (come in sposta_su_nas.sh)
 CARTELLE_NAS="verbali pratiche convenzioni convenzioni_compilate convenzioni_tesi autorizzazioni incarichi allegati_prenotazioni"
@@ -210,6 +212,39 @@ proprietario_codice() {
     [ -f "$VERO/config.php" ] || return 0
     find "$PP" \( -path "$PP/uploads" -o -path "$PP/cache" -o -path "$PP/backups" -o -name '.env*' \) -prune -o \
         -exec chown --reference="$VERO/config.php" {} + 2>/dev/null || true
+}
+
+# Riordino della radice (documentazione/piano_riordino_radice.md): le pagine sono passate in pagine/. Il .tgz aggiunge ma non toglie, e una
+# copia vecchia rimasta nella radice vincerebbe sulla pagina nuova (regola 1 del .htaccess), servendo codice superato senza nessun errore.
+# Si cancellano dalla radice i file dell'elenco portato dal pacchetto, con tre controlli: solo nomi semplici «nome.php» (mai «/» né «..»),
+# solo file veri (non cartelle) e solo se la pagina nuova pagine/<nome> c'è già (così un elenco sbagliato non può togliere index.php o config.php).
+# Un elenco di file tolti è valido solo se TUTTE le righe (vuote a parte) sono nomi semplici «nome.php»: niente «/», niente «..».
+# Stampa i nomi sbagliati ed esce con 1. Un solo nome sbagliato vuol dire un pacchetto rotto: non si cancella niente.
+elenco_tolti_sbagliati() {   # $1 = elenco (un nome per riga)
+    local nome sbagliati=0
+    while IFS= read -r nome || [ -n "$nome" ]; do
+        nome="${nome%$'\r'}"
+        [ -n "$nome" ] || continue
+        if [[ ! "$nome" =~ ^[A-Za-z0-9_-]+\.php$ ]]; then AVVISO "Nome non valido nell'elenco: «$nome»"; sbagliati=$((sbagliati + 1)); fi
+    done < "$1"
+    [ "$sbagliati" -eq 0 ]
+}
+
+cancella_file_tolti() {   # $1 = cartella del portale, $2 = elenco (un nome per riga)
+    local dir="$1" elenco="$2" nome n=0
+    if [ ! -f "$elenco" ]; then MSG "Nessun elenco di file tolti ($elenco): dalla radice non cancello nulla."; return 0; fi
+    PASSO "Tolgo dalla radice di $dir le pagine passate in pagine/ (elenco: $elenco)"
+    # Prima si controlla TUTTO l'elenco, poi si cancella: con anche un solo nome sbagliato non si tocca nessun file.
+    elenco_tolti_sbagliati "$elenco" || die "L'elenco $elenco contiene nomi non validi (vedi sopra): è un pacchetto rotto. Non ho cancellato NIENTE dalla radice. Rifai il pacchetto."
+    while IFS= read -r nome || [ -n "$nome" ]; do
+        nome="${nome%$'\r'}"
+        [ -n "$nome" ] || continue
+        [ -e "$dir/$nome" ] || [ -L "$dir/$nome" ] || continue           # già tolto
+        if [ ! -f "$dir/pagine/$nome" ]; then AVVISO "Tengo $dir/$nome: manca $dir/pagine/$nome."; continue; fi
+        if [ -d "$dir/$nome" ]; then AVVISO "Tengo $dir/$nome: è una cartella."; continue; fi
+        rm -f -- "$dir/$nome" && MSG "  cancellato $dir/$nome" && n=$((n + 1))
+    done < "$elenco"
+    MSG "Radice ripulita: $n file cancellati."
 }
 
 # Il pacchetto non porta il .htaccess della radice (anche nel sito vero resta quello del server): si legge da lì.
@@ -912,6 +947,20 @@ cmd_aggiorna_codice() {
         in_pausa=1
         AVVISO "La copia è in pausa (c'è .env.sospeso): la riaccendo solo dopo aver aggiornato il codice e controllato la fascia."
     fi
+    # Pacchetto del riordino (porta l'elenco dei file tolti): le pagine rispondono da pagine/ solo con la regola 2 del .htaccess (ingresso.php).
+    # Il pacchetto non porta il .htaccess: se quello della copia è ancora vecchio, cancellare i file della radice spegnerebbe le pagine.
+    # (l'elenco prima in una variabile: con pipefail un grep -q in fondo a una pipe può chiuderla e dare un falso «non c'è»)
+    local contenuto
+    contenuto="$(tar tzf "$PACCHETTO" | sed 's#^\./##')"
+    if grep -qFx -- "$FILE_TOLTI" <<<"$contenuto" && ! grep -qF 'ingresso.php' "$PP/.htaccess" 2>/dev/null; then
+        die "Il .htaccess di $PP non ha la regola delle pagine in pagine/ (ingresso.php): copia prima a mano il .htaccess nuovo nella copia, poi rilancia. Non ho toccato nulla."
+    fi
+    if grep -qFx -- "$FILE_TOLTI" <<<"$contenuto"; then   # l'elenco dei file tolti si controlla prima di estrarre: sbagliato = pacchetto rotto
+        local elenco_tmp; elenco_tmp="$(mktemp)"
+        tar xzOf "$PACCHETTO" --wildcards "$FILE_TOLTI" "./$FILE_TOLTI" > "$elenco_tmp" 2>/dev/null || true
+        elenco_tolti_sbagliati "$elenco_tmp" || { rm -f "$elenco_tmp"; die "Nel pacchetto $FILE_TOLTI contiene nomi non validi (vedi sopra): è un pacchetto rotto. Non ho toccato nulla."; }
+        rm -f "$elenco_tmp"
+    fi
     MSG "Sto per aggiornare SOLO il codice di $PP con il pacchetto $PACCHETTO."
     MSG "Il .env, uploads/ e cache/ della copia non si toccano; il database nemmeno (lo schema si aggiorna al primo accesso al pannello)."
     conferma "Procedo?" || die "Annullato."
@@ -919,6 +968,7 @@ cmd_aggiorna_codice() {
     PAUSA_SE_FALLISCE=1
     estrai_codice
     PAUSA_SE_FALLISCE=0
+    cancella_file_tolti "$PP" "$PP/$FILE_TOLTI"
     if [ "$in_pausa" = 1 ]; then mv "$PP/.env.sospeso" "$PP/.env"; fi
     segna codice_aggiornato_il "$(date '+%Y-%m-%d %H:%M:%S')"
     verifica_dal_server                  # se manca la fascia: errore e copia in pausa

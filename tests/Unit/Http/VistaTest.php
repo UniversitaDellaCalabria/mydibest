@@ -900,7 +900,7 @@ final class VistaTest extends TestCase
     /** Le tre pagine convertite sono ora classi (src/Portale/Pagine/): l'escape lo fa la vista, e il guscio di oggi non ha più né logica né HTML. */
     public function testLeTrePagineConvertiteNonHannoPiuLaLambdaDelEscape(): void
     {
-        foreach (['contatti.php' => 'PaginaContatti', 'admin/contatti.php' => 'PaginaContattiPannello', 'stampa_ricevuta.php' => 'PaginaStampaRicevuta'] as $guscio => $classe) {
+        foreach (['pagine/contatti.php' => 'PaginaContatti', 'admin/contatti.php' => 'PaginaContattiPannello', 'pagine/stampa_ricevuta.php' => 'PaginaStampaRicevuta'] as $guscio => $classe) {
             $src = (string) file_get_contents(RADICE_SITO . '/src/Portale/Pagine/' . $classe . '.php');
 
             self::assertDoesNotMatchRegularExpression('/\$h\s*=\s*fn/', $src, $classe);

@@ -279,7 +279,7 @@ final class SchedaPrenotazioneTest extends MezzoPaginaBase
     {
         $radice = dirname(__DIR__, 3);
         $pannello = (string) file_get_contents($radice . '/admin/prenotazioni_risorse.php');
-        $mie = (string) file_get_contents($radice . '/risorse_responsabile.php');
+        $mie = (string) file_get_contents($radice . '/pagine/risorse_responsabile.php');
         foreach (['azione_pren', 'cambia_stato_prenotazione_risorsa', 'name="decidi"', 'value="approva"', 'value="rifiuta"'] as $vietato) {
             self::assertStringNotContainsString($vietato, $pannello, "admin/prenotazioni_risorse.php: $vietato");
             self::assertStringNotContainsString($vietato, $mie, "risorse_responsabile.php: $vietato");

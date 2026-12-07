@@ -389,13 +389,15 @@ final class MezzoRitiroRiconsegnaTest extends MezzoPaginaBase
         $c = $this->inserisci(4, '2026-12-05 09:30:00', '2026-12-06 18:00:00', 'RS-NUC');
         $this->sessione->dati = ['utente_id' => 4];
 
-        $senza = $nucleo->servi(Richiesta::finta('POST', '/prenotazione_mezzo.php', ['c' => $c], ['azione' => 'ritira', 'c' => $c]));
-        $sbagliato = $nucleo->servi(Richiesta::finta('POST', '/prenotazione_mezzo.php', ['c' => $c], ['azione' => 'ritira', 'c' => $c, 'csrf_token' => 'sbagliato']));
+        $guscio = $nucleo->trovaPerFile(RADICE_SITO . '/pagine/prenotazione_mezzo.php');   // la strada del guscio: Nucleo::serviFile(__FILE__)
+        self::assertNotNull($guscio, 'il guscio pagine/prenotazione_mezzo.php ha la sua rotta');
+        $senza = $nucleo->serviRotta($guscio, Richiesta::finta('POST', '/prenotazione_mezzo.php', ['c' => $c], ['azione' => 'ritira', 'c' => $c]));
+        $sbagliato = $nucleo->serviRotta($guscio, Richiesta::finta('POST', '/prenotazione_mezzo.php', ['c' => $c], ['azione' => 'ritira', 'c' => $c, 'csrf_token' => 'sbagliato']));
         self::assertSame(403, $senza->codice());
         self::assertSame(403, $sbagliato->codice());
         self::assertNull($this->prenotazioneDi($c)['ritirata_il'], 'senza il token giusto non cambia niente');
 
-        $buono = $nucleo->servi(Richiesta::finta('POST', '/prenotazione_mezzo.php', ['c' => $c], ['azione' => 'ritira', 'c' => $c, 'csrf_token' => $this->csrf()->token()]));
+        $buono = $nucleo->serviRotta($guscio, Richiesta::finta('POST', '/prenotazione_mezzo.php', ['c' => $c], ['azione' => 'ritira', 'c' => $c, 'csrf_token' => $this->csrf()->token()]));
         self::assertSame(303, $buono->codice());
         self::assertNotNull($this->prenotazioneDi($c)['ritirata_il']);
     }
@@ -403,6 +405,6 @@ final class MezzoRitiroRiconsegnaTest extends MezzoPaginaBase
     public function testLaRottaHaUnGuscio(): void
     {
         self::assertContains('prenotazione_mezzo', array_map(static fn (Rotta $x): string => $x->percorso, Rotte::elenco()));
-        self::assertStringContainsString('Nucleo::serviFile', (string) file_get_contents(RADICE_SITO . '/prenotazione_mezzo.php'));
+        self::assertStringContainsString('Nucleo::serviFile', (string) file_get_contents(RADICE_SITO . '/pagine/prenotazione_mezzo.php'));
     }
 }

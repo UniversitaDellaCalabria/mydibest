@@ -51,9 +51,9 @@ foreach (["DELETE FROM tutorato_incarichi WHERE bando_id = 9896", "DELETE FROM t
 sezione("Scrivania delle firme — pagina e riquadro");
 $cat_fi = \App\Portale\Area\CatalogoRiquadri::sistema()['firme'] ?? null;
 prova($cat_fi !== null && $cat_fi['tipo'] === \App\Portale\Area\CatalogoRiquadri::SPECIALE && is_file($radice . '/inc/area/firme.php'), "riquadro «Da firmare»: nel catalogo e con il suo file in inc/area");
-$pag_fi = (string) file_get_contents($radice . '/firme.php');
+$pag_fi = (string) file_get_contents($radice . '/pagine/firme.php');
 prova(str_contains($pag_fi, 'ScrivaniaFirme') && str_contains($pag_fi, 'linkFirma') && str_contains($pag_fi, 'linkPdf()'), "firme.php: legge la scrivania e porta alla pagina di firma e all'anteprima");
-$cru_fi = (string) file_get_contents($radice . '/cruscotto_direttore.php');
+$cru_fi = (string) file_get_contents($radice . '/pagine/cruscotto_direttore.php');
 prova(str_contains($cru_fi, 'Firma ora (') && str_contains($cru_fi, 'firme.php'), "cruscotto del Direttore: pulsante «Firma ora (N)»");
 
 // ---- Scarico in ZIP ----
@@ -72,7 +72,7 @@ prova($z_fi['senza_pdf'] === ['Doc 3'], "zip: i documenti senza PDF sono segnala
 if ($aperto_fi) { $za_fi->close(); @unlink($z_fi['percorso']); }
 prova(\App\Firme\PacchettoFirme::crea([$mk_fi('pratica', 3, null)])['percorso'] === null && \App\Firme\PacchettoFirme::crea([])['percorso'] === null, "zip: senza PDF non si crea nessun file");
 @unlink($f1_fi); @unlink($f2_fi);
-$pag2_fi = (string) file_get_contents($radice . '/firme.php');
+$pag2_fi = (string) file_get_contents($radice . '/pagine/firme.php');
 prova(str_contains($pag2_fi, "csrf_verify") && str_contains($pag2_fi, 'PacchettoFirme::scelti($documenti_fi'), "firme.php: lo ZIP vale solo per i documenti dell'elenco e con il controllo CSRF");
 
 // ---- Ricarica dei firmati ----
@@ -109,7 +109,7 @@ $zz_fi->addFromString('cartella/verbale_1_C_signed.pdf', "%PDF-1.4\ndentro"); $z
 $ex_fi = $ric_fi->espandi([['nome' => 'firmati.zip', 'percorso' => $zf_fi], ['nome' => 'C:\Users\a\pratica_2_C.pdf', 'percorso' => $pf_fi], ['nome' => 'cosa.p7m', 'percorso' => $xf_fi]]);
 prova(count($ex_fi) === 4 && $ex_fi[0]['nome'] === 'verbale_1_C_signed.pdf' && $ex_fi[0]['dati'] === "%PDF-1.4\ndentro" && $ex_fi[1]['errore'] !== null && $ex_fi[2]['nome'] === 'pratica_2_C.pdf' && $ex_fi[3]['errore'] !== null && str_contains($ex_fi[3]['errore'], 'p7m'), "ricarica: lo ZIP si apre nei suoi PDF (senza cartelle e file nascosti), il .p7m è rifiutato", json_encode(array_map(fn($e) => [$e['nome'], $e['errore']], $ex_fi)));
 @unlink($zf_fi); @unlink($pf_fi); @unlink($xf_fi);
-$pag3_fi = (string) file_get_contents($radice . '/firme.php');
+$pag3_fi = (string) file_get_contents($radice . '/pagine/firme.php');
 prova(str_contains($pag3_fi, "'carica'") && str_contains($pag3_fi, 'RicaricaFirmati') && substr_count($pag3_fi, 'csrf_verify') === 3 /* ZIP, carica, U-Sign */ && str_contains($pag3_fi, 'enctype="multipart/form-data"'), "firme.php: modulo «Carica i firmati» con CSRF");
 
 // ---- Conferme degli attestati in blocco ----
@@ -132,8 +132,8 @@ $es_cf = $blocco_fi->conferma($marco_fi, [989711, 989712, 989721, 989711]);
 prova(array_column($es_cf, 'ok') === [true, false, true] && array_column($es_cf, 'id') === [989711, 989712, 989721], "conferme in blocco: si confermano le proprie richieste, non quelle di un altro docente, senza doppioni", json_encode($es_cf));
 prova(array_column($conn->query("SELECT id, stato FROM pratiche_conferme WHERE pratica_id IN (98971, 98972) ORDER BY id")->fetch_all(MYSQLI_ASSOC), 'stato', 'id') === [989711 => 'confermata', 989712 => 'attesa', 989721 => 'confermata'], "conferme in blocco: nel database restano in attesa solo quelle dell'altro docente");
 prova($blocco_fi->inAttesa($marco_fi) === [] && $blocco_fi->conferma($marco_fi, [989711])[0]['ok'] === false, "conferme in blocco: una richiesta già confermata non si conferma due volte");
-$mc_fi = (string) file_get_contents($radice . '/mie_conferme.php');
-prova(str_contains($mc_fi, 'csrf_verify') && str_contains($mc_fi, "empty(\$_POST['dichiaro'])") && str_contains($mc_fi, 'ConfermeInBlocco') && str_contains((string) file_get_contents($radice . '/conferma_attestato.php'), 'mie_conferme.php'), "mie_conferme.php: CSRF e dichiarazione obbligatoria; la pagina della singola conferma rimanda qui");
+$mc_fi = (string) file_get_contents($radice . '/pagine/mie_conferme.php');
+prova(str_contains($mc_fi, 'csrf_verify') && str_contains($mc_fi, "empty(\$_POST['dichiaro'])") && str_contains($mc_fi, 'ConfermeInBlocco') && str_contains((string) file_get_contents($radice . '/pagine/conferma_attestato.php'), 'mie_conferme.php'), "mie_conferme.php: CSRF e dichiarazione obbligatoria; la pagina della singola conferma rimanda qui");
 foreach (["DELETE FROM pratiche_conferme WHERE pratica_id IN (98971, 98972)", "DELETE FROM pratiche WHERE id IN (98971, 98972)", "DELETE FROM didattica_moduli WHERE id = 98970"] as $sql) $q($sql);
 
 // ---- Storico «Fatte» ----
@@ -165,5 +165,5 @@ prova(count(array_filter($dir_st, fn($x) => $x['tipo'] === 'tutorato' && str_con
 $coo_st = $storico_fi->fatte(['id' => 3, 'email' => 'coo9898@example.org', 'codice_fiscale' => '']);
 prova(count($coo_st) === 1 && str_contains($coo_st[0]['dettaglio'], 'coordinatore'), "fatte: il coordinatore ritrova il verbale firmato", json_encode($coo_st));
 prova($storico_fi->fatte(['id' => 4, 'email' => 'estraneo9898@example.org']) === [] && $storico_fi->fatte(null) === [], "fatte: un estraneo o nessun utente non vede niente");
-prova(str_contains((string) file_get_contents($radice . '/firme.php'), 'StoricoFirme'), "firme.php: mostra le firme già fatte");
+prova(str_contains((string) file_get_contents($radice . '/pagine/firme.php'), 'StoricoFirme'), "firme.php: mostra le firme già fatte");
 foreach ($pulisci_st as $sql) $q($sql);

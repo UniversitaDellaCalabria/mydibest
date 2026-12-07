@@ -12,6 +12,9 @@ COSA C'E' NEL PACCHETTO
  Tutto il codice del portale, con l'elenco di controllo inc/SHA256SUMS_pacchetto.txt (inc/ e' chiusa al web). NON ci sono: .env, uploads, cache, backups, il .htaccess della radice.
  Quindi il .env, i file caricati e la cache (sia della copia sia del sito vero) non vengono mai toccati.
  I file che non esistono piu' nel codice nuovo restano sul server (il pacchetto aggiunge e sostituisce, non toglie).
+ Eccezione: le pagine passate dalla radice a pagine/ (riordino della radice) sono elencate in strumenti/riordino/file_tolti.txt, che e' nel
+ pacchetto: nella copia le cancella aggiorna-codice, nel sito vero il passo C2. Vanno cancellate davvero: una copia vecchia rimasta nella
+ radice vincerebbe sulla pagina nuova e servirebbe codice superato senza nessun errore visibile.
  Se in questo aggiornamento e' cambiato il .htaccess della radice, NON e' nel pacchetto: va messo a mano, prima nella copia e poi nel sito vero.
  SCHEMA DEL DATABASE: non si lancia nessun comando SQL. Si aggiorna da solo al primo accesso a una pagina del pannello (nella copia PRIMA: e' la prova che funziona).
  Schema di questo aggiornamento: ________ (scrivi se cambia qualcosa, altrimenti "invariato")
@@ -61,6 +64,18 @@ TEMPO 2 - IL SITO VERO (solo se il tempo 1 e' andato bene in ogni sua parte)
       tar xzf ~/aggiornamento_completo.tgz -C /opt/lampp/htdocs/mydibest
     Solo la prima volta: togli il vecchio elenco rimasto nella radice del portale, se c'e' (li' si leggeva dal web):
       rm -f /opt/lampp/htdocs/mydibest/SHA256SUMS_pacchetto.txt
+ C2) Togli dalla radice le pagine passate in pagine/ (strumenti/riordino/file_tolti.txt, appena estratto). Si fa a ogni aggiornamento:
+    la prima volta cancella circa 116 file, le volte dopo 0.
+    PRIMA il .htaccess della radice deve essere quello nuovo, con la regola di ingresso.php (senza, le pagine si spengono):
+      grep -c ingresso.php /opt/lampp/htdocs/mydibest/.htaccess        (deve stampare un numero maggiore di 0; se stampa 0 fermati)
+    a) Prepara l'elenco. Se anche UN SOLO nome non e' semplice (con / o .., o non «nome.php») l'elenco e' sbagliato = pacchetto rotto:
+       stampa ELENCO_NON_VALIDO, l'elenco da cancellare resta VUOTO (il passo b non cancella niente) e ti fermi. Tiene un file se manca la
+       sua pagina in pagine/:
+      cd /opt/lampp/htdocs/mydibest && tr -d '\r' < strumenti/riordino/file_tolti.txt | grep -v '^$' > ~/file_tolti_$DATA.txt
+      : > ~/da_cancellare_$DATA.txt; if grep -vxE '[A-Za-z0-9_-]+\.php' ~/file_tolti_$DATA.txt | sed 's/^/RIFIUTATO: /' | grep .; then echo ELENCO_NON_VALIDO; else while read -r f; do [ -f "$f" ] && [ -f "pagine/$f" ] && echo "$f"; done < ~/file_tolti_$DATA.txt > ~/da_cancellare_$DATA.txt; fi; wc -l < ~/da_cancellare_$DATA.txt
+    (se compare ELENCO_NON_VALIDO: fermati e dimmelo, non fare il passo b; altrimenti il numero e' quanti file verranno cancellati)
+    b) Copia di sicurezza di quei file, poi la cancellazione (stampa ogni file cancellato):
+      tar czf ~/backup_file_tolti_$DATA.tgz -T ~/da_cancellare_$DATA.txt && while read -r f; do rm -f -- "$f" && echo "cancellato $f"; done < ~/da_cancellare_$DATA.txt
  D) Controlla che nessun file manchi o sia diverso (non deve stampare nessun errore e deve finire con TUTTO_OK)
       cd /opt/lampp/htdocs/mydibest && sha256sum -c --quiet inc/SHA256SUMS_pacchetto.txt && echo TUTTO_OK
  E) Controlla la sintassi con il PHP del server (non deve stampare nessuna riga di errore; alla fine stampa FINE_CONTROLLO)
@@ -82,6 +97,8 @@ TEMPO 2 - IL SITO VERO (solo se il tempo 1 e' andato bene in ogni sua parte)
 
 RITORNO INDIETRO NEL SITO VERO (se qualcosa non va)
       cd /opt/lampp/htdocs/mydibest && tar xzf ~/backup_file_prima_$DATA.tgz
+   se il passo C2 ha cancellato dei file, rimettili nella radice (con loro il portale risponde come prima, anche con il .htaccess nuovo):
+      cd /opt/lampp/htdocs/mydibest && tar xzf ~/backup_file_tolti_$DATA.tgz
    poi togli i file nuovi che prima non c'erano (questo elenco li mostra: sono i file del pacchetto che non sono nella copia di sicurezza):
       tar tzf ~/backup_file_prima_$DATA.tgz | sort > ~/gia_presenti_$DATA.txt; sort ~/elenco_file_$DATA.txt | comm -13 ~/gia_presenti_$DATA.txt -
       (controlla l'elenco, poi togli a mano i file che compaiono con:  rm -f /opt/lampp/htdocs/mydibest/PERCORSO )

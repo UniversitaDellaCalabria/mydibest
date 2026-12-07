@@ -37,7 +37,8 @@ sezione("Profili: ogni compito e ogni tessera portano a una pagina che esiste");
 $radice_ms = dirname(__DIR__, 3);
 $src_df = (string) file_get_contents($radice_ms . '/src/Portale/DaFarePersona.php');
 preg_match_all("/'link' => '([a-z_\/]+\.php)/", $src_df, $m_df);
-$mancanti_ms = array_values(array_filter(array_unique($m_df[1]), fn ($f) => !is_file($radice_ms . '/' . $f)));
+// una pagina esiste se il file è nella radice o in pagine/ (riordino della radice)
+$mancanti_ms = array_values(array_filter(array_unique($m_df[1]), fn ($f) => !is_file($radice_ms . '/' . $f) && !is_file($radice_ms . '/pagine/' . $f)));
 prova(count($m_df[1]) >= 15 && $mancanti_ms === [], "«Da fare per te»: i link dei compiti puntano tutti a pagine esistenti (" . count(array_unique($m_df[1])) . " pagine)", implode(', ', $mancanti_ms));
 $senza_file_ms = [];
 foreach (\App\Portale\Area\CatalogoRiquadri::sistema() as $chiave_ms => $r_ms) {

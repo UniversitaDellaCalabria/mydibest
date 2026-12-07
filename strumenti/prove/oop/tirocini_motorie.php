@@ -43,7 +43,7 @@ prova($tm->impostaPosti($r, 4, 'Solo la mattina') === null && $mia($r)['posti'] 
 // Pagina per gli studenti: niente nomi né matricole
 $json_pubblico = json_encode(array_map(fn($a) => array_diff_key($a, ['periodi' => 1]), $tm->stato('2026-10-30')), JSON_UNESCAPED_UNICODE);
 prova(!str_contains((string) $json_pubblico, 'Rossi') && !str_contains((string) $json_pubblico, 'M1'), "pagina studenti: i dati mostrati non contengono nomi né matricole");
-$src_pagina = (string) file_get_contents(__DIR__ . '/../../../tirocini_motorie.php');
+$src_pagina = (string) file_get_contents(__DIR__ . '/../../../pagine/tirocini_motorie.php');
 prova(!str_contains($src_pagina, "['studente']") && !str_contains($src_pagina, "['matricola']") && str_contains($src_pagina, 'richiedi_accesso('), "pagina studenti: richiede l'accesso e non legge nome né matricola");
 
 // Report del TSP

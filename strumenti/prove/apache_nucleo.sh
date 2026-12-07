@@ -32,13 +32,22 @@ trap '[ -n "${DEBUG_APACHE:-}" ] && tail -15 "$TMP/errori.log"; ferma; rm -rf "$
 
 # Gli indirizzi: quelli di oggi (devono rispondere come sempre) e quelli che il Nucleo aggiunge (404 senza Nucleo)
 OGGI=(contatti.php contatti admin/contatti.php admin/contatti stampa_ricevuta.php stampa_ricevuta index.php area_personale openlab openlab.php slug-che-non-esiste
-      contatti/ admin/non_esiste admin/non_esiste.php assets/manca.png uploads/manca.pdf src/Http/Nucleo.php robots.txt guida.php)
-NUOVI=(pagine/nuova pagine/nuova/sotto qualcosa/di_nuovo.html)
+      contatti/ admin/non_esiste admin/non_esiste.php assets/manca.png uploads/manca.pdf src/Http/Nucleo.php robots.txt guida.php
+      pagine/contatti.php pagine/nuova)
+# (le pagine stanno in pagine/ e rispondono tramite ingresso.php, regola 2 del .htaccess; pagine/… non si apre mai: 403 in tutti e tre gli
+# scenari, per questo gli indirizzi nuovi del Nucleo non cominciano più con «pagine/»)
+NUOVI=(sezione/nuova sezione/nuova/sotto qualcosa/di_nuovo.html)
 
 crea_docroot() { # $1 = cartella, $2 = con o senza nucleo (si|no), $3 = con o senza regola 3b (si|no)
     local d="$1"
-    mkdir -p "$d/admin" "$d/assets" "$d/uploads" "$d/src/Http"
-    for f in index.php contatti.php stampa_ricevuta.php area_personale.php area.php guida.php sitemap.php robots.php admin/contatti.php; do echo "FILE:$f" > "$d/$f"; done
+    mkdir -p "$d/admin" "$d/assets" "$d/uploads" "$d/src/Http" "$d/pagine"
+    # Nella radice solo ciò che vi resta dopo il riordino (index, area, sitemap, robots, ingresso); i gusci delle pagine stanno in pagine/.
+    # Questo Apache non esegue PHP: una pagina di pagine/ risponde «FILE:ingresso.php», il file a cui la regola 2 la manda.
+    for f in index.php area.php sitemap.php robots.php ingresso.php admin/contatti.php \
+             pagine/contatti.php pagine/stampa_ricevuta.php pagine/area_personale.php pagine/guida.php; do echo "FILE:$f" > "$d/$f"; done
+    # Il .htaccess vero di pagine/ (seconda chiusura: la prima è la riga «^pagine(/|$)» del .htaccess della radice, prima della regola 1,
+    # che basta da sola anche senza questo file)
+    cp "$SITO/pagine/.htaccess" "$d/pagine/.htaccess"
     echo "FILE:src/Http/Nucleo.php" > "$d/src/Http/Nucleo.php"
     [ "$2" = "si" ] && echo "FILE:nucleo.php" > "$d/nucleo.php"
     if [ "$3" = "si" ]; then
@@ -114,12 +123,18 @@ esito() { # $1 = descrizione, $2 = 0 se ok
     if [ "$2" = "0" ]; then echo "  OK  $1"; else echo "  KO  $1"; FALLITE=$((FALLITE+1)); fi
 }
 
-# (/contatti/ con la barra finale dà un 500 per rinvii interni di Apache in tutti e tre gli scenari: succede anche senza il Nucleo, non dipende da lui)
+# (/contatti/ con la barra finale: prima del riordino dava un 500 per rinvii interni di Apache; ora che contatti.php non è nella radice va ad
+# area.php come uno slug, in tutti e tre gli scenari: non dipende dal Nucleo)
 echo "Gli indirizzi di oggi (devono rispondere uguale con e senza il Nucleo):"
 for u in "${OGGI[@]}"; do
     a=$(leggi "$TMP/risp_A.txt" "$u"); b=$(leggi "$TMP/risp_B.txt" "$u"); c=$(leggi "$TMP/risp_C.txt" "$u")
     [ "$a" = "$b" ] && [ "$b" = "$c" ]; esito "/$u → $a" $?
     [ "$a" = "$b" ] || echo "        A: $a   B (senza Nucleo): $b   C (regola senza file): $c"
+done
+echo "La cartella pagine/ non si apre mai direttamente (riordino della radice):"
+for u in pagine/contatti.php pagine/nuova; do
+    a=$(leggi "$TMP/risp_A.txt" "$u")
+    [ "$a" = "403" ]; esito "/$u → 403 ($a)" $?
 done
 
 echo "Gli indirizzi nuovi del Nucleo (con il Nucleo: nucleo.php; senza: 404 come prima):"

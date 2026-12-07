@@ -28,7 +28,7 @@ prova($s_rr->modifica(989800, (int) $r1, '2026-09-01', 11, 'x') !== null, "modif
 $q("UPDATE tutorato_registro SET stato = 'approvata' WHERE id = $r1");
 prova($s_rr->modifica(989800, (int) $r1, '2026-09-01', 1, 'x') !== null && $s_rr->modifica(989800, 1, '2026-09-01', 1, 'x') !== null, "modifica: una riga approvata o inesistente non si cambia");
 
-$pag_rr = file_get_contents(dirname(__DIR__, 3) . '/registro_tutorato.php');
+$pag_rr = file_get_contents(dirname(__DIR__, 3) . '/pagine/registro_tutorato.php');
 prova(str_contains($pag_rr, "name=\"data[]\"") && str_contains($pag_rr, "'ripeti'") && str_contains($pag_rr, 'salva_riga') && str_contains($pag_rr, '&amp;modifica='), "registro_tutorato.php: più giorni, «Ripeti l'ultima» e la matita di correzione ci sono");
 foreach ($pulisci_rr as $sql) $q($sql);
 

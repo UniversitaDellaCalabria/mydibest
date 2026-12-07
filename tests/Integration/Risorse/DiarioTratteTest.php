@@ -336,7 +336,7 @@ final class DiarioTratteTest extends MezzoPaginaBase
         self::assertSame('area_personale.php', $r->intestazione('Location'), 'senza un codice valido si va all\'area personale');
         self::assertSame('area_personale.php', $this->c->get(PaginaDiarioBordo::class)(Richiesta::finta('GET', '/diario_bordo.php', [], []))->intestazione('Location'));
 
-        self::assertStringContainsString('Nucleo::serviFile(__FILE__)', (string) file_get_contents(RADICE_SITO . '/diario_bordo.php'), 'il file resta dov\'è ed è un guscio');
+        self::assertStringContainsString('Nucleo::serviFile(__FILE__)', (string) file_get_contents(RADICE_SITO . '/pagine/diario_bordo.php'), 'il file è in pagine/ ed è un guscio');
         self::assertStringContainsString("'diario_bordo'", (string) file_get_contents(RADICE_SITO . '/src/Portale/Instradamento/Rotte.php'));
     }
 

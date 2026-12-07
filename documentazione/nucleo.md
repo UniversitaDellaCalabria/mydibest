@@ -2,8 +2,9 @@
 
 Il nucleo è lo strato che riceve la richiesta, trova la rotta, chiede l'accesso, controlla il token di ogni POST,
 costruisce la pagina e manda la risposta. Sta in `src/Http/` (il meccanismo, che non nomina mai il portale) e in
-`src/Portale/Instradamento/` (la tabella delle rotte e chi decide l'accesso). È **eliminabile**: i file `.php` di
-oggi restano dove sono, e senza `nucleo.php` gli indirizzi di sempre rispondono identici. Piano e storia:
+`src/Portale/Instradamento/` (la tabella delle rotte e chi decide l'accesso). È **eliminabile**: un indirizzo esistente
+risponde sempre, dal file della radice o da `pagine/` (tramite `ingresso.php`, regola 2 del `.htaccess`), e senza
+`nucleo.php` gli indirizzi di sempre rispondono identici. Piano e storia:
 `piano_framework_dibest.md`. Conteggi di avanzamento: `php strumenti/avanzamento_nucleo.php`.
 
 Una pagina nuova non scrive `nega_accesso()`, `csrf_verify()` né `$h = fn(...)`: li fa il nucleo.
@@ -15,16 +16,17 @@ L'esempio è vero, non inventato: è «Chi contattare per cosa». Cambia i nomi 
 **1. La rotta** — una riga in `src/Portale/Instradamento/Rotte.php`:
 
 ```php
-new Rotta('contatti', PaginaContatti::class, 'Contatti', 'contatti.php'),
-//        indirizzo   classe della pagina    titolo       file di oggi (il guscio)
+new Rotta('contatti', PaginaContatti::class, 'Contatti', 'pagine/contatti.php'),
+//        indirizzo   classe della pagina    titolo       file del guscio
 ```
 
-L'indirizzo è il percorso del file **senza `.php`**: le testate usano link relativi (`href="index.php"`), quindi una
+L'indirizzo è il percorso del file **senza `.php`** e senza `pagine/` (cioè l'indirizzo pubblico): le testate usano link relativi (`href="index.php"`), quindi una
 pagina servita a una profondità diversa da quella del suo file aprirebbe link sbagliati. Per una pagina del
 pannello il file sta in `admin/` (`'admin/contatti'`) e **deve essere in `PermessiPagine`** con il suo permesso: una
 rotta del pannello senza permesso dichiarato non passa la prova (`RotteTest`). La rotta non porta permessi.
 
-**2. Il guscio** — il file `contatti.php` in radice, tre righe, ed è l'indirizzo che non muore mai:
+**2. Il guscio** — il file `pagine/contatti.php`, tre righe; risponde all'indirizzo di sempre `/contatti.php` (e `/contatti`)
+tramite `ingresso.php`, che lo apre lavorando dalla radice, per questo i `require_once` restano senza percorso:
 
 ```php
 <?php

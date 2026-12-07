@@ -54,9 +54,9 @@ prova($cont_df->numero(98952, 1100 + \App\Portale\ContatoreDaFare::DURATA + 2) =
 // Pagina dell'elenco completo e accesso diretto
 $grandi_df = $daFare->gruppi(['email' => '', 'codice_fiscale' => 'BNCNNA00A41D086X'], 200);
 prova(count($grandi_df) === 1 && $grandi_df[0]['n'] === 1, "da fare: il limite di righe per gruppo è un parametro (la pagina elenco ne chiede di più)");
-$p_df = (string) file_get_contents(__DIR__ . '/../../../da_fare.php');
+$p_df = (string) file_get_contents(__DIR__ . '/../../../pagine/da_fare.php');
 $ar_df = (string) file_get_contents(__DIR__ . '/../../../inc/area/da_fare.php');
-$sl_df = (string) file_get_contents(__DIR__ . '/../../../saml_login.php');
+$sl_df = (string) file_get_contents(__DIR__ . '/../../../pagine/saml_login.php');
 prova(str_contains($p_df, 'middleware.php') && str_contains($p_df, 'gruppi($user_info ?? null, 200)') && str_contains($ar_df, 'da_fare.php?g='), "pagina «Da fare»: richiede l'accesso, legge fino a 200 righe e l'area personale rimanda lì per le altre");
 prova(str_contains($sl_df, 'PaginaIniziale::AREA') && str_contains($sl_df, 'RitornoInterno::valido($redirect_raw)'), "accesso: senza pagina di partenza si va all'area personale e il controllo anti open-redirect resta");
 $q("DELETE FROM utenti WHERE id IN (98951, 98952)");

@@ -56,6 +56,9 @@ RewriteRule ^sitemap\.xml$ sitemap.php [L]
 RewriteRule ^robots\.txt$ robots.php [L]
 # Librerie di Composer (vendor/, solo in sviluppo): mai raggiungibili dal web, ma assets/vendor (librerie CSS/JS del portale) sì (src/ e tests/ hanno il loro .htaccess)
 RewriteRule ^(?!assets/)(.*/)?vendor/ - [F,L]
+# pagine/ (le pagine aperte da ingresso.php, regola 2) non si apre mai direttamente: è chiusa qui, prima di tutto, anche se
+# pagine/.htaccess («Require all denied») mancasse o AllowOverride non lo leggesse. Senza [NC] /Pagine/x.php passerebbe su un disco che ignora le maiuscole.
+RewriteRule ^pagine(/|$) - [F,L,NC]
 # Nessun RewriteBase: le regole valgono qualunque sia la cartella del portale (/mydibest, /didattica, /eventi…)
 
 # =========================================================================
@@ -74,6 +77,14 @@ RewriteRule ^admin(/|$) - [NC,L]
 RewriteCond %{REQUEST_FILENAME} -f [OR]
 RewriteCond %{REQUEST_FILENAME} -d
 RewriteRule ^ - [L]
+
+# 2. LE PAGINE IN pagine/: /agenda.php o /agenda → ingresso.php, che apre pagine/agenda.php (documentazione/piano_riordino_radice.md).
+# L'indirizzo non cambia: vale solo se nella radice il file non c'è (regola 1) e se pagine/<nome>.php esiste; gli slug delle aree che non
+# sono pagine continuano ad andare ad area.php (regola 4). pagine/ non si apre mai direttamente: lo chiude la regola più in alto (dopo vendor/).
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} ^(.*/)?([a-zA-Z0-9_-]+?)(\.php)?$
+RewriteCond %1pagine/%2.php -f
+RewriteRule ^[a-zA-Z0-9_-]+(\.php)?$ ingresso.php [QSA,L]
 
 # 3. SE MANCA L'ESTENSIONE MA IL FILE PHP ESISTE (Es: /area_personale)
 RewriteCond %{REQUEST_FILENAME}\.php -f

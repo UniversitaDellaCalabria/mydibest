@@ -68,4 +68,4 @@ prova($senza->conta() === 1 && $rep_ps->dellUtente(989501) === [], "programma: s
 
 $q("DELETE FROM fsl_programmi WHERE utente_id IN (989501, 989502)");
 
-prova(str_contains((string) file_get_contents(__DIR__ . '/../../../programma_fsl.php'), 'Accedi per non perderlo'), "pagina del programma: senza accesso c'è l'invito ad accedere per non perderlo");
+prova(str_contains((string) file_get_contents(__DIR__ . '/../../../pagine/programma_fsl.php'), 'Accedi per non perderlo'), "pagina del programma: senza accesso c'è l'invito ad accedere per non perderlo");

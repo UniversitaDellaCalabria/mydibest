@@ -21,8 +21,8 @@ prova($pi->dopoAccesso($alt_u) === 'area_personale.php', "la scelta non vale per
 $pi->imposta(989900, false);
 prova(!$pi->sceltaCruscotto(989900) && $pi->dopoAccesso($dir_u) === 'area_personale.php', "tolta la scelta: di nuovo l'area personale");
 
-$sso_pi = file_get_contents(dirname(__DIR__, 3) . '/saml_login.php');
-$prof_pi = file_get_contents(dirname(__DIR__, 3) . '/profilo.php');
+$sso_pi = file_get_contents(dirname(__DIR__, 3) . '/pagine/saml_login.php');
+$prof_pi = file_get_contents(dirname(__DIR__, 3) . '/pagine/profilo.php');
 prova(str_contains($sso_pi, 'PaginaIniziale') && str_contains($prof_pi, 'name="al_cruscotto"') && str_contains($prof_pi, 'puoScegliere'), "accesso e profilo: usano PaginaIniziale");
 
 $q("DELETE FROM utenti WHERE id IN (989900, 989901)");

@@ -6,9 +6,9 @@ nucleo e un esempio da copiare: `documentazione/nucleo.md`. Piano e storia: `doc
 
 ## Una pagina nuova (in tutto ~40 righe, mai `nega_accesso`, `csrf_verify`, `$h = fn`)
 
-1. Una riga in `src/Portale/Instradamento/Rotte.php`: `new Rotta('percorso', PaginaX::class, 'Titolo', 'file.php')`
-   (il percorso = il file senza `.php`; una pagina del pannello sta in `admin/` e va in `PermessiPagine`).
-2. Il guscio `file.php`: `require_once 'config.php'; require_once 'functions.php'; App\Http\Nucleo::serviFile(__FILE__);`
+1. Una riga in `src/Portale/Instradamento/Rotte.php`: `new Rotta('percorso', PaginaX::class, 'Titolo', 'pagine/file.php')`
+   (il percorso = il file senza `pagine/` né `.php`; una pagina del pannello sta in `admin/` e va in `PermessiPagine`).
+2. Il guscio `pagine/file.php`: `require_once 'config.php'; require_once 'functions.php'; App\Http\Nucleo::serviFile(__FILE__);`
 3. `src/Portale/Pagine/PaginaX.php`: `final class PaginaX implements Pagina`, dipendenze nel costruttore, `__invoke(Richiesta $r): Risposta`.
    Niente `echo`, `exit`, `$_GET`/`$_POST`, globali.
 4. Il modello in `viste/…`: comincia con la guardia, scrive `<?php echo $d->campo; ?>` (già escapato).
@@ -21,7 +21,10 @@ nucleo e un esempio da copiare: `documentazione/nucleo.md`. Piano e storia: `doc
   (accesso e CSRF stanno nel nucleo), niente event bus, code, service provider. `App::get()` non cresce.
 - Niente dipendenze nuove. Niente opzioni di configurazione per casi d'uso che non ci sono.
 - `src/Http` non nomina il portale (nessun `App\Auth`, nomi di file, tabelle): lo verifica `NucleoSenzaPortaleTest`.
-- Gli URL vecchi non muoiono mai (QR su badge e cartelli, link in email e PDF firmati): un file `.php` esistente resta dov'è.
+- Gli URL vecchi non muoiono mai (QR su badge e cartelli, link in email e PDF firmati): un indirizzo esistente risponde sempre,
+  dal file della radice o da `pagine/` (`ingresso.php`).
+- Una pagina che è la destinazione di una riscrittura del `.htaccess` (`area.php`, `sitemap.php`, `robots.php`) resta nella radice;
+  un controllo «esiste una pagina con questo nome?» guarda sia la radice sia `pagine/`.
 - La testata del sito non si tocca. Ogni `<script>` in linea col `nonce`, nessun `onclick=` (si usa `data-on-*`).
 
 ## Comandi (Windows, XAMPP)
