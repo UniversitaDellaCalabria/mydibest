@@ -93,7 +93,7 @@ $NOMI_STATO = ['confermata' => ['Confermata', 'success'], 'da_approvare' => ['Da
     <?php endforeach; ?>
     <?php if ($altre):
         // La scheda breve di una risorsa che si gestisce senza esserne referente
-        $scheda_altra = function (array $x) use ($h): void { $xid = (int)$x['id']; ?>
+        $scheda_altra = function (array $x) use ($h, $badge_richieste): void { $xid = (int)$x['id']; ?>
             <div class="col-md-6"><div class="card border-0 shadow-sm h-100"><div class="card-body d-flex flex-wrap gap-2 align-items-center">
                 <div class="me-auto">
                     <h3 class="h6 fw-bold mb-0"><?php echo $h($x['nome']); ?><?php if (!(int)$x['attiva']): ?> <span class="badge bg-secondary">non prenotabile</span><?php endif; ?></h3>

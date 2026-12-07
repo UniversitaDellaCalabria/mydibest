@@ -214,3 +214,6 @@ $pr_ad = $http('/mydibest/prenotazioni.php', null, $jar);
 prova($senza_errori($pr_ad) && str_contains($pr_ad['corpo'], 'risorse_responsabile.php') && str_contains($pr_ad['corpo'], 'Le mie risorse'),
     "prenotazioni.php: l'amministratore ha anche «Le mie risorse»");
 prova($http('/mydibest/prenotazioni.php', ['x' => '1'])['codice'] === 403, "prenotazioni.php: un POST senza token è respinto dal nucleo");
+// «Le mie risorse» da amministratore: la sezione «Le risorse che gestisci» (schede brevi con il badge delle richieste) si apre senza errori (era un 500)
+$rr_ad = $http('/mydibest/risorse_responsabile.php', null, $jar);
+prova($senza_errori($rr_ad) && str_contains($rr_ad['corpo'], 'id="gestisci-tutte"'), "risorse_responsabile.php da amministratore: 200 con «Le risorse che gestisci»");
