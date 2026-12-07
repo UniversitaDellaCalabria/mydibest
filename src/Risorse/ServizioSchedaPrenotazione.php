@@ -112,7 +112,7 @@ final class ServizioSchedaPrenotazione
 
     /**
      * Le azioni che l'utente può fare ORA su questa prenotazione (le chiavi di AZIONI): approva e rifiuta solo se è da approvare, annulla se è da approvare o
-     * confermata; mai su una prenotazione già finita. Chi ha prenotato annulla solo prima dell'inizio e, per un mezzo, prima del ritiro.
+     * confermata; mai su una prenotazione già finita né su un mezzo già ritirato. Chi ha prenotato annulla solo prima dell'inizio.
      *
      * @param array<string, mixed>|null $utente
      * @param array<string, mixed> $p
@@ -124,8 +124,8 @@ final class ServizioSchedaPrenotazione
             return [];
         }
         $adesso = $this->orologio->adesso()->getTimestamp();
-        if ((int) strtotime((string) $p['fine']) < $adesso) {
-            return [];
+        if ((int) strtotime((string) $p['fine']) < $adesso || !empty($p['ritirata_il'])) {
+            return [];   // un mezzo già ritirato non si annulla più, nemmeno da chi gestisce: il viaggio c'è stato (e il diario anche)
         }
         if ($this->puoDecidere($utente, $p)) {
             return (string) $p['stato'] === 'da_approvare' ? ['approva', 'rifiuta', 'annulla'] : ['annulla'];

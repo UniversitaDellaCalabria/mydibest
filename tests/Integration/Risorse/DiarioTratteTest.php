@@ -378,7 +378,7 @@ final class DiarioTratteTest extends MezzoPaginaBase
         self::assertSame(['04/12/2026', 'Ugo Estraneo', 'Rende 08:30', 'Cosenza 09:15', '7000', '7040', '40', '3.5'], array_slice($csv[1], 0, 8));
         self::assertSame('RS-TR1', $csv[1][9]);
         self::assertSame('No', $csv[1][10], 'non ancora verificato');
-        self::assertSame(['Totale', '1 viaggi · 2 tratte'], array_slice($csv[3], 0, 2));
+        self::assertSame(['Totale', '1 viaggio · 2 tratte'], array_slice($csv[3], 0, 2));
         self::assertSame(['100', '3.5'], array_slice($csv[3], 6, 2), 'km e litri in fondo');
     }
 

@@ -3,6 +3,10 @@
 Fatta nella copia di prova (mydibest_pp) il 06/12/2026, ricavata da LibreBooking (calendari, risorse, gruppi amministratori, attributi).
 Nel sito vero si rifà uguale, con le aree NASCOSTE finché non si decide di aprirle.
 
+**FATTO nel sito vero il 07/12/2026** (commit dfcf7d0 caricato): 4 aree (p_id 11-14, nascoste, senza home né menu), 18 risorse (id 3-20, uguali
+alla copia di prova), campi, 96 servizi, diario e ritiro accesi sulle 6 auto, responsabili con «riceve le email» e «approva». Restano: testo di
+benvenuto delle aree, voce «Prenotazioni» nel menu, apertura delle aree quando si decide.
+
 ATTENZIONE per gennaio: l'importazione da LibreBooking (R6) oggi CREA aree e risorse. Se queste esistono già (fatte a mano), prima di
 lanciarla va insegnato all'importatore ad agganciarsi alle risorse esistenti per nome, oppure si riempie a mano librebooking_corrispondenze.
 Altrimenti nascono doppioni.

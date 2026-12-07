@@ -336,6 +336,17 @@ final class MezzoRitiroRiconsegnaTest extends MezzoPaginaBase
         self::assertStringNotContainsString('Ho ritirato il mezzo', $dopo->corpo(), 'non si ritira due volte');
     }
 
+    public function testUnMezzoRitiratoNonSiAnnullaPiuNemmenoDaChiGestisce(): void
+    {
+        $c = $this->inserisci(4, '2026-12-05 09:30:00', '2026-12-06 18:00:00', 'RS-NOANN');
+
+        self::assertStringContainsString('Annulla la prenotazione', $this->pagina(2, $c)->corpo(), 'prima del ritiro chi gestisce può annullare');
+        self::assertNull($this->mezzo()->ritira($this->utente(4), $c));
+        self::assertStringNotContainsString('Annulla la prenotazione', $this->pagina(2, $c)->corpo(), 'dopo il ritiro no');
+        $this->pagina(2, $c, 'POST', ['azione' => 'annulla', 'motivo' => 'prova']);
+        self::assertSame('confermata', $this->prenotazioneDi($c)['stato'], 'nemmeno con un POST a mano');
+    }
+
     public function testLaRiconsegnaDallaPaginaConKmEdErrori(): void
     {
         $c = $this->inserisci(4, '2026-12-03 08:00:00', '2026-12-04 18:00:00', 'RS-GIRO2', 'confermata', '2026-12-03 08:05:00');

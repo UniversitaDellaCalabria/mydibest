@@ -85,9 +85,9 @@ final class RegistroParcoAutoTest extends MezzoBase
         self::assertSame(['RS-PA1', 'No', '', 'Fatta'], array_slice($csv[3], 10));
 
         // i totali per mezzo (viaggi e tratte, km sotto «Km percorsi», litri sotto «Litri») e quello generale
-        self::assertSame(['Doblò', 'Totale', '1 viaggi · 2 tratte'], array_slice($csv[4], 0, 3));
+        self::assertSame(['Doblò', 'Totale', '1 viaggio · 2 tratte'], array_slice($csv[4], 0, 3));
         self::assertSame(['100', '3.5'], array_slice($csv[4], 7, 2));
-        self::assertSame(['Panda', 'Totale', '1 viaggi · 1 tratte'], array_slice($csv[5], 0, 3));
+        self::assertSame(['Panda', 'Totale', '1 viaggio · 1 tratta'], array_slice($csv[5], 0, 3));
         self::assertSame(['25', '2'], array_slice($csv[5], 7, 2));
         self::assertSame(['Tutti i mezzi', 'Totale', '2 viaggi · 3 tratte'], array_slice($csv[6], 0, 3));
         self::assertSame(['125', '5.5'], array_slice($csv[6], 7, 2));
@@ -123,7 +123,7 @@ final class RegistroParcoAutoTest extends MezzoBase
         self::assertNotContains('Jeep', $mezzi, 'la Jeep è di un\'altra area');
         self::assertStringNotContainsString('RS-FU1', implode(';', array_merge(...$csv)));
         self::assertStringNotContainsString('RS-JE1', implode(';', array_merge(...$csv)));
-        self::assertSame(['Tutti i mezzi', 'Totale', '1 viaggi · 1 tratte'], array_slice($csv[count($csv) - 1], 0, 3));
+        self::assertSame(['Tutti i mezzi', 'Totale', '1 viaggio · 1 tratta'], array_slice($csv[count($csv) - 1], 0, 3));
     }
 
     public function testUnMezzoSenzaTratteNelPeriodoHaIlSuoTotaleAZeroETuttoIlPeriodoSenzaDate(): void
@@ -145,6 +145,6 @@ final class RegistroParcoAutoTest extends MezzoBase
         $csv = $this->diario()->tabellaRegistro($this->riga('Doblò'), '2026-12-01', '2026-12-31')->righeCsv();
 
         self::assertSame(['Data', 'Conducente', 'Partenza', 'Arrivo', 'Km iniziali', 'Km finali', 'Km percorsi', 'Litri', 'Note', 'Viaggio', 'Verificato', 'Segnalazioni e osservazioni'], $csv[0], 'senza «Mezzo» e senza i campi degli altri mezzi');
-        self::assertSame(['Totale', '1 viaggi · 1 tratte', '', '', '', '', '40', '3.5', '', '', '', ''], $csv[2]);
+        self::assertSame(['Totale', '1 viaggio · 1 tratta', '', '', '', '', '40', '3.5', '', '', '', ''], $csv[2]);
     }
 }

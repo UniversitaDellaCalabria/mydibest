@@ -697,7 +697,13 @@ final class ServizioDiarioBordo
      */
     private function rigaTotale(array $prima, array $tot, int $campi): array
     {
-        return array_merge($prima, [$tot['viaggi'] . ' viaggi · ' . $tot['tratte'] . ' tratte', '', '', '', '', $tot['km'], $tot['litri'], '', '', ''], array_fill(0, $campi, ''));
+        return array_merge($prima, [self::viaggiETratte($tot), '', '', '', '', $tot['km'], $tot['litri'], '', '', ''], array_fill(0, $campi, ''));
+    }
+
+    /** @param array{viaggi: int, tratte: int, km: int, litri: float} $tot «1 viaggio · 3 tratte», al singolare quando è uno */
+    private static function viaggiETratte(array $tot): string
+    {
+        return $tot['viaggi'] . ($tot['viaggi'] === 1 ? ' viaggio' : ' viaggi') . ' · ' . $tot['tratte'] . ($tot['tratte'] === 1 ? ' tratta' : ' tratte');
     }
 
     /** @param array{viaggi: int, tratte: int, km: int, litri: float} $tot */
@@ -705,6 +711,6 @@ final class ServizioDiarioBordo
     {
         $periodo = $dal || $al ? ($dal ? 'dal ' . date('d/m/Y', (int) strtotime($dal)) : '') . ($dal && $al ? ' ' : '') . ($al ? 'al ' . date('d/m/Y', (int) strtotime($al)) : '') : 'tutto il periodo';
 
-        return $periodo . ' · ' . $tot['viaggi'] . ' viaggi · ' . $tot['tratte'] . ' tratte · ' . $tot['km'] . ' km · ' . number_format($tot['litri'], 1, ',', '.') . ' litri · stampato il ' . $this->orologio->adesso()->format('d/m/Y');
+        return $periodo . ' · ' . self::viaggiETratte($tot) . ' · ' . $tot['km'] . ' km · ' . number_format($tot['litri'], 1, ',', '.') . ' litri · stampato il ' . $this->orologio->adesso()->format('d/m/Y');
     }
 }
