@@ -4,15 +4,17 @@ declare(strict_types=1);
 
 namespace App\Risorse;
 
+use App\Core\Orologio;
+use App\Core\OrologioDiSistema;
 use App\Iscritti\PromemoriaRisorse;
 
 /**
- * Promemoria delle prenotazioni di risorse (lo chiama il cron dei promemoria): il giorno prima di ogni prenotazione, il diario di bordo da compilare, le scadenze
+ * Promemoria delle prenotazioni di risorse (lo chiama il cron dei promemoria): il giorno prima di ogni prenotazione, il diario di bordo da compilare (uno al giorno, D3), le scadenze
  * dei mezzi, la lista d'attesa e, per i mezzi prenotati «dal… al…», un'email al giorno a chi non ha ancora segnato la riconsegna.
  */
 final class PromemoriaPrenotazioni implements PromemoriaRisorse
 {
-    public function __construct(private RisorsaRepository $risorse, private NotificheRisorse $notifiche, private DiarioBordoRepository $diario, private ServizioScadenzeRisorsa $scadenze, private ?ListaAttesaRisorse $attesa = null)
+    public function __construct(private RisorsaRepository $risorse, private NotificheRisorse $notifiche, private DiarioBordoRepository $diario, private ServizioScadenzeRisorsa $scadenze, private ?ListaAttesaRisorse $attesa = null, private ?Orologio $orologio = null)
     {
     }
 
@@ -27,12 +29,18 @@ final class PromemoriaPrenotazioni implements PromemoriaRisorse
             }
         }
 
-        // Diario di bordo da compilare: un promemoria a chi ha prenotato e agli altri conducenti, una sola volta per prenotazione
-        foreach ($this->diario->daRicordare() as $pr) {
-            if ($this->notifiche->emailDiario($pr)) {
+        // Diario di bordo da compilare (D3): a chi ha prenotato e agli altri conducenti alla fine del viaggio (+2 ore), poi uno al giorno finché il viaggio non ha
+        // una tratta, al massimo PROMEMORIA_MASSIMI; dal terzo anche a chi gestisce il mezzo
+        $adesso = ($this->orologio ?? new OrologioDiSistema())->adesso()->format('Y-m-d H:i:s');
+        foreach ($this->diario->daRicordare($adesso) as $pr) {
+            $numero = (int) $pr['promemoria_fatti'] + 1;
+            if ($this->notifiche->emailDiario($pr, $numero)) {
                 ++$inviati;
             }
-            $this->diario->segnaPromemoria((int) $pr['id']);
+            if ($numero >= ServizioDiarioBordo::PROMEMORIA_COPIA_DAL) {
+                $inviati += $this->notifiche->emailDiarioGestori($pr, $numero);
+            }
+            $this->diario->segnaPromemoria((int) $pr['id'], $adesso);
         }
 
         // Mezzi prenotati «dal… al…» e non riconsegnati (finiti da più di 2 ore): un'email al giorno a chi ha prenotato, finché non segna la riconsegna

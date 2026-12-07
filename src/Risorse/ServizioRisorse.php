@@ -220,9 +220,9 @@ final class ServizioRisorse
 
             return $esito;
         }
-        // Diario di bordo: chi non ha compilato quello dell'ultimo viaggio non prenota di nuovo (se la risorsa lo chiede)
-        if ((int) ($r['diario_blocca'] ?? 0) === 1 && (int) ($r['diario_attivo'] ?? 0) === 1 && ($manca = $this->diario->senzaDiario((int) $u['id'], \App\Auth\UtenteRepository::emailVerificata($u), (int) $r['id']))) {
-            $esito['errore'] = 'Prima di prenotare di nuovo compila il diario di bordo del viaggio del ' . date('d/m/Y', (int) strtotime((string) $manca[0]['inizio'])) . ' (dalle tue prenotazioni).';
+        // Diario di bordo acceso = obbligatorio (v170): chi non ha compilato quello di un viaggio finito non prenota di nuovo nessun mezzo con il diario
+        if ((int) ($r['diario_attivo'] ?? 0) === 1 && ($manca = $this->diario->senzaDiario((int) $u['id'], \App\Auth\UtenteRepository::emailVerificata($u)))) {   // tutti i mezzi con il diario acceso, non solo questo
+            $esito['errore'] = 'Prima di prenotare di nuovo compila il diario di bordo del viaggio del ' . date('d/m/Y', (int) strtotime((string) $manca[0]['inizio'])) . ' con «' . $manca[0]['risorsa_nome'] . '» (dalle tue prenotazioni).';
 
             return $esito;
         }
@@ -391,8 +391,9 @@ final class ServizioRisorse
 
             return $esito;
         }
-        if ((int) ($r['diario_blocca'] ?? 0) === 1 && (int) ($r['diario_attivo'] ?? 0) === 1 && ($manca = $this->diario->senzaDiario((int) $u['id'], \App\Auth\UtenteRepository::emailVerificata($u), (int) $r['id']))) {
-            $esito['errore'] = 'Prima di prenotare di nuovo compila il diario di bordo del viaggio del ' . date('d/m/Y', (int) strtotime((string) $manca[0]['inizio'])) . ' (dalle tue prenotazioni).';
+        // Diario di bordo acceso = obbligatorio (v170), come per le prenotazioni a orario
+        if ((int) ($r['diario_attivo'] ?? 0) === 1 && ($manca = $this->diario->senzaDiario((int) $u['id'], \App\Auth\UtenteRepository::emailVerificata($u)))) {   // tutti i mezzi con il diario acceso, non solo questo
+            $esito['errore'] = 'Prima di prenotare di nuovo compila il diario di bordo del viaggio del ' . date('d/m/Y', (int) strtotime((string) $manca[0]['inizio'])) . ' con «' . $manca[0]['risorsa_nome'] . '» (dalle tue prenotazioni).';
 
             return $esito;
         }

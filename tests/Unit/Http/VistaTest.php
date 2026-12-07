@@ -447,7 +447,7 @@ final class VistaTest extends TestCase
                         ['codice' => 'RQ-5E6F7A8B', 'inviata' => '06/12/2026', 'chi' => 'Maria Rossi', 'titolo' => 'Acque', 'campioni' => 1, 'stato' => 'Inviata', 'classeStato' => 'bg-warning text-dark', 'consegna' => '', 'url' => 'richiesta_risorsa.php?c=RQ-5E6F7A8B', 'messaggi' => 0, 'ritardo' => 0]],
                     'richiesteNascoste' => 0,
                     'accessi' => [['chiave' => 'tutti', 'nome' => $cattivo, 'scelta' => 1], ['chiave' => 'docenti', 'nome' => 'Docenti', 'scelta' => 0]],
-                    'approvazione' => 1, 'ripetizione' => 0, 'chiedeMotivo' => 1,
+                    'approvazione' => 1, 'ripetizione' => 0, 'chiedeMotivo' => 1, 'aMezzo' => 0, 'diarioObbligatorio' => 0, 'ritiroRiconsegna' => 0,
                     'righeOrari' => [['giorno' => '1', 'nome' => 'Lunedì', 'dalle1' => '09:00', 'alle1' => '13:00', 'dalle2' => '', 'alle2' => ''], ['giorno' => '2', 'nome' => $cattivo, 'dalle1' => $cattivo, 'alle1' => '', 'dalle2' => '', 'alle2' => '']],
                     'campi' => [['etichetta' => $cattivo, 'tipo' => 'select', 'opzioni' => $cattivo, 'aiuto' => $cattivo, 'obbl' => 1], ['etichetta' => 'Gruppo', 'tipo' => 'text', 'opzioni' => '', 'aiuto' => '', 'obbl' => 0]],
                     'tipiCampo' => [['chiave' => 'text', 'nome' => 'Testo breve'], ['chiave' => 'select', 'nome' => $cattivo]],
@@ -460,6 +460,7 @@ final class VistaTest extends TestCase
                     ['chiusuraId' => 1, 'elenco' => [], 'campi' => [], 'righeOrari' => []] + $base,
                     ['aRichiesta' => 0, 'gruppi' => [], 'richieste' => [], 'richiesteNascoste' => 0] + $base,
                     ['aRichiesta' => 0, 'aPeriodo' => 1, 'gruppi' => [], 'richieste' => [], 'richiesteNascoste' => 0] + $base,
+                    ['aRichiesta' => 0, 'aPeriodo' => 1, 'aMezzo' => 1, 'diarioObbligatorio' => 1, 'ritiroRiconsegna' => 0, 'gruppi' => [], 'richieste' => [], 'richiesteNascoste' => 0] + $base,   // D1: i due interruttori del mezzo
                     ['diarioAttivo' => 1, 'regRighe' => [], 'regSenza' => [], 'regViaggi' => 0, 'regTratte' => 0, 'regKm' => '0', 'regLitri' => '0,0'] + $base,
                     ['diarioAttivo' => 0, 'regDal' => '', 'regAl' => '', 'regRighe' => [], 'regViaggi' => 0, 'regTratte' => 0, 'regKm' => '', 'regLitri' => '', 'regSenza' => [], 'regScarica' => []] + $base,
                     ['gruppi' => [['chiave' => 'tutte', 'nome' => 'Tutte', 'n' => 0, 'scelto' => 1, 'url' => 'risorsa_gestisci.php?id=5&gruppo=tutte#richieste']], 'richieste' => [], 'richiesteNascoste' => 4] + $base,
@@ -481,9 +482,10 @@ final class VistaTest extends TestCase
                 $tratta = ['id' => 11, 'data' => '04/12/2026', 'conducente' => $cattivo, 'partenza' => $cattivo . ' 08:30', 'arrivo' => $cattivo, 'kmIniziali' => '7.000', 'kmFinali' => '7.040', 'percorsi' => '40', 'litri' => '3,5',
                     'note' => $cattivo, 'autore' => $cattivo, 'puoCambiare' => 1, 'inCorrezione' => 0];
                 $base = ['codice' => 'RS-1A2B3C4D', 'risorsa' => $cattivo, 'luogo' => $cattivo, 'area' => $cattivo, 'chi' => $cattivo, 'quando' => 'da sabato 05/12/2026 09:00 a lunedì 07/12/2026 18:00', 'motivo' => $cattivo,
-                    'aPeriodo' => 1, 'punto' => $cattivo, 'classePunto' => 'bg-primary', 'ritirata' => '', 'riconsegnata' => '', 'fineOriginale' => '', 'km' => '', 'ultimiKm' => $cattivo, 'kmProposti' => $cattivo,
+                    'ritiro' => 1, 'punto' => $cattivo, 'classePunto' => 'bg-primary', 'ritirata' => '', 'riconsegnata' => '', 'fineOriginale' => '', 'km' => '', 'ultimiKm' => $cattivo, 'kmProposti' => $cattivo,
                     'puoRitirare' => 1, 'puoRiconsegnare' => 0, 'aspettaRitiro' => 0, 'errore' => '', 'nota' => $cattivo, 'decisioneHtml' => Vista::rendi('pubblico/_decisione_prenotazione', self::datiDecisione($cattivo, 1)),
-                    'cronologiaHtml' => Vista::rendi('pubblico/_cronologia_prenotazione', self::datiCronologia($cattivo, 1)), 'valKm' => $cattivo, 'campoCsrf' => '<input type="hidden" name="csrf_token" value="tok">', 'avvisoHtml' => '',
+                    'chiedeTratta' => 0, 'rt' => ['conducente' => $cattivo, 'partenza_luogo' => $cattivo, 'arrivo_luogo' => $cattivo, 'km_iniziali' => $cattivo, 'litri' => $cattivo, 'note' => $cattivo],
+                    'cronologiaHtml' => Vista::rendi('pubblico/_cronologia_prenotazione', self::datiCronologia($cattivo, 1)), 'valKm' => $cattivo, 'nominativi' => [], 'campoCsrf' => '<input type="hidden" name="csrf_token" value="tok">', 'avvisoHtml' => '',
                     'temaHtml' => '<script nonce="x"></script>', 'indietro' => 'calendario_area.php', 'testoIndietro' => $cattivo,
                     'diarioAttivo' => 1, 'tratte' => [$tratta, ['id' => 12, 'puoCambiare' => 0, 'inCorrezione' => 1, 'percorsi' => '', 'litri' => '', 'note' => ''] + $tratta], 'nTratte' => 2, 'totKm' => '80', 'totLitri' => '7,0',
                     'puoScrivere' => 1, 'puoCambiareDiario' => 1, 'puoVerificare' => 1, 'verificato' => 0, 'verificatoDa' => '', 'verificatoIl' => '', 'compilatoDa' => $cattivo,
@@ -491,11 +493,13 @@ final class VistaTest extends TestCase
                     'f' => $f, 'dalGiorno' => '2026-12-05', 'alGiorno' => '2026-12-07'];
 
                 return [$base, ['puoRitirare' => 0, 'puoRiconsegnare' => 1, 'ritirata' => '05/12/2026 09:05', 'errore' => $cattivo] + $base,
+                    // D2: la riconsegna che chiede anche la prima tratta del diario
+                    ['puoRitirare' => 0, 'puoRiconsegnare' => 1, 'chiedeTratta' => 1, 'tratte' => [], 'nTratte' => 0, 'errore' => $cattivo, 'nominativi' => [$cattivo, 'Rossi Gina']] + $base,
                     ['puoRitirare' => 0, 'aspettaRitiro' => 1] + $base,
                     ['puoRitirare' => 0, 'puoRiconsegnare' => 0, 'ritirata' => '05/12/2026 09:05', 'riconsegnata' => '06/12/2026 10:00', 'km' => $cattivo, 'fineOriginale' => '07/12/2026 18:00', 'ultimiKm' => '', 'kmProposti' => '', 'motivo' => ''] + $base,
                     ['modificaId' => 12, 'erroreTratta' => $cattivo, 'erroreTestata' => $cattivo, 'erroreVerifica' => $cattivo, 'verificato' => 1, 'verificatoDa' => $cattivo, 'verificatoIl' => '06/12/2026 10:00'] + $base,
                     ['puoScrivere' => 0, 'puoCambiareDiario' => 0, 'puoVerificare' => 0, 'haCampiTestata' => 0, 'campiTestataHtml' => '', 'tratte' => [], 'nTratte' => 0, 'totKm' => '', 'totLitri' => ''] + $base,
-                    ['aPeriodo' => 0, 'puoRitirare' => 0, 'diarioAttivo' => 0, 'tratte' => [], 'nTratte' => 0, 'totKm' => '', 'totLitri' => '', 'puoScrivere' => 0, 'puoCambiareDiario' => 0, 'puoVerificare' => 0, 'haCampiTestata' => 0,
+                    ['ritiro' => 0, 'puoRitirare' => 0, 'diarioAttivo' => 0, 'tratte' => [], 'nTratte' => 0, 'totKm' => '', 'totLitri' => '', 'puoScrivere' => 0, 'puoCambiareDiario' => 0, 'puoVerificare' => 0, 'haCampiTestata' => 0,
                         'campiTestataHtml' => '', 'f' => [], 'dalGiorno' => '', 'alGiorno' => '', 'compilatoDa' => ''] + $base];
             })(),
             'pubblico/prenotazione_risorsa' => (static function () use ($cattivo): array {

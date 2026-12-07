@@ -17,6 +17,18 @@ if (isset($_GET['diario_xlsx']) && ($r_x = risorsa($conn, (int)$_GET['diario_xls
     \App\Core\App::per($conn)->get(\App\Risorse\ServizioDiarioBordo::class)->tabellaRegistro($r_x)
         ->scarica((string)($_GET['scarica'] ?? 'xlsx'), 'Registro_' . preg_replace('/[^A-Za-z0-9]+/', '_', (string)$r_x['nome']) . '_' . date('Ymd'));
 }
+// ── Registro di tutti i mezzi dell'area con il diario acceso (D4): stesse colonne con «Mezzo» per prima, totali per mezzo e generali (ServizioDiarioBordo::tabellaParcoAuto).
+//    Senza date nell'indirizzo vale il mese in corso; date scritte ma vuote = tutto il periodo ──
+if (isset($_GET['parco_auto']) && isset(\App\Infrastructure\Documenti\TabellaEsportabile::FORMATI[(string)($_GET['scarica'] ?? '')])) {
+    $diario_pa = \App\Core\App::per($conn)->get(\App\Risorse\ServizioDiarioBordo::class);
+    $data_pa = fn($v) => is_string($v) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) && date('Y-m-d', (int)strtotime($v)) === $v ? $v : '';
+    [$pa_dal, $pa_al] = !isset($_GET['rdal']) && !isset($_GET['ral']) ? $diario_pa->meseCorrente() : [$data_pa($_GET['rdal'] ?? ''), $data_pa($_GET['ral'] ?? '')];
+    if ($_GET['scarica'] === 'xlsx' && !class_exists(\ZipArchive::class)) { flash_set("Su questo server il file Excel non si può creare: scarica il CSV, che si apre con Excel.", 'warning'); $torna('#parco-auto'); exit; }
+    registra_log_audit($conn, "Registro di tutti i mezzi esportato", ["Area" => $page_cfg['titolo'], "Formato" => $_GET['scarica'], "Dal" => $pa_dal ?: '—', "Al" => $pa_al ?: '—']);
+    while (ob_get_level() > 0) ob_end_clean();
+    $diario_pa->tabellaParcoAuto((int)$filtro_p, (string)$page_cfg['titolo'], $pa_dal ?: null, $pa_al ?: null)
+        ->scarica((string)$_GET['scarica'], 'Registro_mezzi_' . (preg_replace('/[^A-Za-z0-9]+/', '_', (string)$page_cfg['titolo']) ?: 'area') . '_' . date('Ymd'));
+}
 
 // ── Salvataggio della risorsa ──
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['salva_risorsa'])) {
@@ -111,8 +123,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['salva_diario_risorsa'
     $r_c = $rid ? risorsa($conn, $rid) : null;
     if (!$r_c || (int)$r_c['pagina_id'] !== (int)$filtro_p) { flash_set("Risorsa non trovata.", 'danger'); $torna(); exit; }
     \App\Core\App::per($conn)->get(\App\Risorse\ServizioDiarioBordo::class)->salvaConfigurazione($rid, $_POST, \App\Core\App::per($conn)->get(\App\Risorse\ServizioCampiRisorsa::class));
-    registra_log_audit($conn, "Risorsa: diario di bordo configurato", ["Risorsa" => $r_c['nome'], "Attivo" => !empty($_POST['diario_attivo']) ? 'sì' : 'no']);
-    flash_set(!empty($_POST['diario_attivo']) ? "Diario di bordo salvato: chi usa il mezzo lo compila dalle sue prenotazioni." : "Diario di bordo salvato (non attivo).");
+    registra_log_audit($conn, "Risorsa: diario di bordo e ritiro configurati", ["Risorsa" => $r_c['nome'], "Diario obbligatorio" => !empty($_POST['diario_attivo']) ? 'sì' : 'no', "Ritiro e riconsegna" => !empty($_POST['ritiro_riconsegna']) ? 'sì' : 'no']);
+    flash_set((!empty($_POST['diario_attivo']) ? "Diario di bordo acceso: chi usa il mezzo deve compilarlo, e finché non lo fa non prenota di nuovo." : "Diario di bordo spento.")
+        . (!empty($_POST['ritiro_riconsegna']) ? " Ritiro e riconsegna accesi." : " Ritiro e riconsegna spenti."));
     $torna("&modifica=$rid#diario"); exit;
 }
 // ── Servizi e analisi (R8): la stessa validazione di «Gestisci la risorsa» (ServizioServiziRisorsa). Se qualcosa non va non si scrive niente e la scheda si riapre con quello che era scritto ──
@@ -444,12 +457,14 @@ $url_pub = '../' . $page_cfg['slug'] . '.php';
     $reg_d = (int)$modifica['diario_attivo'] ? $diario_svc->registro((int)$modifica['id']) : null;
 ?>
 <div class="card border-0 shadow-sm mb-4" id="diario" style="border-left:4px solid #0369a1 !important;"><div class="card-body">
-    <h6 class="fw-bold mb-1"><i class="fa fa-book-open me-1" style="color:#0369a1;" aria-hidden="true"></i>Diario di bordo (auto e mezzi)</h6>
-    <p class="small text-secondary mb-3">Dopo ogni uso chi ha prenotato (o un altro conducente che indica, o il responsabile) scrive nella scheda del viaggio le <strong>tratte</strong>: data, chi guida, da dove a dove, km del contachilometri e carburante; i km percorsi si calcolano da soli. I km iniziali si propongono dall'ultima tratta del mezzo (se sono più bassi degli ultimi noti c'è un avviso, non un blocco). Un viaggio con almeno una tratta conta come compilato. Qui sotto si decidono gli <strong>altri campi del viaggio</strong> (per esempio le segnalazioni): quelli che oggi sono nelle tratte (data, conducente, luoghi, ore, km, litri) non si chiedono due volte. Un promemoria per email parte dopo la prenotazione.</p>
+    <h6 class="fw-bold mb-1"><i class="fa fa-book-open me-1" style="color:#0369a1;" aria-hidden="true"></i>Diario di bordo e ritiro (auto e mezzi)</h6>
+    <p class="small text-secondary mb-3">Due interruttori indipendenti, da accendere o spegnere mezzo per mezzo. Dopo ogni uso chi ha prenotato (o un altro conducente che indica, o il responsabile) scrive nella scheda del viaggio le <strong>tratte</strong>: data, chi guida, da dove a dove, km del contachilometri e carburante; i km percorsi si calcolano da soli. I km iniziali si propongono dall'ultima tratta del mezzo (se sono più bassi degli ultimi noti c'è un avviso, non un blocco). Un viaggio con almeno una tratta conta come compilato. Qui sotto si decidono gli <strong>altri campi del viaggio</strong> (per esempio le segnalazioni): quelli che oggi sono nelle tratte (data, conducente, luoghi, ore, km, litri) non si chiedono due volte. Un promemoria per email parte dopo la prenotazione.</p>
     <form method="POST" id="fDiarioRis"><?php csrf_field(); ?><input type="hidden" name="risorsa_id" value="<?php echo (int)$modifica['id']; ?>">
-        <div class="d-flex flex-wrap gap-4 mb-3">
-            <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="dgAtt" name="diario_attivo" value="1"<?php echo (int)$modifica['diario_attivo'] ? ' checked' : ''; ?>><label class="form-check-label" for="dgAtt">Diario di bordo attivo</label></div>
-            <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="dgBlk" name="diario_blocca" value="1"<?php echo (int)$modifica['diario_blocca'] ? ' checked' : ''; ?>><label class="form-check-label" for="dgBlk">Chi non ha compilato il diario dell'ultimo viaggio non può prenotare di nuovo</label></div>
+        <div class="row g-3 mb-3">
+            <div class="col-md-6"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="dgAtt" name="diario_attivo" value="1" aria-describedby="dgAttAiuto"<?php echo (int)$modifica['diario_attivo'] ? ' checked' : ''; ?>><label class="form-check-label fw-bold" for="dgAtt">Diario di bordo obbligatorio</label></div>
+                <div class="form-text" id="dgAttAiuto">Chi ha usato il mezzo deve compilarlo; finché non lo fa non può prenotare di nuovo e riceve un promemoria al giorno.</div></div>
+            <div class="col-md-6"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="dgRit" name="ritiro_riconsegna" value="1" aria-describedby="dgRitAiuto"<?php echo (int)($modifica['ritiro_riconsegna'] ?? 0) ? ' checked' : ''; ?>><label class="form-check-label fw-bold" for="dgRit">Ritiro e riconsegna</label></div>
+                <div class="form-text" id="dgRitAiuto">Chi prenota segna quando prende il mezzo e quando lo riporta, con i km.</div></div>
         </div>
         <div class="small fw-bold mb-1">Campi del diario <span class="fw-normal text-secondary">(partono dal modulo cartaceo: cambiali, togli o aggiungine)</span></div>
         <div id="rdCampi">
@@ -482,7 +497,7 @@ $url_pub = '../' . $page_cfg['slug'] . '.php';
                 <?php endforeach; ?>
             </div>
         </div>
-        <button type="submit" name="salva_diario_risorsa" value="1" class="btn btn-sm btn-primary fw-bold"><i class="fa fa-save me-1" aria-hidden="true"></i>Salva il diario di bordo</button>
+        <button type="submit" name="salva_diario_risorsa" value="1" class="btn btn-sm btn-primary fw-bold"><i class="fa fa-save me-1" aria-hidden="true"></i>Salva diario e ritiro</button>
     </form>
     <?php if ($reg_d): ?>
     <div class="border-top mt-3 pt-2 small">
@@ -545,6 +560,22 @@ $url_pub = '../' . $page_cfg['slug'] . '.php';
 </div></div>
 <?php endif; ?>
 
+<?php $mezzi_diario = array_values(array_filter($risorse, fn($x) => (int)($x['diario_attivo'] ?? 0) === 1));
+if ($mezzi_diario): [$pa_dal_f, $pa_al_f] = \App\Core\App::per($conn)->get(\App\Risorse\ServizioDiarioBordo::class)->meseCorrente(); ?>
+<div class="card border-0 shadow-sm mb-4 ui-bsx-4-blu" id="parco-auto"><div class="card-body">
+    <h2 class="h6 fw-bold mb-1"><i class="fa fa-car me-1 ui-c-informazione-forte" aria-hidden="true"></i>Registro di tutti i mezzi</h2>
+    <p class="small text-secondary mb-3">In un solo file le tratte dei diari di bordo di tutti i mezzi con il diario acceso (<?php echo $h(implode(', ', array_column($mezzi_diario, 'nome'))); ?>): la colonna «Mezzo» per prima, poi le stesse colonne del registro di ogni mezzo, e in fondo i totali di ogni mezzo (viaggi, km, litri) e di tutti insieme. Di partenza il mese in corso; lascia vuote le date per avere tutto.</p>
+    <form method="GET" action="risorse.php#parco-auto" class="d-flex flex-wrap gap-2 align-items-end">
+        <input type="hidden" name="p_id" value="<?php echo (int)$filtro_p; ?>"><input type="hidden" name="parco_auto" value="1">
+        <div><label class="form-label small fw-bold mb-0" for="paDal">Dal</label><input type="date" class="form-control form-control-sm" id="paDal" name="rdal" value="<?php echo $h($pa_dal_f); ?>"></div>
+        <div><label class="form-label small fw-bold mb-0" for="paAl">Al</label><input type="date" class="form-control form-control-sm" id="paAl" name="ral" value="<?php echo $h($pa_al_f); ?>"></div>
+        <?php foreach (\App\Infrastructure\Documenti\TabellaEsportabile::FORMATI as $k_f => $n_f): ?>
+        <button type="submit" name="scarica" value="<?php echo $k_f; ?>" class="btn btn-sm <?php echo $k_f === 'xlsx' ? 'btn-primary fw-bold' : 'btn-outline-secondary'; ?>"><i class="fa <?php echo ['xlsx' => 'fa-file-excel', 'pdf' => 'fa-file-pdf', 'csv' => 'fa-file-csv'][$k_f]; ?> me-1" aria-hidden="true"></i><?php echo $n_f; ?></button>
+        <?php endforeach; ?>
+    </form>
+</div></div>
+<?php endif; ?>
+
 <?php if ($risorse): ?>
 <div class="row g-3 mb-4">
     <?php foreach ($risorse as $r): $orari = orari_risorsa($conn, (int)$r['id']); ?>
@@ -557,8 +588,8 @@ $url_pub = '../' . $page_cfg['slug'] . '.php';
                 </div>
                 <div class="small text-secondary mb-2"><?php echo $h(implode(' · ', array_filter([TIPI_RISORSA[$r['tipo']][0] ?? '', $r['luogo'], $r['capienza'] ? $r['capienza'] . ' posti' : '']))); ?></div>
                 <div class="small mb-2">
-                    <?php if (($r['modalita'] ?? 'orario') === 'periodo'): ?>Dal… al… (ritiro e riconsegna), orari a passi di <strong><?php echo (int)$r['durata_slot']; ?> min</strong>, fino a <?php echo (int)$r['max_giorni']; ?> giorni da oggi · <?php echo $h(ACCESSI_RISORSA[$r['accesso']] ?? ''); ?>
-                    <?php else: ?>Slot da <strong><?php echo (int)$r['durata_slot']; ?> min</strong>, fino a <?php echo (int)$r['max_slot']; ?> di seguito · <?php echo $h(ACCESSI_RISORSA[$r['accesso']] ?? ''); ?><?php endif; ?>
+                    <?php if (($r['modalita'] ?? 'orario') === 'periodo'): ?>Dal… al…<?php echo (int)($r['ritiro_riconsegna'] ?? 0) ? ' (ritiro e riconsegna)' : ''; ?>, orari a passi di <strong><?php echo (int)$r['durata_slot']; ?> min</strong>, fino a <?php echo (int)$r['max_giorni']; ?> giorni da oggi · <?php echo $h(ACCESSI_RISORSA[$r['accesso']] ?? ''); ?>
+                    <?php else: ?>Slot da <strong><?php echo (int)$r['durata_slot']; ?> min</strong><?php echo (int)($r['ritiro_riconsegna'] ?? 0) ? ' (ritiro e riconsegna)' : ''; ?>, fino a <?php echo (int)$r['max_slot']; ?> di seguito · <?php echo $h(ACCESSI_RISORSA[$r['accesso']] ?? ''); ?><?php endif; ?>
                     <?php if ((int)$r['approvazione']): ?> · <span class="text-warning-emphasis fw-bold">con approvazione</span><?php endif; ?>
                     <?php if ((int)$r['ripetizione']): ?> · ripetibile ogni settimana<?php endif; ?>
                 </div>

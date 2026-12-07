@@ -13,6 +13,7 @@ use App\Risorse\ServizioRisorse;
  * e orologio finti, «oggi» = sabato 05/12/2026, ore 09:00) più un mezzo, il «Doblò» dell'area 1: modalità «periodo», passi di 30 minuti, nessun orario scritto
  * (si prende e si riporta a qualunque ora), nessuna approvazione, fino a 60 giorni da oggi, nessun anticipo. Persone: Ugo (4) e Dario (6) prenotano, Maria (7) pure,
  * Gino (2) gestisce l'area, Ada (1) è amministratrice, Rita (3) è referente del solo Microscopio. Le colonne della v164 sono aggiunte alle tabelle scritte a mano.
+ * Il ritiro e la riconsegna sono accesi (ritiro_riconsegna = 1, come la migrazione v170 fa per i mezzi «dal… al…» di prima).
  */
 abstract class MezzoBase extends GestisciRisorsaBase
 {
@@ -25,6 +26,7 @@ abstract class MezzoBase extends GestisciRisorsaBase
         return parent::tabelle() + [
             'risorse_scadenze' => self::tabellaVera('risorse_scadenze'),                    // il cron dei promemoria legge anche le scadenze…
             'prenotazioni_risorse_attesa' => self::tabellaVera('prenotazioni_risorse_attesa'),   // …e le liste d'attesa
+            'personale_ateneo' => self::tabellaVera('personale_ateneo'),                    // i nominativi di «Chi guidava» nella riconsegna (D3)
         ];
     }
 
@@ -36,7 +38,7 @@ abstract class MezzoBase extends GestisciRisorsaBase
         $this->doblo = $this->risorsa(self::AREA1, 'Doblò', 'veicolo');
         $this->ris['Doblò'] = $this->doblo;
         $this->db->esegui('DELETE FROM risorse_orari WHERE risorsa_id = ?', [$this->doblo]);
-        $this->db->esegui("UPDATE risorse SET modalita = 'periodo', durata_slot = 30, max_giorni = 60, anticipo_ore = 0, chiede_motivo = 0 WHERE id = ?", [$this->doblo]);
+        $this->db->esegui("UPDATE risorse SET modalita = 'periodo', ritiro_riconsegna = 1, durata_slot = 30, max_giorni = 60, anticipo_ore = 0, chiede_motivo = 0 WHERE id = ?", [$this->doblo]);
     }
 
     protected function servizio(): ServizioRisorse

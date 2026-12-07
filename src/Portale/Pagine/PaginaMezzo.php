@@ -24,7 +24,8 @@ use App\Risorse\ServizioSchedaPrenotazione;
 /**
  * La SCHEDA DEL VIAGGIO (prenotazione_mezzo.php?c=CODICE): una sola pagina per ogni prenotazione di una risorsa con il diario di bordo acceso e per ogni mezzo «dal… al…».
  * Dall'alto: a che punto è (da ritirare, in corso, da riconsegnare, riconsegnato) con i pulsanti «Ho ritirato il mezzo» e «Ho riconsegnato il mezzo» (km del
- * contachilometri, già proposti dall'ultima tratta; solo per i mezzi a periodo), poi LE TRATTE del diario (elenco con totali e modulo «Aggiungi una tratta», si cambia
+ * contachilometri, già proposti dall'ultima tratta; solo per i mezzi con l'interruttore «Ritiro e riconsegna» acceso, v170; con il diario acceso e nessuna tratta
+ * il modulo chiede anche la prima tratta e il pulsante diventa «Riconsegna e compila il diario», D2), poi LE TRATTE del diario (elenco con totali e modulo «Aggiungi una tratta», si cambia
  * o si toglie la propria), poi i campi personalizzati della testata e «Verifica» per chi gestisce la risorsa. diario_bordo.php (nelle email) porta qui con un 302.
  * Per chi decide sul mezzo (chi gestisce l'area, il referente abilitato) ci sono anche Approva, Rifiuta (con il motivo) e Annulla, le stesse della scheda delle altre
  * prenotazioni (ServizioSchedaPrenotazione, R9); prenotazione_risorsa.php?c= di un mezzo rimanda qui.
@@ -116,13 +117,16 @@ final class PaginaMezzo implements Pagina
             return Risposta::vai(self::url($codice));
         }
         if ($azione === 'riconsegna') {
+            // D2: con diario e ritiro accesi e nessuna tratta, la riconsegna porta anche la prima tratta del diario (tutte e due o niente)
             $km = (string) $r->post('km', '');
-            [$errore, $avviso] = $this->servizio->riconsegna($utente, $codice, $km);
+            $conTratta = $this->servizio->chiedeTratta($p);
+            $dati = $r->datiModulo();
+            [$errore, $avviso] = $this->servizio->riconsegna($utente, $codice, $km, $conTratta ? $dati : []);
             if ($errore !== null) {
-                return $this->mostra($p, $utente, $errore, $km, 422);
+                return $this->mostra($p, $utente, $errore, $km, 422, $dati, 0, 'riconsegna');
             }
-            $this->registro->registra((int) $utente['id'], 'Mezzo: riconsegna segnata', ['Mezzo' => $p['risorsa_nome'], 'Codice' => $codice, 'Km' => $km], $ip);
-            $this->flash->imposta('Riconsegna segnata, grazie.' . ($avviso !== null ? ' ' . $avviso : ''), $avviso !== null ? 'warning' : 'success');
+            $this->registro->registra((int) $utente['id'], 'Mezzo: riconsegna segnata', ['Mezzo' => $p['risorsa_nome'], 'Codice' => $codice, 'Km' => $km] + ($conTratta ? ['Diario' => 'prima tratta scritta con la riconsegna'] : []), $ip);
+            $this->flash->imposta(($conTratta ? 'Riconsegna segnata e diario di bordo compilato, grazie.' : 'Riconsegna segnata, grazie.') . ($avviso !== null ? ' ' . $avviso : ''), $avviso !== null ? 'warning' : 'success');
 
             return Risposta::vai(self::url($codice));
         }
@@ -190,7 +194,8 @@ final class PaginaMezzo implements Pagina
         $punto = $this->servizio->punto($p);
         $quando = static fn (?string $d): string => $d !== null && $d !== '' && strtotime($d) !== false ? date('d/m/Y H:i', (int) strtotime($d)) : '';
         $riga = (array) $p['risorsa_riga'];
-        $aPeriodo = $this->servizio->eAPeriodo($p);
+        // ritiro e riconsegna (a che punto è, pulsanti, km) solo con l'interruttore del mezzo acceso (v170): spento, la scheda è diario e messaggi
+        $ritiro = $this->servizio->haRitiro($p);
         $diarioAttivo = (int) ($riga['diario_attivo'] ?? 0) === 1;
         $ultimi = $this->servizio->ultimiKm($p);
         $titoliPunto = [
@@ -204,6 +209,15 @@ final class PaginaMezzo implements Pagina
         $slug = (string) ($p['area_slug'] ?? '');
         // I km proposti alla riconsegna: quelli dell'ultima tratta del viaggio
         $kmProposti = $this->servizio->kmProposti($p);
+        // D2: senza tratte (e con diario e ritiro accesi) la riconsegna chiede anche la tratta; i km iniziali proposti sono gli ultimi noti del mezzo
+        $chiedeTratta = $ritiro && $this->servizio->chiedeTratta($p);
+        // D3 punto 0: «Chi guidava» proposto con chi HA PRENOTATO (non con chi apre la scheda: se riconsegna il referente, la tratta non porta il suo nome)
+        $rt = ['conducente' => $this->servizio->conducentePrenotazione($p), 'partenza_luogo' => '', 'arrivo_luogo' => '', 'km_iniziali' => $ultimi !== null ? (string) $ultimi : '', 'litri' => '', 'note' => ''];
+        if ($azioneErrore === 'riconsegna') {
+            foreach (array_keys($rt) as $k) {
+                $rt[$k] = (string) ($scritto['t_' . $k] ?? '');
+            }
+        }
         $dati = $this->datiDiario($p, $utente, $riga, $diarioAttivo, $scritto, $modificaId, $azioneErrore, $errore);
 
         return Risposta::html(Vista::pagina('Prenotazione ' . $p['codice'], Vista::rendi('pubblico/prenotazione_mezzo', [
@@ -214,7 +228,7 @@ final class PaginaMezzo implements Pagina
             'chi' => trim($p['nome'] . ' ' . $p['cognome']),
             'quando' => Prenotazioni::quando($p),
             'motivo' => (string) ($p['motivo'] ?? ''),
-            'aPeriodo' => $aPeriodo ? 1 : 0,
+            'ritiro' => $ritiro ? 1 : 0,
             'punto' => $titoliPunto[$punto][0],
             'classePunto' => $titoliPunto[$punto][1],
             'ritirata' => $quando($p['ritirata_il'] ?? null),
@@ -223,10 +237,13 @@ final class PaginaMezzo implements Pagina
             'km' => ($p['km_riconsegna'] ?? null) !== null ? number_format((int) $p['km_riconsegna'], 0, ',', '.') : '',
             'ultimiKm' => $ultimi !== null ? number_format($ultimi, 0, ',', '.') : '',
             'kmProposti' => $kmProposti !== null ? number_format($kmProposti, 0, ',', '.') : '',
-            'puoRitirare' => $aPeriodo && $this->servizio->puoRitirare($p) ? 1 : 0,
-            'puoRiconsegnare' => $aPeriodo && $this->servizio->puoRiconsegnare($p) ? 1 : 0,
-            'aspettaRitiro' => $aPeriodo && $punto === 'da_ritirare' && !$this->servizio->puoRitirare($p) ? 1 : 0,
-            'errore' => $azioneErrore === '' ? $errore : '',
+            'puoRitirare' => $ritiro && $this->servizio->puoRitirare($p) ? 1 : 0,
+            'puoRiconsegnare' => $ritiro && $this->servizio->puoRiconsegnare($p) ? 1 : 0,
+            'aspettaRitiro' => $ritiro && $punto === 'da_ritirare' && !$this->servizio->puoRitirare($p) ? 1 : 0,
+            'errore' => in_array($azioneErrore, ['', 'riconsegna'], true) ? $errore : '',
+            'chiedeTratta' => $chiedeTratta ? 1 : 0,
+            'rt' => $rt,
+            'nominativi' => $chiedeTratta && $this->servizio->puoRiconsegnare($p) ? $this->diario->nominativi() : [],
             'nota' => trim((string) ($p['nota_gestore'] ?? '')),
             // R13: «Cosa puoi fare» dopo i dati: per primo Modifica (il modulo, chiuso), poi Approva, Rifiuta, Annulla
             'decisioneHtml' => Vista::rendi('pubblico/_decisione_prenotazione', ['modificaHtml' => $this->parti->modificaHtml($utente, $p, 'prenotazione_mezzo.php', $this->parteScritta, $this->erroriParte),

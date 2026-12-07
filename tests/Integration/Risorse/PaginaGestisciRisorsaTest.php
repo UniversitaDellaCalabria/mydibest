@@ -713,4 +713,60 @@ final class PaginaGestisciRisorsaTest extends GestisciRisorsaBase
         self::assertStringContainsString('id="servizi"', $corpo);
         self::assertStringNotContainsString('name="chiede_campioni"', $corpo, 'la richiesta a campioni li chiede già sempre');
     }
+
+    // ───────────────────────────── D1: diario di bordo e ritiro (v170) ─────────────────────────────
+
+    /** @return array{0: int, 1: int} diario_attivo, ritiro_riconsegna */
+    private function interruttori(string $risorsa): array
+    {
+        $r = $this->db->riga('SELECT diario_attivo, ritiro_riconsegna FROM risorse WHERE id = ?', [$this->ris[$risorsa]]) ?? [];
+
+        return [(int) $r['diario_attivo'], (int) $r['ritiro_riconsegna']];
+    }
+
+    public function testUnMezzoHaIDueInterruttoriCheSiSalvanoIndipendenti(): void
+    {
+        $this->ris['Panda'] = $this->risorsa(self::AREA1, 'Panda', 'veicolo');
+
+        $pagina = $this->come(2, 'Panda')->corpo();
+        self::assertStringContainsString('id="mezzo"', $pagina);
+        self::assertStringContainsString('Diario di bordo obbligatorio', $pagina);
+        self::assertStringContainsString('finché non lo fa non può prenotare di nuovo e riceve un promemoria al giorno', $pagina);
+        self::assertStringContainsString('Chi prenota segna quando prende il mezzo e quando lo riporta, con i km.', $pagina);
+
+        $r = $this->come(2, 'Panda', 'POST', ['azione' => 'mezzo', 'diario_attivo' => '1']);
+        self::assertSame(303, $r->codice());
+        self::assertSame('risorsa_gestisci.php?id=' . $this->ris['Panda'] . '#mezzo', $r->intestazione('Location'));
+        self::assertSame([1, 0], $this->interruttori('Panda'));
+        self::assertSame(1, (int) $this->db->valore("SELECT COUNT(*) FROM log_attivita WHERE azione = 'Risorsa: diario di bordo e ritiro configurati' AND utente_id = 2"), 'resta nel registro');
+
+        $this->come(2, 'Panda', 'POST', ['azione' => 'mezzo', 'ritiro_riconsegna' => '1']);
+        self::assertSame([0, 1], $this->interruttori('Panda'), 'spento uno, acceso l\'altro');
+        $dopo = $this->come(2, 'Panda')->corpo();
+        self::assertMatchesRegularExpression('/id="gmRit"[^>]*checked/', $dopo, 'la pagina li rilegge');
+        self::assertDoesNotMatchRegularExpression('/id="gmDia"[^>]*checked/', $dopo);
+
+        self::assertSame(403, $this->come(4, 'Panda', 'POST', ['azione' => 'mezzo', 'diario_attivo' => '1', 'ritiro_riconsegna' => '1'])->codice(), 'un estraneo no, anche con un POST a mano');
+        self::assertSame([0, 1], $this->interruttori('Panda'));
+    }
+
+    public function testIlReferenteDiUnMezzoAccendeGliInterruttori(): void
+    {
+        $this->db->esegui("UPDATE risorse SET modalita = 'periodo' WHERE id = ?", [$this->ris['Microscopio']]);   // Rita è referente del Microscopio: qui fa da mezzo
+
+        $this->come(3, 'Microscopio', 'POST', ['azione' => 'mezzo', 'diario_attivo' => '1', 'ritiro_riconsegna' => '1']);
+
+        self::assertSame([1, 1], $this->interruttori('Microscopio'));
+    }
+
+    public function testUnLaboratorioNonHaGliInterruttoriENonLiAccetta(): void
+    {
+        self::assertStringNotContainsString('id="mezzo"', $this->come(3, 'Microscopio')->corpo());
+
+        $r = $this->come(3, 'Microscopio', 'POST', ['azione' => 'mezzo', 'diario_attivo' => '1', 'ritiro_riconsegna' => '1']);
+
+        self::assertSame(303, $r->codice());
+        self::assertSame([0, 0], $this->interruttori('Microscopio'), 'un POST a mano non accende niente');
+        self::assertStringContainsString('solo per auto e mezzi', $this->c->get(Flash::class)->html());
+    }
 }

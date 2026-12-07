@@ -16,6 +16,7 @@ use App\Portale\Pagine\PaginaMezzo;
 use App\Risorse\DiarioBordoRepository;
 use App\Risorse\PermessiRisorsa;
 use App\Risorse\PromemoriaPrenotazioni;
+use App\Risorse\ServizioDiarioBordo;
 use App\Risorse\ServizioMezzo;
 use Tests\Doppi\OrologioFisso;
 
@@ -30,7 +31,7 @@ final class MezzoRitiroRiconsegnaTest extends MezzoPaginaBase
     /** Il servizio con l'orologio a un'ora scelta (per provare gli arrotondamenti). */
     private function mezzoAlle(string $adesso): ServizioMezzo
     {
-        return new ServizioMezzo($this->repo(), new DiarioBordoRepository($this->db), $this->c->get(PermessiRisorsa::class), new OrologioFisso($adesso));
+        return new ServizioMezzo($this->repo(), new DiarioBordoRepository($this->db), $this->c->get(PermessiRisorsa::class), new OrologioFisso($adesso), $this->c->get(ServizioDiarioBordo::class));
     }
 
     // ───────────────────────────── Il ritiro ─────────────────────────────

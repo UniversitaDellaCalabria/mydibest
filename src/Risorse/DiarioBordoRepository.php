@@ -17,6 +17,19 @@ final class DiarioBordoRepository
     {
     }
 
+    /**
+     * Esegue $lavoro in una transazione (la riconsegna con la prima tratta del diario, D2: o tutte e due o niente). La connessione è la stessa delle altre
+     * repository, quindi vale anche per quello che scrive RisorsaRepository.
+     *
+     * @template T
+     * @param callable(): T $lavoro
+     * @return T
+     */
+    public function transazione(callable $lavoro): mixed
+    {
+        return $this->db->transazione(static fn () => $lavoro());
+    }
+
     /** @return array<string, mixed>|null */
     public function perPrenotazione(int $prenotazioneId): ?array
     {
@@ -271,22 +284,44 @@ final class DiarioBordoRepository
         ));
     }
 
+    /** Quanti promemoria del diario partono al massimo per un viaggio (uno al giorno: D3). */
+    public const PROMEMORIA_MASSIMI = 10;
+
     /**
-     * Prenotazioni concluse da più di due ore e da meno di trenta giorni senza diario né promemoria: per l'email di promemoria del cron.
+     * Quanti promemoria del diario sono già partiti per la prenotazione (colonne senza alias: vale nelle SELECT con «p.» davanti e nell'UPDATE). Le prenotazioni di prima
+     * di D3 hanno diario_promemoria_n = 0 ma diario_promemoria_il scritto: il promemoria unico di allora conta come il primo.
+     */
+    private const FATTI = '(CASE WHEN %1$sdiario_promemoria_n = 0 AND %1$sdiario_promemoria_il IS NOT NULL THEN 1 ELSE %1$sdiario_promemoria_n END)';
+
+    /**
+     * I viaggi a cui oggi tocca un promemoria del diario (D3), per il cron: confermati, di un mezzo con il diario acceso, ancora senza tratte, finiti da più di
+     * due ore e da meno di trenta giorni, con meno di PROMEMORIA_MASSIMI promemoria e nessuno partito OGGI (uno al giorno). Ogni riga ha in più
+     * promemoria_fatti = quanti ne sono già partiti. $adesso = l'ora del cron (Y-m-d H:i:s; null = l'ora di PHP).
      *
      * @return list<array<string, string|null>>
      */
-    public function daRicordare(): array
+    public function daRicordare(?string $adesso = null): array
     {
+        $t = $adesso ?? date('Y-m-d H:i:s');
+        $fatti = sprintf(self::FATTI, 'p.');
+
         return Righe::testo($this->db->righe(
-            "SELECT p.*, r.nome AS risorsa_nome, r.luogo, r.pagina_id, r.email_notifiche FROM prenotazioni_risorse p JOIN risorse r ON r.id = p.risorsa_id
-             WHERE r.diario_attivo = 1 AND p.stato = 'confermata' AND " . self::SENZA_TRATTE . " AND p.diario_promemoria_il IS NULL AND p.fine < NOW() - INTERVAL 2 HOUR AND p.fine > NOW() - INTERVAL 30 DAY"
+            "SELECT p.*, $fatti AS promemoria_fatti, r.nome AS risorsa_nome, r.luogo, r.pagina_id, r.email_notifiche FROM prenotazioni_risorse p JOIN risorse r ON r.id = p.risorsa_id
+             WHERE r.diario_attivo = 1 AND p.stato = 'confermata' AND " . self::SENZA_TRATTE . " AND $fatti < " . self::PROMEMORIA_MASSIMI . "
+               AND (p.diario_promemoria_il IS NULL OR p.diario_promemoria_il < DATE(CAST(? AS DATETIME)))
+               AND p.fine < CAST(? AS DATETIME) - INTERVAL 2 HOUR AND p.fine > CAST(? AS DATETIME) - INTERVAL 30 DAY
+             ORDER BY p.fine, p.id",
+            [$t, $t, $t]
         ));
     }
 
-    public function segnaPromemoria(int $prenotazioneId): void
+    /** Un promemoria del diario è partito (o è stato provato) per la prenotazione: uno in più nel conto, e l'ora dell'ultimo. */
+    public function segnaPromemoria(int $prenotazioneId, ?string $adesso = null): void
     {
-        $this->db->esegui('UPDATE prenotazioni_risorse SET diario_promemoria_il = NOW() WHERE id = ?', [$prenotazioneId]);
+        $this->db->esegui(
+            'UPDATE prenotazioni_risorse SET diario_promemoria_n = ' . sprintf(self::FATTI, '') . ' + 1, diario_promemoria_il = ? WHERE id = ?',   // n prima di il: il CASE legge il valore vecchio
+            [$adesso ?? date('Y-m-d H:i:s'), $prenotazioneId]
+        );
     }
 
     public function impostaCoConducenti(int $prenotazioneId, ?string $json): void

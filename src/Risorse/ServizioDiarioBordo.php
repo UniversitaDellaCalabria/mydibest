@@ -21,15 +21,24 @@ use App\Infrastructure\Documenti\TabellaEsportabile;
  *    agli ultimi km noti del mezzo AVVISANO (la tratta si salva). Gli ultimi km noti sono i più recenti tra le tratte e le riconsegne (DiarioBordoRepository::ultimiKm).
  *  - Si propongono: data = oggi (se dentro il viaggio), conducente = chi scrive, km iniziali = i km finali dell'ultima tratta di QUESTO viaggio (se c'è), altrimenti gli ultimi km noti del mezzo.
  *  - Un viaggio conta come «compilato» con almeno una tratta (promemoria, blocco «compila prima il diario», viaggi senza diario).
+ *  - Promemoria (D3, PromemoriaPrenotazioni): il primo 2 ore dopo la fine del viaggio, poi uno al giorno finché non c'è una tratta, al massimo
+ *    DiarioBordoRepository::PROMEMORIA_MASSIMI; dal PROMEMORIA_COPIA_DAL-esimo anche a chi gestisce il mezzo. Il viaggio è anche in «Cose da fare» (DaFarePersona).
  *  - Registro del mezzo: tutte le tratte con totali e la stessa tabella da scaricare (tabellaRegistro: Excel, PDF, CSV).
+ *  - Registro di tutti i mezzi dell'area con il diario acceso (D4, tabellaParcoAuto): le stesse righe con la colonna «Mezzo» e i totali per mezzo e generali.
  * I campi della testata sono quelli configurati dall'admin senza quelli che oggi sono tratte (i campi con un ruolo: data, conducente, ore, km, litri; e «Luogo di
  * partenza/arrivo»).
  */
 final class ServizioDiarioBordo
 {
+    /** Da quale promemoria del diario (contando il primo come 1) la copia va anche a chi gestisce il mezzo (D3). */
+    public const PROMEMORIA_COPIA_DAL = 3;
+
     /** Ruoli dei campi: chiave => nome mostrato nel pannello (restano per la migrazione dei diari di prima e per i campi rinominati). */
     public const RUOLI = ['data' => 'Data del viaggio', 'conducente' => 'Conducente', 'ora_partenza' => 'Ora di partenza', 'ora_arrivo' => 'Ora di arrivo',
         'km_iniziali' => 'Km iniziali', 'km_finali' => 'Km finali', 'litri' => 'Carburante (litri)'];
+
+    /** Le colonne fisse del registro (una riga per tratta), le stesse per il registro del mezzo e per quello di tutto il parco. */
+    private const COLONNE_REGISTRO = ['Data', 'Conducente', 'Partenza', 'Arrivo', 'Km iniziali', 'Km finali', 'Km percorsi', 'Litri', 'Note', 'Viaggio', 'Verificato'];
 
     /** Le etichette dei campi di partenza che ora sono colonne della tratta: nella testata non si chiedono due volte. */
     private const ETICHETTE_DELLA_TRATTA = ['luogo di partenza', 'luogo di arrivo'];
@@ -93,8 +102,9 @@ final class ServizioDiarioBordo
     }
 
     /**
-     * Salva la configurazione dal modulo del pannello: attivazione, blocco e campi (righe c_etichetta[], c_tipo[], c_opzioni[], c_obbl[], c_aiuto[]) con i ruoli
-     * (ruolo_<chiave> = etichetta del campo). Senza campi valgono quelli di partenza.
+     * Salva la configurazione dal modulo del pannello («Diario di bordo e ritiro»): i due interruttori del mezzo (diario_attivo = diario obbligatorio, ritiro_riconsegna;
+     * v170: il vecchio «blocca le nuove prenotazioni» non c'è più, il blocco vale sempre con il diario acceso) e i campi (righe c_etichetta[], c_tipo[], c_opzioni[],
+     * c_obbl[], c_aiuto[]) con i ruoli (ruolo_<chiave> = etichetta del campo). Senza campi valgono quelli di partenza.
      *
      * @param array<string, mixed> $post
      */
@@ -113,7 +123,8 @@ final class ServizioDiarioBordo
             }
             $json = (string) json_encode(['campi' => $campi, 'ruoli' => $ruoli], JSON_UNESCAPED_UNICODE);
         }
-        $this->risorse->impostaDiario($risorsaId, !empty($post['diario_attivo']), !empty($post['diario_blocca']), $json);
+        $this->risorse->impostaDiario($risorsaId, !empty($post['diario_attivo']), $json);
+        $this->risorse->impostaInterruttoriMezzo($risorsaId, !empty($post['diario_attivo']), !empty($post['ritiro_riconsegna']));
     }
 
     /**
@@ -590,9 +601,71 @@ final class ServizioDiarioBordo
     {
         $reg = $this->registro((int) $risorsa['id'], $dal, $al);
         $campi = $this->campiTestata($risorsa);
+        $righe = $this->righeRegistro($reg['righe'], $campi);
+        $righe[] = $this->rigaTotale(['Totale'], $reg['totali'], count($campi));
+
+        return new TabellaEsportabile(
+            'Registro del mezzo: ' . (string) $risorsa['nome'],
+            array_merge(self::COLONNE_REGISTRO, array_map(static fn (array $c): string => (string) $c['etichetta'], $campi)),
+            $righe,
+            $this->sottotitoloRegistro($dal, $al, $reg['totali']),
+            [], 'A3'
+        );
+    }
+
+    /**
+     * Il registro di TUTTO il parco auto dell'area (D4): le tratte di tutti i mezzi dell'area con il diario acceso, anche quelli non più prenotabili, nel periodo.
+     * Le colonne sono quelle di tabellaRegistro con «Mezzo» per prima; i campi della testata sono quelli di tutti i mezzi messi insieme (stessa etichetta =
+     * stessa colonna; un mezzo che non ha quel campo lascia la cella vuota). Le righe sono in ordine di mezzo (come nel pannello) e poi di data; in fondo una
+     * riga «Totale» per ogni mezzo (anche senza tratte nel periodo: 0 viaggi) e la riga del totale generale.
+     */
+    public function tabellaParcoAuto(int $paginaId, string $nomeArea, ?string $dal = null, ?string $al = null): TabellaEsportabile
+    {
+        $mezzi = array_values(array_filter($this->risorse->dellArea($paginaId), static fn (array $r): bool => (int) ($r['diario_attivo'] ?? 0) === 1));
+        $campi = [];
+        foreach ($mezzi as $m) {
+            foreach ($this->campiTestata($m) as $c) {
+                $campi[mb_strtolower((string) $c['etichetta'])] ??= $c;
+            }
+        }
+        $campi = array_values($campi);
+        $righe = [];
+        $totaliMezzi = [];
+        $gen = ['viaggi' => 0, 'tratte' => 0, 'km' => 0, 'litri' => 0.0];
+        foreach ($mezzi as $m) {
+            $reg = $this->registro((int) $m['id'], $dal, $al);
+            foreach ($this->righeRegistro($reg['righe'], $campi) as $r) {
+                $righe[] = array_merge([(string) $m['nome']], $r);
+            }
+            $totaliMezzi[] = $this->rigaTotale([(string) $m['nome'], 'Totale'], $reg['totali'], count($campi));
+            foreach ($gen as $k => $v) {
+                $gen[$k] = $v + $reg['totali'][$k];
+            }
+        }
+        $gen['litri'] = round($gen['litri'], 2);
+        $righe = array_merge($righe, $totaliMezzi, [$this->rigaTotale(['Tutti i mezzi', 'Totale'], $gen, count($campi))]);
+
+        return new TabellaEsportabile(
+            'Registro di tutti i mezzi: ' . $nomeArea,
+            array_merge(['Mezzo'], self::COLONNE_REGISTRO, array_map(static fn (array $c): string => (string) $c['etichetta'], $campi)),
+            $righe,
+            count($mezzi) . (count($mezzi) === 1 ? ' mezzo' : ' mezzi') . ' con il diario · ' . $this->sottotitoloRegistro($dal, $al, $gen),
+            [], 'A3'
+        );
+    }
+
+    /**
+     * Le righe del registro, una per tratta, nell'ordine di COLONNE_REGISTRO più una cella per ogni campo della testata (cercato per etichetta, senza badare alle maiuscole).
+     *
+     * @param list<array<string, string|null>> $tratte
+     * @param list<array<string, mixed>>       $campi
+     * @return list<list<string|int|float|null>>
+     */
+    private function righeRegistro(array $tratte, array $campi): array
+    {
         $ora = static fn (?string $o): string => $o !== null && $o !== '' ? substr($o, 0, 5) : '';
         $righe = [];
-        foreach ($reg['righe'] as $t) {
+        foreach ($tratte as $t) {
             $val = [];
             foreach (json_decode((string) ($t['valori_json'] ?? ''), true) ?: [] as $r) {
                 if (is_array($r)) {
@@ -606,24 +679,32 @@ final class ServizioDiarioBordo
                 $t['note'], $t['codice'], !empty($t['verificato_il']) ? 'Sì, ' . $t['verificato_da'] : 'No',
             ];
             foreach ($campi as $c) {
-                $riga[] = $val[mb_strtolower($c['etichetta'])] ?? '';
+                $riga[] = $val[mb_strtolower((string) $c['etichetta'])] ?? '';
             }
             $righe[] = $riga;
         }
-        $tot = $reg['totali'];
-        $riga = ['Totale', $tot['viaggi'] . ' viaggi · ' . $tot['tratte'] . ' tratte', '', '', '', '', $tot['km'], $tot['litri'], '', '', ''];
-        foreach ($campi as $c) {
-            $riga[] = '';
-        }
-        $righe[] = $riga;
+
+        return $righe;
+    }
+
+    /**
+     * Una riga dei totali: $prima sono le celle iniziali (per il mezzo: «Totale»; per il parco: il nome del mezzo e «Totale»), poi viaggi e tratte nella colonna
+     * del conducente, km sotto «Km percorsi» e litri sotto «Litri».
+     *
+     * @param list<string>                                           $prima
+     * @param array{viaggi: int, tratte: int, km: int, litri: float} $tot
+     * @return list<string|int|float>
+     */
+    private function rigaTotale(array $prima, array $tot, int $campi): array
+    {
+        return array_merge($prima, [$tot['viaggi'] . ' viaggi · ' . $tot['tratte'] . ' tratte', '', '', '', '', $tot['km'], $tot['litri'], '', '', ''], array_fill(0, $campi, ''));
+    }
+
+    /** @param array{viaggi: int, tratte: int, km: int, litri: float} $tot */
+    private function sottotitoloRegistro(?string $dal, ?string $al, array $tot): string
+    {
         $periodo = $dal || $al ? ($dal ? 'dal ' . date('d/m/Y', (int) strtotime($dal)) : '') . ($dal && $al ? ' ' : '') . ($al ? 'al ' . date('d/m/Y', (int) strtotime($al)) : '') : 'tutto il periodo';
 
-        return new TabellaEsportabile(
-            'Registro del mezzo: ' . (string) $risorsa['nome'],
-            array_merge(['Data', 'Conducente', 'Partenza', 'Arrivo', 'Km iniziali', 'Km finali', 'Km percorsi', 'Litri', 'Note', 'Viaggio', 'Verificato'], array_map(static fn (array $c): string => (string) $c['etichetta'], $campi)),
-            $righe,
-            $periodo . ' · ' . $tot['viaggi'] . ' viaggi · ' . $tot['tratte'] . ' tratte · ' . $tot['km'] . ' km · ' . number_format($tot['litri'], 1, ',', '.') . ' litri · stampato il ' . $this->orologio->adesso()->format('d/m/Y'),
-            [], 'A3'
-        );
+        return $periodo . ' · ' . $tot['viaggi'] . ' viaggi · ' . $tot['tratte'] . ' tratte · ' . $tot['km'] . ' km · ' . number_format($tot['litri'], 1, ',', '.') . ' litri · stampato il ' . $this->orologio->adesso()->format('d/m/Y');
     }
 }

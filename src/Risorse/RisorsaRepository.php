@@ -241,10 +241,19 @@ final class RisorsaRepository
         $this->db->esegui('UPDATE risorse SET campi_json = ? WHERE id = ?', [$json, $id]);
     }
 
-    /** Diario di bordo della risorsa: attivo, blocco delle nuove prenotazioni se manca il diario, campi e ruoli (JSON). */
-    public function impostaDiario(int $id, bool $attivo, bool $blocca, ?string $json): void
+    /**
+     * Diario di bordo della risorsa: acceso (= obbligatorio: chi non l'ha compilato non prenota di nuovo) e campi e ruoli (JSON). La vecchia colonna diario_blocca
+     * non si scrive né si legge più (v170).
+     */
+    public function impostaDiario(int $id, bool $attivo, ?string $json): void
     {
-        $this->db->esegui('UPDATE risorse SET diario_attivo = ?, diario_blocca = ?, diario_json = ? WHERE id = ?', [$attivo ? 1 : 0, $blocca ? 1 : 0, $json, $id]);
+        $this->db->esegui('UPDATE risorse SET diario_attivo = ?, diario_json = ? WHERE id = ?', [$attivo ? 1 : 0, $json, $id]);
+    }
+
+    /** I due interruttori del mezzo (v170): «Diario di bordo obbligatorio» e «Ritiro e riconsegna», indipendenti. I campi del diario non si toccano. */
+    public function impostaInterruttoriMezzo(int $id, bool $diario, bool $ritiro): void
+    {
+        $this->db->esegui('UPDATE risorse SET diario_attivo = ?, ritiro_riconsegna = ? WHERE id = ?', [$diario ? 1 : 0, $ritiro ? 1 : 0, $id]);
     }
 
     /** Risposte ai campi personalizzati della prenotazione (JSON). */
@@ -376,17 +385,21 @@ final class RisorsaRepository
     }
 
     /**
+     * Una risorsa nuova, in fondo all'elenco dell'area. Un mezzo (tipo «Auto o mezzo») nasce con il diario di bordo e il ritiro e riconsegna accesi (v170): chi lo
+     * gestisce li spegne se non servono.
+     *
      * @param array<string, mixed> $v come in aggiorna()
-     * @return int id della nuova risorsa, in fondo all'elenco dell'area
+     * @return int id della nuova risorsa
      */
     public function crea(int $paginaId, array $v): int
     {
         $ordine = (int) $this->db->valore('SELECT IFNULL(MAX(ordine), 0) + 1 n FROM risorse WHERE pagina_id = ?', [$paginaId]);
+        $mezzo = (string) $v['tipo'] === 'veicolo' ? 1 : 0;
 
         return $this->db->inserisci(
-            'INSERT INTO risorse (pagina_id, nome, tipo, descrizione, luogo, capienza, referente, email_notifiche, durata_slot, max_slot, anticipo_ore, max_giorni, accesso, approvazione, ripetizione, chiede_motivo, attiva, ordine)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-            [$paginaId, $v['nome'], $v['tipo'], $v['descr'], $v['luogo'], $v['capienza'], $v['referente'], $v['emails'], $v['durata'], $v['max_slot'], $v['anticipo'], $v['max_giorni'], $v['accesso'], $v['appr'], $v['rip'], $v['motivo'], $v['attiva'], $ordine]
+            'INSERT INTO risorse (pagina_id, nome, tipo, descrizione, luogo, capienza, referente, email_notifiche, durata_slot, max_slot, anticipo_ore, max_giorni, accesso, approvazione, ripetizione, chiede_motivo, attiva, ordine, diario_attivo, ritiro_riconsegna)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [$paginaId, $v['nome'], $v['tipo'], $v['descr'], $v['luogo'], $v['capienza'], $v['referente'], $v['emails'], $v['durata'], $v['max_slot'], $v['anticipo'], $v['max_giorni'], $v['accesso'], $v['appr'], $v['rip'], $v['motivo'], $v['attiva'], $ordine, $mezzo, $mezzo]
         );
     }
 
@@ -669,15 +682,30 @@ final class RisorsaRepository
     // ---- pagina pubblica (calendario_area.php) ----
 
     /**
-     * @return list<array<string, string|null>> prossime prenotazioni attive dell'utente nell'area (al massimo 20), più, per i mezzi prenotati «dal… al…», quelle
-     *         finite da meno di 30 giorni di cui non ha ancora segnato la riconsegna (con risorsa_modalita)
+     * @return list<array<string, string|null>> prossime prenotazioni attive dell'utente nell'area (al massimo 20), più, per i mezzi con il ritiro e la riconsegna
+     *         accesi, quelle finite da meno di 30 giorni di cui non ha ancora segnato la riconsegna (con risorsa_modalita e risorsa_ritiro)
      */
     public function prenotazioniDellUtente(int $paginaId, int $utenteId): array
     {
         return Righe::testo($this->db->righe(
-            "SELECT pr.*, r.nome AS risorsa_nome, r.luogo, r.modalita AS risorsa_modalita FROM prenotazioni_risorse pr JOIN risorse r ON r.id = pr.risorsa_id
+            "SELECT pr.*, r.nome AS risorsa_nome, r.luogo, r.modalita AS risorsa_modalita, r.ritiro_riconsegna AS risorsa_ritiro FROM prenotazioni_risorse pr JOIN risorse r ON r.id = pr.risorsa_id
              WHERE r.pagina_id = ? AND pr.utente_id = ? AND pr.stato IN ('confermata', 'da_approvare')
-               AND (pr.fine >= NOW() OR (r.modalita = 'periodo' AND pr.stato = 'confermata' AND pr.riconsegnata_il IS NULL AND pr.fine > NOW() - INTERVAL 30 DAY)) ORDER BY pr.inizio LIMIT 20",
+               AND (pr.fine >= NOW() OR (r.ritiro_riconsegna = 1 AND pr.stato = 'confermata' AND pr.riconsegnata_il IS NULL AND pr.fine > NOW() - INTERVAL 30 DAY)) ORDER BY pr.inizio LIMIT 20",
+            [$paginaId, $utenteId]
+        ));
+    }
+
+    /**
+     * Le risposte ai campi del modulo (risposte_json) delle ultime prenotazioni dell'utente nell'area, dalla più recente (in qualunque stato: le
+     * risposte restano sue anche se la prenotazione è stata annullata). Servono a precompilare il modulo della prossima (U1).
+     *
+     * @return list<string>
+     */
+    public function risposteRecentiDellUtente(int $paginaId, int $utenteId, int $quante = 20): array
+    {
+        return array_map(static fn (array $r): string => (string) $r['risposte_json'], $this->db->righe(
+            "SELECT pr.risposte_json FROM prenotazioni_risorse pr JOIN risorse r ON r.id = pr.risorsa_id
+             WHERE r.pagina_id = ? AND pr.utente_id = ? AND pr.risposte_json IS NOT NULL AND pr.risposte_json <> '' ORDER BY pr.id DESC LIMIT " . max(1, $quante),
             [$paginaId, $utenteId]
         ));
     }
@@ -793,7 +821,7 @@ final class RisorsaRepository
     }
 
     /**
-     * I mezzi (risorse a periodo) con una prenotazione confermata finita da più di 2 ore e da meno di 30 giorni senza riconsegna: la prenotazione è «da
+     * I mezzi con il ritiro e la riconsegna accesi (risorse.ritiro_riconsegna, v170) con una prenotazione confermata finita da più di 2 ore e da meno di 30 giorni senza riconsegna: la prenotazione è «da
      * riconsegnare». Filtro: chi ha prenotato ($utenteId), le risorse di cui si è referenti per email ($emailReferente) o una risorsa ($risorsaId);
      * senza filtri tutte. Con $nonAvvisatiOggi solo quelle per cui oggi non è ancora partita l'email (per il cron).
      *
@@ -801,7 +829,7 @@ final class RisorsaRepository
      */
     public function daRiconsegnare(?int $utenteId = null, ?string $emailReferente = null, ?int $risorsaId = null, bool $nonAvvisatiOggi = false): array
     {
-        $dove = ["r.modalita = 'periodo'", "p.stato = 'confermata'", 'p.riconsegnata_il IS NULL', 'p.fine < NOW() - INTERVAL 2 HOUR', 'p.fine > NOW() - INTERVAL 30 DAY'];
+        $dove = ['r.ritiro_riconsegna = 1', "p.stato = 'confermata'", 'p.riconsegnata_il IS NULL', 'p.fine < NOW() - INTERVAL 2 HOUR', 'p.fine > NOW() - INTERVAL 30 DAY'];
         $par = [];
         $chi = [];
         if ($nonAvvisatiOggi) {

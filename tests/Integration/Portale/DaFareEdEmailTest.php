@@ -29,7 +29,7 @@ final class DaFareEdEmailTest extends DatabaseDiProva
 
     /** Tabelle con lo schema vero (colonne aggiunte comprese). */
     private const REALI = ['pratiche', 'pratiche_conferme', 'pratiche_firme', 'didattica_moduli', 'tutorato_incarichi', 'tutorato_registro', 'tutorato_docenti', 'risorse', 'risorse_responsabili', 'prenotazioni_risorse',
-                           'didattica_sedute', 'didattica_consigli_persone', 'uffici_persone', 'riepilogo_persone', 'valutazioni_fsl', 'partecipanti_prenotazione', 'progetti_dettagli', 'risorse_scadenze', 'convenzioni_tesi', 'operatori_sostituzioni', 'tutorato_bandi', 'risorse_uffici', 'richieste_risorse'];
+                           'didattica_sedute', 'didattica_consigli_persone', 'uffici_persone', 'riepilogo_persone', 'valutazioni_fsl', 'partecipanti_prenotazione', 'progetti_dettagli', 'risorse_scadenze', 'convenzioni_tesi', 'operatori_sostituzioni', 'tutorato_bandi', 'risorse_uffici', 'richieste_risorse', 'risorse_diario_tratte'];
 
     protected function tabelle(): array
     {
@@ -522,7 +522,8 @@ final class DaFareEdEmailTest extends DatabaseDiProva
     {
         $this->db->esegui("INSERT IGNORE INTO pagine_eventi (id, titolo) VALUES (1, 'Area')");
 
-        return $this->db->inserisci("INSERT INTO risorse (nome, tipo, modalita, pagina_id) VALUES (?, 'veicolo', 'periodo', 1)", [$nome]);
+        // D1 (v170): «da riconsegnare» solo con l'interruttore «Ritiro e riconsegna» acceso (la migrazione lo accende ai mezzi «dal… al…» di prima)
+        return $this->db->inserisci("INSERT INTO risorse (nome, tipo, modalita, pagina_id, ritiro_riconsegna) VALUES (?, 'veicolo', 'periodo', 1, 1)", [$nome]);
     }
 
     /** Una prenotazione confermata di un mezzo che doveva tornare «$fineSql» (un'espressione SQL, perché l'elenco guarda l'ora vera del database). */
@@ -589,5 +590,69 @@ final class DaFareEdEmailTest extends DatabaseDiProva
         $dob = $this->mezzo();
         $this->giro($dob, 'RS-DF000021', 7, 'maria@x.it', 'NOW() - INTERVAL 40 DAY');   // troppo vecchia: non si rincorre più
         $this->assertArrayNotHasKey('mezzi_da_riconsegnare', $this->gruppi('maria@x.it'));
+    }
+
+    // ───────────────────────────── D3: diario di bordo da compilare ─────────────────────────────
+
+    /** Un mezzo con il diario di bordo acceso (e il ritiro spento: la voce del diario non dipende dal ritiro). */
+    private function mezzoConDiario(string $nome = 'Panda', int $diario = 1): int
+    {
+        $this->db->esegui("INSERT IGNORE INTO pagine_eventi (id, titolo) VALUES (1, 'Area')");
+
+        return $this->db->inserisci("INSERT INTO risorse (nome, tipo, modalita, pagina_id, diario_attivo, ritiro_riconsegna) VALUES (?, 'veicolo', 'orario', 1, ?, 0)", [$nome, $diario]);
+    }
+
+    /** Un viaggio confermato del mezzo, da inizio a fine (espressioni SQL: l'elenco guarda l'ora vera del database). */
+    private function viaggio(int $mezzo, string $codice, int $utente, string $email, string $inizioSql, string $fineSql, ?string $coConducenti = null, string $stato = 'confermata'): int
+    {
+        return $this->db->inserisci(
+            "INSERT INTO prenotazioni_risorse (risorsa_id, utente_id, nome, cognome, email, inizio, fine, motivo, stato, codice, co_conducenti_json) VALUES (?, ?, 'Ugo', 'Autista', ?, $inizioSql, $fineSql, 'm', ?, ?, ?)",
+            [$mezzo, $utente, $email, $stato, $codice, $coConducenti]
+        );
+    }
+
+    public function testIlDiarioDaCompilareEUnaVoceRossaPerChiHaPrenotatoEPerIlCoConducente(): void
+    {
+        $panda = $this->mezzoConDiario();
+        $spento = $this->mezzoConDiario('Furgone', 0);
+        $gina = json_encode([['nome' => 'Gina Rossi', 'email' => 'gina@x.it', 'persona_id' => 'p-gina']]);
+        $this->viaggio($panda, 'RS-DI000001', 7, 'maria@x.it', "'2026-12-03 08:00:00'", "'2026-12-03 18:00:00'", $gina);   // sì: finito, senza tratte
+        $this->viaggio($panda, 'RS-DI000002', 7, 'maria@x.it', 'NOW() - INTERVAL 3 DAY', 'NOW() - INTERVAL 1 DAY');         // sì: su più giorni
+        $con = $this->viaggio($panda, 'RS-DI000003', 7, 'maria@x.it', 'NOW() - INTERVAL 2 DAY', 'NOW() - INTERVAL 2 DAY + INTERVAL 1 HOUR');   // ha una tratta: no
+        $this->db->esegui("INSERT INTO risorse_diario_tratte (diario_id, prenotazione_id, risorsa_id, data, conducente, partenza_luogo, arrivo_luogo) VALUES (1, ?, ?, CURDATE(), 'Ugo', 'A', 'B')", [$con, $panda]);
+        $this->viaggio($panda, 'RS-DI000004', 7, 'maria@x.it', 'NOW() + INTERVAL 1 DAY', 'NOW() + INTERVAL 2 DAY');       // non ancora fatto: no
+        $this->viaggio($panda, 'RS-DI000005', 7, 'maria@x.it', 'NOW() - INTERVAL 2 DAY', 'NOW() - INTERVAL 1 DAY', null, 'annullata');   // annullato: no
+        $this->viaggio($spento, 'RS-DI000006', 7, 'maria@x.it', 'NOW() - INTERVAL 2 DAY', 'NOW() - INTERVAL 1 DAY');      // diario spento: no
+
+        foreach ($this->tre('maria@x.it') as $utente) {
+            $g = array_column($this->dafare()->gruppi($utente), null, 'chiave');
+            $this->assertArrayHasKey('diari_da_compilare', $g, 'chi ha prenotato si riconosce dall\'account: vale anche con un\'email non verificata');
+            $d = $g['diari_da_compilare'];
+            $this->assertSame(2, $d['n']);
+            $this->assertSame('#B30000', $d['colore'], 'voce rossa');
+            $this->assertSame('Diario di bordo da compilare', $d['titolo']);
+            $this->assertSame(['prenotazione_mezzo.php?c=RS-DI000001', 'prenotazione_mezzo.php?c=RS-DI000002'], array_column($d['righe'], 'link'));
+            $this->assertSame('Diario di bordo da compilare: Panda, viaggio del 03/12/2026', $d['righe'][0]['testo']);
+            $this->assertMatchesRegularExpression('#^Diario di bordo da compilare: Panda, viaggio dal \d{2}/\d{2} al \d{2}/\d{2}/\d{4}$#', $d['righe'][1]['testo']);
+            $this->assertStringContainsString('non puoi prenotare di nuovo i mezzi', $d['righe'][0]['dettaglio']);
+        }
+
+        // il co-conducente si riconosce per email, e solo se è verificata
+        $chiavi = fn (array $u): array => array_column($this->dafare()->gruppi($u), 'chiave');
+        $this->assertNotContains('diari_da_compilare', $chiavi(['id' => 9, 'email' => 'gina@x.it', 'email_personalizzata' => 1, 'email_verificata_il' => null]), 'un\'email non verificata non porta il compito');
+        $this->assertContains('diari_da_compilare', $chiavi(['id' => 9, 'email' => 'gina@x.it', 'email_personalizzata' => 1, 'email_verificata_il' => '2026-10-01 10:00:00']));
+        $gina = array_column($this->dafare()->gruppi(['id' => 9, 'email' => 'gina@x.it', 'email_personalizzata' => 0]), null, 'chiave');
+        $this->assertSame(['prenotazione_mezzo.php?c=RS-DI000001'], array_column($gina['diari_da_compilare']['righe'], 'link'), 'solo il viaggio in cui guidava');
+        $this->assertArrayNotHasKey('diari_da_compilare', $this->gruppi('estraneo@x.it'));
+
+        // conta nel totale delle cose da fare (il numero del cruscotto dell'area personale) ed entra tra i candidati del riepilogo settimanale
+        $tutti = $this->dafare()->gruppi(['id' => 7, 'email' => 'maria@x.it', 'email_personalizzata' => 0]);
+        $this->assertSame(2, DaFarePersona::totale(array_filter($tutti, static fn (array $g): bool => $g['chiave'] === 'diari_da_compilare')));
+        $this->assertGreaterThanOrEqual(2, DaFarePersona::totale($tutti));
+        $this->assertContains('maria@x.it', $this->dafare()->candidati());
+
+        // scritta una tratta, la voce sparisce
+        $this->db->esegui("INSERT INTO risorse_diario_tratte (diario_id, prenotazione_id, risorsa_id, data, conducente, partenza_luogo, arrivo_luogo) SELECT 1, id, risorsa_id, '2026-12-03', 'Ugo', 'A', 'B' FROM prenotazioni_risorse WHERE codice IN ('RS-DI000001', 'RS-DI000002')");
+        $this->assertArrayNotHasKey('diari_da_compilare', $this->gruppi('maria@x.it'));
     }
 }

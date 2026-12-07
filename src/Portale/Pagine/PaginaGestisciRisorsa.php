@@ -26,6 +26,7 @@ use App\Risorse\RisorsaRepository;
 use App\Risorse\ServizioCampiRisorsa;
 use App\Risorse\ServizioDiarioBordo;
 use App\Risorse\ServizioGestioneRisorse;
+use App\Risorse\ServizioMezzo;
 use App\Risorse\ServizioRichieste;
 use App\Risorse\ServizioRisorse;
 use App\Risorse\ServizioServiziRisorsa;
@@ -59,7 +60,9 @@ use App\Risorse\Vista\Calendario;
  *    quanti campioni» (ServizioServiziRisorsa: la stessa validazione del pannello; se non è valido non si scrive niente e la sezione si riapre con quello che era scritto);
  *  - «Scheda» (nome, descrizione, luogo, capienza, colore, prenotabile), «Orari» (due fasce per giorno), «Regole» (slot, anticipo, giorni, chi può
  *    prenotare, approvazione, ripetizione, motivo) e «Campi del modulo»: un solo salvataggio per sezione, con le stesse regole del pannello
- *    (ServizioGestioneRisorse::salvaSezione, ServizioCampiRisorsa). NON si cambiano da qui area, tipo, referenti e uffici, email di notifica,
+ *    (ServizioGestioneRisorse::salvaSezione, ServizioCampiRisorsa);
+ *  - «Diario di bordo e ritiro» (solo per un mezzo: ServizioMezzo::eUnMezzo), dopo le regole: i due interruttori indipendenti «Diario di bordo obbligatorio» e
+ *    «Ritiro e riconsegna» (v170), gli stessi del pannello; i campi del diario restano del pannello. NON si cambiano da qui area, tipo, referenti e uffici, email di notifica,
  *    docente dello sportello né l'eliminazione: restano del pannello, e un POST con quei campi non li tocca.
  * Ogni azione resta nel registro delle operazioni. Il disegno è in viste/pubblico/risorsa_gestisci.php (orari e campi: viste/pannello/_risorse_*.php,
  * gli stessi del pannello).
@@ -224,6 +227,25 @@ final class PaginaGestisciRisorsa implements Pagina
             $this->flash->imposta($fatto ? 'Servizi copiati: controllali e ritocca quello che cambia.' : 'L\'altra risorsa non ha servizi da copiare.', $fatto ? 'success' : 'warning');
 
             return Risposta::vai(self::url($rid) . '#servizi');
+        }
+        if ($azione === 'mezzo') {
+            // I due interruttori del mezzo (v170), indipendenti: solo per un mezzo (ServizioMezzo::eUnMezzo), anche con un POST fatto a mano. I campi del diario restano del pannello
+            if (!ServizioMezzo::eUnMezzo($risorsa)) {
+                $this->flash->imposta('Diario di bordo e ritiro valgono solo per auto e mezzi.', 'warning');
+
+                return Risposta::vai(self::url($rid));
+            }
+            $post = $r->datiModulo();
+            $diario = !empty($post['diario_attivo']);
+            $ritiro = !empty($post['ritiro_riconsegna']);
+            $this->risorse->impostaInterruttoriMezzo($rid, $diario, $ritiro);
+            $this->registro->registra((int) $utente['id'], 'Risorsa: diario di bordo e ritiro configurati', [
+                'Risorsa' => $risorsa['nome'], 'Diario obbligatorio' => $diario ? 'sì' : 'no', 'Ritiro e riconsegna' => $ritiro ? 'sì' : 'no',
+            ], $ip);
+            $this->flash->imposta(($diario ? 'Diario di bordo acceso: chi usa il mezzo deve compilarlo, e finché non lo fa non prenota di nuovo.' : 'Diario di bordo spento.')
+                . ($ritiro ? ' Ritiro e riconsegna accesi.' : ' Ritiro e riconsegna spenti.'), 'success');
+
+            return Risposta::vai(self::url($rid) . '#mezzo');
         }
         if (isset(ServizioGestioneRisorse::SEZIONI[$azione]) || $azione === 'campi') {
             return $this->salvaSezione($r, $utente, $risorsa, $azione);
@@ -520,6 +542,10 @@ final class PaginaGestisciRisorsa implements Pagina
             'maxSlot' => (int) $risorsa['max_slot'], 'anticipo' => (int) $risorsa['anticipo_ore'], 'maxGiorni' => (int) $risorsa['max_giorni'],
             'accessi' => array_map(static fn (string $k, string $n): array => ['chiave' => $k, 'nome' => $n, 'scelta' => $k === $accesso ? 1 : 0], array_keys(Costanti::ACCESSI), Costanti::ACCESSI),
             'approvazione' => (int) $risorsa['approvazione'], 'ripetizione' => (int) $risorsa['ripetizione'], 'chiedeMotivo' => (int) $risorsa['chiede_motivo'],
+            // diario di bordo e ritiro (solo per un mezzo)
+            'aMezzo' => ServizioMezzo::eUnMezzo($risorsa) ? 1 : 0,
+            'diarioObbligatorio' => (int) ($risorsa['diario_attivo'] ?? 0) === 1 ? 1 : 0,
+            'ritiroRiconsegna' => (int) ($risorsa['ritiro_riconsegna'] ?? 0) === 1 ? 1 : 0,
             // orari e campi del modulo (stessi parziali del pannello)
             'righeOrari' => ServizioGestioneRisorse::righeOrari($this->risorse->orari($rid)),
             'campi' => $this->campi->righeEditor($risorsa),

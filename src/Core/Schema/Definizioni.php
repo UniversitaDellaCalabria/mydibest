@@ -972,6 +972,10 @@ final class Definizioni
             'modalita'       => "ADD COLUMN modalita VARCHAR(10) NOT NULL DEFAULT 'orario'",
             // v167: il modulo di una risorsa a orario chiede anche il numero di campioni (obbligatorio, almeno 1; le richieste a campioni lo chiedono sempre)
             'chiede_campioni' => "ADD COLUMN chiede_campioni TINYINT(1) NOT NULL DEFAULT 0",
+            // v170: interruttore «Ritiro e riconsegna» del mezzo (chi prenota segna quando lo prende e quando lo riporta, con i km). Indipendente dal diario di bordo
+            // (diario_attivo, che ora vale sempre come obbligatorio: diario_blocca resta ma non si legge più). Acceso per i mezzi «dal… al…» di prima, che il ritiro
+            // l'avevano già (nessuno perde niente); un mezzo nuovo (tipo «Auto o mezzo») nasce con diario e ritiro accesi (RisorsaRepository::crea)
+            'ritiro_riconsegna' => ["ADD COLUMN ritiro_riconsegna TINYINT(1) NOT NULL DEFAULT 0", "UPDATE risorse SET ritiro_riconsegna = 1 WHERE modalita = 'periodo'"],
         ],
         'risorse_chiusure' => [
             // v162: indisponibilità a ore. Vuote = tutto il giorno (come le chiusure di prima); con le ore, per ogni giorno da «dal» a «al» la risorsa è chiusa dalle … alle …
@@ -1335,6 +1339,8 @@ final class Definizioni
             // v169: descrizione facoltativa (testo lungo) che chi prenota un laboratorio scrive nel modulo a orario; vuota per tutte le prenotazioni di prima.
             // I file allegati alla prenotazione non hanno colonne: sono righe di prenotazioni_risorse_messaggi (v168) di chi ha prenotato, con il file.
             'descrizione' => "ADD COLUMN descrizione TEXT DEFAULT NULL",
+            // v170: quanti promemoria del diario di bordo sono partiti per il viaggio (diario_promemoria_il è l'ultimo); 0 per tutte le prenotazioni di prima. La usa il passo D3
+            'diario_promemoria_n' => "ADD COLUMN diario_promemoria_n INT NOT NULL DEFAULT 0",
         ],
         'sondaggi_domande' => [
             'condizione_json' => "ADD COLUMN condizione_json TEXT NULL",

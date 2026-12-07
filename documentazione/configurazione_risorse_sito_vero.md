@@ -55,7 +55,7 @@ Non riportati: «Sui seguenti campioni» (la richiesta ha già descrizione e all
 ripetizione settimanale consentita, lunedì–venerdì 08:00–20:00. Referente Gianni Giglio; responsabili Giglio Gianni, Romano Viviana, Dodaro Emanuele.
 
 **Parco auto** — tipo «Auto o mezzo», «dal… al…», passi di 60 minuti, fino a 90 giorni, nessun orario (sempre prenotabile),
-Diario di bordo ACCESO (campo in più: Segnalazioni e osservazioni).
+Diario di bordo ACCESO (= obbligatorio dalla v170; campo in più: Segnalazioni e osservazioni) e Ritiro e riconsegna ACCESO (un mezzo nuovo nasce già con tutti e due accesi).
 
 | Mezzo | Approvazione | Responsabili |
 |---|---|---|

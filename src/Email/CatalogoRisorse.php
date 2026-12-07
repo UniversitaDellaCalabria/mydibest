@@ -85,10 +85,11 @@ final class CatalogoRisorse
                 'Si è liberato uno slot: {{risorsa}} – {{quando_breve}}',
                 "Gentile **{{nome}}**,\n\nsi è liberato lo slot per cui eri in lista d'attesa: **{{risorsa}}**, {{quando}}.\n\nHai tempo fino a circa {{ore}} ore per prenotarlo: poi l'avviso passa alla persona successiva in coda. Lo slot non resta riservato, quindi conviene non aspettare.",
                 'Prenota ora'),
-            'risorsa_diario' => $m($P, 'Diario di bordo da compilare', 'Dopo il viaggio, a chi ha prenotato e agli altri conducenti indicati.', 'Chi ha prenotato e i co-conducenti',
-                ['nome' => $nome, 'risorsa' => $risorsa, 'quando' => $quando],
+            // D3: uno al giorno finché il viaggio non ha una tratta (al massimo 10); dal terzo anche a chi gestisce il mezzo (risorsa_diario_gestori)
+            'risorsa_diario' => $m($P, 'Diario di bordo da compilare (automatico)', 'Il cron, alla fine del viaggio (dopo 2 ore) e poi una volta al giorno finché il diario non ha almeno una tratta, per al massimo 10 giorni.', 'Chi ha prenotato e i co-conducenti',
+                ['nome' => $nome, 'risorsa' => $risorsa, 'quando' => $quando, '!copia' => $raw('Dal terzo promemoria: la riga che dice che l\'avviso va anche a chi gestisce il mezzo (vuota prima)', '<p>Da oggi questo promemoria arriva in copia anche a chi gestisce il mezzo.</p>')],
                 'Diario di bordo da compilare: {{risorsa}}',
-                "Gentile **{{nome}}**,\n\nhai usato **{{risorsa}}** ({{quando}}): ti chiediamo di compilare il **diario di bordo** del viaggio (km, carburante, segnalazioni). Chi ha indicato altri conducenti può compilarlo anche da loro.",
+                "Gentile **{{nome}}**,\n\nhai usato **{{risorsa}}** ({{quando}}): ti chiediamo di compilare il **diario di bordo** del viaggio (da dove sei partito, dove sei arrivato, i km). Chi ha indicato altri conducenti può compilarlo anche da loro.\n\n**Finché non lo compili non puoi prenotare di nuovo i mezzi del Dipartimento.** Ti scriviamo ogni giorno finché il diario non c'è.\n\n{{!copia}}",
                 'Compila il diario di bordo'),
 
             // v164: mezzi prenotati «dal… al…»: un'email al giorno finché il mezzo non è segnato come riconsegnato
@@ -111,6 +112,10 @@ Se hai già riportato il mezzo, apri la prenotazione e scrivi i km letti al cont
             'risorsa_gestori_annullata' => $m($G, 'Prenotazione annullata da chi aveva prenotato', 'Chi aveva prenotato annulla.', 'I gestori e i responsabili della risorsa', $gest,
                 'Annullata: {{risorsa}} – {{quando_breve}}',
                 "**{{persona}}** ({{email}}) ha annullato la prenotazione **{{risorsa}}**: {{quando}}{{altre_date}}.\n\n{{!motivo}}\n\n{{!dettagli}}", 'Apri le prenotazioni'),
+            'risorsa_diario_gestori' => $m($G, 'Diario di bordo non compilato (automatico)', 'Dal terzo promemoria del diario a chi ha prenotato (uno al giorno, al massimo 10), la copia a chi gestisce il mezzo.', 'I responsabili e gli indirizzi di notifica del mezzo',
+                ['persona' => $gest['persona'], 'email' => $gest['email'], 'risorsa' => $risorsa, 'quando' => $quando, 'codice' => ['d' => 'Il codice della prenotazione', 'esempio' => 'RS-1A2B3C4D'], 'numero' => ['d' => 'Quanti promemoria sono partiti, questo compreso', 'esempio' => '3']],
+                'Diario di bordo non compilato: {{risorsa}} – {{persona}}',
+                "**{{persona}}** ({{email}}) non ha ancora compilato il **diario di bordo** di **{{risorsa}}** ({{quando}}, {{codice}}): gli abbiamo scritto {{numero}} volte.\n\nFinché il diario non c'è non può prenotare di nuovo i mezzi del Dipartimento. Se il viaggio non è stato fatto, o se il diario lo scrivi tu, apri la scheda del viaggio.", 'Apri la scheda del viaggio'),
             'risorsa_scadenza_in_arrivo' => $m($G, 'Scadenza in arrivo', 'Il cron avvisa prima della scadenza di una voce della risorsa (assicurazione, revisione…).', 'I responsabili e gli indirizzi di notifica della risorsa',
                 ['voce' => ['d' => 'Nome della scadenza', 'esempio' => 'Assicurazione'], 'risorsa' => $risorsa, 'data' => ['d' => 'Data di scadenza', 'esempio' => '30/06/2027'], '!note' => $raw('Le note della scadenza (vuote se non ci sono)', '')],
                 'In scadenza: {{voce}} – {{risorsa}}',

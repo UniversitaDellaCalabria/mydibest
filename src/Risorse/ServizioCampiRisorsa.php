@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Risorse;
 
 use App\Didattica\CampiModulo;
+use App\Didattica\HtmlCampi;
 use App\Didattica\LetturaRisposte;
 
 /**
@@ -17,7 +18,10 @@ final class ServizioCampiRisorsa
     public const TIPI = ['text' => 'Testo breve', 'textarea' => 'Testo lungo', 'email' => 'Email', 'tel' => 'Telefono', 'number' => 'Numero', 'date' => 'Data', 'time' => 'Ora',
         'select' => 'Tendina', 'radio' => 'Scelta singola', 'multicheck' => 'Scelta multipla', 'checkbox' => 'Casella (sì/no)', 'dichiarazione' => 'Dichiarazione da accettare', 'info' => 'Testo informativo'];
 
-    public function __construct(private RisorsaRepository $risorse, private LetturaRisposte $lettura)
+    /** Tipi che non si precompilano mai con le risposte di prima: un file si carica ogni volta, una dichiarazione si accetta ogni volta, un testo informativo non ha risposta. */
+    private const MAI_PRECOMPILATI = ['file', 'dichiarazione', 'info'];
+
+    public function __construct(private RisorsaRepository $risorse, private LetturaRisposte $lettura, private HtmlCampi $html)
     {
     }
 
@@ -107,6 +111,40 @@ final class ServizioCampiRisorsa
         [$risposte, $errori] = $this->lettura->leggi($campi, $post, [], false);
 
         return [$errori ? null : (string) json_encode($risposte, JSON_UNESCAPED_UNICODE), $errori];
+    }
+
+    /**
+     * Valori con cui aprire il modulo di prenotazione (U1): per ogni campo, la risposta che la stessa persona ha dato a un campo con la stessa etichetta
+     * nella sua prenotazione più recente della stessa area che aveva quel campo (cellulare, ruolo, progetto, responsabile scientifico…). Si guardano le
+     * ultime 20 prenotazioni con risposte: un campo che l'ultima risorsa non chiedeva si ritrova da una prima; un campo che l'ultima volta è stato
+     * lasciato vuoto (o una casella non spuntata) resta vuoto. Mai i file, le dichiarazioni, i testi informativi, le risposte nascoste. Tutto resta
+     * modificabile: è solo il valore di partenza delle caselle.
+     *
+     * @param list<array<string, mixed>> $campi i campi della risorsa (campi())
+     * @return array<string, string> nome del campo («c1»…) => valore, come lo vuole HtmlCampi::campo
+     */
+    public function valoriDaUltimePrenotazioni(array $campi, int $paginaId, int $utenteId): array
+    {
+        $daCompilare = array_values(array_filter($campi, static fn (array $c): bool => !in_array((string) $c['tipo'], self::MAI_PRECOMPILATI, true)));
+        if ($daCompilare === [] || $utenteId <= 0) {
+            return [];
+        }
+        $valori = [];
+        foreach ($this->risorse->risposteRecentiDellUtente($paginaId, $utenteId) as $json) {
+            $risposte = json_decode($json, true);
+            if (!is_array($risposte)) {
+                continue;
+            }
+            foreach ($this->html->valoriIniziali($daCompilare, array_values(array_filter($risposte, 'is_array'))) as $nome => $valore) {
+                // la prenotazione più recente che aveva il campo vince, anche con la risposta vuota: le altre riempiono solo i campi che non aveva
+                $valori[$nome] ??= is_string($valore) ? $valore : '';
+            }
+            if (count($valori) === count($daCompilare)) {
+                break;
+            }
+        }
+
+        return array_filter($valori, static fn (string $v): bool => trim($v) !== '');
     }
 
     /**

@@ -29,7 +29,7 @@ final class EmailVerificataOttoPuntiTest extends DatabaseDiProva
     private MailerFinto $mailer;
 
     private const REALI = ['pratiche', 'pratiche_conferme', 'pratiche_firme', 'didattica_moduli', 'tutorato_incarichi', 'tutorato_registro', 'tutorato_bandi', 'risorse', 'risorse_responsabili', 'prenotazioni_risorse',
-                           'risorse_diario', 'didattica_sedute', 'didattica_consigli_persone', 'didattica_consigli'];
+                           'risorse_diario', 'risorse_diario_tratte', 'didattica_sedute', 'didattica_consigli_persone', 'didattica_consigli'];
 
     protected function tabelle(): array
     {

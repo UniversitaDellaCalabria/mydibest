@@ -1,4 +1,4 @@
-<?php if (!($d ?? null) instanceof \App\Http\DatiVista) { exit; } // «Gestisci la risorsa». Dati: id, nome, tipo, luogo, area, attiva, calendarioHtml (stile e vista a calendario già composti: App\Risorse\Vista\Calendario), elenco (indisponibilità), coperte (prenotazioni coperte), chiusuraId, valDal/valAl/valDalle/valAlle/valMotivo, errore, campoCsrf, avvisoHtml, temaHtml, oggi; aPeriodo (un mezzo «dal… al…»), registro (solo se diarioAttivo: regDal, regAl, regRighe con data, conducente, partenza, arrivo, kmIniziali, kmFinali, percorsi, litri, codice, url, verificato, verificatoDa; regViaggi, regTratte, regKm, regLitri, regSenza con codice, quando, chi, url; regScarica con formato e url), richieste (solo se aRichiesta: gruppi con conteggio e filtro scelto, richieste: codice, inviata, chi, titolo, campioni, stato, classeStato, consegna, url, messaggi (quanti: il numero sul pulsante «Messaggi»), ritardo; richiesteNascoste), scheda (sch*, erroreScheda), regole (aRichiesta, durate, maxSlot, anticipo, maxGiorni, accessi, approvazione, ripetizione, chiedeMotivo), righeOrari, campi, tipiCampo; aServizi, serviziRighe, serviziErrore, serviziMostraCampioni, serviziChiedeCampioni, serviziAltre (R8, i servizi e le analisi): vedi PaginaGestisciRisorsa ?>
+<?php if (!($d ?? null) instanceof \App\Http\DatiVista) { exit; } // «Gestisci la risorsa». Dati: id, nome, tipo, luogo, area, attiva, calendarioHtml (stile e vista a calendario già composti: App\Risorse\Vista\Calendario), elenco (indisponibilità), coperte (prenotazioni coperte), chiusuraId, valDal/valAl/valDalle/valAlle/valMotivo, errore, campoCsrf, avvisoHtml, temaHtml, oggi; aPeriodo (un mezzo «dal… al…»), registro (solo se diarioAttivo: regDal, regAl, regRighe con data, conducente, partenza, arrivo, kmIniziali, kmFinali, percorsi, litri, codice, url, verificato, verificatoDa; regViaggi, regTratte, regKm, regLitri, regSenza con codice, quando, chi, url; regScarica con formato e url), richieste (solo se aRichiesta: gruppi con conteggio e filtro scelto, richieste: codice, inviata, chi, titolo, campioni, stato, classeStato, consegna, url, messaggi (quanti: il numero sul pulsante «Messaggi»), ritardo; richiesteNascoste), scheda (sch*, erroreScheda), regole (aRichiesta, durate, maxSlot, anticipo, maxGiorni, accessi, approvazione, ripetizione, chiedeMotivo), mezzo (solo se aMezzo: diarioObbligatorio, ritiroRiconsegna, i due interruttori della v170), righeOrari, campi, tipiCampo; aServizi, serviziRighe, serviziErrore, serviziMostraCampioni, serviziChiedeCampioni, serviziAltre (R8, i servizi e le analisi): vedi PaginaGestisciRisorsa ?>
 <?php echo $d->grezzo('temaHtml'); ?>
 <div class="container my-4 ui-maxw-960" id="risorsa-gestisci">
     <?php echo $d->grezzo('avvisoHtml'); ?>
@@ -237,7 +237,7 @@
 
     <section id="regole" class="mt-5" aria-labelledby="titolo-regole">
         <h2 class="ui-sezione mb-2" id="titolo-regole">Regole di prenotazione</h2>
-        <p class="small mb-3"><strong>Come si prenota:</strong> <?php echo (int) $d->aRichiesta === 1 ? 'a richiesta (laboratorio a campioni): chi ha bisogno invia una richiesta e il laboratorio indica quando consegna.' : ((int) $d->aPeriodo === 1 ? 'dal… al… (auto e mezzi): chi prenota sceglie giorno e ora di inizio e di fine, anche su più giorni, e poi segna ritiro e riconsegna. Senza orari il mezzo si prende e si riporta a qualunque ora.' : 'a orario: chi prenota sceglie uno slot nel calendario.'); ?>
+        <p class="small mb-3"><strong>Come si prenota:</strong> <?php echo (int) $d->aRichiesta === 1 ? 'a richiesta (laboratorio a campioni): chi ha bisogno invia una richiesta e il laboratorio indica quando consegna.' : ((int) $d->aPeriodo === 1 ? 'dal… al… (auto e mezzi): chi prenota sceglie giorno e ora di inizio e di fine, anche su più giorni (ritiro e riconsegna si accendono in «Diario di bordo e ritiro», qui sotto). Senza orari il mezzo si prende e si riporta a qualunque ora.' : 'a orario: chi prenota sceglie uno slot nel calendario.'); ?>
             <span class="text-secondary">Lo cambia chi gestisce l'area, dal pannello.</span><?php if ($ar): ?> Per un laboratorio a richiesta non servono orari, durata dello slot, slot di fila, preavviso e giorni: restano qui solo le regole su chi può chiedere.<?php endif; ?></p>
         <form method="POST" action="risorsa_gestisci.php?id=<?php echo (int) $d->id; ?>#regole" class="card border-0 shadow-sm">
             <?php echo $d->grezzo('campoCsrf'); ?>
@@ -263,6 +263,27 @@
             <div class="card-footer bg-white"><button type="submit" class="btn btn-primary fw-bold"><i class="fa fa-save me-1" aria-hidden="true"></i>Salva le regole</button></div>
         </form>
     </section>
+
+    <?php if ((int) $d->aMezzo === 1): ?>
+    <section id="mezzo" class="mt-5" aria-labelledby="titolo-mezzo">
+        <h2 class="ui-sezione mb-2" id="titolo-mezzo">Diario di bordo e ritiro</h2>
+        <p class="text-secondary small">Due interruttori indipendenti: accendi solo quello che serve per questo mezzo. I campi del diario li cambia chi gestisce l'area, dal pannello.</p>
+        <form method="POST" action="risorsa_gestisci.php?id=<?php echo (int) $d->id; ?>#mezzo" class="card border-0 shadow-sm">
+            <?php echo $d->grezzo('campoCsrf'); ?>
+            <input type="hidden" name="azione" value="mezzo">
+            <input type="hidden" name="id" value="<?php echo (int) $d->id; ?>">
+            <div class="card-body">
+                <div class="row g-3">
+                    <div class="col-md-6"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="gmDia" name="diario_attivo" value="1" aria-describedby="gmDiaAiuto"<?php echo (int) $d->diarioObbligatorio === 1 ? ' checked' : ''; ?>><label class="form-check-label fw-bold" for="gmDia">Diario di bordo obbligatorio</label></div>
+                        <div class="form-text" id="gmDiaAiuto">Chi ha usato il mezzo deve compilarlo; finché non lo fa non può prenotare di nuovo e riceve un promemoria al giorno.</div></div>
+                    <div class="col-md-6"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="gmRit" name="ritiro_riconsegna" value="1" aria-describedby="gmRitAiuto"<?php echo (int) $d->ritiroRiconsegna === 1 ? ' checked' : ''; ?>><label class="form-check-label fw-bold" for="gmRit">Ritiro e riconsegna</label></div>
+                        <div class="form-text" id="gmRitAiuto">Chi prenota segna quando prende il mezzo e quando lo riporta, con i km.</div></div>
+                </div>
+            </div>
+            <div class="card-footer bg-white"><button type="submit" class="btn btn-primary fw-bold"><i class="fa fa-save me-1" aria-hidden="true"></i>Salva diario e ritiro</button></div>
+        </form>
+    </section>
+    <?php endif; ?>
 
     <?php if ((int) $d->aServizi === 1): ?>
     <section id="servizi" class="mt-5" aria-labelledby="titolo-servizi">

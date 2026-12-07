@@ -246,14 +246,14 @@ final class AreaPersonaleRepository
 
     // ---- riquadri di sintesi di altri moduli (tabelle di Risorse, Didattica e Tutorato) ----
 
-    /** @return list<array<string, string|null>> aule, laboratori e appuntamenti prenotati dall'utente e ancora da vivere, più i mezzi «dal… al…» finiti da meno di 30 giorni e non ancora riconsegnati (errori di tabella ignorati) */
+    /** @return list<array<string, string|null>> aule, laboratori e appuntamenti prenotati dall'utente e ancora da vivere, più i mezzi con ritiro e riconsegna accesi finiti da meno di 30 giorni e non ancora riconsegnati (errori di tabella ignorati) */
     public function risorsePrenotate(int $utenteId): array
     {
         return Righe::testo($this->db->righe(
-            "SELECT pr.*, r.nome AS risorsa_nome, r.luogo, r.modalita AS risorsa_modalita, p.titolo AS area_titolo, p.slug AS area_slug, p.colore_primario
+            "SELECT pr.*, r.nome AS risorsa_nome, r.luogo, r.modalita AS risorsa_modalita, r.ritiro_riconsegna AS risorsa_ritiro, p.titolo AS area_titolo, p.slug AS area_slug, p.colore_primario
                            FROM prenotazioni_risorse pr JOIN risorse r ON r.id = pr.risorsa_id JOIN pagine_eventi p ON p.id = r.pagina_id
                            WHERE pr.utente_id = ? AND pr.stato IN ('confermata', 'da_approvare')
-                             AND (pr.fine >= NOW() OR (r.modalita = 'periodo' AND pr.stato = 'confermata' AND pr.riconsegnata_il IS NULL AND pr.fine > NOW() - INTERVAL 30 DAY)) ORDER BY pr.inizio LIMIT 50",
+                             AND (pr.fine >= NOW() OR (r.ritiro_riconsegna = 1 AND pr.stato = 'confermata' AND pr.riconsegnata_il IS NULL AND pr.fine > NOW() - INTERVAL 30 DAY)) ORDER BY pr.inizio LIMIT 50",
             [$utenteId]
         ));
     }

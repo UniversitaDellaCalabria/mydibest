@@ -8,9 +8,13 @@ use App\Auth\UtenteRepository;
 use App\Core\Orologio;
 
 /**
- * Ritiro e riconsegna di un mezzo prenotato «dal… al…» (risorsa con modalita = 'periodo'), come il check-in e il check-out di LibreBooking. Tutta la logica sta
- * qui: la pagina (prenotazione_mezzo.php) legge, chiama e mostra. La stessa pagina è la scheda del viaggio di ogni prenotazione di una risorsa con il diario di
- * bordo acceso (anche a orario): perCodice la trova anche per quelle, ma ritiro e riconsegna restano solo dei mezzi «dal… al…».
+ * Ritiro e riconsegna di un mezzo, come il check-in e il check-out di LibreBooking. Tutta la logica sta qui: la pagina (prenotazione_mezzo.php) legge, chiama e
+ * mostra. La stessa pagina è la scheda del viaggio di ogni prenotazione di un mezzo «dal… al…» (modalita = 'periodo') e di una risorsa con il diario di bordo o
+ * con il ritiro acceso (anche a orario).
+ *
+ *  - Interruttore «Ritiro e riconsegna» (risorse.ritiro_riconsegna, v170), indipendente dal diario: ritiro e riconsegna si vedono e si fanno SOLO con
+ *    l'interruttore acceso (haRitiro); con l'interruttore spento la scheda del viaggio mostra solo il diario e i messaggi, e la prenotazione non è mai «da
+ *    riconsegnare» (niente email del cron, niente voce in «Cose da fare»). Lo accendono e spengono il pannello e «Gestisci la risorsa».
  *
  *  - Chi può: chi ha prenotato, un altro conducente indicato nella prenotazione (per email verificata) e chi gestisce la risorsa (PermessiRisorsa). Chiunque
  *    altro è rifiutato, anche con un POST fatto a mano.
@@ -20,6 +24,11 @@ use App\Core\Orologio;
  *    prenotata, la fine diventa l'ora di riconsegna arrotondata allo slot successivo e la fine di prima resta in fine_originale: il mezzo torna libero.
  *  - «Da riconsegnare»: una prenotazione confermata finita da più di 2 ore (e da meno di 30 giorni) senza riconsegna: compare in «Cose da fare» e parte un'email
  *    al giorno a chi ha prenotato (PromemoriaPrenotazioni).
+ *  - Riconsegna insieme al diario (D2): se il mezzo ha il diario E il ritiro accesi e il viaggio non ha ancora nessuna tratta (chiedeTratta), la riconsegna chiede
+ *    anche la tratta (chi guidava, luogo di partenza e di arrivo, km iniziali, litri e note; km finali = quelli della riconsegna, data = il giorno della riconsegna;
+ *    «Chi guidava» vuoto = chi ha prenotato, D3) e salva tratta e riconsegna in UNA transazione: se una delle due non va, niente è scritto. Le regole della tratta sono quelle di
+ *    ServizioDiarioBordo::leggiTratta (km finali sotto gli iniziali bloccano, km iniziali sotto gli ultimi noti avvisano). Con tratte già scritte la riconsegna
+ *    chiede solo i km, come prima.
  */
 final class ServizioMezzo
 {
@@ -31,10 +40,11 @@ final class ServizioMezzo
         private DiarioBordoRepository $diario,
         private PermessiRisorsa $permessi,
         private Orologio $orologio,
+        private ServizioDiarioBordo $diarioBordo,
     ) {
     }
 
-    /** @return array<string, mixed>|null la prenotazione (con risorsa e area) per codice, solo se è di un mezzo prenotato a periodo o di una risorsa con il diario di bordo */
+    /** @return array<string, mixed>|null la prenotazione (con risorsa e area) per codice, solo se è di un mezzo prenotato a periodo o di una risorsa con il diario di bordo o il ritiro */
     public function perCodice(string $codice): ?array
     {
         $p = $codice !== '' ? $this->risorse->prenotazione($codice) : null;
@@ -43,13 +53,42 @@ final class ServizioMezzo
         }
         $r = $this->risorse->perId((int) $p['risorsa_id']);
 
-        return $r !== null && ((string) ($r['modalita'] ?? 'orario') === 'periodo' || (int) ($r['diario_attivo'] ?? 0) === 1) ? $p + ['risorsa_riga' => $r] : null;
+        return $r !== null && ((string) ($r['modalita'] ?? 'orario') === 'periodo' || (int) ($r['diario_attivo'] ?? 0) === 1 || (int) ($r['ritiro_riconsegna'] ?? 0) === 1)
+            ? $p + ['risorsa_riga' => $r] : null;
     }
 
-    /** La prenotazione è di un mezzo prenotato «dal… al…» (ha ritiro e riconsegna)? @param array<string, mixed> $p con risorsa_riga */
+    /** La prenotazione è di un mezzo prenotato «dal… al…»? (la sua scheda è quella del viaggio) @param array<string, mixed> $p con risorsa_riga */
     public function eAPeriodo(array $p): bool
     {
         return (string) ($p['risorsa_riga']['modalita'] ?? 'orario') === 'periodo';
+    }
+
+    /** Il mezzo della prenotazione ha il ritiro e la riconsegna accesi (v170)? @param array<string, mixed> $p con risorsa_riga */
+    public function haRitiro(array $p): bool
+    {
+        return (int) ($p['risorsa_riga']['ritiro_riconsegna'] ?? 0) === 1;
+    }
+
+    /**
+     * La riconsegna chiede anche la prima tratta del diario (D2)? Sì se il mezzo ha il diario di bordo e il ritiro accesi e il viaggio non ha ancora nessuna tratta.
+     *
+     * @param array<string, mixed> $p con risorsa_riga
+     */
+    public function chiedeTratta(array $p): bool
+    {
+        return $this->haRitiro($p) && (int) ($p['risorsa_riga']['diario_attivo'] ?? 0) === 1 && $this->diario->ultimaTratta((int) $p['id']) === null;
+    }
+
+    /**
+     * La risorsa è un mezzo, cioè ha senso mostrarle gli interruttori «Diario di bordo» e «Ritiro e riconsegna»? Un «Auto o mezzo», una risorsa «dal… al…» o una
+     * che ne ha già uno acceso (per poterlo spegnere).
+     *
+     * @param array<string, mixed> $risorsa
+     */
+    public static function eUnMezzo(array $risorsa): bool
+    {
+        return (string) ($risorsa['tipo'] ?? '') === 'veicolo' || (string) ($risorsa['modalita'] ?? 'orario') === 'periodo'
+            || (int) ($risorsa['diario_attivo'] ?? 0) === 1 || (int) ($risorsa['ritiro_riconsegna'] ?? 0) === 1;
     }
 
     /**
@@ -153,8 +192,8 @@ final class ServizioMezzo
         if ($p === null || !$this->puoOperare($utente, $p)) {
             return 'Questa prenotazione non è tua.';
         }
-        if (!$this->eAPeriodo($p)) {
-            return 'Per questa risorsa non c\'è il ritiro: si prende e si riporta nell\'orario prenotato.';
+        if (!$this->haRitiro($p)) {
+            return 'Per questo mezzo non si segnano ritiro e riconsegna.';
         }
         if ($this->punto($p) === 'in_approvazione') {
             return 'La prenotazione deve prima essere approvata.';
@@ -172,18 +211,21 @@ final class ServizioMezzo
     /**
      * «Ho riconsegnato il mezzo» con i km al contachilometri. Ritorna [errore, avviso]: con un errore non si è registrato niente; l'avviso (km inferiori agli
      * ultimi noti, o fine anticipata) accompagna una riconsegna riuscita.
+     * Se la riconsegna chiede anche la tratta (chiedeTratta, D2), $tratta porta i campi del modulo (t_conducente, t_partenza_luogo, t_arrivo_luogo, t_km_iniziali, t_litri,
+     * t_note): tratta e riconsegna si salvano insieme o per niente. Un POST fatto a mano senza tratta è rifiutato come una tratta sbagliata.
      *
      * @param array<string, mixed>|null $utente
+     * @param array<string, mixed> $tratta
      * @return array{0: ?string, 1: ?string}
      */
-    public function riconsegna(?array $utente, string $codice, string $km): array
+    public function riconsegna(?array $utente, string $codice, string $km, array $tratta = []): array
     {
         $p = $this->perCodice($codice);
         if ($p === null || !$this->puoOperare($utente, $p)) {
             return ['Questa prenotazione non è tua.', null];
         }
-        if (!$this->eAPeriodo($p)) {
-            return ['Per questa risorsa non c\'è la riconsegna: si prende e si riporta nell\'orario prenotato.', null];
+        if (!$this->haRitiro($p)) {
+            return ['Per questo mezzo non si segnano ritiro e riconsegna.', null];
         }
         if (!empty($p['riconsegnata_il'])) {
             return ['Il mezzo è già stato riconsegnato.', null];
@@ -196,9 +238,10 @@ final class ServizioMezzo
             return ['Scrivi i km che leggi sul contachilometri (un numero intero).', null];
         }
         $kmInt = (int) $km;
+        $conTratta = $this->chiedeTratta($p);
         $avvisi = [];
         $ultimi = $this->ultimiKm($p);
-        if ($ultimi !== null && $kmInt < $ultimi) {
+        if (!$conTratta && $ultimi !== null && $kmInt < $ultimi) {   // con la tratta l'avviso è quello dei km iniziali (leggiTratta): uno solo
             $avvisi[] = 'I km che hai scritto (' . number_format($kmInt, 0, ',', '.') . ') sono inferiori agli ultimi km noti del mezzo (' . number_format($ultimi, 0, ',', '.') . '): la riconsegna è registrata, ma controlla di aver letto bene il contachilometri.';
         }
         $ultimaTratta = $this->kmProposti($p);
@@ -214,11 +257,72 @@ final class ServizioMezzo
                 $avvisi[] = 'Hai riconsegnato prima della fine prenotata: il mezzo torna libero dalle ' . date('H:i \d\e\l d/m/Y', (int) strtotime($nuovaFine)) . '.';
             }
         }
-        if (!$this->risorse->segnaRiconsegna((int) $p['id'], date('Y-m-d H:i:s', $adesso), $kmInt, $nuovaFine)) {
-            return ['La riconsegna è già stata segnata.', null];
+        if (!$conTratta) {
+            if (!$this->risorse->segnaRiconsegna((int) $p['id'], date('Y-m-d H:i:s', $adesso), $kmInt, $nuovaFine)) {
+                return ['La riconsegna è già stata segnata.', null];
+            }
+
+            return [null, $avvisi ? implode(' ', $avvisi) : null];
+        }
+
+        // D2: prima la tratta (i suoi km iniziali si confrontano con gli ultimi noti SENZA questa riconsegna), poi la riconsegna; un errore annulla tutte e due
+        $viaggio = array_merge($p, ['riconsegnata_il' => date('Y-m-d H:i:s', $adesso)]);   // il giorno della riconsegna è dentro il viaggio
+        try {
+            $avvisoTratta = $this->diario->transazione(function () use ($viaggio, $utente, $tratta, $km, $kmInt, $adesso, $nuovaFine): ?string {
+                [$errore, $avviso] = $this->diarioBordo->aggiungiTratta($viaggio, $utente, $this->campiTratta($viaggio, $tratta, $km, $adesso));
+                if ($errore !== null) {
+                    throw new \DomainException($errore);
+                }
+                if (!$this->risorse->segnaRiconsegna((int) $viaggio['id'], date('Y-m-d H:i:s', $adesso), $kmInt, $nuovaFine)) {
+                    throw new \DomainException('La riconsegna è già stata segnata.');
+                }
+
+                return $avviso;
+            });
+        } catch (\DomainException $e) {
+            return [$e->getMessage(), null];
+        }
+        if ($avvisoTratta !== null) {
+            array_unshift($avvisi, $avvisoTratta);
         }
 
         return [null, $avvisi ? implode(' ', $avvisi) : null];
+    }
+
+    /**
+     * Chi ha prenotato, come nome del conducente («Nome Cognome»; senza nome, l'email): è quello proposto in «Chi guidava» e quello che vale se il campo è vuoto (D3).
+     *
+     * @param array<string, mixed> $p
+     */
+    public function conducentePrenotazione(array $p): string
+    {
+        $chi = trim((string) ($p['nome'] ?? '') . ' ' . (string) ($p['cognome'] ?? ''));
+
+        return $chi !== '' ? $chi : (string) ($p['email'] ?? '');
+    }
+
+    /**
+     * I campi della tratta scritta con la riconsegna, nella forma di ServizioDiarioBordo::leggiTratta: data = il giorno della riconsegna (dentro il viaggio), chi
+     * guida = «Chi guidava» del modulo (t_conducente) o, se è vuoto, chi HA PRENOTATO (non chi riconsegna: può essere il referente), km finali = quelli della
+     * riconsegna; luoghi, km iniziali, litri e note dal modulo. Le ore restano vuote (sono facoltative).
+     *
+     * @param array<string, mixed> $viaggio
+     * @param array<string, mixed> $tratta
+     * @return array<string, string>
+     */
+    private function campiTratta(array $viaggio, array $tratta, string $km, int $adesso): array
+    {
+        [$dal, $al] = ServizioDiarioBordo::giorniDelViaggio($viaggio);
+        $oggi = date('Y-m-d', $adesso);
+        $v = static fn (string $k): string => trim((string) ($tratta['t_' . $k] ?? ''));
+
+        return [
+            't_data' => $oggi < $dal ? $dal : ($oggi > $al ? $al : $oggi),
+            't_conducente' => $v('conducente') !== '' ? $v('conducente') : $this->conducentePrenotazione($viaggio),
+            't_partenza_luogo' => $v('partenza_luogo'), 't_arrivo_luogo' => $v('arrivo_luogo'),
+            't_km_iniziali' => $v('km_iniziali'), 't_km_finali' => $km,
+            't_litri' => $v('litri'), 't_note' => $v('note'),
+        ];
     }
 
     /**

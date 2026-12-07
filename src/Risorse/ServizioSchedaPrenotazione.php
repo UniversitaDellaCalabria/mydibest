@@ -56,10 +56,15 @@ final class ServizioSchedaPrenotazione
         return $r !== null ? $p + ['risorsa_riga' => $r] : null;
     }
 
-    /** La prenotazione è di un mezzo prenotato «dal… al…»? Allora la sua scheda è quella del viaggio (prenotazione_mezzo.php). @param array<string, mixed> $p con risorsa_riga */
+    /**
+     * La prenotazione è di un mezzo prenotato «dal… al…» o di un mezzo con il ritiro e la riconsegna accesi (anche a orario, D2)? Allora la sua scheda è quella del
+     * viaggio (prenotazione_mezzo.php), dove ci sono i pulsanti del ritiro e della riconsegna.
+     *
+     * @param array<string, mixed> $p con risorsa_riga
+     */
     public function eMezzo(array $p): bool
     {
-        return $this->mezzo->eAPeriodo($p);
+        return $this->mezzo->eAPeriodo($p) || $this->mezzo->haRitiro($p);
     }
 
     /**

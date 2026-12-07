@@ -33,8 +33,8 @@
                 </div>
                 <div class="col-md-3">
                     <label class="form-label fw-bold" for="rqCampioni">Quanti campioni *</label>
-                    <div class="form-text mb-1">Un numero.</div>
-                    <input type="number" class="form-control" id="rqCampioni" name="numero_campioni" min="1" max="9999" inputmode="numeric" required value="<?php echo $d->valCampioni; ?>">
+                    <div class="form-text mb-1" id="rqCampioniAiuto">Quanti campioni porti in laboratorio.</div>
+                    <input type="number" class="form-control" id="rqCampioni" aria-describedby="rqCampioniAiuto" name="numero_campioni" min="1" max="9999" inputmode="numeric" required value="<?php echo $d->valCampioni; ?>">
                 </div>
                 <div class="col-12">
                     <label class="form-label fw-bold" for="rqDescr">Descrizione</label>

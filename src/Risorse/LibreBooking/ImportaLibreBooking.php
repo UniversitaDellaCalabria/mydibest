@@ -41,7 +41,7 @@ use Throwable;
  * Ripetibile: librebooking_corrispondenze ricorda l'id di LibreBooking di ogni calendario, risorsa e prenotazione importati; una seconda esecuzione salta quello
  * che c'è già e importa solo il nuovo. La prova a secco (senza esegui) fa tutto davvero dentro la transazione e poi la annulla: i numeri sono quelli veri e non resta
  * niente (file allegati: si controlla che si trovino, non si copiano). NESSUNA EMAIL parte: l'importazione non usa mai le notifiche. Per non far partire dopo, dal
- * cron, i promemoria su prenotazioni già finite, quelle importate come passate hanno già il promemoria «dato» (promemoria_inviato, diario_promemoria_il e, per i
+ * cron, i promemoria su prenotazioni già finite, quelle importate come passate hanno già il promemoria «dato» (promemoria_inviato, diario_promemoria_il con diario_promemoria_n al massimo, D3, e, per i
  * mezzi non riconsegnati, riconsegna_avviso_il con una data lontana).
  *
  * Gli utenti si abbinano per email SOLO se l'email dell'account è quella di Ateneo o è stata verificata: un'email scritta a mano e mai confermata non basta (chi si
@@ -334,8 +334,8 @@ final class ImportaLibreBooking
         $this->risorse->impostaModalita($id, $conf['modalita']);
         $this->risorse->impostaCampi($id, $campi['campi'] === [] ? null : (string) json_encode($campi['campi'], JSON_UNESCAPED_UNICODE));
         if ($mezzo) {
-            // il diario di bordo è acceso; i campi della testata sono quelli di partenza («Segnalazioni e osservazioni»)
-            $this->risorse->impostaDiario($id, true, false, null);
+            // il diario di bordo è acceso (e, da crea(), anche il ritiro e la riconsegna: il mezzo è di tipo «Auto o mezzo»); i campi della testata sono quelli di partenza («Segnalazioni e osservazioni»)
+            $this->risorse->impostaDiario($id, true, null);
         }
         if ($conf['modalita'] === 'orario') {
             $fasce = [];
@@ -602,10 +602,10 @@ final class ImportaLibreBooking
             $serie = !in_array((string) ($x['repeat_type'] ?? 'none'), ['', 'none'], true) ? 'LB' . (int) $x['series_id'] : null;
             $id = $this->db->inserisci(
                 'INSERT INTO prenotazioni_risorse (risorsa_id, utente_id, nome, cognome, email, inizio, fine, motivo, stato, serie, codice, nota_gestore, risposte_json, creata_il,
-                                                   promemoria_inviato, diario_promemoria_il, ritirata_il, riconsegnata_il, fine_originale, riconsegna_avviso_il)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                                                   promemoria_inviato, diario_promemoria_il, diario_promemoria_n, ritirata_il, riconsegnata_il, fine_originale, riconsegna_avviso_il)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
                 [$rid, $proprietario['utente_id'], $proprietario['nome'], $proprietario['cognome'], $proprietario['email'], $inizio, $fine, $motivo, $stato, $serie, $codice, $nota,
-                    $this->risposte($info, $attr), Valori::daUtc((string) ($x['date_created'] ?: $x['start_date'])), $passata ? 1 : 0, $passata && $mezzo ? $adessoLocale : null, $ritirata, $riconsegnata, $fineOriginale,
+                    $this->risposte($info, $attr), Valori::daUtc((string) ($x['date_created'] ?: $x['start_date'])), $passata ? 1 : 0, $passata && $mezzo ? $adessoLocale : null, $passata && $mezzo ? DiarioBordoRepository::PROMEMORIA_MASSIMI : 0, $ritirata, $riconsegnata, $fineOriginale,
                     $passata && $mezzo && $stato === 'confermata' && $riconsegnata === null ? self::NESSUN_AVVISO : null]
             );
             if ($id <= 0) {

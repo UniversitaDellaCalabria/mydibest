@@ -12,6 +12,7 @@ use App\Core\Orologio;
 use App\Didattica\SostituzioniInCorso;
 use App\Fsl\DocumentiClasse;
 use App\Fsl\DocumentiClasseRepository;
+use App\Risorse\DiarioBordoRepository;
 use App\Risorse\RichiestaRisorsaRepository;
 use App\Risorse\RisorsaRepository;
 use App\Tutorato\PartiIncaricoRepository;
@@ -23,7 +24,7 @@ use App\Uffici\Direzione;
  * «Da fare per te»: tutte le cose che aspettano UNA persona (docente, responsabile, operatore, segretario…) nei vari moduli del portale, in un solo elenco per
  * l'Area personale e per il riepilogo settimanale via email: conferme degli attestati, firme richieste, lettere e registri del tutorato, schede di valutazione
  * FSL, elenchi degli studenti, prenotazioni di risorse da approvare, richieste di campioni ai laboratori (da prendere in carico, in ritardo, pronte da ritirare),
- * mezzi prenotati «dal… al…» da riconsegnare,
+ * mezzi prenotati «dal… al…» da riconsegnare, diari di bordo dei viaggi da compilare,
  * verbali da firmare, pratiche da lavorare. Come il cruscotto del Direttore, non scrive
  * nulla: legge quello che c'è, e se una tabella manca (installazione non aggiornata) il gruppo resta vuoto e l'errore va nel log. La persona si riconosce
  * dall'email (la stessa a cui arrivano i link).
@@ -47,11 +48,11 @@ final class DaFarePersona
      * Le altre due fonti non usano l'email: tutoratoAccettazione (codice fiscale dell'accesso SPID/CIE) e praticheIntegrazione (id dell'account).
      */
     private const ORDINE = ['convenzioniFsl', 'conferme', 'firme', 'convenzioniTesiFirma', 'convenzioniTesiUfficio', 'verbali', 'tutoratoLettere', 'tutoratoLettereDirettore',
-        'convenzioniFslFirma', 'convenzioniAzienda', 'tutoratoAccettazione', 'tutoratoRegistri', 'valutazioni', 'elenchi', 'risorse', 'richiesteDaGestire', 'richiesteProntePerTe', 'mezziDaRiconsegnare', 'pratiche', 'praticheIntegrazione', 'postoLiberato',
+        'convenzioniFslFirma', 'convenzioniAzienda', 'tutoratoAccettazione', 'tutoratoRegistri', 'valutazioni', 'elenchi', 'risorse', 'richiesteDaGestire', 'richiesteProntePerTe', 'mezziDaRiconsegnare', 'diariDaCompilare', 'pratiche', 'praticheIntegrazione', 'postoLiberato',
         'documentiClasse', 'sondaggi'];
 
     public function __construct(private Database $db, private Direzione $direzione, private SostituzioniInCorso $sostituzioni, private ConvenzioneTesiRepository $convTesi, private Orologio $orologio,
-        private DocumentiClasseRepository $docClasse, private DocumentiClasse $regoleDoc, private PartiIncaricoRepository $parti, private RichiestaRisorsaRepository $richieste, private RisorsaRepository $mezzi)
+        private DocumentiClasseRepository $docClasse, private DocumentiClasse $regoleDoc, private PartiIncaricoRepository $parti, private RichiestaRisorsaRepository $richieste, private RisorsaRepository $mezzi, private DiarioBordoRepository $diari)
     {
     }
 
@@ -81,7 +82,7 @@ final class DaFarePersona
                 if ($cf !== '') {
                     $fonti[$metodo] = $cf;
                 }
-            } elseif ($metodo === 'praticheIntegrazione' || $metodo === 'richiesteProntePerTe' || $metodo === 'mezziDaRiconsegnare') {
+            } elseif ($metodo === 'praticheIntegrazione' || $metodo === 'richiesteProntePerTe' || $metodo === 'mezziDaRiconsegnare' || $metodo === 'diariDaCompilare') {
                 // la pratica propria, la propria richiesta e la propria prenotazione di un mezzo si riconoscono dall'id dell'account (le loro pagine non guardano l'email): valgono anche senza un'email verificata
                 if ($verificata !== null || $this->utenteId > 0) {
                     $fonti[$metodo] = $verificata ?? '';
@@ -129,8 +130,9 @@ final class DaFarePersona
             "SELECT email FROM risorse_responsabili WHERE puo_approvare = 1",
             "SELECT rr.email FROM risorse_responsabili rr JOIN richieste_risorse q ON q.risorsa_id = rr.risorsa_id WHERE q.stato IN ('inviata', 'presa_in_carico', 'in_lavorazione')",
             "SELECT u.email FROM richieste_risorse q JOIN utenti u ON u.id = q.utente_id WHERE q.stato = 'pronta' AND u.email <> ''",
-            "SELECT p.email FROM prenotazioni_risorse p JOIN risorse r ON r.id = p.risorsa_id WHERE r.modalita = 'periodo' AND p.stato = 'confermata' AND p.riconsegnata_il IS NULL AND p.fine < NOW() - INTERVAL 2 HOUR AND p.fine > NOW() - INTERVAL 30 DAY AND p.email <> ''",
-            "SELECT rr.email FROM risorse_responsabili rr JOIN risorse r ON r.id = rr.risorsa_id WHERE r.modalita = 'periodo'",
+            "SELECT p.email FROM prenotazioni_risorse p JOIN risorse r ON r.id = p.risorsa_id WHERE r.ritiro_riconsegna = 1 AND p.stato = 'confermata' AND p.riconsegnata_il IS NULL AND p.fine < NOW() - INTERVAL 2 HOUR AND p.fine > NOW() - INTERVAL 30 DAY AND p.email <> ''",
+            "SELECT rr.email FROM risorse_responsabili rr JOIN risorse r ON r.id = rr.risorsa_id WHERE r.ritiro_riconsegna = 1",
+            "SELECT p.email FROM prenotazioni_risorse p JOIN risorse r ON r.id = p.risorsa_id WHERE r.diario_attivo = 1 AND p.stato = 'confermata' AND p.fine < NOW() AND p.email <> '' AND NOT EXISTS (SELECT 1 FROM risorse_diario_tratte t WHERE t.prenotazione_id = p.id)",
             "SELECT email FROM didattica_consigli_persone WHERE ruolo IN ('segretario', 'coordinatore')",
             "SELECT email FROM uffici_persone",
             "SELECT pr.email FROM prenotazioni pr JOIN turni t ON t.id = pr.turno_id JOIN progetti_dettagli pd ON pd.evento_id = t.evento_id WHERE pd.convenzione = 1 AND pr.solo_orientamento = 0 AND NOT EXISTS (SELECT 1 FROM partecipanti_prenotazione pp WHERE pp.prenotazione_id = pr.id) AND COALESCE(t.data_turno, pd.data_inizio) >= CURDATE() AND pr.email <> ''",
@@ -591,6 +593,28 @@ final class DaFarePersona
         $righe = array_map(static fn (array $r): array => array_diff_key($r, ['mezzo' => 1]), array_slice($righe, 0, $this->limite));
 
         return $this->gruppo('mezzi_da_riconsegnare', 'Mezzi da riconsegnare', 'fa-car-side', '#b45309', $n, $righe, static fn (array $x): array => $x);
+    }
+
+    /**
+     * Viaggi finiti senza diario di bordo (D3), di mezzi con il diario acceso: a chi ha prenotato (per account) e agli altri conducenti indicati (per email verificata).
+     * Una riga rossa per viaggio con il collegamento alla sua scheda: finché il diario non c'è, quella persona non prenota di nuovo i mezzi (ServizioRisorse).
+     */
+    private function diariDaCompilare(string $email): array
+    {
+        $lista = $this->utenteId > 0 || $email !== '' ? $this->diari->senzaDiario($this->utenteId, $email) : [];
+        $adesso = $this->orologio->adesso()->getTimestamp();
+        $righe = array_map(static function (array $x) use ($adesso): array {
+            $dal = date('d/m/Y', (int) strtotime((string) $x['inizio']));
+            $al = date('d/m/Y', (int) strtotime((string) $x['fine']));
+
+            return [
+                'testo' => 'Diario di bordo da compilare: ' . (string) $x['risorsa_nome'] . ', viaggio ' . ($dal === $al ? 'del ' . $dal : 'dal ' . substr($dal, 0, 5) . ' al ' . $al),
+                'dettaglio' => 'finché non lo compili non puoi prenotare di nuovo i mezzi del Dipartimento',
+                'link' => 'prenotazione_mezzo.php?c=' . urlencode((string) $x['codice']), 'giorni' => max(0, intdiv($adesso - (int) strtotime((string) $x['fine']), 86400)),
+            ];
+        }, array_slice($lista, 0, $this->limite));
+
+        return $this->gruppo('diari_da_compilare', 'Diario di bordo da compilare', 'fa-book-open', '#B30000', count($lista), $righe, static fn (array $x): array => $x);
     }
 
     /** Le tue pratiche (moduli online) per cui l'ufficio ha chiesto un'integrazione: lo studente deve rispondere. */

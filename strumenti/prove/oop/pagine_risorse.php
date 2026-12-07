@@ -17,6 +17,24 @@ foreach (['risorse.php' => ['salva_risorsa' => '1', 'nome' => 'X'], 'prenotazion
     prova($r['codice'] === 200 && str_contains($r['corpo'], 'non è di tipo Calendari e risorse'), "admin/$pag su un'area che non è di tipo calendario: richiesta rifiutata");
 }
 
+// ── Registro di tutti i mezzi (D4): nel pannello dell'area con i mezzi (198 «parco_auto» dei dati locali, tutti con il diario acceso) il riquadro con il periodo e i tre
+//    formati; il CSV ha «Mezzo» per prima e in fondo «Tutti i mezzi»; un formato sconosciuto non scarica niente (la pagina si mostra) ──
+$pa_pag = $http('/mydibest/admin/risorse.php?p_id=198', null, $jar);
+if (!str_contains($pa_pag['corpo'], 'Furgone Volkswagen')) {
+    prova(false, "registro di tutti i mezzi: manca l'area 198 «parco_auto» con i mezzi nell'ambiente locale");
+} else {
+    prova($senza_errori($pa_pag) && str_contains($pa_pag['corpo'], 'id="parco-auto"') && str_contains($pa_pag['corpo'], 'name="parco_auto"') && str_contains($pa_pag['corpo'], 'name="scarica" value="xlsx"'),
+        "admin/risorse.php: il riquadro «Registro di tutti i mezzi» con il periodo e Excel, PDF, CSV");
+    $pa_csv = $http('/mydibest/admin/risorse.php?p_id=198&parco_auto=1&rdal=&ral=&scarica=csv', null, $jar);
+    $pa_righe = array_map(fn($l) => str_getcsv($l, ';', '"', '\\'), preg_split('/\r?\n/', trim(preg_replace('/^\xEF\xBB\xBF/', '', $pa_csv['corpo']))));
+    prova($pa_csv['codice'] === 200 && ($pa_righe[0][0] ?? '') === 'Mezzo' && ($pa_righe[0][1] ?? '') === 'Data' && in_array('Furgone Volkswagen (VRA04448)', array_column($pa_righe, 0), true)
+        && (end($pa_righe)[0] ?? '') === 'Tutti i mezzi', "admin/risorse.php?parco_auto: il CSV di tutto il periodo con «Mezzo» per prima e il totale di tutti i mezzi in fondo");
+    $pa_pdf = $http('/mydibest/admin/risorse.php?p_id=198&parco_auto=1&scarica=pdf', null, $jar);
+    prova($pa_pdf['codice'] === 200 && str_starts_with($pa_pdf['corpo'], '%PDF'), "admin/risorse.php?parco_auto: il PDF del mese in corso");
+    prova($senza_errori($http('/mydibest/admin/risorse.php?p_id=198&parco_auto=1&scarica=zip', null, $jar)), "admin/risorse.php?parco_auto: un formato sconosciuto mostra la pagina");
+    prova(!str_contains($http('/mydibest/admin/risorse.php?p_id=198&parco_auto=1&scarica=csv')['corpo'], 'Mezzo;Data'), "admin/risorse.php?parco_auto: senza accesso niente registro");
+}
+
 // ── Prenotazione dalla pagina dell'area (calendario_area.php) di un laboratorio con servizi e numero di campioni (R8), e scheda della prenotazione (R9) ──
 // Dati nel database dell'ambiente locale ($loc, lo stesso delle pagine): risorsa 9791 nell'area 20, con approvazione, due servizi (il primo con quantità massima 20) e «Chiedi anche
 // quanti campioni». Si prova la pagina vecchia vera: scelta mancante, campioni mancanti e quantità oltre il massimo = niente prenotazione; scelta buona = prenotazione con le scelte
@@ -39,17 +57,26 @@ if ($slug_r9 === '') {
     prova(false, "prenotazione con servizi: manca l'area 20 di tipo calendario nell'ambiente locale (dati di strumenti/locale/dati_prova.sql)");
 } else {
     $lun_r9 = date('Y-m-d', strtotime('monday next week'));
-    $loc_r9->query("INSERT INTO risorse (id, pagina_id, nome, tipo, luogo, durata_slot, max_slot, anticipo_ore, max_giorni, accesso, approvazione, ripetizione, chiede_motivo, attiva, chiede_campioni, modalita)
-        VALUES (9791, 20, 'Laboratorio di prova R9', 'laboratorio', 'Cubo 9', 60, 2, 0, 60, 'tutti', 1, 0, 0, 1, 1, 'orario')");
+    $loc_r9->query("INSERT INTO risorse (id, pagina_id, nome, tipo, luogo, durata_slot, max_slot, anticipo_ore, max_giorni, accesso, approvazione, ripetizione, chiede_motivo, attiva, chiede_campioni, modalita, campi_json)
+        VALUES (9791, 20, 'Laboratorio di prova R9', 'laboratorio', 'Cubo 9', 60, 2, 0, 60, 'tutti', 1, 0, 0, 1, 1, 'orario', '[{\"etichetta\":\"Cellulare\",\"tipo\":\"tel\"}]')");
     $loc_r9->query("INSERT INTO risorse_orari (risorsa_id, giorno, dalle, alle) VALUES (9791, 1, '09:00:00', '13:00:00')");
-    $loc_r9->query("INSERT INTO risorse_servizi (risorsa_id, nome, descrizione, quantita_max, giorni_stimati, ordine, attivo) VALUES (9791, 'Analisi XRF', '', 20, 7, 1, 1), (9791, 'Preparazione campioni', '', NULL, NULL, 2, 1)");
+    $loc_r9->query("INSERT INTO risorse_servizi (risorsa_id, nome, descrizione, quantita_max, giorni_stimati, ordine, attivo) VALUES (9791, 'Analisi XRF', '', 20, 7, 1, 1), (9791, 'Preparazione campioni', '', NULL, NULL, 2, 1), (9791, 'Analisi SEM', '', 1, 5, 3, 1)");
     $sv1 = (int)$val_r9("SELECT id FROM risorse_servizi WHERE risorsa_id = 9791 AND ordine = 1");
     $sv2 = (int)$val_r9("SELECT id FROM risorse_servizi WHERE risorsa_id = 9791 AND ordine = 2");
+    $sv3 = (int)$val_r9("SELECT id FROM risorse_servizi WHERE risorsa_id = 9791 AND ordine = 3");
     $url_r9 = "/mydibest/$slug_r9.php";
     $pagina_r9 = $http("$url_r9?risorsa=9791&dal=$lun_r9", null, $jar2);
     preg_match('/name="csrf_token" value="([^"]+)"/', $pagina_r9['corpo'], $m_r9);
     $tok_r9 = $m_r9[1] ?? '';
     prova($senza_errori($pagina_r9) && str_contains($pagina_r9['corpo'], 'Analisi XRF') && str_contains($pagina_r9['corpo'], 'name="sv_scelto[' . $sv1 . ']"') && str_contains($pagina_r9['corpo'], 'name="numero_campioni"') && $tok_r9 !== '', "calendario_area.php: il modulo mostra i servizi con la quantità e il numero di campioni");
+    // U1: nei laboratori «Titolo» al posto di «Motivo», i tre passi in cima, la vista a un giorno per il telefono, «Analisi SEM» (massimo 1) senza quantità, l'aiuto dei campioni
+    prova(str_contains($pagina_r9['corpo'], 'for="prMotivo">Titolo') && str_contains($pagina_r9['corpo'], 'Analisi SEM per la tesi di') && !str_contains($pagina_r9['corpo'], 'for="prMotivo">Motivo'),
+        "calendario_area.php: in un laboratorio il campo si chiama «Titolo» con l'esempio sopra la casella (U1)");
+    prova(str_contains($pagina_r9['corpo'], 'aria-label="Come si prenota"') && str_contains($pagina_r9['corpo'], 'Clicca un orario libero') && str_contains($pagina_r9['corpo'], 'id="giornoNav"')
+        && str_contains($pagina_r9['corpo'], 'id="formPrenRis" class="card shadow-sm border-0 p-3 mb-4 ui-r-12 ui-modulo"'), "calendario_area.php: i tre passi in cima, le frecce del giorno per il telefono e il modulo leggibile (U1)");
+    prova(str_contains($pagina_r9['corpo'], 'name="sv_scelto[' . $sv3 . ']"') && !str_contains($pagina_r9['corpo'], 'name="sv_qta[' . $sv3 . ']"') && str_contains($pagina_r9['corpo'], 'name="sv_qta[' . $sv1 . ']"')
+        && str_contains($pagina_r9['corpo'], 'Quanti campioni porti in laboratorio.') && !str_contains($pagina_r9['corpo'], 'id="svCerca"'), "calendario_area.php: con il massimo 1 la quantità non c'è; con 3 voci niente ricerca (U1)");
+    prova(!str_contains($pagina_r9['corpo'], 'id="prPrecompilati"') && str_contains($pagina_r9['corpo'], 'name="campo_c1" value=""'), "calendario_area.php: alla prima prenotazione il cellulare è vuoto (U1)");
     $base_r9 = ['prenota_risorsa' => '1', 'risorsa_id' => '9791', 'inizio' => "$lun_r9 09:00:00", 'n_slot' => '1', 'motivo' => 'Prova R9', 'settimana' => $lun_r9, 'csrf_token' => $tok_r9];
     $n_pren = fn() => (int)$val_r9("SELECT COUNT(*) FROM prenotazioni_risorse WHERE risorsa_id = 9791");
     $esito_r9 = function (array $dati) use ($http, $jar2, $url_r9) { $r = $http($url_r9, $dati, $jar2); return $r['dove'] !== '' ? $http($r['dove'], null, $jar2)['corpo'] : $r['corpo']; };
@@ -61,7 +88,7 @@ if ($slug_r9 === '') {
     $corpo = $esito_r9($base_r9 + ['sv_scelto' => [$sv1 => '1'], 'sv_qta' => [$sv1 => '21'], 'numero_campioni' => '5']);
     prova($n_pren() === 0 && str_contains($corpo, 'al massimo 20'), "calendario_area.php: quantità oltre il massimo = errore, niente prenotazione");
 
-    $esito_r9($base_r9 + ['sv_scelto' => [$sv1 => '1', $sv2 => '1'], 'sv_qta' => [$sv1 => '3'], 'numero_campioni' => '5']);
+    $esito_r9($base_r9 + ['sv_scelto' => [$sv1 => '1', $sv2 => '1'], 'sv_qta' => [$sv1 => '3'], 'numero_campioni' => '5', 'campo_c1' => '3331234567']);
     $cod_r9 = (string)$val_r9("SELECT codice FROM prenotazioni_risorse WHERE risorsa_id = 9791 LIMIT 1");
     prova($n_pren() === 1 && $cod_r9 !== '' && $val_r9("SELECT stato FROM prenotazioni_risorse WHERE risorsa_id = 9791") === 'da_approvare' && (int)$val_r9("SELECT numero_campioni FROM prenotazioni_risorse WHERE risorsa_id = 9791") === 5,
         "calendario_area.php: scelta buona = prenotazione da approvare con 5 campioni");
@@ -70,6 +97,12 @@ if ($slug_r9 === '') {
         && (int)$val_r9("SELECT s.giorni_stimati FROM risorse_servizi_scelti s JOIN prenotazioni_risorse p ON p.id = s.prenotazione_id WHERE p.risorsa_id = 9791 AND s.nome = 'Analisi XRF'") === 7
         && (int)$val_r9("SELECT s.quantita FROM risorse_servizi_scelti s JOIN prenotazioni_risorse p ON p.id = s.prenotazione_id WHERE p.risorsa_id = 9791 AND s.nome = 'Preparazione campioni'") === 1,
         "calendario_area.php: le scelte sono salvate col nome, la quantità (1 se non scritta) e i giorni");
+    // U1: la prenotazione dopo si apre con il cellulare di prima; «Analisi SEM» (massimo 1) scelta senza quantità si salva con 1
+    $pagina_u1 = $http("$url_r9?risorsa=9791&dal=$lun_r9", null, $jar2)['corpo'];
+    prova(str_contains($pagina_u1, 'name="campo_c1" value="3331234567"') && str_contains($pagina_u1, 'id="prPrecompilati"'), "calendario_area.php: il modulo si apre con le risposte dell'ultima prenotazione (U1)");
+    $esito_r9(['inizio' => "$lun_r9 12:00:00", 'motivo' => 'Prova U1'] + $base_r9 + ['sv_scelto' => [$sv3 => '1'], 'numero_campioni' => '2']);
+    prova((int)$val_r9("SELECT s.quantita FROM risorse_servizi_scelti s JOIN prenotazioni_risorse p ON p.id = s.prenotazione_id WHERE p.risorsa_id = 9791 AND p.motivo = 'Prova U1' AND s.nome = 'Analisi SEM'") === 1,
+        "calendario_area.php: un servizio con il massimo 1 scelto senza quantità si salva con 1 (U1)");
 
     // La scheda (R9): chi ha prenotato la vede senza pulsanti, l'amministratore con Approva e Rifiuta
     $s_ut = $http("/mydibest/prenotazione_risorsa.php?c=$cod_r9", null, $jar2);

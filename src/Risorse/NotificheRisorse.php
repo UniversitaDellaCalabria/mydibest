@@ -23,7 +23,7 @@ final class NotificheRisorse
      * @param array<string, mixed> $p prenotazione con email_notifiche e pagina_id
      * @return list<string>
      */
-    public function emailGestori(array $p): array
+    public function emailGestori(array $p, bool $ancheAmministratori = true): array
     {
         $out = array_filter(array_map('trim', explode(',', (string) ($p['email_notifiche'] ?? ''))), static fn ($e): bool => (bool) filter_var($e, FILTER_VALIDATE_EMAIL));
         // I responsabili della risorsa (scelti dall'anagrafe) ricevono le richieste insieme agli indirizzi indicati
@@ -43,7 +43,7 @@ final class NotificheRisorse
             }
         }
 
-        return $out ?: $this->utenti->emailAmministratori();
+        return $out ?: ($ancheAmministratori ? $this->utenti->emailAmministratori() : []);   // la copia del diario (D3) non ripiega sugli amministratori
     }
 
     /**
@@ -244,24 +244,60 @@ final class NotificheRisorse
     }
 
     /**
-     * Promemoria per il diario di bordo del viaggio: a chi ha prenotato e agli altri conducenti indicati. Ritorna true se almeno una email è partita.
+     * Promemoria per il diario di bordo del viaggio: a chi ha prenotato e agli altri conducenti indicati (D3: uno al giorno, $numero = quale è, dal terzo la riga
+     * «arriva in copia anche a chi gestisce il mezzo»). Ritorna true se almeno una email è partita.
      *
      * @param array<string, mixed> $p prenotazione con risorsa_nome
      */
-    public function emailDiario(array $p): bool
+    public function emailDiario(array $p, int $numero = 1): bool
     {
-        $link = $this->sito->urlBase() . '/prenotazione_mezzo.php?c=' . urlencode((string) $p['codice']);
-        $dest = array_filter([strtolower((string) ($p['email'] ?? ''))]);
-        foreach (ServizioDiarioBordo::coConducenti($p) as $c) {
-            $dest[] = (string) ($c['email'] ?? '');
-        }
-        $dati = ['nome' => trim($p['nome'] . ' ' . $p['cognome']), 'risorsa' => (string) $p['risorsa_nome'], 'quando' => Prenotazioni::quando($p)];
+        $dati = ['nome' => trim($p['nome'] . ' ' . $p['cognome']), 'risorsa' => (string) $p['risorsa_nome'], 'quando' => Prenotazioni::quando($p),
+            'copia' => $numero >= ServizioDiarioBordo::PROMEMORIA_COPIA_DAL ? '<p>Da oggi questo promemoria arriva in copia anche a chi gestisce il mezzo.</p>' : ''];
         $fatto = false;
-        foreach (array_unique(array_filter($dest, static fn ($e): bool => (bool) filter_var($e, FILTER_VALIDATE_EMAIL))) as $e) {
-            $fatto = $this->invio->invia($e, 'risorsa_diario', $dati, $link, [], '', Colori::valido($p['colore_primario'] ?? '')) || $fatto;
+        foreach (self::conducenti($p) as $e) {
+            $fatto = $this->invio->invia($e, 'risorsa_diario', $dati, self::linkViaggio($this->sito->urlBase(), $p), [], '', Colori::valido($p['colore_primario'] ?? '')) || $fatto;
         }
 
         return $fatto;
+    }
+
+    /**
+     * La copia del promemoria del diario a chi gestisce il mezzo (D3, dal terzo promemoria): gli stessi destinatari delle altre email ai gestori (emailGestori), tranne
+     * chi ha già ricevuto il promemoria perché ha prenotato o guidava. Ritorna quante email sono partite.
+     *
+     * @param array<string, mixed> $p prenotazione con risorsa_nome, risorsa_id, pagina_id, email_notifiche
+     */
+    public function emailDiarioGestori(array $p, int $numero): int
+    {
+        $gia = self::conducenti($p);
+        $dati = ['persona' => trim($p['nome'] . ' ' . $p['cognome']), 'email' => (string) $p['email'], 'risorsa' => (string) $p['risorsa_nome'], 'quando' => Prenotazioni::quando($p),
+            'codice' => (string) $p['codice'], 'numero' => (string) $numero];
+        $n = 0;
+        foreach ($this->emailGestori($p, false) as $e) {   // responsabili e indirizzi della risorsa, se no i gestori dell'area; MAI tutti gli amministratori (8 email al giorno per viaggio)
+            if (in_array(strtolower($e), $gia, true)) {
+                continue;
+            }
+            $n += $this->invio->invia($e, 'risorsa_diario_gestori', $dati, self::linkViaggio($this->sito->urlBase(), $p), [], '', Colori::valido($p['colore_primario'] ?? '')) ? 1 : 0;
+        }
+
+        return $n;
+    }
+
+    /** @param array<string, mixed> $p @return list<string> le email valide di chi ha prenotato e degli altri conducenti, senza doppioni */
+    private static function conducenti(array $p): array
+    {
+        $dest = [strtolower(trim((string) ($p['email'] ?? '')))];
+        foreach (ServizioDiarioBordo::coConducenti($p) as $c) {
+            $dest[] = strtolower(trim((string) ($c['email'] ?? '')));
+        }
+
+        return array_values(array_unique(array_filter($dest, static fn ($e): bool => (bool) filter_var($e, FILTER_VALIDATE_EMAIL))));
+    }
+
+    /** @param array<string, mixed> $p */
+    private static function linkViaggio(string $base, array $p): string
+    {
+        return $base . '/prenotazione_mezzo.php?c=' . urlencode((string) $p['codice']);
     }
 
     /**

@@ -557,9 +557,9 @@ $u84 = $conn->query("SELECT * FROM utenti WHERE id = 84")->fetch_assoc();
 $q("INSERT INTO risorse (id, pagina_id, nome, tipo, luogo, durata_slot, max_slot, anticipo_ore, max_giorni, accesso, approvazione, ripetizione) VALUES (904, 5, 'Auto di servizio', 'veicolo', 'Parcheggio', 60, 2, 0, 90, 'tutti', 0, 0)");
 $q("INSERT INTO risorse_orari (risorsa_id, giorno, dalle, alle) VALUES (904, $g_lun, '08:00', '18:00')");
 prova(isset(TIPI_RISORSA['veicolo']) && $dia_svc->configurazione(['diario_json' => null]) === \App\Risorse\ServizioDiarioBordo::PREDEFINITO, "tipo «Auto o mezzo»; i campi di partenza sono quelli del modulo cartaceo");
-$dia_svc->salvaConfigurazione(904, ['diario_attivo' => '1', 'diario_blocca' => '1'], $campi_svc);
+$dia_svc->salvaConfigurazione(904, ['diario_attivo' => '1'], $campi_svc);
 $r904 = risorsa($conn, 904);
-prova((int)$r904['diario_attivo'] === 1 && (int)$r904['diario_blocca'] === 1 && $r904['diario_json'] === null, "diario attivato con i campi di partenza (nessuna personalizzazione salvata)");
+prova((int)$r904['diario_attivo'] === 1 && (int)$r904['ritiro_riconsegna'] === 0 && (int)$r904['diario_blocca'] === 0 && $r904['diario_json'] === null, "diario attivato con i campi di partenza (nessuna personalizzazione salvata); ritiro e riconsegna spenti, diario_blocca non si scrive più (D1)");
 [$campi904, $ruoli904] = $dia_svc->campi($r904);
 $nome_di = fn($ruolo) => array_search($ruolo, $ruoli904, true);
 prova(count($campi904) === 1 && $campi904[0]['etichetta'] === 'Segnalazioni e osservazioni' && $ruoli904 === [] && count($dia_svc->campiTestata($r904)) === 1, "il diario di partenza ha nella testata solo le segnalazioni: data, conducente, luoghi, ore, km e litri sono le colonne di ogni tratta", json_encode($ruoli904));
@@ -578,9 +578,9 @@ prova(count($dia_svc->daCompilare($u81)) === 1 && count($dia_svc->daCompilare($u
 // Blocco delle nuove prenotazioni
 $r904 = risorsa($conn, 904);
 $err_b = prenota_risorsa($conn, $r904, $u81, "$lun 09:00:00", 1, 'Altra trasferta')['errore'];
-prova(str_contains((string)$err_b, 'compila il diario di bordo del viaggio del ' . date('d/m/Y', strtotime($ieri))) && !prenota_risorsa($conn, $r904, $u82, "$lun 09:00:00", 1, 'Altra auto')['errore'], "con il blocco attivo chi non ha compilato il diario non prenota di nuovo; gli altri sì");
+prova(str_contains((string)$err_b, 'compila il diario di bordo del viaggio del ' . date('d/m/Y', strtotime($ieri))) && !prenota_risorsa($conn, $r904, $u82, "$lun 09:00:00", 1, 'Altra auto')['errore'], "diario acceso = obbligatorio: chi non ha compilato il diario non prenota di nuovo; gli altri sì");
 $conn->query("UPDATE risorse SET diario_blocca = 0 WHERE id = 904"); $conn->query("DELETE FROM prenotazioni_risorse WHERE risorsa_id = 904 AND codice <> 'RS-DIARIO1'");
-prova(!prenota_risorsa($conn, risorsa($conn, 904), $u81, "$lun 11:00:00", 1, 'Senza blocco')['errore'], "blocco spento (di partenza): si prenota anche senza diario");
+prova(str_contains((string)prenota_risorsa($conn, risorsa($conn, 904), $u81, "$lun 11:00:00", 1, 'Senza blocco')['errore'], 'compila il diario di bordo'), "D1: il blocco vale anche con la vecchia colonna diario_blocca a 0");
 $conn->query("DELETE FROM prenotazioni_risorse WHERE risorsa_id = 904 AND codice <> 'RS-DIARIO1'");
 // Compilazione a tratte: ogni spostamento è una riga (data, conducente, luoghi, ore, km, litri), la testata ne somma i km e i litri
 $prop0 = $dia_svc->proposta($p_d1, $u81);
