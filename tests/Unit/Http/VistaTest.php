@@ -567,6 +567,13 @@ final class VistaTest extends TestCase
                     ]],
                 ['area' => 1, 'campoCsrf' => '', 'ultima' => '', 'daFare' => 0, 'persone' => 0, 'fermi' => 0, 'confermati' => 0, 'righe' => []],
             ],
+            'pannello/rapporto_annuale' => [
+                ['area' => 1, 'anno' => 2026, 'inCorso' => 1, 'scarica' => 'rapporto_annuale.php?p_id=1&anno=2026',
+                    'anni' => [['valore' => 2026, 'scelto' => 1], ['valore' => 2025, 'scelto' => 0]],
+                    'eventi' => [['area' => $cattivo, 'eventi' => 2, 'turni' => 3, 'iscrizioni' => 40, 'presenze' => 31], ['area' => 'Totale', 'eventi' => 2, 'turni' => 3, 'iscrizioni' => 40, 'presenze' => 31]],
+                    'altri' => [['modulo' => $cattivo, 'voce' => $cattivo, 'valore' => '1.234'], ['modulo' => 'SOS aule', 'voce' => 'Segnalazioni', 'valore' => '—']]],
+                ['area' => 1, 'anno' => 2025, 'inCorso' => 0, 'scarica' => 'rapporto_annuale.php?p_id=1&anno=2025', 'anni' => [['valore' => 2025, 'scelto' => 1]], 'eventi' => [], 'altri' => []],
+            ],
             'pannello/gestori' => self::datiGestori($cattivo),
             'pannello/gestori_persona' => self::datiGestoriPersona($cattivo),
             'pannello/fsl_numeri' => [

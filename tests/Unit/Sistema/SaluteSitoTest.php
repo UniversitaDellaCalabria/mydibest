@@ -47,6 +47,7 @@ final class SaluteSitoTest extends TestCase
             'certificato' => ['scade' => $a + 80 * 86400],
             'email' => ['ultima_ok' => $a - 300, 'errori24' => 0, 'tot24' => 20],
             'cartelle_private' => [],
+            'htaccess' => ['diversi' => [], 'mancanti' => []],
             'antivirus' => ['configurato' => true, 'risponde' => true],
             'csp' => ['totale' => 0, 'regole' => []],
             'revisione_permessi' => ['ultima' => $a - 30 * 86400],
@@ -63,7 +64,7 @@ final class SaluteSitoTest extends TestCase
     {
         $s = $this->semafori($this->dati());
         $this->assertSame(
-            ['cron_background', 'cron_attestati', 'cron_sos', 'cron_reminders', 'cron_backup', 'spazio_portale', 'spazio_uploads', 'backup', 'certificato', 'email', 'cartelle_private', 'antivirus', 'csp', 'revisione_permessi'],
+            ['cron_background', 'cron_attestati', 'cron_sos', 'cron_reminders', 'cron_backup', 'spazio_portale', 'spazio_uploads', 'backup', 'certificato', 'email', 'cartelle_private', 'htaccess', 'antivirus', 'csp', 'revisione_permessi'],
             array_keys($s)
         );
         foreach ($s as $chiave => $sem) {
@@ -217,6 +218,36 @@ final class SaluteSitoTest extends TestCase
         $d['cartelle_private'] = ['forms', 'sos'];
         $this->assertSame('rosso', $this->semafori($d)['cartelle_private']);
         $this->assertStringContainsString('uploads/forms, uploads/sos', SaluteSito::esitoCartelle($d['cartelle_private'])[1]);
+    }
+
+    public function testHtaccessCopiatiAManoConfrontatiConIlPacchetto(): void
+    {
+        $r = $this->cartella;
+        $this->assertNull(SaluteSito::htaccessDiversi($r), 'senza il file delle impronte (copia locale) non si controlla');
+        $this->assertSame('grigio', SaluteSito::esitoHtaccess(null)[0]);
+
+        mkdir("$r/uploads", 0755, true);
+        file_put_contents("$r/.htaccess", "RewriteEngine On\n");
+        file_put_contents("$r/uploads/.htaccess", "Require all denied\n");
+        $attesi = hash('sha256', "RewriteEngine On\n") . "  .htaccess\n" . hash('sha256', "Require all denied\n") . "  uploads/.htaccess\n"
+            . hash('sha256', 'x') . "  ../fuori/.htaccess\nriga rovinata\n";
+        file_put_contents("$r/" . SaluteSito::FILE_HTACCESS_ATTESI, $attesi);
+        $this->assertSame(['diversi' => [], 'mancanti' => []], SaluteSito::htaccessDiversi($r), 'righe rovinate e percorsi con «..» si ignorano');
+        $this->assertSame('verde', SaluteSito::esitoHtaccess(SaluteSito::htaccessDiversi($r))[0]);
+
+        file_put_contents("$r/.htaccess", "RewriteEngine On\n# cambiato a mano\n");
+        $h = SaluteSito::htaccessDiversi($r);
+        $this->assertSame(['diversi' => ['.htaccess'], 'mancanti' => []], $h);
+        $this->assertSame('giallo', SaluteSito::esitoHtaccess($h)[0]);
+
+        unlink("$r/uploads/.htaccess");
+        rmdir("$r/uploads");
+        $h = SaluteSito::htaccessDiversi($r);
+        $this->assertSame(['uploads/.htaccess'], $h['mancanti']);
+        [$sem, $testo] = SaluteSito::esitoHtaccess($h);
+        $this->assertSame('rosso', $sem);
+        $this->assertStringContainsString('uploads/.htaccess', $testo);
+        unlink("$r/.htaccess");
     }
 
     public function testRevisioneDeiPermessiGiallaDopo182GiorniOSeMaiFatta(): void

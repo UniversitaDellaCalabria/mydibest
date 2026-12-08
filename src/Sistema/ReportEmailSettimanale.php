@@ -11,7 +11,7 @@ use App\Sistema\Backup\StatoBackup;
 
 /**
  * Riepilogo delle email di sistema degli ultimi 7 giorni agli amministratori: inviate, fallite (raggruppate per
- * errore), invii ripiegati su mail() e stato del backup. Spostato da invia_report_email_settimanale() di inc/sistema.php.
+ * errore), invii ripiegati su mail(), stato del backup e accessi riservati («Entra come…» e dati bancari del tutorato: AccessiRiservati). Spostato da invia_report_email_settimanale() di inc/sistema.php.
  */
 final class ReportEmailSettimanale
 {
@@ -21,6 +21,7 @@ final class ReportEmailSettimanale
         private LogEmailRepository $logEmail,
         private ServizioUtenti $utenti,
         private InvioEmail $invio,
+        private ?AccessiRiservati $accessi = null,
     ) {
     }
 
@@ -66,6 +67,13 @@ final class ReportEmailSettimanale
             }
         } else {
             $corpo .= "<p style='color:#b91c1c;'><strong>Backup: nessuna esecuzione registrata.</strong> Controlla che il cron di admin/cron_backup.php sia attivo.</p>";
+        }
+        if ($this->accessi !== null) {
+            try {
+                $corpo .= $this->accessi->sezioneHtml(7);
+            } catch (\Throwable $e) {
+                error_log('[Riepilogo settimanale] accessi riservati non letti: ' . $e->getMessage()); // il riepilogo parte lo stesso
+            }
         }
         $dati = ['simbolo' => $tot['ko'] || ($b && empty($b['ok'])) || !$b ? '⚠️' : '✅', 'ok' => (string) $tot['ok'], 'ko' => (string) $tot['ko'], 'data' => date('d/m/Y H:i'), 'dettaglio' => $corpo];
         $link = $this->sito->urlBase() . '/admin/sistema.php#log-email';

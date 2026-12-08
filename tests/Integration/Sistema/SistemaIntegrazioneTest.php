@@ -7,6 +7,7 @@ namespace Tests\Integration\Sistema;
 use App\Auth\ServizioUtenti;
 use App\Auth\UtenteRepository;
 use App\Core\Sito;
+use App\Sistema\AccessiRiservati;
 use App\Sistema\Backup\StatoBackup;
 use App\Sistema\ControlloSito;
 use App\Sistema\ImpostazioniSistemaRepository;
@@ -33,6 +34,8 @@ final class SistemaIntegrazioneTest extends DatabaseDiProva
             'log_email' => "CREATE TABLE log_email (id INT AUTO_INCREMENT PRIMARY KEY, destinatario VARCHAR(150), oggetto VARCHAR(200) DEFAULT '', esito TINYINT, errore VARCHAR(200) DEFAULT '',
                 canale VARCHAR(20) DEFAULT 'smtp', created_at DATETIME DEFAULT CURRENT_TIMESTAMP)",
             'log_attivita' => 'CREATE TABLE log_attivita (id INT AUTO_INCREMENT PRIMARY KEY, utente_id INT, azione VARCHAR(100), dettagli_json TEXT NULL, indirizzo_ip VARCHAR(45), data_ora DATETIME DEFAULT CURRENT_TIMESTAMP)',
+            'tutorato_accessi_dati' => "CREATE TABLE tutorato_accessi_dati (id INT AUTO_INCREMENT PRIMARY KEY, incarico_id INT NOT NULL, utente_id INT DEFAULT NULL,
+                utente_email VARCHAR(150) DEFAULT '', azione VARCHAR(30) NOT NULL DEFAULT '', creato_il DATETIME DEFAULT CURRENT_TIMESTAMP)",
             'impostazioni_sistema' => "CREATE TABLE impostazioni_sistema (id INT PRIMARY KEY, smtp_host VARCHAR(100), smtp_port INT, smtp_username VARCHAR(100), smtp_password VARCHAR(100),
                 smtp_secure VARCHAR(10), smtp_from_email VARCHAR(100), smtp_from_name VARCHAR(100), email_conferma_oggetto TEXT, email_conferma_corpo TEXT, email_canc_utente_oggetto TEXT,
                 email_canc_utente_corpo TEXT, email_canc_admin_oggetto TEXT, email_canc_admin_corpo TEXT, email_reminder_oggetto TEXT, email_reminder_corpo TEXT,
@@ -139,6 +142,33 @@ final class SistemaIntegrazioneTest extends DatabaseDiProva
         self::assertStringContainsString('Destinatario rifiutato', $this->mailer->inviate[0]['corpo']);
         self::assertSame('già inviato questa settimana', $report->invia());
         self::assertTrue($report->invia(true));
+    }
+
+    public function testReportConGliAccessiRiservatiDellaSettimana(): void
+    {
+        $this->db->esegui("INSERT INTO utenti (id, nome, cognome, email, ruolo_id) VALUES (2, 'Stu', 'Dente', 'stu@unical.it', 3)");
+        $this->db->esegui("INSERT INTO log_attivita (utente_id, azione, dettagli_json, data_ora) VALUES
+            (1, 'Simulazione di accesso: inizio', ?, NOW()), (1, 'Simulazione di accesso: fine', '{}', NOW()),
+            (1, 'Simulazione di accesso: inizio', ?, DATE_SUB(NOW(), INTERVAL 10 DAY))",
+            [json_encode(['Come' => 'Stu <b>Dente</b>', 'Utente' => 2, 'Profili' => 'Studente']), json_encode(['Come' => 'Vecchia'])]);
+        $this->db->esegui("INSERT INTO tutorato_accessi_dati (incarico_id, utente_id, utente_email, azione, creato_il) VALUES
+            (5, 1, 'ada@unical.it', 'pdf', NOW()), (5, 1, 'ada@unical.it', 'scafis_file', NOW()), (6, 1, 'ada@unical.it', 'pdf', NOW()),
+            (7, 9, 'vecchio@unical.it', 'pdf', DATE_SUB(NOW(), INTERVAL 10 DAY))");
+        $acc = new AccessiRiservati($this->db);
+        $sim = $acc->simulazioni();
+        self::assertCount(1, $sim, 'solo gli inizi degli ultimi 7 giorni');
+        self::assertSame(['Ada Admin', 'Stu <b>Dente</b> (Studente)'], [$sim[0]['amministratore'], $sim[0]['come']]);
+        $banca = $acc->datiBancari();
+        self::assertCount(1, $banca);
+        self::assertSame(['ada@unical.it', 3, 2], [$banca[0]['chi'], $banca[0]['volte'], $banca[0]['lettere']]);
+
+        $report = new ReportEmailSettimanale($this->sito, $this->backup, $this->logEmail, $this->utenti, $this->invio(), $acc);
+        self::assertTrue($report->invia());
+        $corpo = $this->mailer->inviate[0]['corpo'];
+        self::assertStringContainsString('Accessi riservati della settimana', $corpo);
+        self::assertStringContainsString('come Stu &lt;b&gt;Dente&lt;/b&gt; (Studente)', $corpo, 'i nomi sono escapati');
+        self::assertStringContainsString('3 aperture su 2 lettere', $corpo);
+        self::assertStringNotContainsString('vecchio@unical.it', $corpo);
     }
 
     public function testReportSenzaAmministratori(): void

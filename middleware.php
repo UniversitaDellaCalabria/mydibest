@@ -15,13 +15,14 @@ if (empty($_SESSION['utente_id'])) {
 
 // 3. Estrazione Variabili Standardizzate per le pagine protette
 $u_id = (int)$_SESSION['utente_id'];
-$u_ruolo = (int)($_SESSION['utente_ruolo_id'] ?? 5);
-$sec_roles = isset($_SESSION['utente_ruoli_secondari']) ? explode(',', $_SESSION['utente_ruoli_secondari']) : [];
-
-$is_gestore = ($u_ruolo === 2 || in_array('2', $sec_roles));
 
 // 4. Recupero dati utente completi dal DB (A disposizione di tutte le pagine incluse)
 $user_info = \App\Core\App::get(\App\Auth\UtenteRepository::class)->perId($u_id);
+
+// Ruolo e ruoli secondari dalla riga del database, non dalla sessione: chi perde il ruolo di gestore lo perde subito, senza rifare l'accesso
+$u_ruolo = (int)($user_info['ruolo_id'] ?? 5);
+$sec_roles = array_map('trim', explode(',', (string)($user_info['ruoli_secondari'] ?? '')));
+$is_gestore = ($u_ruolo === 2 || in_array('2', $sec_roles, true));
 // L'email con cui si riconoscono le proprie prenotazioni e i propri compiti è SOLO quella verificata (login di Ateneo/SPID/CIE o confermata con il codice): vuota se non lo è
 $u_email_sql = (string) \App\Auth\UtenteRepository::emailVerificata($user_info);
 

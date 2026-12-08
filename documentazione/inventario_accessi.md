@@ -10,7 +10,7 @@ Li calcola `App\Auth\Permessi` (una volta per richiesta, per l'utente e l'area a
 
 | Permesso | Chi ce l'ha | Pagine d'ingresso che apre |
 |---|---|---|
-| `is_full_admin` | Amministratore globale: ruolo 1, anche come ruolo secondario (dalla riga del database) | `anagrafe_docenti.php`, `anagrafe_insegnamenti.php`, `anagrafe_personale.php`, `anagrafe_pta.php`, `audit_log.php`, `email.php`, `gestori.php`, `log_accessi.php`, `nuova_area.php`, `protocollo.php`, `revisione_permessi.php`, `simula.php`, `sistema.php`, `uffici.php`, `utenti.php` |
+| `is_full_admin` | Amministratore globale: ruolo 1, anche come ruolo secondario (dalla riga del database) | `anagrafe_docenti.php`, `anagrafe_insegnamenti.php`, `anagrafe_personale.php`, `anagrafe_pta.php`, `audit_log.php`, `email.php`, `gestori.php`, `log_accessi.php`, `nuova_area.php`, `protocollo.php`, `rapporto_annuale.php`, `revisione_permessi.php`, `simula.php`, `sistema.php`, `uffici.php`, `utenti.php` |
 | `is_area_manager` | Gestisce tutta l'area aperta: gestore dell'area, abilitato al modulo a cui l'area appartiene, amministratore | `prenotazioni_risorse.php`, `risorse.php` |
 | `can_manage_eventi` | Gestisce almeno un'attività dell'area aperta (assegnata una per una o per perimetro «progetti»/«eventi»), oppure tutta l'area | `archivio.php`, `eventi.php`, `progetti.php` |
 | `can_manage_iscritti` | Come «can_manage_eventi»: iscritti, presenze, badge e statistiche dell'area aperta | `iscritti.php`, `partecipanti.php`, `scanner.php`, `stampa_badge.php`, `stampa_lista_iscritti.php`, `statistiche.php` |
@@ -132,7 +132,7 @@ Nessuna voce fissa: le sue pagine seguono le aree del modulo.
 |---|---|---|---|
 | Protocollo (Titulus) | `protocollo.php` | amministratori | `protocollo.php` |
 | Testi delle email | `email.php` | amministratori | `email.php` |
-| Sistema e registri | `sistema.php` | amministratori | `sistema.php`, `audit_log.php`, `log_accessi.php`, `revisione_permessi.php` |
+| Sistema e registri | `sistema.php` | amministratori | `sistema.php`, `audit_log.php`, `log_accessi.php`, `revisione_permessi.php`, `rapporto_annuale.php` |
 | Entra come… | `simula.php` | amministratori | `simula.php` |
 
 ## 3. Pagina per pagina
@@ -209,6 +209,7 @@ L'indirizzo è quello del file (si apre anche senza «.php»); la colonna «Nucl
 | `protocollo.php` | `admin/protocollo.php` | pagina | amministratori | Sistema | Protocollo (Titulus) | — |
 | `pubblicazioni.php` | `admin/pubblicazioni.php` | pagina | richieste di pubblicazione | Amministrazione | Richieste di pubblicazione | — |
 | `push_ajax.php` | `admin/push_ajax.php` | fuori | controllo proprio (sessione, chiave del cron o ruolo) | — | — | — |
+| `rapporto_annuale.php` | `admin/rapporto_annuale.php` | pagina | amministratori | Sistema | Sistema e registri | `admin/rapporto_annuale` |
 | `report_ambiti.php` | `admin/report_ambiti.php` | pagina | modulo Eventi e seminari | Eventi e seminari | Report per ambito | — |
 | `revisione_permessi.php` | `admin/revisione_permessi.php` | pagina | amministratori | Sistema | Sistema e registri | `admin/revisione_permessi` |
 | `risorse.php` | `admin/risorse.php` | pagina | gestori di tutta l'area | segue l'area aperta | — | — |
@@ -248,6 +249,7 @@ Le pagine servite da `App\Http\Nucleo` (tabella `App\Portale\Instradamento\Rotte
 | `admin/sos_aule` | `admin/sos_aule`, `admin/sos_aule.php` | `App\Portale\Pagine\PaginaSosPannello` | `admin/sos_aule.php` | SOS aule |
 | `admin/sos_cartello` | `admin/sos_cartello`, `admin/sos_cartello.php` | `App\Portale\Pagine\PaginaSosCartello` | `admin/sos_cartello.php` | SOS aule |
 | `admin/revisione_permessi` | `admin/revisione_permessi`, `admin/revisione_permessi.php` | `App\Portale\Pagine\PaginaRevisionePermessi` | `admin/revisione_permessi.php` | amministratori |
+| `admin/rapporto_annuale` | `admin/rapporto_annuale`, `admin/rapporto_annuale.php` | `App\Portale\Pagine\PaginaRapportoAnnuale` | `admin/rapporto_annuale.php` | amministratori |
 | `admin/gestori` | `admin/gestori`, `admin/gestori.php` | `App\Portale\Pagine\PaginaGestori` | `admin/gestori.php` | amministratori |
 | `stampa_ricevuta` | `stampa_ricevuta`, `pagine/stampa_ricevuta.php`, `pagine/stampa_ricevuta` | `App\Portale\Pagine\PaginaStampaRicevuta` | `pagine/stampa_ricevuta.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
 | `allegato_prenotazione` | `allegato_prenotazione`, `pagine/allegato_prenotazione.php`, `pagine/allegato_prenotazione` | `App\Portale\Pagine\PaginaAllegatoPrenotazione` | `pagine/allegato_prenotazione.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |

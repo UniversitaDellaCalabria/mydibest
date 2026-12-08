@@ -15,7 +15,7 @@
 </IfModule>
 
 # Blocca comunque l'accesso diretto a qualunque file eseguibile per estensione
-<FilesMatch "\.(php|php[0-9]?|phtml|pl|py|cgi|sh|exe)$">
+<FilesMatch "\.(?i:php|php[0-9]?|phtml|phar|pht|phps|pl|py|cgi|sh|exe)$">
     Require all denied
 </FilesMatch>
 

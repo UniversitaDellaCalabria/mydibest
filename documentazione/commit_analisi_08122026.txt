@@ -1,0 +1,12 @@
+Analisi del portale: login agli eventi, «Entra come» senza IBAN, controllo dei .htaccess e rapporto annuale
+
+- Login: il limite di saml_login.php sale a 600 visite in 5 minuti per IP (con 15 gli studenti sullo stesso Wi-Fi restavano fuori al check-in col QR)
+- «Entra come…»: in visione non si aprono dichiarazione, pagamenti, IBAN/SCAFIS del tutorato e «I miei dati» (difetti E25/E31);
+  la chat di assistenza risponde di nuovo (azione=stato e push su GET); può simulare solo chi è amministratore nel database
+- middleware: ruolo di gestore e ruoli secondari dalla riga del database, non dalla sessione
+- Messaggi: «segna come letto» con il token; cron_attestati torna sempre a Iscritti (niente rimando all'indirizzo di provenienza)
+- uploads/.htaccess: chiusi anche .phar, .pht e .phps
+- Salute del sito: riga «Regole di Apache», confronto dei .htaccess copiati a mano con le impronte che il pacchetto porta in inc/
+- Riepilogo settimanale: sezione «Accessi riservati della settimana» (App\Sistema\AccessiRiservati)
+- Nuova pagina Sistema › Rapporto annuale (App\Sistema\RapportoAnnuale, PaginaRapportoAnnuale), Excel/PDF/CSV
+- CLAUDE.md: i remote veri (tutti) e i desktop.ini dentro .git

@@ -55,15 +55,16 @@ final class SimulazioneAccesso
         return (int) ($utente['ruolo_id'] ?? 0) === 1 || in_array('1', array_map('trim', explode(',', (string) ($utente['ruoli_secondari'] ?? ''))), true);
     }
 
-    /** Può simulare solo un amministratore vero, che non sta già simulando. */
+    /** Può simulare solo un amministratore vero, che non sta già simulando. Il ruolo si legge dal database: chi lo perde non simula più, anche senza rifare l'accesso. */
     public function puoSimulare(): bool
     {
         if ($this->sessione->leggi(self::CHIAVE) !== null) {
             return false;
         }
-        $ruoli = array_map('trim', explode(',', (string) ($this->sessione->leggi('utente_ruoli_secondari') ?? '')));
+        $id = (int) $this->sessione->leggi('utente_id');
+        $utente = $id > 0 ? $this->utenti->perId($id) : null;
 
-        return (int) $this->sessione->leggi('utente_id') > 0 && ((int) $this->sessione->leggi('utente_ruolo_id') === 1 || in_array('1', $ruoli, true));
+        return $utente !== null && self::eAmministratore($utente);
     }
 
     /**

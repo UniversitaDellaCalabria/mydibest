@@ -37,6 +37,8 @@ prova($sim2->avvia(99602, '', '') !== null && $sim2->avvia(99601, '', '') !== nu
 prova(!$sim3->puoSimulare() && $sim3->avvia(99604, '', '') !== null && $s3->dati['utente_id'] === 99603, "simulazione: uno studente non può simulare nessuno");
 [$s4, $sim4] = $nuova(['utente_id' => 99602, 'utente_ruolo_id' => 5, 'utente_ruoli_secondari' => '1']);
 prova($sim4->puoSimulare(), "simulazione: vale anche per chi è amministratore come ruolo secondario");
+[$s6, $sim6] = $nuova(['utente_id' => 99603, 'utente_ruolo_id' => 1, 'utente_ruoli_secondari' => '1']);
+prova(!$sim6->puoSimulare() && $sim6->avvia(99604, '', '') !== null, "simulazione: i ruoli si leggono dal database, non dalla sessione (chi ha perso il ruolo di amministratore non simula più)");
 [$s5, $sim5] = $nuova();
 $sim5->avvia(99604, 'Gestore', '');
 $s5->dati['simula']['fino'] = time() - 5;
@@ -67,6 +69,18 @@ prova(!$passa, "guardia: i link con il token CSRF (azioni dell'admin) sono blocc
 prova(!$passa && str_contains($out, 'bloccata'), "guardia: il QR d'aula (self_checkin.php) e' bloccato anche se e' un GET senza parole d'azione: registrerebbe la presenza di chi si sta guardando", $out);
 [$passa] = $esegui_g($sim_attiva, ['REQUEST_METHOD' => 'GET', 'SCRIPT_NAME' => '/mydibest/stampa_ricevuta.php'], ['code' => 'AL-1234']);
 prova($passa, "guardia: una stampa che non scrive niente (stampa_ricevuta.php) continua a passare");
+foreach ([['dichiarazione_tutorato.php', []], ['pagamenti_tutorato.php', []], ['i_miei_dati.php', []], ['documento_tutorato.php', ['i' => '5', 'f' => 'dichiarazione']], ['documento_tutorato.php', ['i' => '5', 'f' => 'scafis']]] as [$pag_r, $get_r]) {
+    [$passa, $out] = $esegui_g($sim_attiva, ['REQUEST_METHOD' => 'GET', 'SCRIPT_NAME' => '/mydibest/' . $pag_r], $get_r);
+    prova(!$passa && str_contains($out, 'dati bancari e personali'), "guardia: in visione i dati bancari e personali non si aprono ($pag_r " . ($get_r['f'] ?? '') . ")", $out);
+}
+[$passa] = $esegui_g($sim_attiva, ['REQUEST_METHOD' => 'GET', 'SCRIPT_NAME' => '/mydibest/documento_tutorato.php'], ['i' => '5', 'f' => 'lettera']);
+prova($passa, "guardia: in visione la lettera di incarico (senza IBAN) si apre");
+[$passa] = $esegui_g($sim_attiva, ['REQUEST_METHOD' => 'GET', 'SCRIPT_NAME' => '/mydibest/assistenza_ajax.php'], ['azione' => 'stato']);
+prova($passa, "guardia: in visione il pallino della chat (assistenza_ajax ?azione=stato) risponde");
+[$passa] = $esegui_g($sim_attiva, ['REQUEST_METHOD' => 'GET', 'SCRIPT_NAME' => '/mydibest/assistenza_ajax.php'], ['azione' => 'chiudi']);
+prova(!$passa, "guardia: in visione un'altra azione della chat su GET resta bloccata");
+[$passa] = $esegui_g($sim_attiva, ['REQUEST_METHOD' => 'GET', 'SCRIPT_NAME' => '/mydibest/altra.php'], ['azione' => 'stato']);
+prova(!$passa, "guardia: «azione=stato» passa solo per la chat, non per le altre pagine");
 [$passa] = $esegui_g($sim_attiva, ['REQUEST_METHOD' => 'POST', 'SCRIPT_NAME' => '/mydibest/simula_esci.php']);
 prova($passa, "guardia: l'uscita dalla simulazione passa");
 [$passa] = $esegui_g($sim_attiva, ['REQUEST_METHOD' => 'POST', 'SCRIPT_NAME' => '/mydibest/esci.php']);

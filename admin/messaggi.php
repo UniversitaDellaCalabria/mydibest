@@ -76,6 +76,8 @@ if (isset($_POST['archivia_conv']) || isset($_POST['ripristina_conv'])) {
 }
 
 // 2. AZIONE RAPIDA: SEGNA COME LETTO SENZA RISPONDERE
+// Con il token nel link: un indirizzo aperto da fuori non segna come letti i messaggi (e non si rischia di perderli)
+if (isset($_GET['segna_letto']) || isset($_GET['segna_letto_conv'])) csrf_verify($_GET['csrf'] ?? '');
 if (isset($_GET['segna_letto'])) {
     $pr_id = (int)$_GET['segna_letto'];
     if (!$pren_gestibile($pr_id)) nega_accesso();
@@ -180,7 +182,7 @@ $colori_mod = fn(string $m) => defined('MODULI_PORTALE') ? (MODULI_PORTALE[$m]['
                                     </td></tr>
                                     <?php continue; endif; ?>
                                     <?php if ($is_unread): ?>
-                                        <a href="<?php echo htmlspecialchars($ritorno_msg . '&' . ($e_conv ? 'segna_letto_conv=' : 'segna_letto=') . $conv['id']); ?>" class="btn btn-sm btn-outline-secondary me-1" title="Segna come già letto senza aprire"><i class="fa fa-check-double"></i></a>
+                                        <a href="<?php echo htmlspecialchars($ritorno_msg . '&' . ($e_conv ? 'segna_letto_conv=' : 'segna_letto=') . $conv['id'] . '&csrf=' . urlencode(csrf_token())); ?>" class="btn btn-sm btn-outline-secondary me-1" title="Segna come già letto senza aprire"><i class="fa fa-check-double"></i></a>
                                     <?php endif; ?>
                                     <button type="button" class="btn btn-outline-dark btn-sm fw-bold shadow-sm" data-bs-toggle="modal" data-bs-target="#<?php echo $id_modale; ?>">
                                         <i class="fa fa-book-reader me-1"></i> Leggi / Rispondi

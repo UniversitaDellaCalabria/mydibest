@@ -21,14 +21,23 @@ if (!empty($_SESSION['simula']) && is_array($_SESSION['simula'])) {
         $__script = basename((string)($_SERVER['SCRIPT_NAME'] ?? ''));
         // Scrivono anche senza POST e senza parole d'azione nell'indirizzo: la sola visita cambia i dati
         $__scrivono_su_get = ['self_checkin.php'];
+        // Dati bancari e personali della persona (IBAN della dichiarazione e del modello SCAFIS, «I miei dati»): non si aprono nemmeno in visione,
+        // perché nel registro l'apertura risulterebbe fatta dalla persona e non dall'amministratore (difetti E25/E31)
+        $__riservati = in_array($__script, ['dichiarazione_tutorato.php', 'pagamenti_tutorato.php', 'i_miei_dati.php'], true)
+            || ($__script === 'documento_tutorato.php' && in_array((string)($_GET['f'] ?? ''), ['dichiarazione', 'scafis'], true));
+        // Azioni che su una GET leggono soltanto: il pallino della chat e la domanda sulle notifiche (senza, in visione la chat smetteva di rispondere)
+        $__lettura_su_get = ['assistenza_ajax.php' => ['stato', 'push']];
         if (!in_array($__script, ['simula_esci.php', 'esci.php'], true)) {
             $__metodo = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
             $__azione = false;
-            foreach (array_keys($_GET) as $__k) {
+            foreach ($_GET as $__k => $__v) {
+                if ($__k === 'azione' && is_string($__v) && in_array($__v, $__lettura_su_get[$__script] ?? [], true)) continue;
                 if (preg_match('/^(csrf|azione$|elimina|annulla|conferma|rifiuta|approva|cancella|firma|invia|disattiva|attiva|rigenera|promuovi|archivia)/i', (string)$__k)) { $__azione = true; }
             }
-            if (!in_array($__metodo, ['GET', 'HEAD'], true) || $__azione || in_array($__script, $__scrivono_su_get, true)) {
-                $__msg = 'Stai vedendo il portale come ' . ($__sim['nome'] ?? 'un\'altra persona') . ': è solo una visione, non si può modificare niente. Premi «Torna a te» in fondo alla pagina per uscire.';
+            if ($__riservati || !in_array($__metodo, ['GET', 'HEAD'], true) || $__azione || in_array($__script, $__scrivono_su_get, true)) {
+                $__msg = $__riservati
+                    ? 'Stai vedendo il portale come ' . ($__sim['nome'] ?? 'un\'altra persona') . ': i suoi dati bancari e personali non si aprono in visione. Premi «Torna a te» per uscire.'
+                    : 'Stai vedendo il portale come ' . ($__sim['nome'] ?? 'un\'altra persona') . ': è solo una visione, non si può modificare niente. Premi «Torna a te» in fondo alla pagina per uscire.';
                 http_response_code(403);
                 $__ajax = (($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') !== '') || stripos((string)($_SERVER['HTTP_ACCEPT'] ?? ''), 'json') !== false;
                 if ($__ajax) {
@@ -46,5 +55,5 @@ if (!empty($_SESSION['simula']) && is_array($_SESSION['simula'])) {
             }
         }
     }
-    unset($__sim, $__chiavi, $__k, $__script, $__scrivono_su_get, $__metodo, $__azione, $__msg, $__ajax);
+    unset($__sim, $__chiavi, $__k, $__v, $__script, $__scrivono_su_get, $__riservati, $__lettura_su_get, $__metodo, $__azione, $__msg, $__ajax);
 }

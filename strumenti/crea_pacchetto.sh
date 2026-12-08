@@ -48,7 +48,14 @@ while IFS= read -r f; do sha256sum "$f"; done < "$ELENCO" > "$VERS/$SOMME"
     echo "ramo=$(git rev-parse --abbrev-ref HEAD)"
 } > "$VERS/inc/versione_portale.txt"
 
-tar czf "$NOME" -T "$ELENCO" -C "$VERS" inc/versione_portale.txt "$SOMME"
+# I due .htaccess che non entrano nel pacchetto (quello della radice e quello di uploads/: sul server si copiano a mano, per primi)
+# viaggiano come copie da consultare in inc/ (chiusa al web), con le loro impronte: la «Salute del sito» (SaluteSito::htaccessDiversi)
+# avvisa se sul server sono diversi. Per copiarli, dalla cartella del portale: cp inc/htaccess_radice.txt .htaccess; cp inc/htaccess_uploads.txt uploads/.htaccess
+cp .htaccess "$VERS/inc/htaccess_radice.txt"
+cp uploads/.htaccess "$VERS/inc/htaccess_uploads.txt"
+sha256sum .htaccess uploads/.htaccess > "$VERS/inc/htaccess_attesi.txt"
+
+tar czf "$NOME" -T "$ELENCO" -C "$VERS" inc/versione_portale.txt "$SOMME" inc/htaccess_attesi.txt inc/htaccess_radice.txt inc/htaccess_uploads.txt
 rm -rf "$ELENCO" "$VERS"
 echo "Creato $NOME: $N file, $(du -h "$NOME" | cut -f1)."
 echo "Commit incluso: $(git log --oneline -1)"

@@ -45,6 +45,7 @@ final class Rotte
             new Rotta('admin/sos_aule', PaginaSosPannello::class, 'Amministrazione › SOS aule', 'admin/sos_aule.php'),
             new Rotta('admin/sos_cartello', PaginaSosCartello::class, 'Amministrazione › SOS aule › Cartelli', 'admin/sos_cartello.php'),
             new Rotta('admin/revisione_permessi', \App\Portale\Pagine\PaginaRevisionePermessi::class, 'Sistema › Revisione dei permessi', 'admin/revisione_permessi.php'),
+            new Rotta('admin/rapporto_annuale', \App\Portale\Pagine\PaginaRapportoAnnuale::class, 'Sistema › Rapporto annuale', 'admin/rapporto_annuale.php'),
             new Rotta('admin/gestori', \App\Portale\Pagine\PaginaGestori::class, 'Persone e permessi › Chi gestisce cosa', 'admin/gestori.php'),
             new Rotta('stampa_ricevuta', PaginaStampaRicevuta::class, 'Ricevuta di prenotazione', 'pagine/stampa_ricevuta.php'),
             new Rotta('allegato_prenotazione', PaginaAllegatoPrenotazione::class, 'Allegato di una prenotazione', 'pagine/allegato_prenotazione.php'),

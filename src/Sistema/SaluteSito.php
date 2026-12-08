@@ -12,7 +12,8 @@ use App\Sistema\Backup\StatoBackup;
 /**
  * Controllo di salute del portale, una riga con semaforo per voce (pagina Sistema):
  * processi automatici (cron), spazio su disco, ultimo backup riuscito, certificato HTTPS, email,
- * cartelle dei file privati (il loro .htaccess), antivirus, segnalazioni della Content-Security-Policy e revisione dei permessi.
+ * cartelle dei file privati (il loro .htaccess), .htaccess copiati a mano uguali a quelli del pacchetto, antivirus, segnalazioni della Content-Security-Policy
+ * e revisione dei permessi.
  *
  * Semafori: verde = a posto, giallo = da guardare, rosso = qualcosa non va, grigio = non valutabile
  * (processo non programmato, copia di prova o ambiente locale, certificato non raggiungibile).
@@ -39,6 +40,9 @@ final class SaluteSito
 
     /** Le cartelle di uploads/ con file privati, oltre a quelle che si possono tenere sul NAS (ControlloSito::CARTELLE_SUL_NAS). */
     private const ALTRE_CARTELLE_PRIVATE = ['comunicazioni', 'didacticus', 'sos', 'forms', 'pubblicazioni', 'protocollo_file', 'firme_conservate', 'firma_remota'];
+
+    /** Il file con le impronte attese dei .htaccess che non entrano nel pacchetto (lo scrive strumenti/crea_pacchetto.sh). */
+    public const FILE_HTACCESS_ATTESI = 'inc/htaccess_attesi.txt';
 
     private const CERT_TENTA_DI_NUOVO_DOPO = 3600;
     private const CERT_VALIDO_PER = 86400;
@@ -164,6 +168,7 @@ final class SaluteSito
             'certificato' => ['scade' => $this->scadenzaCertificato()],
             'email' => $email,
             'cartelle_private' => self::cartelleSenzaProtezione($radice . '/uploads'),
+            'htaccess' => self::htaccessDiversi($radice),
             'antivirus' => $this->statoAntivirus(),
             'csp' => $this->csp->riepilogo(),
             'revisione_permessi' => ['ultima' => $this->impostazioni->revisionePermessiIl()],
@@ -205,6 +210,35 @@ final class SaluteSito
         }
 
         return $senza;
+    }
+
+    /**
+     * I .htaccess che non entrano nel pacchetto (quello della radice e quello di uploads/, si copiano a mano) confrontati con le impronte
+     * che il pacchetto porta in inc/htaccess_attesi.txt (righe «sha256  percorso», come sha256sum). Un file diverso è uno rimasto indietro
+     * (regole nuove non copiate) o cambiato a mano sul server.
+     *
+     * @return array{diversi: list<string>, mancanti: list<string>}|null null se il file delle impronte non c'è (copia locale o pacchetto vecchio)
+     */
+    public static function htaccessDiversi(string $radice): ?array
+    {
+        $f = $radice . '/' . self::FILE_HTACCESS_ATTESI;
+        if (!is_file($f)) {
+            return null;
+        }
+        $esito = ['diversi' => [], 'mancanti' => []];
+        foreach (preg_split('/\R/', (string) file_get_contents($f)) ?: [] as $r) {
+            if (!preg_match('/^([a-f0-9]{64})\s+\*?(\S+)$/', trim($r), $m) || str_contains($m[2], '..')) {
+                continue;
+            }
+            $percorso = $radice . '/' . $m[2];
+            if (!is_file($percorso)) {
+                $esito['mancanti'][] = $m[2];
+            } elseif (!hash_equals($m[1], (string) hash_file('sha256', $percorso))) {
+                $esito['diversi'][] = $m[2];
+            }
+        }
+
+        return $esito;
     }
 
     /** Scadenza del certificato HTTPS del sito (timestamp), null se non leggibile. Il risultato vale un giorno (un'ora se la lettura è fallita). */
@@ -288,6 +322,7 @@ final class SaluteSito
         $riga('email', 'Email', self::esitoEmail((array) ($d['email'] ?? []), $adesso));
 
         $riga('cartelle_private', 'Cartelle dei file privati', self::esitoCartelle($d['cartelle_private'] ?? null));
+        $riga('htaccess', 'Regole di Apache (.htaccess copiati a mano)', self::esitoHtaccess($d['htaccess'] ?? null));
         $riga('antivirus', 'Antivirus', self::esitoAntivirus($d['antivirus'] ?? null));
         $riga('csp', 'Segnalazioni di sicurezza delle pagine (CSP)', self::esitoSegnalazioni($d['csp'] ?? null));
         $riga('revisione_permessi', 'Revisione dei permessi', self::esitoRevisione($d['revisione_permessi'] ?? null, $adesso));
@@ -327,6 +362,26 @@ final class SaluteSito
         return $senza === []
             ? [self::VERDE, 'tutte chiuse al web']
             : [self::ROSSO, 'senza la protezione .htaccess (i file si possono aprire dall\'indirizzo): ' . implode(', ', array_map(static fn (string $c): string => "uploads/$c", $senza))];
+    }
+
+    /**
+     * Rosso se manca un file (il sito o la cartella dei caricamenti restano senza regole), giallo se è diverso da quello del pacchetto.
+     *
+     * @param array{diversi: list<string>, mancanti: list<string>}|null $h
+     * @return array{0: string, 1: string}
+     */
+    public static function esitoHtaccess(?array $h): array
+    {
+        if ($h === null) {
+            return [self::GRIGIO, 'non controllati (manca ' . self::FILE_HTACCESS_ATTESI . ': copia locale o pacchetto di prima dell\'08/12/2026)'];
+        }
+        if ($h['mancanti'] !== []) {
+            return [self::ROSSO, 'mancano: ' . implode(', ', $h['mancanti']) . ' (vanno copiati dal pacchetto: istruzioni di aggiornamento)'];
+        }
+
+        return $h['diversi'] === []
+            ? [self::VERDE, 'uguali a quelli dell\'ultimo pacchetto']
+            : [self::GIALLO, 'diversi da quelli dell\'ultimo pacchetto: ' . implode(', ', $h['diversi']) . ' (non copiati dopo l\'aggiornamento, o cambiati a mano sul server)'];
     }
 
     /**

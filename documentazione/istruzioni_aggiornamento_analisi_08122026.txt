@@ -1,0 +1,44 @@
+AGGIORNAMENTO «ANALISI DEL PORTALE 08/12/2026» - prima la COPIA DI PROVA, poi il SITO VERO
+Pacchetto: aggiornamento_completo.tgz (strumenti/crea_pacchetto.sh)  -  commit: ________
+Si segue il modello strumenti/modello_istruzioni_aggiornamento.txt. Qui solo quello che cambia.
+====================================================================================================
+
+COSA CAMBIA
+ 1. Login: il limite della pagina saml_login.php passa da 15 a 600 visite in 5 minuti per indirizzo IP
+    (a un evento gli studenti sullo stesso Wi-Fi che scansionano il QR insieme venivano bloccati con «Troppi tentativi»).
+ 2. «Entra come…»: in visione NON si aprono piu' i dati bancari e personali della persona (dichiarazione del tutorato,
+    pagamenti del tutorato, file con l'IBAN e modello SCAFIS, «I miei dati»). La chat di assistenza risponde di nuovo (pallino e notifiche).
+    Puo' simulare solo chi e' amministratore NEL DATABASE (non basta la sessione).
+ 3. Il ruolo di gestore si legge dal database a ogni pagina (chi lo perde lo perde subito).
+ 4. Messaggi del pannello: «segna come letto» vuole il token (un link da fuori non segna niente).
+    Attestati (pulsante in Iscritti): si torna sempre a Iscritti, non all'indirizzo di provenienza.
+ 5. uploads/.htaccess blocca anche .phar, .pht, .phps (con PHP-FPM la riga «php_flag engine off» non vale).
+ 6. Salute del sito (Sistema): nuova riga «Regole di Apache (.htaccess copiati a mano)». Il pacchetto porta ora in inc/
+    le copie dei due .htaccess che non entrano nel pacchetto (htaccess_radice.txt, htaccess_uploads.txt) e le loro impronte.
+ 7. Riepilogo settimanale agli amministratori: nuova sezione «Accessi riservati della settimana» (chi ha usato «Entra come…»
+    e chi ha aperto i dati bancari del tutorato).
+ 8. Nuova pagina Sistema › Rapporto annuale (admin/rapporto_annuale.php, solo amministratori): eventi area per area e numeri
+    degli altri moduli per anno solare, scaricabile in Excel, PDF e CSV.
+ Schema del database: INVARIATO. Nessun comando SQL.
+
+IL PASSO IN PIU' (in tutti e due i tempi, SUBITO DOPO aver estratto il pacchetto)
+ uploads/ non e' nel pacchetto: il suo .htaccess si copia a mano dalla copia che ora il pacchetto porta in inc/.
+ Copia di prova:
+      cd /opt/lampp/htdocs/mydibest_pp && sudo cp inc/htaccess_uploads.txt uploads/.htaccess && grep -c phar uploads/.htaccess
+ Sito vero:
+      cd /opt/lampp/htdocs/mydibest && sudo cp inc/htaccess_uploads.txt uploads/.htaccess && grep -c phar uploads/.htaccess
+ Deve stampare 1. Proprietario e permessi restano quelli del file che c'era (cp sovrascrive il contenuto).
+ Il .htaccess della RADICE in questo aggiornamento NON cambia: non toccarlo.
+
+PROVE A MANO (nella copia di prova)
+ a) Sistema › Salute del sito: la riga «Regole di Apache» deve essere VERDE. Se e' gialla, dice quale file e' diverso
+    (il .htaccess della radice puo' essere diverso se sul server ha righe sue: in quel caso dimmelo e decidiamo).
+ b) Sistema › Rapporto annuale: si apre, scegli il 2026, scarica Excel, PDF e CSV.
+ c) Entra come… un tutor (o una persona qualsiasi), poi apri https://dibest2.unical.it/mydibest_pp/i_miei_dati.php :
+    deve dire «i suoi dati bancari e personali non si aprono in visione». La chat «Serve aiuto?» deve rispondere. Poi «Torna a te».
+ d) Pannello › Messaggi: il pulsante «segna come letto» (doppia spunta) funziona.
+ e) Accesso dal telefono e dal PC: il login di Ateneo funziona come prima.
+
+VERIFICA DOPO IL SITO VERO
+ - Sistema › Salute del sito: «Regole di Apache» verde.
+ - Lunedi' prossimo nel riepilogo settimanale per email c'e' la sezione «Accessi riservati della settimana».

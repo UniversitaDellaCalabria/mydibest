@@ -51,4 +51,6 @@ Una prova rossa non si lascia mai «per dopo»: o si corregge o si dice perché.
   versione di prima: `git worktree add --detach <cartella fuori da Drive> HEAD`.
 - **Niente attribuzioni a Claude** nei commit e nelle PR, in nessuna forma (né `Co-Authored-By`, né «Generated with»): l'utente non vuole
   Claude tra i contributori. Messaggi in italiano. Un commit per fase; il commit lo decide l'utente.
-- Remote: `origin` (personale) e `unical` (organizzazione); `git push tutti main` li aggiorna entrambi.
+- Remote: uno solo, `tutti` (legge da `dodaroe/mydibest`, scrive su quello e su `UniversitaDellaCalabria/mydibest`): `git push tutti main` li aggiorna entrambi.
+  `connettore-mio` e `connettore-unical` sono la libreria Titulus (`protocollo/php-titulus-utility`), non il portale.
+- Google Drive mette file `desktop.ini` anche dentro `.git`: se `git fetch` dice `bad object refs/desktop.ini`, si cancellano (`find .git -name desktop.ini -delete`).

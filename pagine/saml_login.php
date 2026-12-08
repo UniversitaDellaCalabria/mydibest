@@ -3,8 +3,10 @@
 require_once 'config.php';
 require_once 'functions.php';
 
-// Rate limiting: max 15 accessi alla pagina di login in 5 minuti per IP
-if (!check_rate_limit($conn, 'saml_login', 15, 300)) {
+// Limite contro chi martella la pagina: 600 visite in 5 minuti per IP. Ogni accesso passa di qui due volte (andata e ritorno dal login di Ateneo)
+// e a un evento decine di studenti escono su internet con lo stesso indirizzo (Wi-Fi) e scansionano il QR insieme: con 15 dall'ottavo in poi
+// leggevano «Troppi tentativi». La password la protegge il login di Ateneo, non questa pagina.
+if (!check_rate_limit($conn, 'saml_login', 600, 300)) {
     http_response_code(429);
     die("Troppi tentativi di accesso. Attendi qualche minuto e riprova.");
 }

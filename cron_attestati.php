@@ -4,7 +4,8 @@ require_once 'config.php';
 require_once 'functions.php';
 consenti_esecuzione_cron([1, 2]); // anche i gestori: pulsante "Attestati" in Iscritti
 // Dal pulsante di una persona collegata (né da riga di comando né con la chiave CRON_KEY) l'azione manda email: serve il token csrf nel link
-if (PHP_SAPI !== 'cli' && !\App\Sistema\AccessoCron::chiaveValida((string)(env_valore('CRON_KEY') ?? ''), \App\Sistema\AccessoCron::chiaveRicevuta($_SERVER, $_GET))) {
+$da_pulsante = PHP_SAPI !== 'cli' && !\App\Sistema\AccessoCron::chiaveValida((string)(env_valore('CRON_KEY') ?? ''), \App\Sistema\AccessoCron::chiaveRicevuta($_SERVER, $_GET));
+if ($da_pulsante) {
     csrf_verify($_GET['csrf'] ?? '');
 }
 
@@ -44,10 +45,15 @@ $email_inviate = \App\Core\App::per($conn)->get(\App\Attestati\ServizioCronAttes
 flock($lock_handle, LOCK_UN);
 fclose($lock_handle);
 
-// Se l'admin ha cliccato il bottone, lo rimandiamo indietro con un messaggio
-if (isset($_SERVER['HTTP_REFERER']) && strpos($_SERVER['HTTP_REFERER'], 'admin') !== false) {
+// Dal pulsante «Attestati» di Iscritti si torna sempre lì, con un messaggio (non all'indirizzo di provenienza: poteva essere un sito esterno)
+if ($da_pulsante) {
     flash_set("Missione compiuta! Sono state inviate $email_inviate nuove email di attestato agli studenti.");
-    header("Location: " . $_SERVER['HTTP_REFERER']);
+    // dell'indirizzo di provenienza si tengono solo i filtri di Iscritti (la parte dopo «?»), mai il sito o il percorso
+    $da = parse_url((string)($_SERVER['HTTP_REFERER'] ?? ''));
+    $q_da = [];
+    if (basename((string)($da['path'] ?? '')) === 'iscritti.php') parse_str((string)($da['query'] ?? ''), $q_da);
+    $filtri = $q_da ? '?' . http_build_query($q_da) : '';
+    header('Location: admin/iscritti.php' . $filtri, true, 303);
     exit;
 }
 
