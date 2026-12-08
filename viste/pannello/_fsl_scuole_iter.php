@@ -21,6 +21,8 @@ foreach ($c->elenco('files') as $f) {
     $haAllegato = $haAllegato || $f->grezzo('quale') === 'allegato';
 }
 $iterAttivo = (bool) $c->grezzo('iter_attivo');
+$conEntrata = (bool) $c->grezzo('iter_con_entrata');   // con la firma in Titulus, prima il protocollo in entrata
+$daMandare = (bool) $c->grezzo('iter_da_mandare');     // protocollata in entrata, da mandare alla firma in Titulus
 $pecScuola = (string) $c->grezzo('pec_scuola');
 $riserva = (string) $c->grezzo('iter_riserva');
 $inTitulus = $c->grezzo('iter_titulus') !== null ? $c->iter_titulus : null;
@@ -83,7 +85,7 @@ $formDocenti = '';
 <?php if ($st === 'caricata_scuola'): ?>
     <?php if ($c->grezzo('iter_respinto') !== ''): ?><div class="alert alert-danger py-2 px-3 small mt-3 mb-1" role="alert" data-iter-respinto><i class="fa fa-circle-xmark me-1" aria-hidden="true"></i><strong>Respinta in Titulus:</strong> <?php echo $c->iter_respinto; ?> <span class="d-block text-secondary">La scuola non è stata avvisata: correggi quello che serve e rimandala al protocollo, oppure rimandala alla scuola con un motivo.</span></div><?php endif; ?>
     <h4 class="h6 fw-bold mt-3 mb-1"><i class="fa fa-clipboard-check me-1" aria-hidden="true"></i>Controlla la convenzione</h4>
-    <?php echo $avvisoTitulus($iterAttivo ? 'iter' : 'ingresso'); ?>
+    <?php echo $avvisoTitulus($iterAttivo && !$conEntrata ? 'iter' : 'ingresso'); ?>
     <form method="POST" enctype="multipart/form-data" class="iter-controlla" id="controlla<?php echo $id; ?>"><?php echo $csrf; ?>
         <ol class="iter-azioni">
             <li><div><strong>PDF firmato dalla scuola</strong>
@@ -105,8 +107,8 @@ $formDocenti = '';
                     <div class="mt-1"><a class="btn btn-azione fw-bold" href="#pecScuola"><i class="fa fa-envelope-circle-check me-1" aria-hidden="true"></i>Scrivi la PEC della scuola</a></div>
                     <div class="form-text">Senza la PEC della scuola la convenzione non va al protocollo: si scrive in cima alla scheda.</div>
                 <?php elseif (!$bloccoTitulus): ?>
-                    <div class="d-flex flex-wrap gap-2 mt-1"><button type="submit" name="cv_iter" value="<?php echo $id; ?>" formnovalidate class="btn btn-azione fw-bold" data-conferma="Mandare la convenzione a Titulus per la firma del Direttore? Parte un documento in partenza verso la scuola (PEC <?php echo $c->pec_scuola; ?>): da qui non si annulla." data-conferma-livello="pericolo"><i class="fa fa-stamp me-1" aria-hidden="true"></i>Invia al protocollo</button></div>
-                    <div class="form-text">Il Direttore la firma in Titulus. PEC della scuola: <?php echo $c->pec_scuola; ?></div>
+                    <div class="d-flex flex-wrap gap-2 mt-1"><button type="submit" name="cv_iter" value="<?php echo $id; ?>" formnovalidate class="btn btn-azione fw-bold" data-conferma="<?php echo $conEntrata ? 'Protocollare la convenzione in entrata e mandarla a Titulus per la firma del Direttore? Dopo il protocollo in entrata parte' : 'Mandare la convenzione a Titulus per la firma del Direttore? Parte'; ?> un documento in partenza verso la scuola (PEC <?php echo $c->pec_scuola; ?>): da qui non si annulla." data-conferma-livello="pericolo"><i class="fa fa-stamp me-1" aria-hidden="true"></i>Invia al protocollo</button></div>
+                    <div class="form-text"><?php echo $conEntrata ? 'Prima si protocolla in entrata, poi parte la bozza in partenza: il' : 'Il'; ?> Direttore la firma in Titulus. PEC della scuola: <?php echo $c->pec_scuola; ?></div>
                 <?php else: ?><div class="form-text">Prima va chiarito l'invio a Titulus qui sopra.</div><?php endif; ?></div></li>
             <?php else: ?>
             <li><div><strong>Che cosa fai</strong>
@@ -119,7 +121,7 @@ $formDocenti = '';
             <?php endif; ?>
         </ol>
     </form>
-    <div class="iter-esito small"><i class="fa fa-bolt me-1" aria-hidden="true"></i><?php if ($iterAttivo): ?>In Titulus va un solo documento: il Direttore lo firma lì. Il portale controlla da solo e, quando c'è il numero, registra la convenzione, avvisa i docenti e la scuola.<?php else: ?>Appena il protocollo in entrata è registrato: la scuola riceve l'avviso e <strong><?php echo $senzaDirettore ? 'il Direttore' : $direttore->nome; ?></strong> riceve da solo l'email con il link per firmare.<?php endif; ?></div>
+    <div class="iter-esito small"><i class="fa fa-bolt me-1" aria-hidden="true"></i><?php if ($iterAttivo): ?><?php echo $conEntrata ? 'In Titulus vanno due documenti nello stesso fascicolo: la convenzione firmata dalla scuola, in entrata, e la bozza in partenza che il Direttore firma lì.' : 'In Titulus va un solo documento: il Direttore lo firma lì.'; ?> Il portale controlla da solo e, quando c'è il numero, registra la convenzione, avvisa i docenti e la scuola.<?php else: ?>Appena il protocollo in entrata è registrato: la scuola riceve l'avviso e <strong><?php echo $senzaDirettore ? 'il Direttore' : $direttore->nome; ?></strong> riceve da solo l'email con il link per firmare.<?php endif; ?></div>
     <details class="mt-2"><summary class="small fw-bold text-danger">Rimanda alla scuola: qualcosa non va, con un motivo</summary>
         <form method="POST" class="mt-1 sc-campo"><?php echo $csrf; ?>
             <label class="form-label small fw-bold" for="scMotivo<?php echo $id; ?>">Perché il file non va (la scuola lo riceve per email)</label>
@@ -127,8 +129,28 @@ $formDocenti = '';
             <button type="submit" name="cv_rifiuta" value="<?php echo $id; ?>" class="btn btn-sm btn-outline-danger" data-conferma="Rifiutare il file e avvisare la scuola?" data-conferma-livello="pericolo">Rimanda alla scuola e avvisala</button></form></details>
 <?php endif; ?>
 
+<?php // ───────── Protocollata in entrata, da mandare alla firma in Titulus (iter «approva e firma») ───────── ?>
+<?php if ($daMandare): ?>
+    <h4 class="h6 fw-bold mt-3 mb-1"><i class="fa fa-file-signature me-1" aria-hidden="true"></i>Manda alla firma in Titulus</h4>
+    <?php if ($c->grezzo('iter_respinto') !== ''): ?><div class="alert alert-danger py-2 px-3 small mb-1" role="alert" data-iter-respinto><i class="fa fa-circle-xmark me-1" aria-hidden="true"></i><strong>Respinta in Titulus:</strong> <?php echo $c->iter_respinto; ?> <span class="d-block text-secondary">La scuola non è stata avvisata: correggi quello che serve e rimandala alla firma, oppure rimandala alla scuola con un motivo.</span></div><?php endif; ?>
+    <?php echo $avvisoTitulus('iter'); ?>
+    <p class="small mb-2"><i class="fa fa-circle-check me-1 text-success" aria-hidden="true"></i>Protocollata in entrata con il numero <strong><?php echo $c->protocollo_ingresso; ?></strong><?php echo $c->grezzo('protocollo_ingresso_data') !== '' ? ' del ' . $data((string) $c->grezzo('protocollo_ingresso_data')) : ''; ?>. Ora parte la bozza in partenza, nello stesso fascicolo, che il Direttore firma in Titulus.</p>
+    <?php if ($pecScuola === ''): ?>
+        <div class="mt-1"><a class="btn btn-azione fw-bold" href="#pecScuola"><i class="fa fa-envelope-circle-check me-1" aria-hidden="true"></i>Scrivi la PEC della scuola</a></div>
+        <div class="form-text">Senza la PEC della scuola la convenzione non parte per la firma: si scrive in cima alla scheda.</div>
+    <?php elseif (!$bloccoTitulus): ?>
+        <form method="POST" class="m-0"><?php echo $csrf; ?><button type="submit" name="cv_iter" value="<?php echo $id; ?>" class="btn btn-azione fw-bold" data-conferma="Mandare la convenzione a Titulus per la firma del Direttore? Parte un documento in partenza verso la scuola (PEC <?php echo $c->pec_scuola; ?>): da qui non si annulla." data-conferma-livello="pericolo"><i class="fa fa-stamp me-1" aria-hidden="true"></i>Invia al protocollo per la firma</button></form>
+        <div class="form-text">PEC della scuola: <?php echo $c->pec_scuola; ?></div>
+    <?php else: ?><div class="form-text">Prima va chiarito l'invio a Titulus qui sopra.</div><?php endif; ?>
+    <details class="mt-2"><summary class="small fw-bold text-danger">Rimanda alla scuola: qualcosa non va, con un motivo</summary>
+        <form method="POST" class="mt-1 sc-campo"><?php echo $csrf; ?>
+            <label class="form-label small fw-bold" for="scMotivoE<?php echo $id; ?>">Perché il file non va (la scuola lo riceve per email)</label>
+            <textarea name="motivo" id="scMotivoE<?php echo $id; ?>" class="form-control form-control-sm mb-1" rows="2" maxlength="500" required placeholder="Es. firma mancante, dati del Dirigente errati…"></textarea>
+            <button type="submit" name="cv_rifiuta" value="<?php echo $id; ?>" class="btn btn-sm btn-outline-danger" data-conferma="Rifiutare il file e avvisare la scuola?" data-conferma-livello="pericolo">Rimanda alla scuola e avvisala</button></form></details>
+<?php endif; ?>
+
 <?php // ───────── 3 · Dal Direttore per la firma ───────── ?>
-<?php if (in_array($st, ['in_carico', 'da_firmare'], true)): $inviata = $st === 'da_firmare'; ?>
+<?php if (!$daMandare && in_array($st, ['in_carico', 'da_firmare'], true)): $inviata = $st === 'da_firmare'; ?>
     <div class="border rounded p-2 my-2 small<?php echo $senzaDirettore ? ' sc-manca-box' : ''; ?>" id="direttore<?php echo $id; ?>">
         <i class="fa fa-user-tie me-1" aria-hidden="true"></i><strong>Firma ora:</strong>
         <?php if ($senzaDirettore): ?><span class="text-danger fw-bold">nessun Direttore indicato</span> · si sceglie in Persone e permessi → Uffici e persone → Direzione.

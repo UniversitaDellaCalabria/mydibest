@@ -75,7 +75,8 @@ final class SchedaScuolaFsl
         $conIter = AvvioIterFsl::regolaInIter($this->protocollo);
         $pecDi = array_column($sedi, 'pec', 'codice');
         foreach ($compilazioni as $i => $c) {
-            $compilazioni[$i]['pec_manca'] = $conIter && $c['stato_iter'] === Costanti::ITER_CARICATA && !AvvioIterFsl::haPec($pecDi[(string) ($c['riga']['scuola_codice'] ?? '')] ?? '', $anagrafe['pec'] ?? '');
+            $compilazioni[$i]['iter_da_mandare'] = $conIter && AvvioIterFsl::protocollataInEntrata((array) ($c['riga'] ?? []));
+            $compilazioni[$i]['pec_manca'] = $conIter && AvvioIterFsl::daInviare((array) ($c['riga'] ?? [])) && !AvvioIterFsl::haPec($pecDi[(string) ($c['riga']['scuola_codice'] ?? '')] ?? '', $anagrafe['pec'] ?? '');
             $compilazioni[$i]['iter_controllare'] = $c['stato_iter'] === Costanti::ITER_IN_TITULUS
                 && (string) ($this->protocollo->iterApertoDelDocumento(ProtocollaDefinitivaFslInTitulus::RIF, (int) $c['id'])['iter_stato'] ?? '') === 'da_controllare';
         }

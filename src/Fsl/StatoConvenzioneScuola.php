@@ -210,6 +210,14 @@ final class StatoConvenzioneScuola
 
                     return ['chiave' => $incerto ? 'iter' : 'attesa', 'testo' => $incerto ? 'Verifica in Titulus' : 'In firma in Titulus', 'ancora' => 'cv' . $id, 'compilazione' => $id];
                 case Costanti::ITER_IN_CARICO:
+                    if (!empty($iter['iter_da_mandare'])) {   // protocollata in entrata, con la firma in Titulus
+                        if (!$incerto && !empty($iter['pec_manca'])) {
+                            return ['chiave' => 'iter', 'testo' => 'Scrivi la PEC della scuola', 'ancora' => 'pecScuola', 'compilazione' => $id];
+                        }
+
+                        return ['chiave' => 'iter', 'testo' => $incerto ? 'Verifica in Titulus' : 'Manda alla firma in Titulus', 'ancora' => 'cv' . $id, 'compilazione' => $id];
+                    }
+
                     return ['chiave' => 'iter', 'testo' => 'Manda al Direttore', 'ancora' => 'cv' . $id, 'compilazione' => $id];
                 case Costanti::ITER_DA_FIRMARE:
                     return ['chiave' => 'attesa', 'testo' => 'Aspetta la firma del Direttore', 'ancora' => 'cv' . $id, 'compilazione' => $id];
@@ -278,6 +286,10 @@ final class StatoConvenzioneScuola
     public static function passo(array $x): array
     {
         $id = (int) ($x['id'] ?? 0);
+
+        if (!empty($x['iter_da_mandare'])) {   // protocollata in entrata, con la firma in Titulus: tocca all'ufficio mandarla alla firma
+            return ['id' => $id, 'passo' => 'Protocollata in entrata', 'cosa' => !empty($x['pec_manca']) ? 'Scrivi la PEC della scuola' : 'Da mandare alla firma in Titulus', 'tag' => 'da_controllare', 'peso' => 5];
+        }
 
         return match ((string) ($x['stato_iter'] ?? '')) {
             Costanti::ITER_CARICATA => ['id' => $id, 'passo' => 'PDF firmato caricato', 'cosa' => !empty($x['pec_manca']) ? 'Scrivi la PEC della scuola' : 'Da prendere in carico', 'tag' => 'da_controllare', 'peso' => 5],

@@ -162,6 +162,108 @@ final class IterApprovaFirmaFslTest extends FslBase
         $this->assertCount(0, $this->titulus->inviati);
     }
 
+    // ---- prima il protocollo in entrata, poi la bozza (regola «convenzione_fsl» dedicata) ----------------------------------------------------------------
+
+    public function testConLaRegolaInEntrataPrimaLEntrataNelFascicoloPoiLaBozza(): void
+    {
+        $this->regolaEntrata();
+        $id = $this->caricata();
+
+        $r = $this->servizio(AvvioIterFsl::class)->invia($id, 'admin@x.it', 1);
+
+        $this->assertSame('success', $r['tono'], $r['messaggio']);
+        $this->assertStringContainsString('Protocollata in entrata con il numero 2026-UCALPRG-0000901', $r['messaggio']);
+        $this->assertCount(2, $this->titulus->inviati);
+        [$entrata, $bozza] = $this->titulus->inviati;
+        $this->assertStringContainsString('tipo="arrivo"', $entrata);
+        $this->assertStringNotContainsString('bozza="si"', $entrata);
+        $this->assertStringNotContainsString('CONVENZIONI DI PROVA', $entrata, 'l\'entrata non è un iter');
+        $this->assertStringContainsString('tipo="partenza"', $bozza);
+        $this->assertStringContainsString('bozza="si"', $bozza);
+        // tutte e due nello stesso fascicolo
+        $this->assertCount(2, $this->titulus->fascicoli);
+        foreach ($this->titulus->fascicoli as $f) {
+            $this->assertStringContainsString('2026-UCALPRG-3/2.1', $f);
+        }
+        $cc = $this->cc($id);
+        $this->assertSame('in_titulus', $cc['stato_iter']);
+        $this->assertSame('2026-UCALPRG-0000901', (string) $cc['protocollo_ingresso']);
+        $this->assertSame(0, $this->emailA('direttore@unical.it'), 'il Direttore firma in Titulus, non nel portale');
+        $this->assertSame('In firma in Titulus', $this->cosaDaFare());
+        // un secondo clic non manda niente
+        $this->assertSame('danger', $this->servizio(AvvioIterFsl::class)->invia($id, 'admin@x.it', 1)['tono']);
+        $this->assertCount(2, $this->titulus->inviati);
+    }
+
+    public function testSenzaRegolaInEntrataDedicataLaGeneraleNonBasta(): void
+    {
+        $this->db->esegui("INSERT INTO titulus_regole (nome, applica_a, tipo_documento, azione, uo, rpa_nome, rpa_matricola, cod_titolario) VALUES ('Generale', 'generale', 'arrivo', 'protocolla', '2014', 'Rossi Mario', '12345', '3/2')");
+        $id = $this->caricata();
+
+        $this->assertSame('success', $this->servizio(AvvioIterFsl::class)->invia($id, 'admin@x.it', 1)['tono']);
+
+        $this->assertCount(1, $this->titulus->inviati, 'solo la bozza, come prima');
+        $this->assertSame('', (string) $this->cc($id)['protocollo_ingresso']);
+    }
+
+    public function testIterRifiutatoDopoLEntrataVaAlDirettoreConIlProtocolloInEntrata(): void
+    {
+        $this->regolaEntrata();
+        $id = $this->caricata();
+        $this->titulus->erroreBozza = new RuntimeException('voce di indice non valida (prova)');
+
+        $r = $this->servizio(AvvioIterFsl::class)->invia($id, 'admin@x.it', 1);
+
+        $this->assertSame('warning', $r['tono'], $r['messaggio']);
+        $this->assertStringContainsString('Protocollata in entrata', $r['messaggio']);
+        $cc = $this->cc($id);
+        $this->assertSame('da_firmare', $cc['stato_iter']);
+        $this->assertSame('2026-UCALPRG-0000901', (string) $cc['protocollo_ingresso']);
+        $this->assertSame(1, $this->emailA('direttore@unical.it'));
+        $this->assertCount(1, $this->titulus->inviati, 'solo l\'entrata è stata accettata');
+    }
+
+    public function testRespintaDopoLEntrataTornaProtocollataInEntrataESiRimandaSenzaUnaSecondaEntrata(): void
+    {
+        $this->regolaEntrata();
+        [$id] = $this->inFirma();
+
+        $es = $this->azione('cv_respinto', ['cv_respinto' => $id . ':iter', 'motivo_respinto' => 'manca la delibera'], 'CSIS00001A');
+
+        $this->assertSame('success', $es['tono'], $es['messaggio']);
+        $cc = $this->cc($id);
+        $this->assertSame('in_carico', $cc['stato_iter']);
+        $this->assertSame('2026-UCALPRG-0000901', (string) $cc['protocollo_ingresso']);
+        $this->assertStringContainsString('manca la delibera', (string) $cc['iter_respinto']);
+        $this->assertSame('Da mandare alla firma in Titulus', $this->cosaDaFare());
+        $scheda = $this->servizio(SchedaScuolaFsl::class)->scheda('CSIS00001A', 2026, false);
+        $this->assertSame('Manda alla firma in Titulus', $scheda['azione']['testo'] ?? null, json_encode($scheda['azione'] ?? null));
+        $this->assertSame(0, $this->emailA('direttore@unical.it'));
+
+        $this->assertSame('success', $this->azione('cv_iter', ['cv_iter' => (string) $id], 'CSIS00001A')['tono']);
+        $this->assertCount(3, $this->titulus->inviati, 'entrata, bozza respinta, bozza nuova');
+        $this->assertStringContainsString('bozza="si"', $this->titulus->inviati[2]);
+        $this->assertSame('in_titulus', $this->cc($id)['stato_iter']);
+    }
+
+    public function testNumeroInEntrataAManoPoiSoloLaBozza(): void
+    {
+        $this->regolaEntrata();
+        $id = $this->caricata();
+
+        $es = $this->azione('cv_prendi', ['cv_prendi' => (string) $id, 'prot_ingresso' => '2026-UCALPRG-0000555', 'prot_ingresso_data' => '2026-10-06'], 'CSIS00001A');
+
+        $this->assertSame('success', $es['tono'], $es['messaggio']);
+        $this->assertStringContainsString('Invia al protocollo', $es['messaggio']);
+        $this->assertSame('in_carico', $this->cc($id)['stato_iter']);
+        $this->assertSame(0, $this->emailA('direttore@unical.it'));
+        $this->assertSame('Da mandare alla firma in Titulus', $this->cosaDaFare());
+
+        $this->assertSame('success', $this->servizio(AvvioIterFsl::class)->invia($id, 'admin@x.it', 1)['tono']);
+        $this->assertCount(1, $this->titulus->inviati, 'l\'entrata c\'era già: parte solo la bozza');
+        $this->assertStringContainsString('bozza="si"', $this->titulus->inviati[0]);
+    }
+
     // ---- riserva -----------------------------------------------------------------------------------------------------------------------------------------
 
     public function testAvvioRifiutatoVaAlDirettoreEDopoLaFirmaProtocolloNormale(): void
@@ -386,6 +488,13 @@ final class IterApprovaFirmaFslTest extends FslBase
 
     // ---- aiuti -------------------------------------------------------------------------------------------------------------------------------------------
 
+    /** La regola dedicata al protocollo in entrata: in arrivo, protocolla subito, stesso fascicolo, senza repertorio. */
+    private function regolaEntrata(): void
+    {
+        $this->db->esegui("INSERT INTO titulus_regole (nome, applica_a, tipo_documento, azione, uo, rpa_nome, rpa_matricola, cod_titolario, fascicolo_numero)
+            VALUES ('Entrata', 'convenzione_fsl', 'arrivo', 'protocolla', '2014', 'Rossi Mario', '12345', '3/2', '2026-UCALPRG-3/2.1')");
+    }
+
     private function env(string $righe): void
     {
         $percorso = $this->radiceProva . '/prova.env';
@@ -484,6 +593,8 @@ final class IterApprovaFirmaFslTest extends FslBase
             /** @var list<string> */
             public array $fascicoli = [];
             public ?\Throwable $errore = null;
+            /** solo per le bozze dell'iter: l'entrata passa */
+            public ?\Throwable $erroreBozza = null;
             public string $numero = '';
             public string $contenuto = '';
 
@@ -496,6 +607,9 @@ final class IterApprovaFirmaFslTest extends FslBase
             {
                 if ($this->errore !== null) {
                     throw $this->errore;
+                }
+                if ($this->erroreBozza !== null && str_contains($xmlDocumento, 'bozza="si"')) {
+                    throw $this->erroreBozza;
                 }
                 $this->inviati[] = $xmlDocumento;
 

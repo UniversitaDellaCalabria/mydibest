@@ -270,7 +270,7 @@ final class ConvenzioneFirmataTest extends FslBase
 
         $r = $s->protocolloIngresso((int) $cc['id'], '1234', '2026-10-12', 'admin@x.it');
 
-        $this->assertSame(['errore' => null, 'direttore' => null], $r);
+        $this->assertSame(['errore' => null, 'direttore' => null, 'iter' => false], $r);
         $riga = $this->riga('convenzioni_compilate', (int) $cc['id']) ?? [];
         $this->assertSame('da_firmare', $riga['stato_iter']);
         $this->assertSame(40, strlen((string) $riga['token_direttore']));

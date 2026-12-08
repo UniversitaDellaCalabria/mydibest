@@ -148,7 +148,7 @@ final class AzioniIter
     private function titulus(int $id, string $autore, ?int $utente, string $allegato): array
     {
         if ($this->contenitore->get(AvvioIterFsl::class)->attivo()) {
-            return Esito::fa('Con la firma in Titulus la convenzione non si protocolla in entrata: usa «Invia al protocollo» (ricarica la pagina).', 'danger');
+            return Esito::fa('Con la firma in Titulus usa «Invia al protocollo»: protocolla in entrata (se c\'è la sua configurazione) e manda alla firma insieme (ricarica la pagina).', 'danger');
         }
         // Il protocollo in entrata lo assegna Titulus: la convenzione firmata (e l'Allegato A) partono come documento in arrivo
         $es = $this->contenitore->get(ProtocollaConvenzioneInTitulus::class)->protocolla($id, $autore, $utente, $allegato);
@@ -160,10 +160,13 @@ final class AzioniIter
             $es['direttore'] === null ? 'success' : 'warning', ['Convenzione FSL protocollata in entrata con Titulus', ['Compilazione' => $id, 'Protocollo in entrata' => $es['numero']]], 'convenzione');
     }
 
-    /** «Invia al protocollo» con la regola in azione «iter»: un solo documento in partenza, che il Direttore firma in Titulus. */
+    /** «Invia al protocollo» con la regola in azione «iter»: il protocollo in entrata (se c'è la sua regola), poi il documento in partenza che il Direttore firma in Titulus. */
     private function inviaIter(int $id, string $autore, ?int $utente, string $allegato): array
     {
         $cc = $this->compilate->perId($id);
+        if ($cc && $allegato !== '' && (string) $cc['stato_iter'] !== Costanti::ITER_CARICATA) {
+            return Esito::fa('La convenzione è già protocollata in entrata con il suo Allegato A: per mandarla alla firma premi di nuovo senza caricare un altro file.', 'danger');
+        }
         $errore = $cc && $allegato !== '' ? $this->iter->sostituisciAllegato($cc, $allegato) : null;
         if ($errore !== null) {
             return Esito::fa($errore, 'danger');
@@ -203,8 +206,10 @@ final class AzioniIter
         if ($es['errore'] !== null) {
             return Esito::fa((string) $es['errore'], 'danger');
         }
+        $seguito = !empty($es['iter']) ? 'Ora premi «Invia al protocollo»: il Direttore la firma in Titulus.'
+            : ($es['direttore'] === null ? "Il Direttore ha ricevuto l'email con il link per firmare." : $es['direttore']);
 
-        return Esito::fa('Protocollo in entrata registrato: la scuola è stata avvisata. ' . ($es['direttore'] === null ? "Il Direttore ha ricevuto l'email con il link per firmare." : $es['direttore']),
+        return Esito::fa('Protocollo in entrata registrato: la scuola è stata avvisata. ' . $seguito,
             $es['direttore'] === null ? 'success' : 'warning', ['Convenzione FSL protocollata in entrata', ['Compilazione' => $id, 'Protocollo in entrata' => (string) $r->post('prot_ingresso', '')]], 'convenzione');
     }
 

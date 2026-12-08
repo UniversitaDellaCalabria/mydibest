@@ -97,7 +97,7 @@ final class ElencoScuoleFsl
         }
         $inCorso = [];
         foreach ($this->db->righe(
-            "SELECT cc.id, cc.stato_iter, cc.email, cc.attivita_in_attesa, cc.docenti_json, (cc.dati_json IS NOT NULL AND cc.dati_json <> '') AS compilata, (SELECT sp.pec FROM scuole sp WHERE sp.codice = cc.scuola_codice LIMIT 1) AS pec_sede, $sqlCom AS ist
+            "SELECT cc.id, cc.stato_iter, cc.email, cc.attivita_in_attesa, cc.docenti_json, cc.protocollo_ingresso, cc.iter_riserva, (cc.dati_json IS NOT NULL AND cc.dati_json <> '') AS compilata, (SELECT sp.pec FROM scuole sp WHERE sp.codice = cc.scuola_codice LIMIT 1) AS pec_sede, $sqlCom AS ist
              FROM convenzioni_compilate cc
              WHERE IFNULL(cc.stato_iter, '') NOT IN ('protocollata', 'unita') AND " . ConvenzioneCompilataRepository::SQL_CONTA . '
              ORDER BY cc.id DESC'
@@ -189,7 +189,8 @@ final class ElencoScuoleFsl
         $conIter = AvvioIterFsl::regolaInIter($this->protocollo);
         foreach ($inCorso as $ist => $elenco) {
             foreach ($elenco as $i => $x) {
-                $inCorso[$ist][$i]['pec_manca'] = $conIter && (string) $x['stato_iter'] === Costanti::ITER_CARICATA && !AvvioIterFsl::haPec($x['pec_sede'] ?? '', $anagrafe[$ist]['pec'] ?? '');
+                $inCorso[$ist][$i]['iter_da_mandare'] = $conIter && AvvioIterFsl::protocollataInEntrata($x);
+                $inCorso[$ist][$i]['pec_manca'] = $conIter && AvvioIterFsl::daInviare($x) && !AvvioIterFsl::haPec($x['pec_sede'] ?? '', $anagrafe[$ist]['pec'] ?? '');
                 $inCorso[$ist][$i]['iter_controllare'] = (string) $x['stato_iter'] === Costanti::ITER_IN_TITULUS
                     && (string) ($this->protocollo->iterApertoDelDocumento(ProtocollaDefinitivaFslInTitulus::RIF, (int) $x['id'])['iter_stato'] ?? '') === 'da_controllare';
             }
@@ -285,9 +286,9 @@ final class ElencoScuoleFsl
         $fasi = [];
         foreach ($inCorso as $elenco) {
             foreach ($elenco as $x) {
-                $fase = match ((string) $x['stato_iter']) {
-                    Costanti::ITER_CARICATA => ProtocollaConvenzioneInTitulus::RIF,
-                    Costanti::ITER_FIRMATA, Costanti::ITER_IN_TITULUS => ProtocollaDefinitivaFslInTitulus::RIF,
+                $fase = match (true) {
+                    (string) $x['stato_iter'] === Costanti::ITER_CARICATA => ProtocollaConvenzioneInTitulus::RIF,
+                    in_array((string) $x['stato_iter'], [Costanti::ITER_FIRMATA, Costanti::ITER_IN_TITULUS], true), AvvioIterFsl::protocollataInEntrata($x) => ProtocollaDefinitivaFslInTitulus::RIF,
                     default => null,
                 };
                 if ($fase !== null) {

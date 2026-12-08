@@ -15,12 +15,15 @@ use Unical\Titulus\AllegatoTitulus;
 
 /**
  * «Invia al protocollo» quando la regola «convenzione_fsl_definitivo» è in azione «iter»: dopo il controllo dell'ufficio la convenzione firmata dalla
- * scuola (con l'Allegato A) va a Titulus UNA volta sola, come documento in partenza in bozza, con la scuola e la sua PEC come destinatario; il Direttore
- * la firma in Titulus (non si protocolla in entrata la sola firma della scuola). Se Titulus rifiuta, la riserva è la firma del Direttore nel portale.
+ * scuola (con l'Allegato A) va a Titulus come documento in partenza in bozza, con la scuola e la sua PEC come destinatario; il Direttore la firma in
+ * Titulus, che la repertoria. Se c'è una regola attiva dedicata al protocollo in entrata («convenzione_fsl», non quella generale), prima la convenzione
+ * firmata dalla scuola si protocolla in entrata (nel fascicolo della sua regola, senza repertorio) e poi parte la bozza; altrimenti va solo la bozza.
+ * Se Titulus rifiuta l'iter, la riserva è la firma del Direttore nel portale.
  */
 final class AvvioIterFsl
 {
     private ?bool $attivo = null;
+    private ?bool $conEntrata = null;
 
     public function __construct(
         private ConvenzioneCompilataRepository $compilate,
@@ -30,6 +33,7 @@ final class AvvioIterFsl
         private ProtocolloRepository $protocollo,
         private PecScuola $pec,
         private Database $db,
+        private ProtocollaConvenzioneInTitulus $entrata,
     ) {
     }
 
@@ -37,6 +41,45 @@ final class AvvioIterFsl
     public function attivo(): bool
     {
         return $this->attivo ??= self::regolaInIter($this->protocollo);
+    }
+
+    /** Con l'iter, prima si protocolla in entrata? Sì se c'è una regola attiva dedicata alle convenzioni FSL in entrata (la generale non basta). */
+    public function conEntrata(): bool
+    {
+        return $this->conEntrata ??= self::entrataPrimaDellIter($this->protocollo);
+    }
+
+    /** La stessa domanda per chi ha solo il registro delle regole. */
+    public static function entrataPrimaDellIter(ProtocolloRepository $protocollo): bool
+    {
+        try {
+            return (string) ($protocollo->regolaPer(ProtocollaConvenzioneInTitulus::CONTESTO)['applica_a'] ?? '') === ProtocollaConvenzioneInTitulus::CONTESTO;
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
+    /**
+     * La convenzione aspetta «Invia al protocollo»? Sì se la scuola l'ha caricata, o se è già protocollata in entrata e non è ancora partita per la firma
+     * (né è passata alla firma del Direttore nel portale dopo un rifiuto di Titulus).
+     *
+     * @param array<string, mixed> $cc riga di convenzioni_compilate
+     */
+    public static function daInviare(array $cc): bool
+    {
+        $stato = (string) ($cc['stato_iter'] ?? '');
+
+        return $stato === Costanti::ITER_CARICATA || self::protocollataInEntrata($cc);
+    }
+
+    /**
+     * Protocollata in entrata e in attesa di partire per la firma in Titulus (non quella mandata al Direttore nel portale dopo un rifiuto di Titulus).
+     *
+     * @param array<string, mixed> $cc riga di convenzioni_compilate
+     */
+    public static function protocollataInEntrata(array $cc): bool
+    {
+        return (string) ($cc['stato_iter'] ?? '') === Costanti::ITER_IN_CARICO && trim((string) ($cc['protocollo_ingresso'] ?? '')) !== '' && (string) ($cc['iter_riserva'] ?? '') === '';
     }
 
     /** La stessa domanda per chi ha solo il registro delle regole (l'elenco e la scheda delle scuole). */
@@ -68,7 +111,7 @@ final class AvvioIterFsl
     {
         $ko = static fn (string $m): array => ['messaggio' => $m, 'tono' => 'danger', 'inviata' => false];
         $cc = $this->compilate->perId($id);
-        if (!$cc || empty($cc['file_firmato']) || (string) $cc['stato_iter'] !== Costanti::ITER_CARICATA) {
+        if (!$cc || empty($cc['file_firmato']) || !self::daInviare($cc)) {
             return $ko('La convenzione non è in attesa di andare al protocollo: ricarica la pagina.');
         }
         if (ConvenzioneRepository::codiceValido((string) ($cc['scuola_codice'] ?? '')) === null) {
@@ -114,26 +157,38 @@ final class AvvioIterFsl
         if (!$this->avvio->conIter($richiesta)) {
             return $ko('La regola delle convenzioni FSL firmate non è in azione «iter»: ricarica la pagina.');
         }
+        // Prima il protocollo in entrata (se c'è la sua regola): i controlli qui sopra sono già passati, così non resta protocollata in entrata
+        // una convenzione che poi non può partire per la firma. Se l'entrata non riesce non parte niente.
+        $entrata = '';
+        if ((string) $cc['stato_iter'] === Costanti::ITER_CARICATA && $this->conEntrata()) {
+            $es = $this->entrata->protocolla($id, $autore, $utenteId);
+            if ($es['errore'] !== null) {
+                return $ko('Protocollo in entrata non riuscito: ' . $es['errore']);
+            }
+            $entrata = $es['numero'];
+            $cc = $this->compilate->perId($id) ?? $cc;
+        }
+        $prima = $entrata !== '' ? 'Protocollata in entrata con il numero ' . $entrata . '. ' : '';
         // La convenzione si prende PRIMA di spedire: da qui la scuola non può sostituire il file
         try {
             $presa = $this->compilate->sottoBloccoDi($cc, fn (): bool => $this->compilate->inTitulus($id, $autore));
         } catch (BloccoOccupato $e) {
-            return $ko($e->getMessage());
+            return $ko($prima . $e->getMessage());
         }
         if (!$presa) {
-            return $ko('La convenzione è cambiata nel frattempo: ricarica la pagina.');
+            return $ko($prima . 'La convenzione è cambiata nel frattempo: ricarica la pagina.');
         }
         $r = $this->avvio->avvia($richiesta->rifTipo, $id, $richiesta);
-        // Se di certo non è partito niente torna da controllare (con la riserva è già presa in carico)
+        // Se di certo non è partito niente torna da controllare, o protocollata in entrata (con la riserva è già presa in carico)
         if (!in_array($r['esito'], ['in_approvazione', 'incerto', 'protocollato'], true) && $this->invio->stato($richiesta->rifTipo, $id)['stato'] === 'libero') {
             $this->compilate->annullaInTitulus($id);
         }
 
         return match ($r['esito']) {
-            'in_approvazione' => ['messaggio' => 'Inviata al protocollo: ora il Direttore la firma in Titulus. Il portale controlla da solo e, quando c\'è il numero, registra la convenzione, avvisa i docenti e la scuola.', 'tono' => 'success', 'inviata' => true],
-            'riserva' => ['messaggio' => $r['messaggio'], 'tono' => 'warning', 'inviata' => true],
-            'incerto', 'riserva_fallita' => ['messaggio' => $r['messaggio'], 'tono' => 'warning', 'inviata' => true],
-            default => $ko($r['messaggio']),
+            'in_approvazione' => ['messaggio' => $prima . 'Inviata al protocollo: ora il Direttore la firma in Titulus. Il portale controlla da solo e, quando c\'è il numero, registra la convenzione, avvisa i docenti e la scuola.', 'tono' => 'success', 'inviata' => true],
+            'riserva' => ['messaggio' => $prima . $r['messaggio'], 'tono' => 'warning', 'inviata' => true],
+            'incerto', 'riserva_fallita' => ['messaggio' => $prima . $r['messaggio'], 'tono' => 'warning', 'inviata' => true],
+            default => ['messaggio' => $prima . ($prima !== '' ? 'La firma in Titulus però non è partita: ' : '') . $r['messaggio'], 'tono' => 'danger', 'inviata' => $prima !== ''],
         };
     }
 

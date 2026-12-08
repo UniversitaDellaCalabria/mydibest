@@ -194,9 +194,10 @@ final class ServizioConvenzioneFirmata
      * L'ufficio registra il protocollo in entrata (solo numero e data: il file non si ricarica): la convenzione è presa in carico, la scuola
      * lo sa e, se il Direttore è indicato, gli arriva subito l'email con il link per firmare. $allegato (facoltativo): un Allegato A che si aggiunge
      * o prende il posto di quello della scuola.
-     * Ritorna ['errore' => ?string, 'direttore' => ?string]: «direttore» è null se il link è partito, altrimenti il perché non è partito.
+     * Ritorna ['errore' => ?string, 'direttore' => ?string, 'iter' => bool]: «direttore» è null se il link è partito, altrimenti il perché non è partito;
+     * «iter» è true con la firma in Titulus (regola in azione «iter»): il link al Direttore non parte, la convenzione aspetta «Invia al protocollo».
      *
-     * @return array{errore: string|null, direttore: string|null}
+     * @return array{errore: string|null, direttore: string|null, iter?: bool}
      */
     public function protocolloIngresso(int $id, string $numero, string $data, string $autore, string $allegato = '', ?string $improntaInviata = null): array
     {
@@ -232,7 +233,7 @@ final class ServizioConvenzioneFirmata
             . 'Controlla in Titulus e poi usa «Invia al protocollo» (il file nuovo avrà un numero suo) oppure scrivi a mano il numero che vuoi tenere.';
     }
 
-    /** @return array{errore: string|null, direttore: string|null} */
+    /** @return array{errore: string|null, direttore: string|null, iter?: bool} */
     private function protocolloIngressoSottoBlocco(int $id, string $numero, string $data, string $autore, string $allegato, ?string $improntaInviata = null): array
     {
         $ko = static fn (string $m): array => ['errore' => $m, 'direttore' => null];
@@ -262,8 +263,12 @@ final class ServizioConvenzioneFirmata
         $testo = $numero . ($dataOk ? ' del ' . date('d/m/Y', (int) strtotime($dataOk)) : '');
         [$scuola, $email] = $this->contatti($cc);
         $this->notifiche->presaInCarico($email, $scuola, (string) $cc['token'], $testo);
+        // Con la firma in Titulus il Direttore non firma nel portale: dopo l'entrata la convenzione aspetta «Invia al protocollo»
+        if (AvvioIterFsl::regolaInIter($this->protocollo)) {
+            return ['errore' => null, 'direttore' => null, 'iter' => true];
+        }
 
-        return ['errore' => null, 'direttore' => $this->direttore->invia($id)];
+        return ['errore' => null, 'direttore' => $this->direttore->invia($id), 'iter' => false];
     }
 
     /** L'Allegato A caricato dall'ufficio ('' = nessuno): perché non va bene, null se va bene. */

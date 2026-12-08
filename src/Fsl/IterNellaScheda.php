@@ -59,10 +59,13 @@ final class IterNellaScheda
             $riga = (array) ($c['riga'] ?? []);
             $stato = (string) $c['stato_iter'];
             $iterAttivo = $this->iterAttivo();
-            $fase = match ($stato) {
-                Costanti::ITER_CARICATA => $iterAttivo ? 'iter' : 'ingresso',   // con la firma in Titulus non si protocolla in entrata
-                Costanti::ITER_IN_TITULUS => 'iter',
-                Costanti::ITER_FIRMATA => 'definitivo',
+            $conEntrata = $iterAttivo && $this->conEntrata();
+            // con la firma in Titulus: prima l'entrata solo se c'è la sua regola; la protocollata in entrata aspetta l'invio per la firma
+            $daMandare = $iterAttivo && AvvioIterFsl::protocollataInEntrata($riga);
+            $fase = match (true) {
+                $stato === Costanti::ITER_CARICATA => $iterAttivo && !$conEntrata ? 'iter' : 'ingresso',
+                $stato === Costanti::ITER_IN_TITULUS, $daMandare => 'iter',
+                $stato === Costanti::ITER_FIRMATA => 'definitivo',
                 default => '',
             };
             $decisi = json_decode((string) ($riga['docenti_json'] ?? ''), true);
@@ -87,7 +90,10 @@ final class IterNellaScheda
                 'dopo_firma' => $this->dopoFirma($riga),
                 'passi_html' => '',
                 'iter_attivo' => $iterAttivo,
-                'pec_scuola' => $iterAttivo && $stato === Costanti::ITER_CARICATA ? $this->pecDi((string) ($riga['scuola_codice'] ?? '')) : '',
+                'iter_con_entrata' => $conEntrata,
+                'iter_da_mandare' => $daMandare,
+                'protocollo_ingresso' => (string) ($riga['protocollo_ingresso'] ?? ''),
+                'pec_scuola' => $iterAttivo && ($stato === Costanti::ITER_CARICATA || $daMandare) ? $this->pecDi((string) ($riga['scuola_codice'] ?? '')) : '',
                 'iter_titulus' => $stato === Costanti::ITER_IN_TITULUS ? $this->situazione((int) $c['id']) : null,
                 'iter_riserva' => (string) ($riga['iter_riserva'] ?? ''),
                 'iter_respinto' => (string) ($riga['iter_respinto'] ?? ''),
@@ -134,6 +140,15 @@ final class IterNellaScheda
     {
         try {
             return $this->contenitore->get(AvvioIterFsl::class)->attivo();
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
+    private function conEntrata(): bool
+    {
+        try {
+            return $this->contenitore->get(AvvioIterFsl::class)->conEntrata();
         } catch (Throwable) {
             return false;
         }

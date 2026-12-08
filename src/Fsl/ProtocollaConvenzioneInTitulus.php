@@ -13,6 +13,7 @@ use InvalidArgumentException;
  * «Protocolla in Titulus» al posto del numero scritto a mano: la convenzione firmata caricata dalla scuola (e l'Allegato A) vanno a
  * Titulus come documento in arrivo, secondo la regola «convenzione_fsl» (o quella generale); il numero ricevuto diventa il protocollo in
  * entrata e la convenzione passa alla presa in carico, come con la registrazione manuale (stesso avviso alla scuola e al Direttore).
+ * Con la firma in Titulus lo chiama AvvioIterFsl prima della bozza in partenza, e il Direttore non riceve il link.
  */
 final class ProtocollaConvenzioneInTitulus
 {
@@ -34,8 +35,8 @@ final class ProtocollaConvenzioneInTitulus
 
     /**
      * @param string $allegato Allegato A caricato dall'ufficio (facoltativo): si aggiunge o prende il posto di quello della scuola prima dell'invio
-     * @return array{errore: string|null, direttore: string|null, numero: string}
-     *         errore: perché non è andata (già scritto per chi legge); direttore: come in ServizioConvenzioneFirmata::protocolloIngresso; numero: protocollo assegnato
+     * @return array{errore: string|null, direttore: string|null, numero: string, iter?: bool}
+     *         errore: perché non è andata (già scritto per chi legge); direttore e iter: come in ServizioConvenzioneFirmata::protocolloIngresso; numero: protocollo assegnato
      */
     public function protocolla(int $id, string $autore, ?int $utenteId = null, string $allegato = ''): array
     {
@@ -79,13 +80,13 @@ final class ProtocollaConvenzioneInTitulus
             return $ko('Protocollato in Titulus (' . $numero . ') ma non registrato nel portale: ' . $r['errore'] . ' Scrivi a mano il numero ' . $numero . '.', $numero);
         }
 
-        return ['errore' => null, 'direttore' => $r['direttore'], 'numero' => $numero];
+        return ['errore' => null, 'direttore' => $r['direttore'], 'numero' => $numero, 'iter' => !empty($r['iter'])];
     }
 
     /**
      * «Registra il numero a mano» del protocollo in entrata, con la prenotazione dell'invio in mano (vedi ProtocollaDefinitivaFslInTitulus::completaAMano()).
      *
-     * @return array{errore: string|null, direttore: string|null}
+     * @return array{errore: string|null, direttore: string|null, iter?: bool}
      */
     public function protocolloAMano(int $id, string $numero, string $data, string $autore, string $allegato = ''): array
     {

@@ -501,21 +501,27 @@ final class ConvenzioneCompilataRepository
 
     // ---- iter «approva e firma» in Titulus (regola in azione «iter») e PEC alla scuola ----------------------------------------------------------------
 
+    /** Per le query: protocollata in entrata (lo stato in cui si torna se l'iter non parte o è respinto), invece di «caricata dalla scuola». */
+    private const SQL_CON_ENTRATA = "IFNULL(protocollo_ingresso, '') <> ''";
+
     /**
      * La convenzione controllata parte per l'iter in Titulus: si prende PRIMA di spedire, così nel frattempo la scuola non può sostituire il file e
-     * l'ufficio non può rifiutarlo. false se non è più «caricata dalla scuola».
+     * l'ufficio non può rifiutarlo. Parte da «caricata dalla scuola» o da «protocollata in entrata» (non da quella passata al Direttore nel portale):
+     * false se nel frattempo è andata avanti.
      */
     public function inTitulus(int $id, string $da): bool
     {
-        return $this->db->esegui("UPDATE convenzioni_compilate SET stato_iter = ?, in_carico_il = NOW(), in_carico_da = ?, nota_ufficio = '', iter_il = NOW(), iter_riserva = '', iter_respinto = '', protocollo_errore = '' WHERE id = ? AND stato_iter = ?",
-            [Costanti::ITER_IN_TITULUS, mb_substr($da, 0, 255), $id, Costanti::ITER_CARICATA]) === 1;
+        return $this->db->esegui("UPDATE convenzioni_compilate SET stato_iter = ?, in_carico_il = IF(" . self::SQL_CON_ENTRATA . ", in_carico_il, NOW()), in_carico_da = ?, nota_ufficio = '', iter_il = NOW(), iter_riserva = '', iter_respinto = '', protocollo_errore = ''
+            WHERE id = ? AND (stato_iter = ? OR (stato_iter = ? AND " . self::SQL_CON_ENTRATA . " AND IFNULL(iter_riserva, '') = ''))",
+            [Costanti::ITER_IN_TITULUS, mb_substr($da, 0, 255), $id, Costanti::ITER_CARICATA, Costanti::ITER_IN_CARICO]) === 1;
     }
 
-    /** In Titulus non è partito niente (o si è verificato che il documento non c'è): torna da controllare. */
+    /** In Titulus non è partito niente (o si è verificato che il documento non c'è): torna da controllare, o protocollata in entrata se lo era. */
     public function annullaInTitulus(int $id): bool
     {
-        return $this->db->esegui("UPDATE convenzioni_compilate SET stato_iter = ?, in_carico_il = NULL, in_carico_da = '', iter_il = NULL WHERE id = ? AND stato_iter = ?",
-            [Costanti::ITER_CARICATA, $id, Costanti::ITER_IN_TITULUS]) === 1;
+        return $this->db->esegui("UPDATE convenzioni_compilate SET stato_iter = IF(" . self::SQL_CON_ENTRATA . ", ?, ?), in_carico_il = IF(" . self::SQL_CON_ENTRATA . ", in_carico_il, NULL),
+            in_carico_da = IF(" . self::SQL_CON_ENTRATA . ", in_carico_da, ''), iter_il = NULL WHERE id = ? AND stato_iter = ?",
+            [Costanti::ITER_IN_CARICO, Costanti::ITER_CARICATA, $id, Costanti::ITER_IN_TITULUS]) === 1;
     }
 
     /** Titulus ha rifiutato l'iter: presa in carico, per la firma del Direttore nel portale. $messaggio: quello di Titulus. */
@@ -525,11 +531,12 @@ final class ConvenzioneCompilataRepository
             [Costanti::ITER_IN_CARICO, mb_substr($messaggio !== '' ? $messaggio : 'nessun messaggio', 0, 500), $id, Costanti::ITER_CARICATA, Costanti::ITER_IN_TITULUS]) === 1;
     }
 
-    /** Respinto in Titulus: torna all'ufficio con il motivo in evidenza (la scuola non è avvisata). */
+    /** Respinto in Titulus: torna all'ufficio con il motivo in evidenza (la scuola non è avvisata), da controllare o protocollata in entrata se lo era. */
     public function iterRespinto(int $id, string $motivo): bool
     {
-        return $this->db->esegui("UPDATE convenzioni_compilate SET stato_iter = ?, in_carico_il = NULL, in_carico_da = '', iter_il = NULL, iter_respinto = ? WHERE id = ? AND stato_iter = ?",
-            [Costanti::ITER_CARICATA, mb_substr($motivo, 0, 500), $id, Costanti::ITER_IN_TITULUS]) === 1;
+        return $this->db->esegui("UPDATE convenzioni_compilate SET stato_iter = IF(" . self::SQL_CON_ENTRATA . ", ?, ?), in_carico_il = IF(" . self::SQL_CON_ENTRATA . ", in_carico_il, NULL),
+            in_carico_da = IF(" . self::SQL_CON_ENTRATA . ", in_carico_da, ''), iter_il = NULL, iter_respinto = ? WHERE id = ? AND stato_iter = ?",
+            [Costanti::ITER_IN_CARICO, Costanti::ITER_CARICATA, mb_substr($motivo, 0, 500), $id, Costanti::ITER_IN_TITULUS]) === 1;
     }
 
     /** Un file della convenzione conclusa in Titulus: $colonna è scelta dal codice (file_definitivo o file_protocollato). */

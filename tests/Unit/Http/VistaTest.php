@@ -357,7 +357,7 @@ final class VistaTest extends TestCase
             'docenti_iter' => [['nome' => $cattivo, 'email' => 'd@example.org'], ['nome' => 'Senza email', 'email' => '']], 'scuola_nome' => $cattivo, 'dirigente' => $cattivo, 'firmatario' => $cattivo, 'firmatario_direttore' => $cattivo,
             'da_firmare_il' => '', 'avviso_firma' => $cattivo, 'avviso_firma_ingresso' => '', 'protocollo_errore' => $cattivo, 'ha_protocollato' => false, 'dopo_firma' => false,
             'passi_html' => '<ol class="ui-percorso"><li>Uno</li></ol>', 'firmata_il' => '', 'firmata_direttore_il' => '',
-            'iter_attivo' => true, 'pec_scuola' => $cattivo, 'iter_titulus' => null, 'iter_riserva' => $cattivo, 'iter_respinto' => $cattivo];
+            'iter_attivo' => true, 'iter_con_entrata' => true, 'iter_da_mandare' => false, 'pec_scuola' => $cattivo, 'iter_titulus' => null, 'iter_riserva' => $cattivo, 'iter_respinto' => $cattivo];
         // la stessa compilazione in firma in Titulus, con il file tornato da controllare
         $inTitulus = ['id' => 6, 'stato_iter' => 'in_titulus', 'fase_titulus' => 'iter', 'titulus' => ['stato' => 'in_approvazione', 'numero' => '', 'il' => '2026-10-01 10:00:00'],
             'iter_titulus' => ['stato' => 'da_controllare', 'motivo' => $cattivo, 'numero' => $cattivo, 'il' => '2026-10-01 10:00:00']] + $iter;
