@@ -51,7 +51,8 @@ final class IterApprovaFirmaFslTest extends FslBase
     protected function tabelle(): array
     {
         $titulus = [];
-        foreach (['titulus_config', 'titulus_regole', 'titulus_cc', 'titulus_invii', 'titulus_voci_indice', 'titulus_repertori'] as $t) {
+        // convenzioni_messaggi: vuota a ogni prova (un messaggio lasciato da un'altra prova cambierebbe «cosa da fare»)
+        foreach (['titulus_config', 'titulus_regole', 'titulus_cc', 'titulus_invii', 'titulus_voci_indice', 'titulus_repertori', 'convenzioni_messaggi'] as $t) {
             $titulus[$t] = self::tabellaVera($t);
         }
 
@@ -195,6 +196,41 @@ final class IterApprovaFirmaFslTest extends FslBase
         $this->assertCount(2, $this->titulus->inviati);
     }
 
+    public function testDueClicPrimaInvioAlProtocolloSoloEntrataPoiLaFirmaDelDirettore(): void
+    {
+        $this->regolaEntrata();
+        $id = $this->caricata();
+
+        // primo clic: «Invia al protocollo» = solo il protocollo in entrata, nel fascicolo
+        $es = $this->azione('cv_titulus', ['cv_titulus' => (string) $id], 'CSIS00001A');
+
+        $this->assertSame('success', $es['tono'], $es['messaggio']);
+        $this->assertStringContainsString('Protocollata in entrata con il numero 2026-UCALPRG-0000901', $es['messaggio']);
+        $this->assertStringContainsString('Invia alla firma del Direttore', $es['messaggio']);
+        $this->assertCount(1, $this->titulus->inviati);
+        $this->assertStringContainsString('tipo="arrivo"', $this->titulus->inviati[0]);
+        $cc = $this->cc($id);
+        $this->assertSame('in_carico', $cc['stato_iter']);
+        $this->assertSame('2026-UCALPRG-0000901', (string) $cc['protocollo_ingresso']);
+        $this->assertSame(0, $this->emailA('direttore@unical.it'), 'il Direttore firma in Titulus, non nel portale');
+        $this->assertSame('Da mandare alla firma del Direttore', $this->cosaDaFare());
+        // ripremere «Invia al protocollo» non protocolla una seconda volta
+        $this->assertSame('danger', $this->azione('cv_titulus', ['cv_titulus' => (string) $id], 'CSIS00001A')['tono']);
+        $this->assertCount(1, $this->titulus->inviati);
+
+        // secondo clic: «Invia alla firma del Direttore» = la bozza in partenza con l'iter, nello stesso fascicolo
+        $es = $this->azione('cv_iter', ['cv_iter' => (string) $id], 'CSIS00001A');
+
+        $this->assertSame('success', $es['tono'], $es['messaggio']);
+        $this->assertCount(2, $this->titulus->inviati);
+        $this->assertStringContainsString('tipo="partenza"', $this->titulus->inviati[1]);
+        $this->assertStringContainsString('bozza="si"', $this->titulus->inviati[1]);
+        foreach ($this->titulus->fascicoli as $f) {
+            $this->assertStringContainsString('2026-UCALPRG-3/2.1', $f);
+        }
+        $this->assertSame('in_titulus', $this->cc($id)['stato_iter']);
+    }
+
     public function testSenzaRegolaInEntrataDedicataLaGeneraleNonBasta(): void
     {
         $this->db->esegui("INSERT INTO titulus_regole (nome, applica_a, tipo_documento, azione, uo, rpa_nome, rpa_matricola, cod_titolario) VALUES ('Generale', 'generale', 'arrivo', 'protocolla', '2014', 'Rossi Mario', '12345', '3/2')");
@@ -235,9 +271,9 @@ final class IterApprovaFirmaFslTest extends FslBase
         $this->assertSame('in_carico', $cc['stato_iter']);
         $this->assertSame('2026-UCALPRG-0000901', (string) $cc['protocollo_ingresso']);
         $this->assertStringContainsString('manca la delibera', (string) $cc['iter_respinto']);
-        $this->assertSame('Da mandare alla firma in Titulus', $this->cosaDaFare());
+        $this->assertSame('Da mandare alla firma del Direttore', $this->cosaDaFare());
         $scheda = $this->servizio(SchedaScuolaFsl::class)->scheda('CSIS00001A', 2026, false);
-        $this->assertSame('Manda alla firma in Titulus', $scheda['azione']['testo'] ?? null, json_encode($scheda['azione'] ?? null));
+        $this->assertSame('Invia alla firma del Direttore', $scheda['azione']['testo'] ?? null, json_encode($scheda['azione'] ?? null));
         $this->assertSame(0, $this->emailA('direttore@unical.it'));
 
         $this->assertSame('success', $this->azione('cv_iter', ['cv_iter' => (string) $id], 'CSIS00001A')['tono']);
@@ -254,10 +290,10 @@ final class IterApprovaFirmaFslTest extends FslBase
         $es = $this->azione('cv_prendi', ['cv_prendi' => (string) $id, 'prot_ingresso' => '2026-UCALPRG-0000555', 'prot_ingresso_data' => '2026-10-06'], 'CSIS00001A');
 
         $this->assertSame('success', $es['tono'], $es['messaggio']);
-        $this->assertStringContainsString('Invia al protocollo', $es['messaggio']);
+        $this->assertStringContainsString('Invia alla firma del Direttore', $es['messaggio']);
         $this->assertSame('in_carico', $this->cc($id)['stato_iter']);
         $this->assertSame(0, $this->emailA('direttore@unical.it'));
-        $this->assertSame('Da mandare alla firma in Titulus', $this->cosaDaFare());
+        $this->assertSame('Da mandare alla firma del Direttore', $this->cosaDaFare());
 
         $this->assertSame('success', $this->servizio(AvvioIterFsl::class)->invia($id, 'admin@x.it', 1)['tono']);
         $this->assertCount(1, $this->titulus->inviati, 'l\'entrata c\'era già: parte solo la bozza');

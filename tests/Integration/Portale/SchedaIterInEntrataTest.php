@@ -6,8 +6,8 @@ namespace Tests\Integration\Portale;
 
 /**
  * La scheda della scuola con la firma in Titulus (regola «convenzione_fsl_definitivo» in azione «iter») e la regola dedicata al protocollo in entrata:
- * il pulsante «Invia al protocollo» dice che prima si protocolla in entrata, e la convenzione protocollata in entrata ha il suo riquadro «Manda alla firma
- * in Titulus» (non quello del Direttore nel portale). Data di prova: 5 ottobre 2026.
+ * il pulsante «Invia al protocollo» protocolla solo in entrata, e la convenzione protocollata in entrata ha il suo riquadro con «Invia alla firma
+ * del Direttore» (non quello del Direttore nel portale). Data di prova: 5 ottobre 2026.
  */
 final class SchedaIterInEntrataTest extends PaginaScuoleFslBase
 {
@@ -63,8 +63,9 @@ final class SchedaIterInEntrataTest extends PaginaScuoleFslBase
 
         $html = $this->scheda();
 
-        self::assertStringContainsString('name="cv_iter"', $html);
-        self::assertStringContainsString('Protocollare la convenzione in entrata e mandarla a Titulus', $html);
+        self::assertStringContainsString('name="cv_titulus"', $html, 'il primo clic protocolla solo in entrata');
+        self::assertStringNotContainsString('name="cv_iter"', $html, 'la firma del Direttore parte con il secondo clic');
+        self::assertStringContainsString('Protocollare la convenzione in entrata in Titulus?', $html);
         self::assertStringContainsString('vanno due documenti nello stesso fascicolo', $html);
         self::assertStringNotContainsString('name="cv_prendi"', $html, 'con la firma in Titulus non si scrive il numero a mano');
     }
@@ -78,10 +79,10 @@ final class SchedaIterInEntrataTest extends PaginaScuoleFslBase
         self::assertStringContainsString('id="cv' . $id . '"', $html);
         self::assertStringContainsString('Protocollata in entrata con il numero <strong>2026-UCALPRG-0000901</strong> del 03/10/2026', $html);
         self::assertStringContainsString('name="cv_iter" value="' . $id . '"', $html);
-        self::assertStringContainsString('Invia al protocollo per la firma', $html);
+        self::assertStringContainsString('Invia alla firma del Direttore</button>', $html);
         self::assertStringContainsString('name="cv_rifiuta"', $html);
         self::assertStringNotContainsString('name="cv_invia_direttore"', $html, 'non si manda al Direttore nel portale');
-        self::assertStringContainsString('Manda alla firma in Titulus', $html, 'l\'azione in testata');
+        self::assertStringContainsString('Manda alla firma del Direttore', $html, 'l\'azione in testata');
         self::assertStringNotContainsString('onclick=', $html);
     }
 
@@ -92,6 +93,6 @@ final class SchedaIterInEntrataTest extends PaginaScuoleFslBase
         $html = $this->scheda();
 
         self::assertStringContainsString('name="cv_invia_direttore"', $html);
-        self::assertStringNotContainsString('Invia al protocollo per la firma', $html);
+        self::assertStringNotContainsString('Invia alla firma del Direttore</button>', $html);
     }
 }
