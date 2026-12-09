@@ -70,11 +70,13 @@ $j_doc = $ap_accedi(99985);
 $rp = '/mydibest/richiesta_pubblicazione.php';
 $ap_pdf = tempnam(sys_get_temp_dir(), 'pdf');
 file_put_contents($ap_pdf, "%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n");
+$ap_png = tempnam(sys_get_temp_dir(), 'png'); // ogni richiesta è anche per i social: con la locandina PDF serve la copertina
+file_put_contents($ap_png, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='));
 $ch = curl_init($BASE . $rp);
 curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => false, CURLOPT_TIMEOUT => 60, CURLOPT_COOKIEJAR => $j_doc, CURLOPT_COOKIEFILE => $j_doc, CURLOPT_POST => true,
     CURLOPT_POSTFIELDS => ['csrf_token' => $ap_token($http($rp, null, $j_doc)), 'ho_letto' => 1, 'data_evento' => date('Y-m-d', strtotime('+40 days')), 'modalita' => 'online', 'url_docente' => 'https://www.unical.it/giro',
         'titolo' => $ap_titolo, 'sottotitolo' => 'Una frase', 'contenuto' => 'Contenuto del giro', 'descrizione' => 'Descrizione del giro', 'per_studenti' => 1, 'tag' => 't', 'note' => 'n', 'data_inizio_pubblicazione' => date('Y-m-d', strtotime('+10 days')),
-        'social' => 0, 'locandina' => new CURLFile($ap_pdf, 'application/pdf', 'manifesto.pdf')]]);
+        'social_testo' => 'Testo per i social', 'locandina' => new CURLFile($ap_pdf, 'application/pdf', 'manifesto.pdf'), 'social_copertina' => new CURLFile($ap_png, 'image/png', 'copertina.png')]]);
 curl_exec($ch);
 $ap_dove = (string) curl_getinfo($ch, CURLINFO_REDIRECT_URL);
 curl_close($ch);

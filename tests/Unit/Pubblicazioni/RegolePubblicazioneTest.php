@@ -32,14 +32,14 @@ final class RegolePubblicazioneTest extends TestCase
             'note' => 'nessuna',
             'tag' => 'DIBEST, notizie',
             'data_inizio_pubblicazione' => self::OGGI,
-            'social' => '0',
+            'social_testo' => 'Vieni alla Notte dei ricercatori',
         ], $cambi);
     }
 
     /** @return array{allegati: list<array<string, mixed>>, immagini: list<array<string, mixed>>} */
     private function file(): array
     {
-        return ['locandina' => [FileDiProva::pdf('locandina.pdf')], 'allegati' => [], 'immagini' => []];
+        return ['locandina' => [FileDiProva::png('locandina.png')], 'allegati' => [], 'immagini' => []];
     }
 
     public function testRichiestaCompletaSenzaErrori(): void
@@ -51,7 +51,7 @@ final class RegolePubblicazioneTest extends TestCase
     {
         $vuoti = array_fill_keys(['data_evento', 'url_docente', 'titolo', 'sottotitolo', 'contenuto', 'modalita', 'note', 'tag', 'data_inizio_pubblicazione'], '');
         $e = RegolePubblicazione::valida(array_merge($vuoti, ['per_cittadinanza' => '']), ['allegati' => [], 'immagini' => []], self::OGGI);
-        foreach (['data_evento', 'titolo', 'sottotitolo', 'contenuto', 'modalita', 'data_inizio_pubblicazione', 'destinatari', 'locandina', 'social'] as $k) {
+        foreach (['data_evento', 'titolo', 'sottotitolo', 'contenuto', 'modalita', 'data_inizio_pubblicazione', 'destinatari', 'locandina', 'social_testo'] as $k) {
             $this->assertArrayHasKey($k, $e, "manca l'errore per $k");
         }
         // URL, note e tag sono facoltativi di partenza; gli altri link, gli altri allegati e le immagini pure
@@ -76,7 +76,7 @@ final class RegolePubblicazioneTest extends TestCase
         $this->assertStringContainsString('un file solo', $due['locandina'] ?? '');
         $this->assertStringContainsString('PDF, JPG o PNG', RegolePubblicazione::valida($this->dati(), ['locandina' => [FileDiProva::testo('finta.pdf')]], self::OGGI)['locandina'] ?? '');
         foreach ([FileDiProva::pdf('l.pdf'), FileDiProva::jpg('l.jpg'), FileDiProva::png('l.png')] as $ok) {
-            $this->assertSame([], RegolePubblicazione::valida($this->dati(), ['locandina' => [$ok]], self::OGGI), $ok['name']);
+            $this->assertSame([], RegolePubblicazione::valida($this->dati(), ['locandina' => [$ok], 'social_copertina' => [FileDiProva::png('c.png')]], self::OGGI), $ok['name']);
         }
         // anche le righe a mano dal pannello la chiedono (deciso in revisione di P1)
         $tre = ['data_evento' => '2026-10-01', 'richiedente' => 'X Y', 'titolo' => 'T'];
@@ -197,7 +197,7 @@ final class RegolePubblicazioneTest extends TestCase
 
     public function testTipiDiFileControllatiSulContenuto(): void
     {
-        $ok = ['locandina' => [FileDiProva::pdf()], 'allegati' => [FileDiProva::pdf(), FileDiProva::jpg('foto.JPG'), FileDiProva::png()], 'immagini' => [FileDiProva::jpg(), FileDiProva::png()]];
+        $ok = ['locandina' => [FileDiProva::pdf()], 'social_copertina' => [FileDiProva::png('c.png')], 'allegati' => [FileDiProva::pdf(), FileDiProva::jpg('foto.JPG'), FileDiProva::png()], 'immagini' => [FileDiProva::jpg(), FileDiProva::png()]];
         $this->assertSame([], RegolePubblicazione::valida($this->dati(), $ok, self::OGGI));
         // un testo chiamato .pdf, un PNG chiamato .pdf, un Word
         foreach ([FileDiProva::testo('finto.pdf'), FileDiProva::png('immagine.pdf'), FileDiProva::testo('lettera.docx')] as $f) {
@@ -258,7 +258,7 @@ final class RegolePubblicazioneTest extends TestCase
     {
         $dieci = array_map(static fn (int $i): array => FileDiProva::pdf("a$i.pdf"), range(1, 10));
         $foto = array_map(static fn (int $i): array => FileDiProva::png("f$i.png"), range(1, 10));
-        $loc = [FileDiProva::pdf('locandina.pdf')];
+        $loc = [FileDiProva::png('locandina.png')];
         $this->assertSame([], RegolePubblicazione::valida($this->dati(), ['locandina' => $loc, 'allegati' => $dieci, 'immagini' => $foto], self::OGGI));
         $e = RegolePubblicazione::valida($this->dati(), ['locandina' => $loc, 'allegati' => array_merge($dieci, [FileDiProva::pdf()]), 'immagini' => array_merge($foto, [FileDiProva::jpg()])], self::OGGI);
         $this->assertSame('Puoi caricare al massimo 10 allegati.', $e['allegati'] ?? '');
@@ -274,52 +274,50 @@ final class RegolePubblicazioneTest extends TestCase
         $this->assertArrayHasKey('allegati', RegolePubblicazione::valida($this->dati(['richiedente' => 'X Y']), ['locandina' => [FileDiProva::pdf()], 'allegati' => [FileDiProva::testo('x.pdf')]], self::OGGI, true));
     }
 
-    public function testSocialSiONoEIlTestoSoloConIlSi(): void
+    public function testIlTestoPerISocialESempreObbligatorio(): void
     {
-        $this->assertSame('Scegli se pubblicare anche sui social: Sì o No.', RegolePubblicazione::valida($this->dati(['social' => '']), $this->file(), self::OGGI)['social'] ?? '');
+        // dal 09/12/2026 ogni richiesta è per il sito e per i social: niente domanda Sì/No, il testo si chiede sempre (anche se arriva «social» = 0)
         $copertina = $this->file() + ['social_copertina' => [FileDiProva::png('copertina.png')]];
-        // Sì senza testo (anche solo spazi)
-        $e = RegolePubblicazione::valida($this->dati(['social' => '1', 'social_testo' => "  \r\n "]), $copertina, self::OGGI);
-        $this->assertSame(['social_testo' => 'Scrivi il testo per i social.'], $e);
+        $this->assertSame(['social_testo' => 'Scrivi il testo per i social.'], RegolePubblicazione::valida($this->dati(['social_testo' => '']), $copertina, self::OGGI));
+        $this->assertSame(['social_testo' => 'Scrivi il testo per i social.'], RegolePubblicazione::valida($this->dati(['social' => '0', 'social_testo' => "  \r\n "]), $copertina, self::OGGI));
         // al carattere esatto; un a capo conta uno
         $giusto = str_repeat('è', 249) . "\r\n" . str_repeat('à', 250);
-        $this->assertSame([], RegolePubblicazione::valida($this->dati(['social' => '1', 'social_testo' => $giusto]), $copertina, self::OGGI));
-        $e = RegolePubblicazione::valida($this->dati(['social' => '1', 'social_testo' => $giusto . 'ù']), $copertina, self::OGGI);
+        $this->assertSame([], RegolePubblicazione::valida($this->dati(['social_testo' => $giusto]), $copertina, self::OGGI));
+        $e = RegolePubblicazione::valida($this->dati(['social_testo' => $giusto . 'ù']), $copertina, self::OGGI);
         $this->assertSame('Il testo per i social ha 501 caratteri: al massimo 500, spazi inclusi.', $e['social_testo'] ?? '');
         // il limite è quello delle impostazioni
-        $e = RegolePubblicazione::valida($this->dati(['social' => '1', 'social_testo' => 'Ciao a tutti']), $copertina, self::OGGI, false, ['max_social_testo' => 5]);
+        $e = RegolePubblicazione::valida($this->dati(['social_testo' => 'Ciao a tutti']), $copertina, self::OGGI, false, ['max_social_testo' => 5]);
         $this->assertSame(['social_testo'], array_keys($e));
+        // non c'è più un errore sulla risposta Sì/No
+        $this->assertArrayNotHasKey('social', RegolePubblicazione::valida($this->dati(['social' => '']), $this->file(), self::OGGI));
     }
 
     public function testConLaLocandinaPdfLaCopertinaSiDeveCaricare(): void
     {
-        $si = $this->dati(['social' => '1', 'social_testo' => 'Vieni alla Notte dei ricercatori']);
-        $this->assertSame(['social_copertina' => RegolePubblicazione::MESSAGGIO_LOCANDINA_PDF], RegolePubblicazione::valida($si, $this->file(), self::OGGI));
+        $si = $this->dati();
+        $pdf = ['locandina' => [FileDiProva::pdf('locandina.pdf')]];
+        $this->assertSame(['social_copertina' => RegolePubblicazione::MESSAGGIO_LOCANDINA_PDF], RegolePubblicazione::valida($si, $pdf, self::OGGI));
         // con la locandina immagine la copertina è facoltativa
         $this->assertSame([], RegolePubblicazione::valida($si, ['locandina' => [FileDiProva::png('locandina.PNG')]], self::OGGI));
-        $this->assertSame([], RegolePubblicazione::valida($si, $this->file() + ['social_copertina' => [FileDiProva::png('c.png')]], self::OGGI));
+        $this->assertSame([], RegolePubblicazione::valida($si, $pdf + ['social_copertina' => [FileDiProva::png('c.png')]], self::OGGI));
         // solo JPG o PNG veri, e uno solo
-        $e = RegolePubblicazione::valida($si, $this->file() + ['social_copertina' => [FileDiProva::pdf('c.pdf')]], self::OGGI);
+        $e = RegolePubblicazione::valida($si, $pdf + ['social_copertina' => [FileDiProva::pdf('c.pdf')]], self::OGGI);
         $this->assertStringContainsString('JPG o PNG', $e['social_copertina'] ?? '');
-        $this->assertArrayHasKey('social_copertina', RegolePubblicazione::valida($si, $this->file() + ['social_copertina' => [FileDiProva::testo('c.jpg')]], self::OGGI));
-        $due = $this->file() + ['social_copertina' => [FileDiProva::png('a.png'), FileDiProva::png('b.png')]];
+        $this->assertArrayHasKey('social_copertina', RegolePubblicazione::valida($si, $pdf + ['social_copertina' => [FileDiProva::testo('c.jpg')]], self::OGGI));
+        $due = $pdf + ['social_copertina' => [FileDiProva::png('a.png'), FileDiProva::png('b.png')]];
         $this->assertSame('La copertina è un file solo.', RegolePubblicazione::valida($si, $due, self::OGGI)['social_copertina'] ?? '');
         // senza locandina si dice solo che manca la locandina
         $this->assertSame(['locandina'], array_keys(RegolePubblicazione::valida($si, [], self::OGGI)));
     }
 
-    public function testConNoTestoECopertinaSiIgnorano(): void
+    public function testNormalizzaENellaRigaAManoISocialNonSiChiedono(): void
     {
-        $dati = $this->dati(['social' => '0', 'social_testo' => str_repeat('x', 5000)]);
-        $this->assertSame([], RegolePubblicazione::valida($dati, $this->file() + ['social_copertina' => [FileDiProva::testo('c.exe')]], self::OGGI));
-        $d = RegolePubblicazione::normalizza($dati);
+        $d = RegolePubblicazione::normalizza($this->dati(['social' => '0', 'social_testo' => 'x']));
         $this->assertSame([0, null], [$d['social'], $d['social_testo']]);
-        // senza risposta o con un valore inventato: null; la domanda nascosta azzera tutto; nella riga a mano non si chiede
+        $d = RegolePubblicazione::normalizza($this->dati(['social' => '1']));
+        $this->assertSame([1, 'Vieni alla Notte dei ricercatori'], [$d['social'], $d['social_testo']]);
         $this->assertNull(RegolePubblicazione::normalizza($this->dati(['social' => 'forse']))['social']);
-        $nascosta = RegolePubblicazione::normalizza($this->dati(['social' => '1', 'social_testo' => 'a']), ['social', 'social_testo', 'social_copertina']);
-        $this->assertSame([null, null], [$nascosta['social'], $nascosta['social_testo']]);
-        $this->assertSame([], RegolePubblicazione::valida($this->dati(['social' => '', 'richiedente' => 'X Y']), $this->file(), self::OGGI, true));
-        $this->assertSame([], RegolePubblicazione::valida($this->dati(['social' => '']), $this->file(), self::OGGI, false, [], ['social' => ['visibile' => false]]));
+        $this->assertSame([], RegolePubblicazione::valida($this->dati(['social_testo' => '', 'richiedente' => 'X Y']), ['locandina' => [FileDiProva::pdf()]], self::OGGI, true));
     }
 
     public function testElencoDeiFileDaCaricamentoMultiplo(): void

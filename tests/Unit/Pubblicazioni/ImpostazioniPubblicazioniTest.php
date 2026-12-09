@@ -135,8 +135,8 @@ final class ImpostazioniPubblicazioniTest extends TestCase
     public function testLeRegoleUsanoILimitiDelleImpostazioni(): void
     {
         $dati = ['data_evento' => '2026-12-05', 'url_docente' => 'https://www.unical.it/e', 'titolo' => 'T', 'sottotitolo' => str_repeat('s', 51), 'contenuto' => '<p>Il testo completo.</p>',
-            'modalita' => 'online', 'per_studenti' => '1', 'note' => 'nessuna', 'tag' => 'x', 'data_inizio_pubblicazione' => '2026-11-20', 'social' => '0'];
-        $file = ['locandina' => [FileDiProva::pdf()]];
+            'modalita' => 'online', 'per_studenti' => '1', 'note' => 'nessuna', 'tag' => 'x', 'data_inizio_pubblicazione' => '2026-11-20', 'social_testo' => 'Testo per i social'];
+        $file = ['locandina' => [FileDiProva::png('locandina.png')]];
         $this->assertArrayNotHasKey('sottotitolo', RegolePubblicazione::valida($dati, $file, self::OGGI), 'senza limiti: quelli di partenza (75)');
         $e = RegolePubblicazione::valida($dati, $file, self::OGGI, false, ['max_sottotitolo' => 50]);
         $this->assertSame('Il sottotitolo ha 51 caratteri: al massimo 50, spazi inclusi.', $e['sottotitolo']);
@@ -146,7 +146,7 @@ final class ImpostazioniPubblicazioniTest extends TestCase
         $this->assertArrayNotHasKey('allegati', RegolePubblicazione::valida($dati, $file, self::OGGI));
         $this->assertArrayHasKey('allegati', RegolePubblicazione::valida($dati, $file, self::OGGI, false, ['allegati_obbligatori' => true]));
         $this->assertArrayHasKey('locandina', RegolePubblicazione::valida($dati, [], self::OGGI));
-        $due = ['locandina' => [FileDiProva::pdf()], 'allegati' => [FileDiProva::pdf('a.pdf'), FileDiProva::pdf('b.pdf')], 'immagini' => [FileDiProva::png('a.png'), FileDiProva::png('b.png')]];
+        $due = ['locandina' => [FileDiProva::png('locandina.png')], 'allegati' => [FileDiProva::pdf('a.pdf'), FileDiProva::pdf('b.pdf')], 'immagini' => [FileDiProva::png('a.png'), FileDiProva::png('b.png')]];
         $e = RegolePubblicazione::valida($dati, $due, self::OGGI, false, ['max_allegati' => 1, 'max_immagini' => 1]);
         $this->assertSame('Puoi caricare un solo allegato.', $e['allegati']);
         $this->assertSame('Puoi caricare una sola immagine.', $e['immagini']);

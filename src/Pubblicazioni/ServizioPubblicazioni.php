@@ -72,7 +72,7 @@ final class ServizioPubblicazioni
         $errori = RegolePubblicazione::valida($dati, $file, $this->oggi(), false, $this->impostazioni->limiti(), $this->config->regole(), $pagine) + $this->aggiunti->leggi($dati)['errori'];
 
         // con i social, l'immagine da cui si fa la copertina deve potersi aprire (un'immagine rovinata o smisurata si dice qui, accanto al file giusto)
-        if ($this->config->visibile('social') && RegolePubblicazione::normalizza($dati)['social'] === 1 && $this->copertina->disponibile()) {
+        if ($this->copertina->disponibile()) {
             $chiave = ($file['social_copertina'] ?? []) !== [] ? 'social_copertina' : 'locandina';
             $f = self::immaginePerCopertina($file);
             if ($f !== null && !isset($errori[$chiave]) && ($m = $this->copertina->errore((string) $f['tmp_name'])) !== null) {
@@ -135,6 +135,7 @@ final class ServizioPubblicazioni
             }
         }
         $dati = RegolePubblicazione::conPagine($dati, $this->impostazioni->pagine());
+        $dati['social'] = '1'; // ogni richiesta è per il sito e per i social: niente più domanda Sì/No (09/12/2026)
         $errori = $this->valida($dati, $file);
         if ($errori) {
             return ['id' => 0, 'errori' => $errori];

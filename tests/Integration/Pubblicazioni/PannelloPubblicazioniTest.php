@@ -109,8 +109,8 @@ final class PannelloPubblicazioniTest extends DatabaseDiProva
         $esito = $this->servizio()->invia($docente, [
             'data_evento' => '2026-12-05', 'url_docente' => 'https://www.unical.it/eventi/notte', 'titolo' => $titolo, 'sottotitolo' => 'Laboratori aperti',
             'contenuto' => '<p>Il testo completo.</p>', 'descrizione' => '<p>Una serata di laboratori.</p>', 'modalita' => 'presenza', 'per_cittadinanza' => '1', 'note' => 'nessuna', 'tag' => 'DIBEST',
-            'data_inizio_pubblicazione' => '2026-11-20', 'social' => '0',
-        ], ['locandina' => [FileDiProva::pdf()], 'immagini' => [FileDiProva::png()]]);
+            'data_inizio_pubblicazione' => '2026-11-20', 'social_testo' => 'Vieni alla Notte dei ricercatori',
+        ], ['locandina' => [FileDiProva::png('locandina.png')], 'immagini' => [FileDiProva::png()]]);
         $this->assertSame([], $esito['errori']);
 
         return $esito['id'];
@@ -147,7 +147,7 @@ final class PannelloPubblicazioniTest extends DatabaseDiProva
         $id = $this->inviata();
         $p = $this->repo()->perId($id);
         $file = $this->repo()->allegati($id);
-        $this->assertCount(2, $file);
+        $this->assertCount(3, $file, 'locandina, copertina per i social e immagine');
 
         $s = $this->servizio();
         $this->assertTrue($s->puoVedere(self::DOCENTE, $p), 'il docente che l\'ha inviata');
@@ -161,9 +161,9 @@ final class PannelloPubblicazioniTest extends DatabaseDiProva
         // lo scaricamento segue lo stesso permesso
         $scarico = $s->fileDaScaricare(self::OPERATORE, $id, (int) $file[0]['id']);
         $this->assertNotNull($scarico, 'l\'operatore scarica l\'allegato');
-        $this->assertSame(['Locandina_Notte_dei_ricercatori.pdf', 'pdf'], [$scarico['nome'], $scarico['estensione']]);
+        $this->assertSame(['Locandina_Notte_dei_ricercatori.png', 'png'], [$scarico['nome'], $scarico['estensione']]);
         $this->assertFileExists($scarico['percorso']);
-        $this->assertNotNull($s->fileDaScaricare(self::OPERATORE, $id, (int) $file[1]['id']), 'anche l\'immagine');
+        $this->assertNotNull($s->fileDaScaricare(self::OPERATORE, $id, (int) $file[2]['id']), 'anche l\'immagine');
         $this->assertNull($s->fileDaScaricare(self::SENZA_MODULO, $id, (int) $file[0]['id']));
         $this->assertNull($s->fileDaScaricare(self::SOLO_FORMS, $id, (int) $file[0]['id']));
         $this->assertNull($s->fileDaScaricare(self::ALTRO_DOCENTE, $id, (int) $file[0]['id']));
@@ -233,7 +233,7 @@ final class PannelloPubblicazioniTest extends DatabaseDiProva
         $id = $this->inviata();
         $altra = $this->inviata(self::ALTRO_DOCENTE, 'Un\'altra richiesta');
         $this->servizio()->inviaAlMonitoraggio($id, self::OPERATORE);
-        $this->servizio()->aggiornaOperatori($id, ['f_pubblicazione_social' => 'SI', 'c_altri_referenti' => 'Prof. Bianchi', 'stato' => 'lavorazione'], self::ADMIN);
+        $this->servizio()->aggiornaOperatori($id, ['f_pubblicazione_social' => 'NO', 'c_altri_referenti' => 'Prof. Bianchi', 'stato' => 'lavorazione'], self::ADMIN);
         $this->servizio()->inviaAlMonitoraggio($altra, self::ADMIN);
         // un'altra richiesta il cui numero comincia come il nostro (es. id 1 e id 11) non finisce nel registro di questa
         $this->db->esegui("INSERT INTO log_attivita (utente_id, azione, dettagli_json) VALUES (4, 'Richieste di pubblicazione: tolta dal file Excel', ?)", ['{"id":' . $id . '1,"titolo":"altra"}']);
@@ -246,7 +246,7 @@ final class PannelloPubblicazioniTest extends DatabaseDiProva
         $this->assertSame(['Modifica', 'Ada Admin'], [$voci[0]['titolo'], $voci[0]['chi']]);
         $this->assertSame(['Inviata al file Excel', 'Floriana Mantovano'], [$voci[1]['titolo'], $voci[1]['chi']]);
         $this->assertContains('C · Altri referenti (interni o esterni all\'Unical): (vuoto) → «Prof. Bianchi»', $voci[0]['righe']);
-        $this->assertContains('F · Pubblicazione social (SI/NO): «NO» → «SI»', $voci[0]['righe']);
+        $this->assertContains('F · Pubblicazione social (SI/NO): «SI» → «NO»', $voci[0]['righe']);
         $this->assertContains('Stato: Approvata → In lavorazione', $voci[0]['righe']);
         $this->assertCount(1, $this->c->get(RegistroModifiche::class)->perRichiesta($altra));
         $this->assertSame([], $this->c->get(RegistroModifiche::class)->perRichiesta(0));

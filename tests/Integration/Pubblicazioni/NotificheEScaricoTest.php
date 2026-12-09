@@ -117,14 +117,14 @@ final class NotificheEScaricoTest extends DatabaseDiProva
             'data_evento' => '2026-12-05', 'url_docente' => 'https://www.unical.it/eventi/notte', 'altri_link_docente' => "https://a.unical.it/1\nhttps://b.unical.it/2",
             'titolo' => 'Notte dei ricercatori', 'sottotitolo' => 'Laboratori aperti', 'contenuto' => '<p>Il testo completo.</p>', 'descrizione' => '<p>Una serata di <b>laboratori</b>.</p>',
             'modalita' => 'mista', 'per_cittadinanza' => '1', 'per_studenti' => '1', 'note' => 'Serve la sala grande', 'tag' => 'DIBEST, notizie',
-            'data_inizio_pubblicazione' => '2026-11-20', 'social' => '0',
+            'data_inizio_pubblicazione' => '2026-11-20', 'social_testo' => 'Vieni alla Notte dei ricercatori',
         ], $cambi);
     }
 
     /** @param array<string, mixed> $utente */
     private function invia(array $utente = self::DOCENTE, array $cambi = []): int
     {
-        $esito = $this->servizio()->invia($utente, $this->dati($cambi), ['locandina' => [FileDiProva::pdf('Locandina notte.pdf')], 'immagini' => [FileDiProva::png('anteprima.png')]]);
+        $esito = $this->servizio()->invia($utente, $this->dati($cambi), ['locandina' => [FileDiProva::png('Locandina notte.png')], 'immagini' => [FileDiProva::png('anteprima.png')]]);
         $this->assertSame([], $esito['errori']);
 
         return $esito['id'];
@@ -142,7 +142,7 @@ final class NotificheEScaricoTest extends DatabaseDiProva
         $avviso = $a[self::UFFICIO[0]];
         $this->assertSame('Richiesta di pubblicazione: Notte dei ricercatori', $avviso['oggetto']);
         foreach (['Rossi Maria', 'maria.rossi@unical.it', '05/12/2026', 'Mista', 'https://www.unical.it/eventi/notte', 'https://a.unical.it/1', 'https://b.unical.it/2',
-            'Notte dei ricercatori', 'Laboratori aperti', 'Cittadinanza, Studenti universitari', 'Locandina notte.pdf', 'anteprima.png', 'DIBEST, notizie', '20/11/2026', 'Serve la sala grande'] as $atteso) {
+            'Notte dei ricercatori', 'Laboratori aperti', 'Cittadinanza, Studenti universitari', 'Locandina notte.png', 'Social_Notte_dei_ricercatori.jpg', 'anteprima.png', 'DIBEST, notizie', '20/11/2026', 'Serve la sala grande'] as $atteso) {
             $this->assertStringContainsString($atteso, $avviso['corpo'], $atteso);
         }
         $this->assertStringContainsString('<p>Il testo completo.</p>', $avviso['corpo'], 'il contenuto con i suoi paragrafi');
@@ -154,7 +154,7 @@ final class NotificheEScaricoTest extends DatabaseDiProva
         // ricevuta al docente, con la copia di quanto ha inviato
         $ricevuta = $a['maria.rossi@unical.it'];
         $this->assertStringContainsString('Notte dei ricercatori', $ricevuta['oggetto']);
-        foreach (['Maria', 'Laboratori aperti', 'Locandina notte.pdf', '05/12/2026', 'Serve la sala grande', 'non si può modificare'] as $atteso) {
+        foreach (['Maria', 'Laboratori aperti', 'Locandina notte.png', '05/12/2026', 'Serve la sala grande', 'non si può modificare'] as $atteso) {
             $this->assertStringContainsString($atteso, $ricevuta['corpo'], $atteso);
         }
         $this->assertStringContainsString('mailto:comunicazione.dibest@unical.it', $ricevuta['corpo'], 'per correzioni: sempre l\'ufficio comunicazione');
@@ -301,7 +301,7 @@ final class NotificheEScaricoTest extends DatabaseDiProva
         $id = $this->invia();
         $this->assertGreaterThan(0, $id);
         $this->assertSame(1, (int) $this->db->valore('SELECT COUNT(*) FROM pubblicazioni'));
-        $this->assertSame(2, (int) $this->db->valore('SELECT COUNT(*) FROM pubblicazioni_allegati'));
+        $this->assertSame(3, (int) $this->db->valore('SELECT COUNT(*) FROM pubblicazioni_allegati'), 'locandina, copertina per i social e immagine');
         $this->assertStringContainsString('server di posta non raggiungibile', (string) file_get_contents($this->registroErrori), 'l\'errore resta nel log');
     }
 
@@ -332,10 +332,10 @@ final class NotificheEScaricoTest extends DatabaseDiProva
 
     public function testConErroriNonPartonoEmail(): void
     {
-        $esito = $this->servizio()->invia(self::DOCENTE, $this->dati(['sottotitolo' => str_repeat('x', 76)]), ['locandina' => [FileDiProva::pdf()]]);
+        $esito = $this->servizio()->invia(self::DOCENTE, $this->dati(['sottotitolo' => str_repeat('x', 76)]), ['locandina' => [FileDiProva::png('locandina.png')]]);
         $this->assertSame(0, $esito['id']);
         $this->assertSame([], $this->mailer->inviate);
-        $this->servizio()->invia(self::STUDENTE, $this->dati(), ['locandina' => [FileDiProva::pdf()]]);
+        $this->servizio()->invia(self::STUDENTE, $this->dati(), ['locandina' => [FileDiProva::png('locandina.png')]]);
         $this->assertSame([], $this->mailer->inviate, 'nemmeno per chi non è docente');
     }
 
@@ -343,11 +343,11 @@ final class NotificheEScaricoTest extends DatabaseDiProva
     {
         $id = $this->invia();
         $repo = $this->c->get(PubblicazioniRepository::class);
-        [$pdf, $png] = $repo->allegati($id);
+        [$pdf, , $png] = $repo->allegati($id); // locandina, copertina per i social, immagine
 
         $f = $this->servizio()->fileDaScaricare(self::DOCENTE, $id, (int) $pdf['id']);
         $this->assertNotNull($f, 'il docente che ha inviato la richiesta scarica');
-        $this->assertSame(['Locandina_Notte_dei_ricercatori.pdf', 'pdf'], [$f['nome'], $f['estensione']], 'la locandina si scarica come Locandina_<titolo breve>');
+        $this->assertSame(['Locandina_Notte_dei_ricercatori.png', 'png'], [$f['nome'], $f['estensione']], 'la locandina si scarica come Locandina_<titolo breve>');
         $this->assertSame('anteprima.png', $this->servizio()->fileDaScaricare(self::DOCENTE, $id, (int) $png['id'])['nome'] ?? '', 'gli altri file mantengono il nome con cui sono stati caricati');
         $this->assertFileExists($f['percorso']);
         $this->assertNotNull($this->servizio()->fileDaScaricare(self::DOCENTE, $id, (int) $png['id']));

@@ -47,18 +47,14 @@ final class ConfigurazioneCampi
         'contenuto' => ['passo' => 3, 'etichetta' => 'Contenuto', 'aiuto' => 'Il testo completo della notizia. Scrivilo già formattato (corsivo, grassetto…) e controlla che tutte le informazioni siano corrette.', 'obbligatorio' => true, 'fisso_obb' => false, 'fisso_vis' => false, 'nota' => 'Il numero di caratteri si cambia nelle Impostazioni.'],
         'destinatari' => ['passo' => 4, 'etichetta' => 'Evento rivolto a', 'aiuto' => '', 'obbligatorio' => true, 'fisso_obb' => true, 'fisso_vis' => false, 'nota' => 'Le quattro caselle restano un gruppo: se è visibile, ne serve almeno una.'],
         'locandina' => ['passo' => 5, 'etichetta' => 'Locandina', 'aiuto' => 'Un solo file PDF, JPG o PNG. Verrà pubblicato come allegato con il nome «Locandina_titolo_breve», qualunque sia il nome del tuo file.', 'obbligatorio' => true, 'fisso_obb' => true, 'fisso_vis' => true, 'nota' => 'Sempre visibile e obbligatoria (dalla v146 la locandina è un file a parte).'],
-        'social' => ['passo' => 5, 'etichetta' => 'Da pubblicare sui social?', 'aiuto' => '', 'obbligatorio' => true, 'fisso_obb' => false, 'fisso_vis' => false, 'nota' => 'Nascondendo questa domanda spariscono anche il testo e la copertina per i social.'],
-        'social_testo' => ['passo' => 5, 'etichetta' => 'Testo per i social', 'aiuto' => 'Una sintesi del contenuto per Facebook e Instagram.', 'obbligatorio' => true, 'fisso_obb' => true, 'fisso_vis' => true, 'nota' => 'Si chiede, obbligatorio, solo a chi risponde Sì ai social. Il numero di caratteri si cambia nelle Impostazioni.'],
-        'social_copertina' => ['passo' => 5, 'etichetta' => 'Copertina per i social', 'aiuto' => 'JPG o PNG. Se non la carichi, il portale la fa dalla locandina (quando è un\'immagine).', 'obbligatorio' => false, 'fisso_obb' => true, 'fisso_vis' => true, 'nota' => 'Solo per chi risponde Sì ai social. Facoltativa, tranne quando la locandina è un PDF.'],
+        'social_testo' => ['passo' => 5, 'etichetta' => 'Testo per i social', 'aiuto' => 'Una sintesi del contenuto per Facebook e Instagram.', 'obbligatorio' => true, 'fisso_obb' => true, 'fisso_vis' => true, 'nota' => 'Sempre visibile e obbligatorio: ogni richiesta è per il sito e per i social. Il numero di caratteri si cambia nelle Impostazioni.'],
+        'social_copertina' => ['passo' => 5, 'etichetta' => 'Copertina per i social', 'aiuto' => 'JPG o PNG. Se non la carichi, il portale la fa dalla locandina (quando è un\'immagine).', 'obbligatorio' => false, 'fisso_obb' => true, 'fisso_vis' => true, 'nota' => 'Sempre visibile. Facoltativa, tranne quando la locandina è un PDF.'],
         'allegati' => ['passo' => 5, 'etichetta' => 'Altri allegati', 'aiuto' => 'Altri file da pubblicare insieme alla locandina (programma, brochure…): PDF, JPG o PNG.', 'obbligatorio' => false, 'fisso_obb' => true, 'fisso_vis' => false, 'nota' => 'Facoltativi di partenza; se sono obbligatori e quanti file si cambia nelle Impostazioni.'],
         'immagini' => ['passo' => 5, 'etichetta' => 'Ulteriori immagini', 'aiuto' => 'Se vuoi che nell\'anteprima compaia un\'immagine, allega una foto. Altrimenti sarà mostrata una parte della locandina.', 'obbligatorio' => false, 'fisso_obb' => true, 'fisso_vis' => false, 'nota' => 'Sempre facoltative; quanti file si cambia nelle Impostazioni.'],
         'tag' => ['passo' => 6, 'etichetta' => 'Tag', 'aiuto' => 'Scrivi i tag che aiutano a trovare la notizia, separati da virgola. Per esempio: DIBEST, notizie, avvisi.', 'obbligatorio' => false, 'fisso_obb' => false, 'fisso_vis' => false, 'nota' => ''],
         'data_inizio_pubblicazione' => ['passo' => 6, 'etichetta' => 'Data inizio pubblicazione', 'aiuto' => '', 'obbligatorio' => true, 'fisso_obb' => false, 'fisso_vis' => false, 'nota' => 'La frase sui giorni di anticipo viene dalle Impostazioni e si aggiunge da sola.'],
         'note' => ['passo' => 6, 'etichetta' => 'Note', 'aiuto' => 'Quello che l\'ufficio comunicazione deve sapere.', 'obbligatorio' => false, 'fisso_obb' => false, 'fisso_vis' => false, 'nota' => ''],
     ];
-
-    /** I campi che si chiedono solo con «Da pubblicare sui social?»: nascosta la domanda, spariscono con lei. */
-    public const CAMPI_SOCIAL = ['social_testo', 'social_copertina'];
 
     /** I tipi di colonna che un operatore può scegliere (le colonne del docente non cambiano tipo). */
     public const TIPI = ['testo' => 'Testo libero', 'si_no' => 'SI / NO', 'numero' => 'Numero'];
@@ -145,9 +141,6 @@ final class ConfigurazioneCampi
             $etichetta = isset($s['etichetta']) && trim((string) $s['etichetta']) !== '' ? trim((string) $s['etichetta']) : $d['etichetta'];
             $aiuto = isset($s['aiuto']) ? (string) $s['aiuto'] : $d['aiuto'];
             $visibile = $d['fisso_vis'] ? true : (!isset($s['visibile']) || (int) $s['visibile'] === 1);
-            if (in_array($k, self::CAMPI_SOCIAL, true) && isset($salvate['social']['visibile']) && (int) $salvate['social']['visibile'] === 0) {
-                $visibile = false;
-            }
             $obbligatorio = $d['fisso_obb'] ? $d['obbligatorio'] : (isset($s['obbligatorio']) ? (int) $s['obbligatorio'] === 1 : $d['obbligatorio']);
             $per_passo[$d['passo']][] = [
                 'chiave' => $k, 'passo' => $d['passo'], 'etichetta' => $etichetta, 'aiuto' => $aiuto, 'obbligatorio' => $obbligatorio, 'visibile' => $visibile,

@@ -7,7 +7,7 @@
 // i sette passi si vedono uno sotto l'altro e il modulo funziona lo stesso. I campi nuovi aggiunti dall'amministratore (x_<n>, Amministrazione › Campi e colonne)
 // stanno in fondo al passo che ha scelto (1-7) e si controllano sul server con lo stesso codice di MyForms (ServizioPubblicazioni → CampiAggiunti). Dopo l'invio c'è un rimando alla pagina (F5 non rimanda la richiesta).
 // Le email (avviso all'ufficio comunicazione e, se accesa, ricevuta a chi invia) le manda il servizio; i file stanno in uploads/pubblicazioni/ (bloccata al web).
-// Passo 5: la LOCANDINA (un file, sempre obbligatoria), «Da pubblicare sui social?» (v160: con il Sì compaiono testo e copertina per i social; la copertina 1080×1350 la fa il
+// Passo 5: la LOCANDINA (un file, sempre obbligatoria), testo e copertina per i social (sempre: ogni richiesta è anche per i social; la copertina 1080×1350 la fa il
 // portale, CopertinaSocial; il browser ne mostra l'anteprima e offre «Parti dal contenuto»), «Altri allegati» e «Ulteriori immagini» (facoltativi). Le note operative e l'elenco «Dove vuoi che si pubblichi?»
 // sono impostazioni (Amministrazione › Impostazioni › Testi): con l'elenco vuoto l'URL è un indirizzo libero, con l'elenco pieno sono caselle più «Altra pagina del sito DiBEST».
 require_once dirname(__DIR__) . '/config.php';
@@ -79,7 +79,6 @@ $spuntato = fn(string $k) => $e_post && !empty($_POST[$k]);
 $pagine_rp = $imp->pagine(); // «Dove vuoi che si pubblichi?»: vuoto = campo libero come prima
 $pagine_scelte = $e_post && is_array($_POST['pagine_scelte'] ?? null) ? array_map('strval', array_filter($_POST['pagine_scelte'], 'is_scalar')) : [];
 $modalita_scelta = $e_post ? (string)($_POST['modalita'] ?? '') : '';
-$social_scelto = $e_post && is_string($_POST['social'] ?? null) ? $_POST['social'] : '';
 
 $page_cfg['titolo'] = 'Richiesta di pubblicazione';
 require_once 'header.php';
@@ -307,24 +306,10 @@ $url_accedi = 'saml_login.php?redirect=' . urlencode($pagina);
                 </div>
         <?php $H['locandina'] = ob_get_clean();
 
-        // I social (v160): testo e copertina si chiedono solo con il Sì. Li mostra e li nasconde il JavaScript (data-solo-social); senza JavaScript si vedono sempre
-        ob_start(); ?>
-                <?php $ai = $aiuto_rp('social'); ?>
-                <fieldset class="rp-campo ui-campo"<?php echo $descr_rp('social', $ai); ?>>
-                    <legend class="form-label fw-bold"><?php echo $etic_rp('social'); ?><?php echo $marca_rp($obb_rp('social')); ?></legend>
-                    <?php echo $aiuto_div_rp('social', $ai); ?>
-                    <?php foreach (['1' => 'Sì', '0' => 'No'] as $v_s => $t_s): ?>
-                        <div class="form-check form-check-inline">
-                            <input class="form-check-input" type="radio" name="social" id="social_<?php echo (int)$v_s; ?>" value="<?php echo (int)$v_s; ?>" <?php echo $social_scelto === (string)$v_s ? 'checked' : ''; ?><?php echo $obb_rp('social') ? ' required' : ''; ?>>
-                            <label class="form-check-label" for="social_<?php echo (int)$v_s; ?>"><?php echo $h($t_s); ?></label>
-                        </div>
-                    <?php endforeach; ?>
-                    <?php echo $err('social'); ?>
-                </fieldset>
-        <?php $H['social'] = ob_get_clean();
+        // I social: ogni richiesta è per il sito e per i social (dal 09/12/2026 niente più domanda Sì/No): testo e copertina si chiedono sempre
 
         ob_start(); ?>
-                <div class="rp-campo ui-campo" data-solo-social>
+                <div class="rp-campo ui-campo">
                     <label class="form-label fw-bold" for="social_testo"><?php echo $etic_rp('social_testo'); ?> <span class="text-danger">*</span></label>
                     <?php $ai = $aiuto_rp('social_testo', '', 'Al massimo ' . (int)$lim['max_social_testo'] . ' battute, spazi inclusi.'); echo $aiuto_div_rp('social_testo', $ai); ?>
                     <textarea class="form-control" name="social_testo" id="social_testo" rows="4"<?php echo $descr_rp('social_testo', $ai, 'conta-social_testo'); ?>><?php echo $p('social_testo'); ?></textarea>
@@ -337,7 +322,7 @@ $url_accedi = 'saml_login.php?redirect=' . urlencode($pagina);
         <?php $H['social_testo'] = ob_get_clean();
 
         ob_start(); ?>
-                <div class="rp-campo ui-campo" data-solo-social>
+                <div class="rp-campo ui-campo">
                     <label class="form-label fw-bold" for="social_copertina"><?php echo $etic_rp('social_copertina'); ?> <span class="fw-normal text-secondary">(facoltativo se la locandina è un'immagine)</span></label>
                     <div class="form-text" id="aiuto-social-copertina">
                         <?php echo $aiuto_rp('social_copertina'); ?>

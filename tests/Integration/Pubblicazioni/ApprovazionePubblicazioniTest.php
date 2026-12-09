@@ -88,13 +88,13 @@ final class ApprovazionePubblicazioniTest extends DatabaseDiProva
     {
         return [
             'data_evento' => '2026-12-05', 'url_docente' => 'https://www.unical.it/eventi/notte', 'titolo' => 'Notte dei ricercatori', 'sottotitolo' => 'Laboratori aperti',
-            'contenuto' => '<p>Il testo completo.</p>', 'descrizione' => '<p>Una serata.</p>', 'modalita' => 'mista', 'per_cittadinanza' => '1', 'note' => '', 'tag' => '', 'data_inizio_pubblicazione' => '2026-11-20', 'social' => '0',
+            'contenuto' => '<p>Il testo completo.</p>', 'descrizione' => '<p>Una serata.</p>', 'modalita' => 'mista', 'per_cittadinanza' => '1', 'note' => '', 'tag' => '', 'data_inizio_pubblicazione' => '2026-11-20', 'social_testo' => 'Vieni alla Notte dei ricercatori',
         ];
     }
 
     private function inviata(): int
     {
-        $esito = $this->c->get(ServizioPubblicazioni::class)->invia(self::DOCENTE, $this->dati(), ['locandina' => [FileDiProva::pdf()]]);
+        $esito = $this->c->get(ServizioPubblicazioni::class)->invia(self::DOCENTE, $this->dati(), ['locandina' => [FileDiProva::png('locandina.png')]]);
         $this->assertSame([], $esito['errori']);
 
         return $esito['id'];

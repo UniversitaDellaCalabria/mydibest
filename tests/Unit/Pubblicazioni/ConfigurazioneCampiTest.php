@@ -45,7 +45,7 @@ final class ConfigurazioneCampiTest extends TestCase
         return array_merge([
             'data_evento' => '2026-12-05', 'url_docente' => 'https://www.unical.it/eventi/notte', 'altri_link_docente' => '',
             'titolo' => 'Notte dei ricercatori', 'sottotitolo' => 'Laboratori aperti', 'contenuto' => '<p>Il testo completo.</p>', 'descrizione' => '<p>Una serata di laboratori.</p>',
-            'modalita' => 'presenza', 'per_cittadinanza' => '1', 'note' => 'nessuna', 'tag' => 'DIBEST', 'data_inizio_pubblicazione' => '2026-11-20', 'social' => '0',
+            'modalita' => 'presenza', 'per_cittadinanza' => '1', 'note' => 'nessuna', 'tag' => 'DIBEST', 'data_inizio_pubblicazione' => '2026-11-20', 'social_testo' => 'Vieni alla Notte dei ricercatori',
         ], $cambi);
     }
 
@@ -54,10 +54,10 @@ final class ConfigurazioneCampiTest extends TestCase
         FileDiProva::pulisci();
     }
 
-    /** @return array<string, mixed> un PDF vero */
+    /** @return array<string, mixed> un'immagine vera (la locandina immagine fa da copertina per i social) */
     private function allegato(): array
     {
-        return FileDiProva::pdf();
+        return FileDiProva::png('locandina.png');
     }
 
     // ───── senza righe salvate = come prima di AM4 ─────

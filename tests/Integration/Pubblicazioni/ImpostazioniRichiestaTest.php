@@ -115,7 +115,7 @@ final class ImpostazioniRichiestaTest extends DatabaseDiProva
         return array_merge([
             'data_evento' => '2026-12-05', 'url_docente' => 'https://www.unical.it/eventi/notte', 'titolo' => 'Notte dei ricercatori', 'sottotitolo' => 'Laboratori aperti',
             'contenuto' => '<p>Il testo completo.</p>', 'descrizione' => '<p>Una serata di <b>laboratori</b>.</p>', 'modalita' => 'presenza', 'per_cittadinanza' => '1', 'note' => 'nessuna', 'tag' => 'DIBEST',
-            'data_inizio_pubblicazione' => '2026-11-20', 'social' => '0',
+            'data_inizio_pubblicazione' => '2026-11-20', 'social_testo' => 'Vieni alla Notte dei ricercatori',
         ], $cambi);
     }
 
@@ -126,7 +126,7 @@ final class ImpostazioniRichiestaTest extends DatabaseDiProva
      */
     private function invia(array $utente, array $cambi = [], ?array $file = null): array
     {
-        return $this->servizio()->invia($utente, $this->dati($cambi), $file ?? ['locandina' => [FileDiProva::pdf()]]);
+        return $this->servizio()->invia($utente, $this->dati($cambi), $file ?? ['locandina' => [FileDiProva::png('locandina.png')]]);
     }
 
     /** @param array<string, mixed> $dati */
@@ -214,7 +214,7 @@ final class ImpostazioniRichiestaTest extends DatabaseDiProva
         $this->assertSame('La data di inizio pubblicazione deve essere almeno 3 giorni dopo oggi: dal 22/11/2026 in poi.', $e['errori']['data_inizio_pubblicazione']);
         $ok = $this->invia(self::DOCENTE, ['sottotitolo' => str_repeat('à', 50), 'contenuto' => str_repeat('x', 20), 'data_inizio_pubblicazione' => '2026-11-22']);
         $this->assertSame([], $ok['errori'], 'al limite esatto si accetta');
-        $this->assertSame($ok['errori'], $this->servizio()->valida($this->dati(['sottotitolo' => str_repeat('à', 50), 'contenuto' => 'x', 'data_inizio_pubblicazione' => '2026-11-22']), ['locandina' => [FileDiProva::pdf()]]), 'valida usa gli stessi limiti');
+        $this->assertSame($ok['errori'], $this->servizio()->valida($this->dati(['sottotitolo' => str_repeat('à', 50), 'contenuto' => 'x', 'data_inizio_pubblicazione' => '2026-11-22']), ['locandina' => [FileDiProva::png('locandina.png')]]), 'valida usa gli stessi limiti');
 
         // anche le righe a mano rispettano i limiti dei testi (ma non i giorni di anticipo)
         $m = $this->servizio()->creaManuale(['data_evento' => '2026-12-05', 'richiedente' => 'Bianchi Anna', 'titolo' => 'A mano', 'sottotitolo' => str_repeat('s', 51), 'data_inizio_pubblicazione' => '2026-11-19'], self::ADMIN, ['locandina' => [FileDiProva::pdf()]]);
@@ -226,7 +226,7 @@ final class ImpostazioniRichiestaTest extends DatabaseDiProva
         $this->assertSame([], $this->invia(self::DOCENTE, $breve)['errori'], 'basta la locandina');
         $this->imposta(['allegati_obbligatori' => true]);
         $this->assertSame(['allegati'], array_keys($this->invia(self::DOCENTE, $breve)['errori']), 'ora serve anche un altro allegato');
-        $this->assertSame([], $this->invia(self::DOCENTE, $breve, ['locandina' => [FileDiProva::pdf()], 'allegati' => [FileDiProva::pdf('altro.pdf')]])['errori']);
+        $this->assertSame([], $this->invia(self::DOCENTE, $breve, ['locandina' => [FileDiProva::png('locandina.png')], 'allegati' => [FileDiProva::pdf('altro.pdf')]])['errori']);
     }
 
     public function testIlLimiteDelContenutoSiSalvaELoRispettaIlServer(): void

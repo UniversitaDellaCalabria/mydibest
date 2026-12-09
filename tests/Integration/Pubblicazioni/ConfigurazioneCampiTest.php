@@ -108,7 +108,7 @@ final class ConfigurazioneCampiTest extends DatabaseDiProva
         return array_merge([
             'data_evento' => '2026-12-05', 'url_docente' => 'https://www.unical.it/eventi/notte', 'altri_link_docente' => '',
             'titolo' => 'Notte dei ricercatori', 'sottotitolo' => 'Laboratori aperti', 'contenuto' => '<p>Il testo completo.</p>', 'descrizione' => '<p>Una serata di <b>laboratori</b>.</p>',
-            'modalita' => 'presenza', 'per_cittadinanza' => '1', 'note' => 'nessuna', 'tag' => 'DIBEST, notizie', 'data_inizio_pubblicazione' => '2026-11-20', 'social' => '0',
+            'modalita' => 'presenza', 'per_cittadinanza' => '1', 'note' => 'nessuna', 'tag' => 'DIBEST, notizie', 'data_inizio_pubblicazione' => '2026-11-20', 'social_testo' => 'Vieni alla Notte dei ricercatori',
         ], $cambi);
     }
 
@@ -262,18 +262,18 @@ final class ConfigurazioneCampiTest extends DatabaseDiProva
 
     public function testUnCampoResoFacoltativoSiAccettaVuoto(): void
     {
-        $file = ['locandina' => [FileDiProva::pdf()]];
+        $file = ['locandina' => [FileDiProva::png('locandina.png')]];
         $vuoti = $this->dati(['url_docente' => '', 'sottotitolo' => '', 'tag' => '']);
         // di partenza URL e tag sono già facoltativi (v146); il sottotitolo no
         $this->assertSame(['sottotitolo'], array_keys($this->servizio()->invia(self::DOCENTE, $vuoti, $file)['errori']), 'prima: il sottotitolo è obbligatorio');
 
         $this->cfg()->aggiornaCampi($this->postCampi(['url_docente' => ['obbligatorio' => false], 'sottotitolo' => ['obbligatorio' => false], 'tag' => ['obbligatorio' => false]]));
-        $esito = $this->servizio()->invia(self::DOCENTE, $vuoti, ['locandina' => [FileDiProva::pdf()]]);
+        $esito = $this->servizio()->invia(self::DOCENTE, $vuoti, ['locandina' => [FileDiProva::png('locandina.png')]]);
         $this->assertSame([], $esito['errori']);
         $p = $this->repo()->perId($esito['id']);
         $this->assertSame(['', '', ''], [$p['url_docente'], $p['sottotitolo'], $p['tag']]);
         // facoltativo ma compilato male: si controlla lo stesso
-        $storto = $this->servizio()->invia(self::DOCENTE, $this->dati(['url_docente' => 'non-un-url']), ['locandina' => [FileDiProva::pdf()]]);
+        $storto = $this->servizio()->invia(self::DOCENTE, $this->dati(['url_docente' => 'non-un-url']), ['locandina' => [FileDiProva::png('locandina.png')]]);
         $this->assertArrayHasKey('url_docente', $storto['errori']);
     }
 
@@ -282,7 +282,7 @@ final class ConfigurazioneCampiTest extends DatabaseDiProva
         $this->cfg()->aggiornaCampi($this->postCampi(['sottotitolo' => ['visibile' => false], 'tag' => ['visibile' => false]]));
         $this->assertSame(['sottotitolo', 'tag'], $this->cfg()->nascosti());
         // manda comunque un sottotitolo troppo lungo e un tag: non si controlla, e si butta
-        $esito = $this->servizio()->invia(self::DOCENTE, $this->dati(['sottotitolo' => str_repeat('s', 400), 'tag' => '']), ['locandina' => [FileDiProva::pdf()]]);
+        $esito = $this->servizio()->invia(self::DOCENTE, $this->dati(['sottotitolo' => str_repeat('s', 400), 'tag' => '']), ['locandina' => [FileDiProva::png('locandina.png')]]);
         $this->assertSame([], $esito['errori']);
         $p = $this->repo()->perId($esito['id']);
         $this->assertSame(['', ''], [$p['sottotitolo'], $p['tag']], 'un campo nascosto vale vuoto');
@@ -309,9 +309,9 @@ final class ConfigurazioneCampiTest extends DatabaseDiProva
         $this->cfg()->aggiornaCampi($this->postCampi(['allegati' => ['visibile' => false], 'immagini' => ['visibile' => false]]));
         $this->assertContains(5, $this->cfg()->passiVisibili(), 'la locandina tiene il passo');
         // gli altri allegati nascosti e mandati lo stesso non si salvano; la locandina sì
-        $esito = $this->servizio()->invia(self::DOCENTE, $this->dati(), ['locandina' => [FileDiProva::pdf()], 'allegati' => [FileDiProva::pdf('extra.pdf')], 'immagini' => []]);
+        $esito = $this->servizio()->invia(self::DOCENTE, $this->dati(), ['locandina' => [FileDiProva::png('locandina.png')], 'allegati' => [FileDiProva::pdf('extra.pdf')], 'immagini' => []]);
         $this->assertSame([], $esito['errori']);
-        $this->assertSame(['locandina'], array_column($this->repo()->allegati($esito['id']), 'tipo'));
+        $this->assertSame(['locandina', 'social'], array_column($this->repo()->allegati($esito['id']), 'tipo'), 'la copertina per i social la fa il portale dalla locandina');
     }
 
     // ───── colonne: rinominata, nascosta, ordine ─────

@@ -21,7 +21,7 @@ final class RegolePubblicazione
 
     /**
      * I dati ripuliti: testi senza spazi ai lati, contenuto ridotto all'HTML semplice (grassetto, corsivo…), caselle 0/1,
-     * «altri link» uno per riga (null se vuoti), date vuote come null; «social» 1 (Sì), 0 (No) o null (non risposto) e il testo per i social solo con il Sì. I campi NASCOSTI (chiavi di ConfigurazioneCampi::nascosti(): il form non li chiede)
+     * «altri link» uno per riga (null se vuoti), date vuote come null; «social» 1 (Sì), 0 (No) o null (non indicato: le righe a mano) e il testo per i social solo con 1 (nel form vale sempre 1: valida() e ServizioPubblicazioni::invia() lo mettono da soli). I campi NASCOSTI (chiavi di ConfigurazioneCampi::nascosti(): il form non li chiede)
      * valgono sempre vuoti, anche se qualcuno li manda lo stesso; «destinatari» azzera le quattro caselle.
      *
      * @param array<string, mixed> $dati
@@ -60,8 +60,6 @@ final class RegolePubblicazione
                 foreach (array_keys(Costanti::DESTINATARI) as $d) {
                     $out[$d] = 0;
                 }
-            } elseif ($k === 'social') {
-                $out['social'] = $out['social_testo'] = null;
             } elseif (array_key_exists($k, $out)) {
                 $out[$k] = in_array($k, ['altri_link_docente', 'data_inizio_pubblicazione', 'data_evento', 'social_testo'], true) ? null : '';
             }
@@ -87,7 +85,7 @@ final class RegolePubblicazione
      * controllo sugli allegati. Senza regole valgono quelle di partenza di ConfigurazioneCampi::CAMPI (URL, note e tag facoltativi, il resto obbligatorio). Titolo e data
      * dell'evento sono sempre obbligatori. La LOCANDINA (un solo file PDF/JPG/PNG, chiave «locandina» di $file) è sempre obbligatoria, anche nella riga a mano; gli «altri allegati» solo se
      * lo dicono le impostazioni («allegati_obbligatori», di partenza no).
-     * SOCIAL (v160, solo il form): la risposta Sì/No è richiesta (se il campo è visibile e obbligatorio); testo per i social e copertina si guardano SOLO con il Sì.
+     * SOCIAL (solo il form): ogni richiesta è per il sito e per i social (dal 09/12/2026 non c'è più la domanda Sì/No), quindi testo e copertina si guardano sempre.
      * Il testo è obbligatorio ed entro max_social_testo caratteri; la copertina (chiave «social_copertina», un JPG o PNG) è facoltativa se la locandina è un'immagine,
      * perché il portale la fa da quella: con la locandina PDF va caricata.
      *
@@ -103,6 +101,9 @@ final class RegolePubblicazione
     public static function valida(array $dati, array $file, string $oggi, bool $aMano = false, array $limiti = [], array $campi = [], array $pagine = []): array
     {
         $campi = $aMano ? [] : $campi;
+        if (!$aMano) {
+            $dati['social'] = '1'; // ogni richiesta dal form è per il sito e per i social
+        }
         $nascosti = array_keys(array_filter($campi, static fn (array $c): bool => ($c['visibile'] ?? true) === false));
         $d = self::normalizza($dati, $nascosti);
         // il campo va chiesto (obbligatorio) solo nel form, se è visibile e non è stato reso facoltativo
@@ -228,28 +229,24 @@ final class RegolePubblicazione
                 }
             }
         }
-        // i social: nella riga a mano non si chiedono; con «No» (o senza risposta) testo e copertina non si guardano
-        if (!$aMano && $visibile('social')) {
-            if ($d['social'] === null && $obbligatorio('social')) {
-                $e['social'] = 'Scegli se pubblicare anche sui social: Sì o No.';
-            } elseif ($d['social'] === 1) {
-                $maxSocial = (int) $lim['max_social_testo'];
-                $n = mb_strlen((string) $d['social_testo']);
-                if ($n === 0) {
-                    $e['social_testo'] = 'Scrivi il testo per i social.';
-                } elseif ($n > $maxSocial) {
-                    $e['social_testo'] = 'Il testo per i social ha ' . $n . ' caratteri: al massimo ' . $maxSocial . ', spazi inclusi.';
+        // i social: nel form sempre (testo obbligatorio, copertina se la locandina è un PDF); nella riga a mano non si chiedono
+        if (!$aMano) {
+            $maxSocial = (int) $lim['max_social_testo'];
+            $n = mb_strlen((string) $d['social_testo']);
+            if ($n === 0) {
+                $e['social_testo'] = 'Scrivi il testo per i social.';
+            } elseif ($n > $maxSocial) {
+                $e['social_testo'] = 'Il testo per i social ha ' . $n . ' caratteri: al massimo ' . $maxSocial . ', spazi inclusi.';
+            }
+            $copertina = $file['social_copertina'] ?? [];
+            if (count($copertina) > 1) {
+                $e['social_copertina'] = 'La copertina è un file solo.';
+            } elseif ($copertina !== []) {
+                if (($m = AllegatiPubblicazioni::errore($copertina[0], 'social')) !== null) {
+                    $e['social_copertina'] = $m;
                 }
-                $copertina = $file['social_copertina'] ?? [];
-                if (count($copertina) > 1) {
-                    $e['social_copertina'] = 'La copertina è un file solo.';
-                } elseif ($copertina !== []) {
-                    if (($m = AllegatiPubblicazioni::errore($copertina[0], 'social')) !== null) {
-                        $e['social_copertina'] = $m;
-                    }
-                } elseif (!isset($e['locandina']) && $locandina !== [] && self::pdf($locandina[0])) {
-                    $e['social_copertina'] = self::MESSAGGIO_LOCANDINA_PDF;
-                }
+            } elseif (!isset($e['locandina']) && $locandina !== [] && self::pdf($locandina[0])) {
+                $e['social_copertina'] = self::MESSAGGIO_LOCANDINA_PDF;
             }
         }
         if ($allegati === [] && !$aMano && $visibile('allegati') && $lim['allegati_obbligatori']) {
@@ -278,7 +275,7 @@ final class RegolePubblicazione
         return $e;
     }
 
-    /** Con «Sì» ai social, locandina PDF e nessuna copertina: il portale da un PDF non sa fare l'immagine. */
+    /** Con i social, locandina PDF e nessuna copertina: il portale da un PDF non sa fare l'immagine. */
     public const MESSAGGIO_LOCANDINA_PDF = 'La locandina è un PDF: carica qui un\'immagine JPG o PNG della locandina, il portale la mette nel formato per i social.';
 
     /** Cosa si legge quando l'indirizzo è di Unical ma non del DiBEST (o non è di Unical). */

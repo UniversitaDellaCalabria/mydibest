@@ -11,10 +11,13 @@ $accedi = function (int $u) use ($http): string { $j = tempnam(sys_get_temp_dir(
 // La richiesta ha la locandina obbligatoria: l'invio vero è multipart, con un PDF di prova; $togli_file cancella i file salvati prima di cancellare le righe
 $pdf_prova = tempnam(sys_get_temp_dir(), 'pdf');
 file_put_contents($pdf_prova, "%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n");
-$invia_con_locandina = function (string $url, array $campi, string $jar) use ($BASE, $pdf_prova): array {
+// ogni richiesta è anche per i social: con la locandina PDF serve la copertina (un PNG)
+$png_prova = tempnam(sys_get_temp_dir(), 'png');
+file_put_contents($png_prova, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='));
+$invia_con_locandina = function (string $url, array $campi, string $jar) use ($BASE, $pdf_prova, $png_prova): array {
     $ch = curl_init($BASE . $url);
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => false, CURLOPT_TIMEOUT => 30, CURLOPT_COOKIEJAR => $jar, CURLOPT_COOKIEFILE => $jar, CURLOPT_POST => true,
-        CURLOPT_POSTFIELDS => $campi + ['locandina' => new CURLFile($pdf_prova, 'application/pdf', 'manifesto.pdf')]]);
+        CURLOPT_POSTFIELDS => $campi + ['locandina' => new CURLFile($pdf_prova, 'application/pdf', 'manifesto.pdf'), 'social_copertina' => new CURLFile($png_prova, 'image/png', 'copertina.png')]]);
     $corpo = (string) curl_exec($ch);
     $r = ['codice' => (int) curl_getinfo($ch, CURLINFO_HTTP_CODE), 'corpo' => $corpo, 'dove' => (string) curl_getinfo($ch, CURLINFO_REDIRECT_URL)];
     curl_close($ch);
@@ -311,7 +314,7 @@ $pag_d = $http('/mydibest/area_personale.php', null, $j_d3);
 $tok_d = preg_match('/name="csrf_token" value="([^"]+)"/', $pag_d['corpo'], $md) ? $md[1] : '';
 $prima_pb = (int) $loc->query("SELECT COUNT(*) FROM pubblicazioni")->fetch_row()[0];
 $http($rp, ['csrf_token' => $tok_d, 'ho_letto' => 1, 'data_evento' => '2026-12-05', 'modalita' => 'online', 'url_docente' => 'https://www.unical.it/am3', 'titolo' => 'Richiesta di prova AM3 chiusa',
-    'sottotitolo' => 'x', 'contenuto' => 'c', 'descrizione' => 'y', 'per_studenti' => 1, 'tag' => 't', 'note' => 'n', 'data_inizio_pubblicazione' => '2027-01-10', 'social' => 0], $j_d3);
+    'sottotitolo' => 'x', 'contenuto' => 'c', 'descrizione' => 'y', 'per_studenti' => 1, 'tag' => 't', 'note' => 'n', 'data_inizio_pubblicazione' => '2027-01-10', 'social_testo' => 'Testo per i social'], $j_d3);
 prova((int) $loc->query("SELECT COUNT(*) FROM pubblicazioni")->fetch_row()[0] === $prima_pb, "richiesta_pubblicazione.php chiusa: un invio non salva niente");
 foreach (['anonimo' => '', 'docente' => $j_d3] as $chi => $j) {
     $r = $http('/mydibest/modulistica_amministrativa.php', null, $j);
@@ -445,7 +448,7 @@ prova($apre($r, 'id="rp-form"', 'Passo 1 di 6', 'id="rp-passo-5"', 'id="rp-passo
 $pag_d2 = $http($rp, null, $j_d3);
 $tok_d2 = preg_match('/name="csrf_token" value="([^"]+)"/', $pag_d2['corpo'], $md2) ? $md2[1] : '';
 $invia_con_locandina($rp, ['csrf_token' => $tok_d2, 'ho_letto' => 1, 'data_evento' => '2026-12-05', 'modalita' => 'online', 'url_docente' => 'https://www.unical.it/am4', 'titolo' => 'Richiesta di prova AM4 senza sottotitolo',
-    'contenuto' => 'Contenuto', 'descrizione' => 'Descrizione', 'per_studenti' => 1, 'social' => 0], $j_d3);
+    'contenuto' => 'Contenuto', 'descrizione' => 'Descrizione', 'per_studenti' => 1, 'social_testo' => 'Testo per i social'], $j_d3);
 prova((int) $loc->query("SELECT COUNT(*) FROM pubblicazioni WHERE titolo = 'Richiesta di prova AM4 senza sottotitolo'")->fetch_row()[0] === 1, "richiesta_pubblicazione.php: sottotitolo facoltativo e campi nascosti non bloccano l'invio (con la sola locandina)");
 
 // Colonne del file Excel: rinominata, nascosta, tornata all'originale
@@ -518,7 +521,7 @@ prova($apre($r, 'data-extra="x_1"', 'data-extra="x_2"', 'type="radio" name="x_1"
     "richiesta_pubblicazione.php: il campo a scelta è in fondo al passo 3, la data in fondo al passo 2");
 $tok_d5 = preg_match('/name="csrf_token" value="([^"]+)"/', $r['corpo'], $md5) ? $md5[1] : '';
 $base5 = ['csrf_token' => $tok_d5, 'ho_letto' => 1, 'data_evento' => '2026-12-05', 'modalita' => 'online', 'url_docente' => 'https://www.unical.it/am5', 'titolo' => 'Richiesta di prova AM5',
-    'contenuto' => 'Contenuto', 'descrizione' => 'Descrizione', 'per_studenti' => 1, 'tag' => 't', 'note' => 'n', 'sottotitolo' => 's', 'data_inizio_pubblicazione' => date('Y-m-d', strtotime('+10 days')), 'social' => 0];
+    'contenuto' => 'Contenuto', 'descrizione' => 'Descrizione', 'per_studenti' => 1, 'tag' => 't', 'note' => 'n', 'sottotitolo' => 's', 'data_inizio_pubblicazione' => date('Y-m-d', strtotime('+10 days')), 'social_testo' => 'Testo per i social'];
 // La scelta è obbligatoria: senza, la richiesta torna con l'errore
 $r = $http($rp, $base5, $j_d3);
 prova($apre($r, 'Livello: campo obbligatorio') && (int) $loc->query("SELECT COUNT(*) FROM pubblicazioni WHERE titolo = 'Richiesta di prova AM5'")->fetch_row()[0] === 0, "richiesta_pubblicazione.php: campo nuovo obbligatorio vuoto → rifiutata, con l'errore");

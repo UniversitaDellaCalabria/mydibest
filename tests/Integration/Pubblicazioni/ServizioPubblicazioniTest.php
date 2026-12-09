@@ -97,14 +97,14 @@ final class ServizioPubblicazioniTest extends DatabaseDiProva
             'data_evento' => '2026-12-05', 'url_docente' => 'https://www.unical.it/eventi/notte', 'altri_link_docente' => "https://a.unical.it/1\nhttps://b.unical.it/2",
             'titolo' => 'Notte dei ricercatori', 'sottotitolo' => 'Laboratori aperti', 'contenuto' => '<p>Il testo completo.</p>', 'descrizione' => '<p>Una serata di <b>laboratori</b>.</p>',
             'modalita' => 'presenza', 'per_cittadinanza' => '1', 'per_studenti' => '1', 'note' => 'nessuna', 'tag' => 'DIBEST, notizie',
-            'data_inizio_pubblicazione' => '2026-11-20', 'social' => '0',
+            'data_inizio_pubblicazione' => '2026-11-20', 'social_testo' => 'Vieni alla Notte dei ricercatori',
         ], $cambi);
     }
 
     /** Una richiesta inviata dal docente (con un PDF e un'immagine). */
     private function inviata(array $cambi = []): int
     {
-        $esito = $this->servizio()->invia(self::DOCENTE, $this->dati($cambi), ['locandina' => [FileDiProva::pdf()], 'immagini' => [FileDiProva::png()]]);
+        $esito = $this->servizio()->invia(self::DOCENTE, $this->dati($cambi), ['locandina' => [FileDiProva::png('locandina.png')], 'immagini' => [FileDiProva::png()]]);
         $this->assertSame([], $esito['errori']);
 
         return $esito['id'];
@@ -118,7 +118,7 @@ final class ServizioPubblicazioniTest extends DatabaseDiProva
 
     public function testChiNonEDocenteNonPuoInviare(): void
     {
-        $esito = $this->servizio()->invia(self::STUDENTE, $this->dati(), ['locandina' => [FileDiProva::pdf()]]);
+        $esito = $this->servizio()->invia(self::STUDENTE, $this->dati(), ['locandina' => [FileDiProva::png('locandina.png')]]);
         $this->assertSame(0, $esito['id']);
         $this->assertArrayHasKey('_', $esito['errori']);
         $this->assertSame(0, (int) $this->db->valore('SELECT COUNT(*) FROM pubblicazioni'));
@@ -141,8 +141,8 @@ final class ServizioPubblicazioniTest extends DatabaseDiProva
             $this->assertNull($p[$k], "la colonna $k deve restare vuota");
         }
         $file = $this->repo()->allegati($id);
-        $this->assertSame(['locandina', 'immagine'], array_column($file, 'tipo'));
-        $this->assertSame(['locandina.pdf', 'foto.png'], array_column($file, 'nome_originale'));
+        $this->assertSame(['locandina', 'social', 'immagine'], array_column($file, 'tipo'), 'la copertina per i social la fa il portale dalla locandina');
+        $this->assertSame(['locandina.png', 'Social_Notte_dei_ricercatori.jpg', 'foto.png'], array_column($file, 'nome_originale'));
         foreach ($file as $f) {
             $this->assertStringStartsWith($this->cartella, $f['percorso']);
             $this->assertNotNull($this->c->get(AllegatiPubblicazioni::class)->percorsoAssoluto($f['percorso']), 'il file è nella cartella');
@@ -157,7 +157,7 @@ final class ServizioPubblicazioniTest extends DatabaseDiProva
 
     public function testConErroriNonSiSalvaNulla(): void
     {
-        $esito = $this->servizio()->invia(self::DOCENTE, $this->dati(['sottotitolo' => str_repeat('x', 76)]), ['locandina' => [FileDiProva::pdf()]]);
+        $esito = $this->servizio()->invia(self::DOCENTE, $this->dati(['sottotitolo' => str_repeat('x', 76)]), ['locandina' => [FileDiProva::png('locandina.png')]]);
         $this->assertSame(0, $esito['id']);
         $this->assertArrayHasKey('sottotitolo', $esito['errori']);
         $this->assertSame(0, (int) $this->db->valore('SELECT COUNT(*) FROM pubblicazioni'));
@@ -166,7 +166,7 @@ final class ServizioPubblicazioniTest extends DatabaseDiProva
 
     public function testIlContenutoSiControllaESiSalvaPulito(): void
     {
-        $esito = $this->servizio()->invia(self::DOCENTE, $this->dati(['contenuto' => '']), ['locandina' => [FileDiProva::pdf()]]);
+        $esito = $this->servizio()->invia(self::DOCENTE, $this->dati(['contenuto' => '']), ['locandina' => [FileDiProva::png('locandina.png')]]);
         $this->assertSame(['contenuto' => 'Scrivi il contenuto.'], $esito['errori']);
         $this->assertSame(0, (int) $this->db->valore('SELECT COUNT(*) FROM pubblicazioni'));
 
@@ -194,7 +194,7 @@ final class ServizioPubblicazioniTest extends DatabaseDiProva
         $this->assertSame("https://a.unical.it/1\nhttps://b.unical.it/2", $p['e_url_altre_pagine']);
         $this->assertSame(['SI', 'SI', null, null], [$p['l_dest_cittadinanza'], $p['p_dest_studenti'], $p['q_dest_docenti'], $p['r_dest_pta']]);
         $this->assertNull($p['c_altri_referenti']);
-        $this->assertSame('NO', $p['f_pubblicazione_social'], 'chi ha risposto No ai social');
+        $this->assertSame('SI', $p['f_pubblicazione_social'], 'ogni richiesta è anche per i social');
         $this->assertSame('ricevuta', $p['stato'], 'lo stato non cambia');
         // ora è nell'export, e una seconda volta non si invia
         $this->assertCount(1, EsportazioneMonitoraggio::tabella($this->repo()->elenco())['righe']);
@@ -274,7 +274,7 @@ final class ServizioPubblicazioniTest extends DatabaseDiProva
     public function testRigaAManoCompletaPrecompilaEAccettaUnaDataDiInizioPassata(): void
     {
         $dati = $this->dati(['richiedente' => 'Verdi Paolo', 'per_studenti' => '', 'data_inizio_pubblicazione' => '2026-10-01']);
-        $this->assertArrayHasKey('data_inizio_pubblicazione', $this->servizio()->invia(self::DOCENTE, $dati, ['locandina' => [FileDiProva::pdf()]])['errori'], 'nel form no');
+        $this->assertArrayHasKey('data_inizio_pubblicazione', $this->servizio()->invia(self::DOCENTE, $dati, ['locandina' => [FileDiProva::png('locandina.png')]])['errori'], 'nel form no');
         $esito = $this->servizio()->creaManuale($dati, self::OPERATORE, ['locandina' => [FileDiProva::pdf()]]);
         $this->assertSame([], $esito['errori']);
         $p = $this->repo()->perId($esito['id']);
@@ -304,14 +304,14 @@ final class ServizioPubblicazioniTest extends DatabaseDiProva
         $prima = $this->repo()->perId($id);
         $esito = $this->servizio()->aggiornaOperatori($id, [
             'titolo' => 'Titolo cambiato', 'url_docente' => 'https://altro.it', 'per_pta' => '1', 'richiedente' => 'Altro', 'nel_monitoraggio' => '0',
-            'c_altri_referenti' => ' Prof. Bianchi ', 'f_pubblicazione_social' => 'si', 'v_n_partecipanti' => '120', 'stato' => 'lavorazione',
+            'c_altri_referenti' => ' Prof. Bianchi ', 'f_pubblicazione_social' => 'no', 'v_n_partecipanti' => '120', 'stato' => 'lavorazione',
         ], self::OPERATORE);
         $this->assertTrue($esito->riuscito, $esito->messaggio);
         $p = $this->repo()->perId($id);
         foreach (['titolo', 'url_docente', 'per_pta', 'richiedente', 'nel_monitoraggio', 'descrizione', 'd_url_pubblicazione'] as $k) {
             $this->assertSame($prima[$k], $p[$k], "$k non deve cambiare");
         }
-        $this->assertSame(['Prof. Bianchi', 'SI', '120', 'lavorazione'], [$p['c_altri_referenti'], $p['f_pubblicazione_social'], $p['v_n_partecipanti'], $p['stato']]);
+        $this->assertSame(['Prof. Bianchi', 'NO', '120', 'lavorazione'], [$p['c_altri_referenti'], $p['f_pubblicazione_social'], $p['v_n_partecipanti'], $p['stato']]);
         $this->assertSame(['2026-11-19 10:00:00', 4], [$p['modificata_il'], (int) $p['modificata_da']]);
         $r = $this->registro();
         $ultima = end($r);

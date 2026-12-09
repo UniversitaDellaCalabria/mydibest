@@ -12,7 +12,7 @@
  * - «Dove vuoi che si pubblichi?»: con l'elenco delle pagine pieno sono caselle (pagine_scelte[]) più «Altra pagina del sito DiBEST», che deve stare su un host
  *   di unical.it con «dibest» nel nome (come RegolePubblicazione::indirizzoDibest); con l'elenco vuoto è un indirizzo libero;
  * - passo 5: la locandina (un file, sempre obbligatoria), gli altri allegati e le immagini (facoltativi);
- * - «Da pubblicare sui social?»: testo e copertina (contenitori con data-solo-social) compaiono e si controllano solo con il Sì;
+ * - i social: ogni richiesta è per il sito e per i social (dal 09/12/2026 niente domanda Sì/No), quindi testo e copertina si chiedono e si controllano sempre;
  * - l'anteprima della copertina (dal file scelto o, se manca, dalla locandina JPG/PNG) si disegna con lo stesso calcolo di CopertinaSocial::misure, nel passo 5 e
  *   nel riepilogo: è solo un disegno, il file vero lo fa sempre il server (da qui non parte niente);
  * - «Parti dal contenuto» riempie il testo per i social con sottotitolo e contenuto senza formattazione, tagliati al limite a parola intera;
@@ -69,11 +69,6 @@
     function lunghezzaSocial() {
         var c = form.elements.social_testo;
         return c ? Array.from(c.value.replace(/\r\n/g, '\n').replace(SPAZI_AI_LATI, '')).length : 0;
-    }
-    function social() {
-        var si = valore('social') === '1';
-        form.querySelectorAll('[data-solo-social]').forEach(function (b) { b.hidden = !si; });
-        anteprima();
     }
     function htmlDi(k) {
         if (editor[k]) { return editor[k].getContent(); }
@@ -140,8 +135,7 @@
         if (!box) { return; }
         var mio = ++giro;
         var tela = el('rp-anteprima-tela'), testo = el('rp-anteprima-testo');
-        box.hidden = valore('social') !== '1';
-        if (box.hidden) { return; }
+        box.hidden = false;
         function soloTesto(m) {
             tela.hidden = true;
             // la stessa frase già scritta in rosso accanto al campo non si ripete
@@ -356,20 +350,15 @@
                     if (el_) { e.locandina = el_; }
                 }
             }
-            if (vis('social') && el('social_1')) {
-                var scelta = valore('social');
-                if (scelta === '') {
-                    if (obb('social')) { e.social = 'Scegli se pubblicare anche sui social: Sì o No.'; }
-                } else if (scelta === '1') {
-                    var n = lunghezzaSocial();
-                    if (n === 0) { e.social_testo = 'Scrivi il testo per i social.'; } else if (n > parseInt(cfg.maxSocialTesto, 10)) { e.social_testo = 'Il testo per i social ha ' + n + ' caratteri: al massimo ' + cfg.maxSocialTesto + ', spazi inclusi.'; }
-                    var cop = el('social_copertina') ? el('social_copertina').files : [];
-                    if (cop.length > 0) {
-                        var ec = errorePerFile(cop, ['jpg', 'jpeg', 'png'], 'JPG o PNG', 1, 'La copertina è un file solo.');
-                        if (ec) { e.social_copertina = ec; }
-                    } else if (!e.locandina && el('locandina') && el('locandina').files.length > 0 && estensione(el('locandina').files[0].name) === 'pdf') {
-                        e.social_copertina = cfg.messaggioPdf;
-                    }
+            if (form.elements.social_testo) {
+                var n = lunghezzaSocial();
+                if (n === 0) { e.social_testo = 'Scrivi il testo per i social.'; } else if (n > parseInt(cfg.maxSocialTesto, 10)) { e.social_testo = 'Il testo per i social ha ' + n + ' caratteri: al massimo ' + cfg.maxSocialTesto + ', spazi inclusi.'; }
+                var cop = el('social_copertina') ? el('social_copertina').files : [];
+                if (cop.length > 0) {
+                    var ec = errorePerFile(cop, ['jpg', 'jpeg', 'png'], 'JPG o PNG', 1, 'La copertina è un file solo.');
+                    if (ec) { e.social_copertina = ec; }
+                } else if (!e.locandina && el('locandina') && el('locandina').files.length > 0 && estensione(el('locandina').files[0].name) === 'pdf') {
+                    e.social_copertina = cfg.messaggioPdf;
                 }
             }
             if (vis('allegati') && el('allegati')) {
@@ -401,7 +390,6 @@
         if (nome === 'allegati') { return el('allegati'); }
         if (nome === 'immagini') { return el('immagini'); }
         if (nome === 'modalita') { return form.querySelector('input[name="modalita"]'); }
-        if (nome === 'social') { return form.querySelector('input[name="social"]'); }
         if (/^x_\d+$/.test(nome)) { return form.querySelector('[data-extra="' + nome + '"] input, [data-extra="' + nome + '"] textarea'); }
         return form.elements[nome] || null;
     }
@@ -458,17 +446,12 @@
         if (valore('altra_pagina') !== '') { nomi.push(valore('altra_pagina')); }
         return nomi.join('\n');
     }
-    // Le righe del riepilogo sui social: testo e copertina solo con il Sì
+    // Le righe del riepilogo sui social: testo e copertina, sempre
     function righeSocial() {
-        if (!el('social_1')) { return []; }
-        var scelta = valore('social');
-        var righe = [['social', scelta === '1' ? 'Sì' : (scelta === '0' ? 'No' : ''), 'Da pubblicare sui social?']];
-        if (scelta === '1') {
-            righe.push(['social_testo', valore('social_testo'), 'Testo per i social']);
-            var cop = el('social_copertina') ? nomiFile(el('social_copertina').files) : '';
-            righe.push(['social_copertina', { copertina: cop === '' ? 'La prepara il portale dalla locandina' : cop }, 'Copertina per i social']);
-        }
-        return righe;
+        if (!form.elements.social_testo) { return []; }
+        var cop = el('social_copertina') ? nomiFile(el('social_copertina').files) : '';
+        return [['social_testo', valore('social_testo'), 'Testo per i social'],
+            ['social_copertina', { copertina: cop === '' ? 'La prepara il portale dalla locandina' : cop }, 'Copertina per i social']];
     }
     function riepilogo() {
         var box = el('rp-riepilogo');
@@ -596,13 +579,12 @@
     form.querySelectorAll('.rp-destinatario').forEach(function (c) { c.addEventListener('change', cittadinanza); });
     cittadinanza();
     if (form.elements.social_testo) { form.elements.social_testo.addEventListener('input', aggiornaContatori); }
-    form.querySelectorAll('input[name="social"]').forEach(function (c) { c.addEventListener('change', social); });
     ['locandina', 'social_copertina'].forEach(function (id) { if (el(id)) { el(id).addEventListener('change', nuovaSceltaCopertina); } });
     if (el('rp-dal-contenuto') && (form.elements.sottotitolo || form.elements.contenuto)) {
         el('rp-dal-contenuto').hidden = false;
         el('rp-dal-contenuto').addEventListener('click', partiDalContenuto);
     }
-    social();
+    anteprima();
     aggiornaContatori();
 
     var iniziale = indicePasso(parseInt(cfg.passoIniziale, 10) || 1);
