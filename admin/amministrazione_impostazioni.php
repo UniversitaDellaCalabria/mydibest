@@ -35,12 +35,20 @@ if ($fase === 'azioni') {
         $imp_val = $dati_imp + $imp_pb->tutte();
     }
 
-    // le tre liste di persone: aggiungi (scelta dall'anagrafe) e togli; ogni cambiamento nel registro delle modifiche, come le altre impostazioni
-    if (isset($_POST['pb_persona_aggiungi']) || isset($_POST['pb_persona_togli'])) {
+    // le cinque liste di persone: aggiungi (scelta dall'anagrafe), togli e, per i primi approvatori, «Salva» delle voci di chi c'è già (funziona anche senza JavaScript);
+    // ogni cambiamento nel registro delle modifiche, come le altre impostazioni
+    if (isset($_POST['pb_persona_aggiungi']) || isset($_POST['pb_persona_togli']) || isset($_POST['pb_voci_salva'])) {
         $lista_pb = (string)($_POST['pb_lista'] ?? '');
         $persona_pb = (string)($_POST['pb_persona'] ?? '');
-        $aggiungi_pb = isset($_POST['pb_persona_aggiungi']);
-        $esito_pb = $aggiungi_pb ? $persone_pb->aggiungi($lista_pb, $persona_pb, $uid) : $persone_pb->togli($lista_pb, $persona_pb);
+        $voci_pb = is_array($_POST['pb_voci'] ?? null) ? array_values($_POST['pb_voci']) : [];
+        if (isset($_POST['pb_voci_salva'])) {
+            $esito_pb = $persone_pb->collega($persona_pb, $voci_pb);
+            $lista_pb = 'approvatore';
+        } elseif (isset($_POST['pb_persona_aggiungi'])) {
+            $esito_pb = $persone_pb->aggiungi($lista_pb, $persona_pb, $uid, $voci_pb);
+        } else {
+            $esito_pb = $persone_pb->togli($lista_pb, $persona_pb);
+        }
         if ($esito_pb->riuscito) {
             registra_log_audit($conn, 'Richiesta di pubblicazione: impostazioni modificate', [(CostantiPb::RUOLI_PERSONE[$lista_pb] ?? $lista_pb) => $esito_pb->messaggio]);
         }
@@ -54,7 +62,7 @@ if ($fase === 'azioni') {
             flash_set((string)reset($esito_ap['errori']), 'danger');
         } elseif ($esito_ap['cambi']) {
             registra_log_audit($conn, 'Richiesta di pubblicazione: impostazioni modificate', ImpostazioniPubblicazioni::cambiInParole($esito_ap['cambi']));
-            flash_set(!empty($esito_ap['cambi']['approvazione_attiva']['a']) ? 'Approvazione accesa: le nuove richieste aspettano l\'approvazione.' : 'Approvazione spenta: le nuove richieste nascono già approvate.', 'success');
+            flash_set(!empty($esito_ap['cambi']['approvazione_attiva']['a']) ? 'Approvazione accesa: le nuove richieste aspettano l\'approvazione del Direttore (e, se ci sono, dei primi approvatori e di chi controlla).' : 'Approvazione spenta: le nuove richieste nascono già approvate.', 'success');
         } else {
             flash_set('Non c\'era nulla da cambiare.', 'info');
         }
@@ -173,49 +181,53 @@ $profili_chi = array_values(array_diff(\App\Auth\Pubblico::PROFILI, [\App\Auth\P
 <?php
 $liste_pb = $persone_pb->tutte();
 $ap_attiva = $imp_pb->approvazioneAttiva();
-$ap_account = $persone_pb->approvatoriConAccount();
+$ap_account = $persone_pb->direttoriConAccount();
+$voci_scoperte = $persone_pb->vociScoperte();
+$voce_corta = static fn (string $k): string => $k === 'per_pta' ? 'PTA' : \App\Pubblicazioni\Costanti::DESTINATARI[$k][0]; // «PTA» e non «Personale tecnico amministrativo»: le caselle sono quattro e devono stare in fila
 $aiuti_pb = [
-    'approvatore' => ['fa-stamp', 'Ricevono la richiesta appena inviata e possono approvarla o respingerla (con un motivo): basta uno di loro. Possono approvare solo dopo il primo accesso al portale.'],
-    'inoltro' => ['fa-share', 'Facoltativa. Se c\'è almeno una persona con un account, la richiesta approvata arriva solo a loro: la controllano e premono «Inoltra agli operatori» nella scheda (basta uno). Solo allora la ricevono «Chi lavora» e «Chi è informato». Serve la loro abilitazione «Amministrazione · Richieste di pubblicazione». Lista vuota: la richiesta approvata va subito agli operatori. Con l\'approvazione spenta questa lista non si usa.'],
-    'ufficio' => ['fa-people-group', 'Ricevono la richiesta approvata (se c\'è «Chi inoltra», dopo l\'inoltro; con l\'approvazione spenta: appena arriva), con il collegamento alla scheda. Per lavorarla nel pannello serve la loro abilitazione «Amministrazione · Richieste di pubblicazione».'],
-    'conoscenza' => ['fa-eye', 'Ricevono la richiesta approvata (se c\'è «Chi inoltra», dopo l\'inoltro) in sola lettura, senza collegamenti: servono solo a tenerli informati.'],
+    'approvatore' => ['fa-stamp', 'Sono i primi a vedere la richiesta, e ognuno solo per le voci di «A chi è rivolto» a cui lo colleghi: se il docente ne sceglie più di una, la ricevono tutti i primi approvatori collegati ad almeno una di quelle voci, e ne basta uno in tutto. Possono approvarla o respingerla (con un motivo) solo dopo il primo accesso al portale. Se per le voci della richiesta non c\'è nessuno con un account, il primo passaggio si salta e la richiesta va subito a chi controlla.'],
+    'revisore' => ['fa-pen-to-square', 'Controllano la richiesta, possono correggere testi e dati (non i file) e poi la approvano; se è sbagliata la locandina la respingono con il motivo. Lavorano nella pagina di approvazione, non nel pannello: non serve nessuna abilitazione. Se nessuno ha un account, il passaggio si salta e la richiesta va dal primo approvatore al Direttore.'],
+    'direttore' => ['fa-signature', 'Dà l\'approvazione finale: dopo di lui la richiesta entra da sola nel file Excel e parte l\'email a «Chi lavora» e a «Chi è informato». Il Direttore non si salta mai: senza almeno un Direttore con un account l\'approvazione non si può accendere e non vale.'],
+    'ufficio' => ['fa-people-group', 'Ricevono la richiesta approvata dal Direttore, con il collegamento alla scheda (con l\'approvazione spenta: appena arriva). Per lavorarla nel pannello serve la loro abilitazione «Amministrazione · Richieste di pubblicazione».'],
+    'conoscenza' => ['fa-eye', 'Ricevono la richiesta approvata dal Direttore in sola lettura, senza collegamenti: servono solo a tenerli informati.'],
 ];
+$numero_lista_pb = ['approvatore' => '1. ', 'revisore' => '2. ', 'direttore' => '3. '];
 ?>
 <section class="card border-0 shadow-sm mb-3" id="impPbApprovazione"><div class="card-body">
     <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-        <h2 class="h5 fw-bold mb-0"><i class="fa fa-user-check me-1" aria-hidden="true"></i>Chi approva, chi inoltra, chi lavora, chi è informato</h2>
+        <h2 class="h5 fw-bold mb-0"><i class="fa fa-user-check me-1" aria-hidden="true"></i>Chi approva, chi lavora, chi è informato</h2>
         <?php echo $ap_attiva ? pn_stato('Approvazione accesa', 'ok', 'fa-toggle-on') : pn_stato('Approvazione spenta', 'spento', 'fa-toggle-off'); ?>
     </div>
-    <p class="small text-secondary mb-3">Le persone si scelgono dall'anagrafe di Ateneo: l'indirizzo email si legge da lì ogni volta, non si scrive qui. Il permesso di approvare e di inoltrare vale per l'account collegato alla persona, mai per un indirizzo scritto a mano.</p>
+    <p class="small text-secondary mb-3">La richiesta passa da tre persone, una dopo l'altra: <strong>1. un primo approvatore</strong> (collegato alle voci di «A chi è rivolto»), <strong>2. chi la controlla e corregge</strong>, <strong>3. il Direttore</strong>; poi arriva a chi lavora e a chi è informato. Le persone si scelgono dall'anagrafe di Ateneo: l'indirizzo email si legge da lì ogni volta, non si scrive qui. Il permesso di decidere vale per l'account collegato alla persona, mai per un indirizzo scritto a mano.</p>
 
     <form method="POST" action="<?php echo $h($base); ?>&amp;tab=impostazioni#impPbApprovazione" class="pb-gruppo mb-3">
         <?php csrf_field(); ?>
         <div class="form-check">
             <input class="form-check-input" type="checkbox" id="impPbApprAttiva" name="approvazione_attiva" value="1"<?php echo $ap_attiva ? ' checked' : ''; ?> aria-describedby="impPbApprAttivaAiuto">
             <label class="form-check-label fw-bold" for="impPbApprAttiva">Approvazione accesa</label>
-            <div class="form-text" id="impPbApprAttivaAiuto">Accesa: le nuove richieste aspettano che uno degli approvatori le approvi e solo dopo si possono mandare al file Excel. Spenta (o senza nessun approvatore con un account): le richieste nascono già approvate, come prima. Quelle già arrivate non cambiano.</div>
+            <div class="form-text" id="impPbApprAttivaAiuto">Accesa: le nuove richieste aspettano i tre passaggi e solo dopo il Direttore si mandano al file Excel; i primi due passaggi si saltano se nessuno con un account può farli. Spenta (o senza nessun Direttore con un account): le richieste nascono già approvate, come prima. Quelle già arrivate non cambiano.</div>
         </div>
         <?php if ($ap_account === 0): ?>
-            <div class="text-danger small fw-bold mt-2" role="alert"><i class="fa fa-triangle-exclamation me-1" aria-hidden="true"></i>Nessun approvatore ha ancora un account collegato: l'approvazione non si può accendere<?php echo $ap_attiva ? ' e per ora le richieste nascono approvate' : ''; ?>.</div>
+            <div class="text-danger small fw-bold mt-2" role="alert"><i class="fa fa-triangle-exclamation me-1" aria-hidden="true"></i>Nessun Direttore ha ancora un account collegato: l'approvazione non si può accendere<?php echo $ap_attiva ? ' e per ora le richieste nascono approvate' : ''; ?>.</div>
         <?php endif; ?>
         <div class="mt-2"><button type="submit" name="salva_approvazione_pubblicazioni" value="1" class="btn btn-sm btn-primary fw-bold"><i class="fa fa-floppy-disk me-1" aria-hidden="true"></i>Salva l'interruttore</button></div>
     </form>
 
-    <?php foreach (CostantiPb::RUOLI_PERSONE as $k_lista => $t_lista): [$ic_lista, $aiuto_lista] = $aiuti_pb[$k_lista]; $persone_lista = $liste_pb[$k_lista] ?? []; ?>
+    <?php foreach (CostantiPb::RUOLI_PERSONE as $k_lista => $t_lista): [$ic_lista, $aiuto_lista] = $aiuti_pb[$k_lista]; $persone_lista = $liste_pb[$k_lista] ?? []; $e_primi = $k_lista === 'approvatore'; ?>
     <fieldset class="pb-gruppo mb-3" id="impPbLista_<?php echo $h($k_lista); ?>">
-        <legend class="h6 fw-bold mb-2"><i class="fa <?php echo $h($ic_lista); ?> me-1" aria-hidden="true"></i><?php echo $h($t_lista); ?> <span class="badge text-bg-secondary"><?php echo count($persone_lista); ?></span></legend>
+        <legend class="h6 fw-bold mb-2"><i class="fa <?php echo $h($ic_lista); ?> me-1" aria-hidden="true"></i><?php echo $h(($numero_lista_pb[$k_lista] ?? '') . $t_lista); ?> <span class="badge text-bg-secondary"><?php echo count($persone_lista); ?></span></legend>
         <p class="small text-secondary"><?php echo $h($aiuto_lista); ?></p>
+        <?php if ($e_primi && $voci_scoperte): // le voci che nessun primo approvatore con un account copre: le richieste rivolte solo a queste saltano il primo passaggio ?>
+            <div class="alert alert-warning small py-2 mb-2" role="alert" id="impPbVociScoperte"><i class="fa fa-triangle-exclamation me-1" aria-hidden="true"></i><strong>Nessun primo approvatore per: <?php echo $h(implode(', ', array_map($voce_corta, $voci_scoperte))); ?>.</strong> Le richieste rivolte solo a queste voci vanno subito a chi controlla.</div>
+        <?php endif; ?>
         <?php if ($k_lista === 'ufficio' && !$persone_pb->destinatari('ufficio')): // lista vuota, o nessuno con un'email in anagrafe ?>
             <div class="alert alert-warning small py-2 mb-2" role="alert" id="impPbNessuno"><i class="fa fa-triangle-exclamation me-1" aria-hidden="true"></i><strong>Nessuno riceverà le richieste.</strong> Aggiungi almeno una persona con un indirizzo email in anagrafe.</div>
-        <?php endif; ?>
-        <?php if ($k_lista === 'inoltro' && $persone_lista && $persone_pb->inoltratoriConAccount() === 0): // senza un account il passaggio non c'è ?>
-            <div class="alert alert-warning small py-2 mb-2" role="alert" id="impPbNessunInoltro"><i class="fa fa-triangle-exclamation me-1" aria-hidden="true"></i><strong>L'inoltro non è attivo.</strong> Nessuna di queste persone è ancora entrata nel portale: le richieste approvate vanno subito agli operatori.</div>
         <?php endif; ?>
         <?php if (!$persone_lista): ?>
             <p class="small text-secondary fst-italic mb-2">Nessuna persona.</p>
         <?php else: ?>
             <ul class="list-group mb-2">
-                <?php foreach ($persone_lista as $x_p): ?>
+                <?php foreach ($persone_lista as $n_p => $x_p): ?>
                 <li class="list-group-item">
                     <form method="POST" action="<?php echo $h($base); ?>&amp;tab=impostazioni#impPbLista_<?php echo $h($k_lista); ?>" class="d-flex flex-wrap align-items-center gap-2">
                         <?php csrf_field(); ?><input type="hidden" name="pb_lista" value="<?php echo $h($k_lista); ?>"><input type="hidden" name="pb_persona" value="<?php echo $h($x_p['persona_id']); ?>">
@@ -223,16 +235,42 @@ $aiuti_pb = [
                             <div class="fw-bold"><?php echo $h($x_p['nominativo']); ?></div>
                             <div class="small text-secondary"><?php echo $x_p['email'] !== '' ? $h($x_p['email']) : 'email non disponibile'; ?></div>
                             <?php foreach ($x_p['avvisi'] as $av_p): ?><div class="text-danger small fw-bold" role="alert"><i class="fa fa-triangle-exclamation me-1" aria-hidden="true"></i><?php echo $h($av_p); ?></div><?php endforeach; ?>
+                            <?php if ($e_primi): ?>
+                            <fieldset class="pb-voci mt-1">
+                                <legend class="small fw-bold mb-0">Riceve le richieste rivolte a:</legend>
+                                <?php foreach (CostantiPb::DESTINATARI as $k_v => $d_v): $id_v = 'pbv_' . $n_p . '_' . $k_v; ?>
+                                <div class="form-check form-check-inline">
+                                    <input class="form-check-input" type="checkbox" name="pb_voci[]" value="<?php echo $h($k_v); ?>" id="<?php echo $h($id_v); ?>"<?php echo in_array($k_v, $x_p['voci'], true) ? ' checked' : ''; ?>>
+                                    <label class="form-check-label small" for="<?php echo $h($id_v); ?>"><?php echo $h($voce_corta($k_v)); ?></label>
+                                </div>
+                                <?php endforeach; ?>
+                            </fieldset>
+                            <?php endif; ?>
                         </div>
+                        <?php if ($e_primi): // «Salva» prima di «Togli»: con Invio nelle caselle parte il primo pulsante, e non deve togliere nessuno ?>
+                        <button type="submit" name="pb_voci_salva" value="1" class="btn btn-sm btn-primary fw-bold"><i class="fa fa-floppy-disk me-1" aria-hidden="true"></i>Salva<span class="visually-hidden"> le voci di <?php echo $h($x_p['nominativo']); ?></span></button>
+                        <?php endif; ?>
                         <button type="submit" name="pb_persona_togli" value="1" class="btn btn-sm btn-outline-danger"><i class="fa fa-xmark me-1" aria-hidden="true"></i>Togli<span class="visually-hidden"> <?php echo $h($x_p['nominativo']); ?> da «<?php echo $h($t_lista); ?>»</span></button>
                     </form>
                 </li>
                 <?php endforeach; ?>
             </ul>
         <?php endif; ?>
-        <form method="POST" action="<?php echo $h($base); ?>&amp;tab=impostazioni#impPbLista_<?php echo $h($k_lista); ?>" class="pb-aggiungi">
+        <form method="POST" action="<?php echo $h($base); ?>&amp;tab=impostazioni#impPbLista_<?php echo $h($k_lista); ?>" class="pb-aggiungi"<?php echo $e_primi ? ' data-con-voci="1"' : ''; ?>>
             <?php csrf_field(); ?><input type="hidden" name="pb_lista" value="<?php echo $h($k_lista); ?>"><input type="hidden" name="pb_persona" value=""><input type="hidden" name="pb_persona_aggiungi" value="1">
-            <div class="small fw-bold mb-1">Aggiungi una persona dall'anagrafe</div>
+            <?php if ($e_primi): ?>
+            <fieldset class="pb-voci mb-2">
+                <legend class="small fw-bold mb-0">Prima scegli a quali voci lo colleghi (almeno una):</legend>
+                <?php foreach (CostantiPb::DESTINATARI as $k_v => $d_v): $id_v = 'pbva_' . $k_v; ?>
+                <div class="form-check form-check-inline">
+                    <input class="form-check-input" type="checkbox" name="pb_voci[]" value="<?php echo $h($k_v); ?>" id="<?php echo $h($id_v); ?>">
+                    <label class="form-check-label small" for="<?php echo $h($id_v); ?>"><?php echo $h($voce_corta($k_v)); ?></label>
+                </div>
+                <?php endforeach; ?>
+                <div class="text-danger small fw-bold mt-1" role="alert" data-voci-errore hidden>Spunta almeno una voce qui sopra, poi premi di nuovo «Aggiungi»: senza voci non riceverebbe mai niente.</div>
+            </fieldset>
+            <?php endif; ?>
+            <div class="small fw-bold mb-1"><?php echo $e_primi ? "Poi cerca la persona nell'anagrafe" : "Aggiungi una persona dall'anagrafe"; ?></div>
             <?php echo html_ricerca_personale($conn, 'Aggiungi'); ?>
         </form>
     </fieldset>
@@ -241,6 +279,8 @@ $aiuti_pb = [
 <style>
 .pb-gruppo { border: 1px solid var(--bs-border-color, var(--dibest-bordo-scheda)); border-radius: 12px; padding: .75rem 1rem; }
 .pb-gruppo > legend { float: none; width: auto; padding: 0 .25rem; margin-bottom: .5rem; font-size: 1rem; }
+.pb-voci { border: 0; padding: 0; margin: 0; min-width: 0; }
+.pb-voci > legend { float: none; width: auto; padding: 0; margin: 0 0 .15rem; }
 </style>
 <script nonce="<?php echo csp_nonce(); ?>">
 (function () {
@@ -253,9 +293,21 @@ $aiuti_pb = [
     var avviso = document.getElementById('impPbAvvisoScuole');
     if (scuole && avviso) scuole.addEventListener('change', function () { avviso.hidden = !scuole.checked; });
 })();
-// «Aggiungi» delle tre liste di persone: la persona scelta nella ricerca dell'anagrafe parte subito con il suo modulo
+// «Aggiungi» delle liste di persone: la persona scelta nella ricerca dell'anagrafe parte subito con il suo modulo
 document.querySelectorAll('.pb-aggiungi').forEach(function (f) {
-    f.addEventListener('persona-scelta', function (e) { f.querySelector('[name=pb_persona]').value = e.detail.id; f.submit(); });
+    f.addEventListener('persona-scelta', function (e) {
+        // i primi approvatori hanno sempre almeno una voce: senza caselle spuntate non parte, e lo dice (lo ricontrolla anche il server)
+        var errore = f.querySelector('[data-voci-errore]');
+        if (f.dataset.conVoci && !f.querySelector('input[name="pb_voci[]"]:checked')) {
+            if (errore) { errore.hidden = false; }
+            // la ricerca disattiva il pulsante dopo il clic (dopo questo gestore): lo si riattiva, così basta spuntare una voce e premere di nuovo «Aggiungi»
+            window.setTimeout(function () { f.querySelectorAll('.rp-scegli[disabled]').forEach(function (b) { b.disabled = false; b.textContent = 'Aggiungi'; }); }, 0);
+            return;
+        }
+        if (errore) { errore.hidden = true; }
+        f.querySelector('[name=pb_persona]').value = e.detail.id;
+        f.submit();
+    });
     f.addEventListener('submit', function (e) { if (!f.querySelector('[name=pb_persona]').value) e.preventDefault(); });
 });
 </script>

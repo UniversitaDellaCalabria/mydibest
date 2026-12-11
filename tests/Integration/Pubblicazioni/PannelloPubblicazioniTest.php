@@ -48,6 +48,7 @@ final class PannelloPubblicazioniTest extends DatabaseDiProva
         return [
             'pubblicazioni' => Definizioni::tabelle()['pubblicazioni'],
             'pubblicazioni_allegati' => Definizioni::tabelle()['pubblicazioni_allegati'],
+            'pubblicazioni_campi' => Definizioni::tabelle()['pubblicazioni_campi'],
             'abilitazioni_ambito' => Definizioni::tabelle()['abilitazioni_ambito'],
             'ruoli' => 'CREATE TABLE ruoli (id INT PRIMARY KEY, nome VARCHAR(100))',
             'utenti' => 'CREATE TABLE utenti (id INT PRIMARY KEY, nome VARCHAR(100), cognome VARCHAR(100))',

@@ -87,7 +87,8 @@ final class RegolePubblicazione
      * lo dicono le impostazioni («allegati_obbligatori», di partenza no).
      * SOCIAL (solo il form): ogni richiesta è per il sito e per i social (dal 09/12/2026 non c'è più la domanda Sì/No), quindi testo e copertina si guardano sempre.
      * Il testo è obbligatorio ed entro max_social_testo caratteri; la copertina (chiave «social_copertina», un JPG o PNG) è facoltativa se la locandina è un'immagine,
-     * perché il portale la fa da quella: con la locandina PDF va caricata.
+     * perché il portale la fa da quella: con la locandina PDF il browser disegna la prima pagina e la manda come copertina; se non ci riesce, resta qui l'errore
+     * (MESSAGGIO_LOCANDINA_PDF) e va caricata a mano. Le regole del server non dipendono da come il browser prepara il file.
      *
      * @param array<string, mixed> $dati come arrivano dal form (si ripuliscono con normalizza()); per le righe a mano anche «richiedente»
      * @param array{locandina?: list<array<string, mixed>>, social_copertina?: list<array<string, mixed>>, allegati?: list<array<string, mixed>>, immagini?: list<array<string, mixed>>} $file già come elenco (AllegatiPubblicazioni::elenco)
@@ -275,8 +276,11 @@ final class RegolePubblicazione
         return $e;
     }
 
-    /** Con i social, locandina PDF e nessuna copertina: il portale da un PDF non sa fare l'immagine. */
-    public const MESSAGGIO_LOCANDINA_PDF = 'La locandina è un PDF: carica qui un\'immagine JPG o PNG della locandina, il portale la mette nel formato per i social.';
+    /**
+     * Con i social, locandina PDF e nessuna copertina: il server da un PDF non sa fare l'immagine (la prima pagina la disegna il browser di chi compila,
+     * richiesta-pubblicazione.js). Si legge quando il browser non ci è riuscito o non ha JavaScript.
+     */
+    public const MESSAGGIO_LOCANDINA_PDF = 'Non sono riuscito a preparare la copertina dal PDF della locandina. Apri «Vuoi usare un\'altra immagine?» e carica una JPG o PNG della locandina: il portale la mette da solo nel formato giusto per i social.';
 
     /** Cosa si legge quando l'indirizzo è di Unical ma non del DiBEST (o non è di Unical). */
     public const MESSAGGIO_NON_DIBEST = 'Scegli una pagina del DiBEST: l\'indirizzo deve stare su dibest.unical.it o su un sito di Unical con «dibest» nel nome (per esempio didattica.dibest.unical.it).';

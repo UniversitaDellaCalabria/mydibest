@@ -13,7 +13,9 @@ use App\Core\Sito;
 use App\Infrastructure\Mail\Mailer;
 use App\Infrastructure\Storage\Upload;
 use App\Pubblicazioni\AllegatiPubblicazioni;
+use App\Pubblicazioni\ApprovazionePubblicazioni;
 use App\Pubblicazioni\NotifichePubblicazioni;
+use App\Pubblicazioni\PersonePubblicazioni;
 use App\Pubblicazioni\PubblicazioniRepository;
 use App\Pubblicazioni\ServizioPubblicazioni;
 use RuntimeException;
@@ -47,12 +49,13 @@ final class NotificheEScaricoTest extends DatabaseDiProva
         return [
             'pubblicazioni' => Definizioni::tabelle()['pubblicazioni'],
             'pubblicazioni_allegati' => Definizioni::tabelle()['pubblicazioni_allegati'],
+            'pubblicazioni_campi' => Definizioni::tabelle()['pubblicazioni_campi'],
             'pubblicazioni_persone' => Definizioni::tabelle()['pubblicazioni_persone'],
             'personale_ateneo' => Definizioni::tabelle()['personale_ateneo'],
             'utenti' => 'CREATE TABLE utenti (id INT PRIMARY KEY, nome VARCHAR(100), cognome VARCHAR(100) DEFAULT NULL, email VARCHAR(190), persona_id VARCHAR(80) DEFAULT NULL)',
             'ruoli' => 'CREATE TABLE ruoli (id INT PRIMARY KEY, nome VARCHAR(100))',
             'log_attivita' => 'CREATE TABLE log_attivita (id INT AUTO_INCREMENT PRIMARY KEY, utente_id INT DEFAULT NULL, azione VARCHAR(255) NOT NULL, dettagli_json TEXT DEFAULT NULL, indirizzo_ip VARCHAR(45) DEFAULT NULL, data_ora DATETIME DEFAULT CURRENT_TIMESTAMP)',
-            'impostazioni_sistema' => "CREATE TABLE impostazioni_sistema (id INT PRIMARY KEY, pubblicazioni_email_notifica VARCHAR(500) NOT NULL DEFAULT 'comunicazione.dibest@unical.it')",
+            'impostazioni_sistema' => "CREATE TABLE impostazioni_sistema (id INT PRIMARY KEY, pubblicazioni_email_notifica VARCHAR(500) NOT NULL DEFAULT 'comunicazione.dibest@unical.it', pubblicazioni_approvazione_attiva TINYINT(1) NOT NULL DEFAULT 0)",
         ];
     }
 
@@ -177,7 +180,7 @@ final class NotificheEScaricoTest extends DatabaseDiProva
         $this->db->esegui('UPDATE pubblicazioni SET decisa_il = ?, decisa_da = 10 WHERE id = ?', ['2026-11-19 10:30:00', $id]);
         $decisa = function () use ($id): array {
             $this->mailer->inviate = [];
-            $this->c->get(NotifichePubblicazioni::class)->richiestaDecisa($id, ['id' => 10, 'nome' => 'Dario', 'cognome' => 'Direttore', 'persona_id' => 'P-DIR']);
+            $this->c->get(NotifichePubblicazioni::class)->richiestaDecisa($id, ['id' => 10, 'nome' => 'Dario', 'cognome' => 'Direttore', 'persona_id' => 'P-DIR'], 'da_decidere');
 
             return array_column($this->mailer->inviate, null, 'a');
         };
@@ -192,88 +195,139 @@ final class NotificheEScaricoTest extends DatabaseDiProva
     }
 
     /**
-     * Il giro delle email dell'approvazione e dell'inoltro: una richiesta di Maria, approvata da Dario (con Vittorio altro approvatore), con Anna «informata».
+     * Il giro delle email dei tre passaggi: una richiesta di Maria per la Cittadinanza. Primo approvatore Paola (Cittadinanza) e Piero (Docenti: non la riguarda), chi controlla Rita,
+     * Direttori Dario e Vittorio, per conoscenza Anna, ufficio Gianni e Silvana. Con l'approvazione accesa la richiesta nasce dal primo approvatore.
      *
-     * @return array{id: int, decisa: \Closure, inoltrata: \Closure} «decisa» e «inoltrata» ritornano le email partite, per indirizzo
+     * @return array{id: int, decide: \Closure} «decide» fa decidere un passaggio (utente, fase, true = approva) e ritorna le email partite, per indirizzo
      */
-    private function giro(bool $conInoltro): array
+    private function giroTre(): array
     {
-        foreach ([['P-DIR', 'Dario', 'approvatore'], ['P-VIC', 'Vittorio', 'approvatore'], ['P-ANN', 'Anna', 'conoscenza'], ['P-FLO', 'Floriana', $conInoltro ? 'inoltro' : null]] as [$persona, $nome, $ruolo]) {
+        foreach ([['P-PRI', 'Paola', 13], ['P-PR2', 'Piero', 14], ['P-REV', 'Rita', 15], ['P-DIR', 'Dario', 10], ['P-VIC', 'Vittorio', 16], ['P-ANN', 'Anna', null]] as [$persona, $nome, $account]) {
             $this->db->esegui('INSERT INTO personale_ateneo (id, nome, cognome, email, attivo) VALUES (?, ?, ?, ?, 1)', [$persona, $nome, 'Prova', strtolower($nome) . '@unical.it']);
-            if ($ruolo !== null) {
-                $this->db->esegui('INSERT INTO pubblicazioni_persone (ruolo, persona_id, nominativo, aggiunta_il) VALUES (?, ?, ?, NOW())', [$ruolo, $persona, $nome . ' Prova']);
+            if ($account !== null) {
+                $this->db->esegui('INSERT INTO utenti (id, nome, cognome, email, persona_id) VALUES (?, ?, ?, ?, ?)', [$account, $nome, 'Prova', strtolower($nome) . '@unical.it', $persona]);
             }
         }
         $this->db->esegui('INSERT INTO utenti (id, nome, email) VALUES (?, ?, ?)', [self::DOCENTE['id'], 'Maria', self::DOCENTE['email']]);
-        $this->db->esegui("INSERT INTO utenti (id, nome, cognome, email, persona_id) VALUES (10, 'Dario', 'Direttore', 'dario@unical.it', 'P-DIR')");
+        $this->db->esegui('UPDATE impostazioni_sistema SET pubblicazioni_approvazione_attiva = 1 WHERE id = 1');
+        $this->costruisci($this->mailer);
+        $persone = $this->c->get(PersonePubblicazioni::class);
+        foreach ([['approvatore', 'P-PRI', ['per_cittadinanza']], ['approvatore', 'P-PR2', ['per_docenti']], ['revisore', 'P-REV', []], ['direttore', 'P-DIR', []], ['direttore', 'P-VIC', []], ['conoscenza', 'P-ANN', []]] as [$ruolo, $persona, $voci]) {
+            $this->assertTrue($persone->aggiungi($ruolo, $persona, 1, $voci)->riuscito);
+        }
         $id = $this->invia();
-        $stato = $conInoltro ? 'da_inoltrare' : 'ricevuta';
-        $this->db->esegui('UPDATE pubblicazioni SET stato = ?, decisa_il = ?, decisa_da = 10 WHERE id = ?', [$stato, '2026-11-19 10:30:00', $id]);
-        $partite = function (callable $manda): array {
-            $this->mailer->inviate = [];
-            $manda();
-
-            return array_column($this->mailer->inviate, null, 'a');
-        };
+        $utenti = ['P-PRI' => [13, 'Paola'], 'P-REV' => [15, 'Rita'], 'P-DIR' => [10, 'Dario'], 'P-VIC' => [16, 'Vittorio']];
 
         return [
             'id' => $id,
-            'decisa' => fn (): array => $partite(fn () => $this->c->get(NotifichePubblicazioni::class)->richiestaDecisa($id, ['id' => 10, 'nome' => 'Dario', 'cognome' => 'Direttore', 'persona_id' => 'P-DIR'])),
-            'inoltrata' => fn (): array => $partite(fn () => $this->c->get(NotifichePubblicazioni::class)->richiestaInoltrata($id, ['id' => 11, 'nome' => 'Floriana', 'cognome' => 'Mantovano', 'persona_id' => 'P-FLO'])),
+            'decide' => function (string $persona, string $fase, bool $approva) use ($id, $utenti): array {
+                $utente = ['id' => $utenti[$persona][0], 'nome' => $utenti[$persona][1], 'cognome' => 'Prova', 'persona_id' => $persona, 'ruolo_id' => 4, 'ruoli_secondari' => ''];
+                $esito = $approva ? $this->c->get(ApprovazionePubblicazioni::class)->approva($id, $utente, $fase)
+                    : $this->c->get(ApprovazionePubblicazioni::class)->respingi($id, $utente, 'Manca la data di fine', $fase);
+                $this->assertTrue($esito->riuscito, $esito->messaggio);
+                $this->mailer->inviate = [];
+                $this->c->get(NotifichePubblicazioni::class)->richiestaDecisa($id, $utente, $fase);
+
+                return array_column($this->mailer->inviate, null, 'a');
+            },
         ];
     }
 
-    public function testSenzaNessunoCheInoltraLApprovazioneMandaTuttoComePrima(): void
+    public function testNascendoInAttesaLaRichiestaVaSoloAlPrimoApprovatoreCollegatoEChiHaInviatoHaLaRicevutaDiAttesa(): void
     {
-        $g = $this->giro(false);
-        $a = $g['decisa']();
+        $this->giroTre();
+        $a = array_column($this->mailer->inviate, null, 'a');
 
-        $this->assertSame([...self::UFFICIO, 'maria.rossi@unical.it', 'vittorio@unical.it', 'anna@unical.it'], array_keys($a));
-        $this->assertStringContainsString('È stata approvata da Dario Direttore il 19/11/2026 alle 10:30.', $a[self::UFFICIO[0]]['corpo']);
-        $this->assertStringNotContainsString('inoltrata', $a[self::UFFICIO[0]]['corpo']);
-        $this->assertStringNotContainsString('inoltrata', $a['anna@unical.it']['corpo']);
-        $this->assertStringNotContainsString('{{', $a['anna@unical.it']['corpo'], 'nessun segnaposto rimasto');
-        $this->assertSame([], $g['inoltrata'](), 'senza inoltro registrato non parte niente');
+        $this->assertSame(['paola@unical.it', 'maria.rossi@unical.it'], array_keys($a), 'niente a Piero (altra voce), né all\'ufficio, né al Direttore');
+        $this->assertStringContainsString('Apri e approva', $a['paola@unical.it']['corpo']);
+        $this->assertStringContainsString('approva_pubblicazioni.php?id=', $a['paola@unical.it']['corpo']);
+        $this->assertStringContainsString('Notte dei ricercatori', $a['paola@unical.it']['oggetto']);
+        $this->assertStringContainsString('in attesa di approvazione', $a['maria.rossi@unical.it']['corpo']);
+        $this->assertStringNotContainsString('{{', $a['paola@unical.it']['corpo']);
     }
 
-    public function testConChiInoltraPrimaSoloLuiEPoiGliOperatori(): void
+    public function testIlPrimoOkVaAChiControllaEAgliAltriPrimiApprovatoriDelleStesseVoci(): void
     {
-        $g = $this->giro(true);
-        $id = $g['id'];
-        $a = $g['decisa']();
+        $g = $this->giroTre();
+        // un altro primo approvatore della Cittadinanza: riceve «già fatto da un altro», non la richiesta di nuovo
+        $this->db->esegui('INSERT INTO personale_ateneo (id, nome, cognome, email, attivo) VALUES (?, ?, ?, ?, 1)', ['P-PR3', 'Pia', 'Prova', 'pia@unical.it']);
+        $this->assertTrue($this->c->get(PersonePubblicazioni::class)->aggiungi('approvatore', 'P-PR3', 1, ['per_cittadinanza', 'per_docenti'])->riuscito);
 
-        $this->assertSame(['floriana@unical.it', 'maria.rossi@unical.it', 'vittorio@unical.it'], array_keys($a), 'né chi lavora né chi è informato');
-        $daInoltrare = $a['floriana@unical.it'];
-        $this->assertSame('Da inoltrare agli operatori: Notte dei ricercatori', $daInoltrare['oggetto']);
-        foreach (['Floriana', 'Rossi Maria', 'Dario Direttore', '19/11/2026 alle 10:30', 'Laboratori aperti', '<p>Il testo completo.</p>', 'Inoltra agli operatori', "href='https://portale.test/eventi/admin/pubblicazioni.php?id=$id'", 'Apri e inoltra'] as $atteso) {
-            $this->assertStringContainsString($atteso, $daInoltrare['corpo'], $atteso);
-        }
-        $this->assertStringNotContainsString('{{', $daInoltrare['corpo']);
-        $this->assertStringContainsString('è stata approvata', $a['maria.rossi@unical.it']['corpo'], 'chi ha inviato lo sa subito, senza aspettare l\'inoltro');
-        $this->assertSame([], $g['inoltrata'](), 'finché non è inoltrata non parte niente agli operatori');
+        $a = $g['decide']('P-PRI', 'da_approvare', true);
 
-        $this->db->esegui("UPDATE pubblicazioni SET stato = 'ricevuta', inoltrata_da = 11, inoltrata_il = ?, inoltro_nota = ? WHERE id = ?", ['2026-11-19 11:00:00', "Prima il sito <b>subito</b>\npoi i social", $id]);
-        $dopo = $g['inoltrata']();
-
-        $this->assertSame([...self::UFFICIO, 'anna@unical.it'], array_keys($dopo), 'chi lavora e chi è informato; non di nuovo docente, approvatori e chi inoltra');
-        $ufficio = $dopo[self::UFFICIO[0]];
-        $this->assertSame('Richiesta di pubblicazione: Notte dei ricercatori', $ufficio['oggetto']);
-        $this->assertStringContainsString('È stata approvata da Dario Direttore il 19/11/2026 alle 10:30 e inoltrata da Floriana Mantovano il 19/11/2026 alle 11:00.', $ufficio['corpo'], 'chi ha approvato si legge dall\'account');
-        $this->assertStringContainsString("href='https://portale.test/eventi/admin/pubblicazioni.php?id=$id'", $ufficio['corpo']);
-        $informata = $dopo['anna@unical.it'];
-        $this->assertStringContainsString('è stata approvata da Dario Direttore il 19/11/2026 alle 10:30', $informata['corpo']);
-        $this->assertStringContainsString('È stata inoltrata agli operatori da Floriana Mantovano il 19/11/2026 alle 11:00.', $informata['corpo']);
-        $this->assertStringNotContainsString('admin/pubblicazioni.php', $informata['corpo'], 'per conoscenza: nessun collegamento');
-        foreach ([$ufficio, $informata] as $m) {
-            $this->assertStringContainsString('Nota di Floriana Mantovano:', $m['corpo']);
-            $this->assertStringContainsString("Prima il sito &lt;b&gt;subito&lt;/b&gt;<br>\npoi i social", $m['corpo'], 'la nota è testo, non HTML');
-            $this->assertStringContainsString('<p>Il testo completo.</p>', $m['corpo']);
+        $this->assertSame(['rita@unical.it', 'pia@unical.it'], array_keys($a), 'chi controlla, poi l\'altro primo approvatore; non Piero, non chi ha inviato, non l\'ufficio');
+        $this->assertStringContainsString('Apri e controlla', $a['rita@unical.it']['corpo']);
+        $this->assertStringContainsString('Il primo ok è di Paola Prova', $a['rita@unical.it']['corpo'], 'chi controlla legge chi ha già fatto il primo passaggio');
+        $this->assertStringContainsString('ha già deciso', $a['pia@unical.it']['corpo']);
+        $this->assertStringNotContainsString('Apri e controlla', $a['pia@unical.it']['corpo']);
+        foreach ($a as $m) {
             $this->assertStringNotContainsString('{{', $m['corpo']);
         }
+    }
 
-        // senza nota non c'è il riquadro
-        $this->db->esegui("UPDATE pubblicazioni SET inoltro_nota = '' WHERE id = ?", [$id]);
-        $this->assertStringNotContainsString('Nota di', $g['inoltrata']()[self::UFFICIO[0]]['corpo']);
+    public function testIlControlloVaAiDirettoriEAlleAltrePersoneCheControllano(): void
+    {
+        $g = $this->giroTre();
+        $this->db->esegui('INSERT INTO personale_ateneo (id, nome, cognome, email, attivo) VALUES (?, ?, ?, ?, 1)', ['P-RE2', 'Ruggero', 'Prova', 'ruggero@unical.it']);
+        $this->assertTrue($this->c->get(PersonePubblicazioni::class)->aggiungi('revisore', 'P-RE2', 1)->riuscito);
+        $g['decide']('P-PRI', 'da_approvare', true);
+
+        $a = $g['decide']('P-REV', 'da_rivedere', true);
+
+        $this->assertSame(['dario@unical.it', 'vittorio@unical.it', 'ruggero@unical.it'], array_keys($a));
+        $this->assertStringContainsString('Apri e approva', $a['dario@unical.it']['corpo']);
+        $this->assertStringContainsString('Il primo ok è di Paola Prova', $a['dario@unical.it']['corpo']);
+        $this->assertStringContainsString('ha controllata Rita Prova', $a['dario@unical.it']['corpo'], 'il Direttore legge chi ha controllato');
+        $this->assertStringContainsString('ha già deciso', $a['ruggero@unical.it']['corpo']);
+    }
+
+    public function testApprovataDalDirettoreChiHaInviatoRiceveSoloAllaFineEPartonoUfficioEConoscenza(): void
+    {
+        $g = $this->giroTre();
+        $g['decide']('P-PRI', 'da_approvare', true);
+        $g['decide']('P-REV', 'da_rivedere', true);
+
+        $a = $g['decide']('P-DIR', 'da_decidere', true);
+
+        $this->assertSame([...self::UFFICIO, 'maria.rossi@unical.it', 'vittorio@unical.it', 'anna@unical.it'], array_keys($a), 'ufficio, chi ha inviato, l\'altro Direttore, chi è informato; non Dario che ha deciso');
+        $ufficio = $a[self::UFFICIO[0]]['corpo'];
+        $this->assertStringContainsString('È stata approvata da Dario Prova il 19/11/2026', $ufficio);
+        $this->assertStringContainsString('ed è già nel file Excel', $ufficio);
+        $this->assertStringContainsString('Il primo ok è di Paola Prova', $ufficio);
+        $this->assertStringContainsString('ha controllata Rita Prova', $ufficio);
+        $this->assertStringContainsString('è stata approvata', $a['maria.rossi@unical.it']['corpo']);
+        $this->assertStringNotContainsString('admin/pubblicazioni.php', $a['anna@unical.it']['corpo'], 'per conoscenza: nessun collegamento');
+        foreach ($a as $m) {
+            $this->assertStringNotContainsString('{{', $m['corpo']);
+        }
+    }
+
+    public function testRespintaInUnPassaggioChiHaInviatoRiceveIlMotivoEGliAltriDelPassaggioUnAvviso(): void
+    {
+        $g = $this->giroTre();
+        $g['decide']('P-PRI', 'da_approvare', true);
+
+        $a = $g['decide']('P-REV', 'da_rivedere', false);
+
+        $this->assertSame(['maria.rossi@unical.it'], array_keys($a), 'chi ha inviato; nessun altro che controlla; né ufficio né Direttore');
+        $this->assertStringContainsString('Manca la data di fine', $a['maria.rossi@unical.it']['corpo'], 'il motivo');
+        $this->assertStringContainsString('respinta', $a['maria.rossi@unical.it']['oggetto'] . $a['maria.rossi@unical.it']['corpo']);
+    }
+
+    public function testSenzaNessunoCheControllaNeIlPrimoApprovatoreLaRichiestaVaSubitoAlDirettore(): void
+    {
+        $this->db->esegui('INSERT INTO personale_ateneo (id, nome, cognome, email, attivo) VALUES (?, ?, ?, ?, 1)', ['P-DIR', 'Dario', 'Prova', 'dario@unical.it']);
+        $this->db->esegui("INSERT INTO utenti (id, nome, cognome, email, persona_id) VALUES (10, 'Dario', 'Prova', 'dario@unical.it', 'P-DIR')");
+        $this->db->esegui('INSERT INTO utenti (id, nome, email) VALUES (?, ?, ?)', [self::DOCENTE['id'], 'Maria', self::DOCENTE['email']]);
+        $this->db->esegui('UPDATE impostazioni_sistema SET pubblicazioni_approvazione_attiva = 1 WHERE id = 1');
+        $this->costruisci($this->mailer);
+        $this->assertTrue($this->c->get(PersonePubblicazioni::class)->aggiungi('direttore', 'P-DIR', 1)->riuscito);
+
+        $this->invia();
+
+        $a = array_column($this->mailer->inviate, null, 'a');
+        $this->assertSame(['dario@unical.it', 'maria.rossi@unical.it'], array_keys($a), 'il Direttore subito, senza passare dagli altri; più la ricevuta');
+        $this->assertStringContainsString('Apri e approva', $a['dario@unical.it']['corpo']);
     }
 
     public function testIlTestoDellaRichiestaNonPuoIntrodurreHtml(): void

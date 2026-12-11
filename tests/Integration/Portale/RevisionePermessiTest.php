@@ -158,17 +158,19 @@ final class RevisionePermessiTest extends DatabaseDiProva
         $this->db->esegui("INSERT INTO risorse_responsabili (id, risorsa_id, persona_id) VALUES (12, 8, 'p-4')");
         $this->db->esegui("INSERT INTO sos_referenti (ambito, aula_id, persona_id, nominativo) VALUES ('riserva', NULL, 'p-4', 'Nino Normale')");
         $this->db->esegui("INSERT INTO sos_studenti (id, nome, cognome, matricola) VALUES (4, 'Nino', 'Normale', '111')");
-        $this->db->esegui("INSERT INTO pubblicazioni_persone (ruolo, persona_id) VALUES ('approvatore', 'p-4')");
+        $this->db->esegui("INSERT INTO pubblicazioni_persone (ruolo, persona_id, destinatari) VALUES ('approvatore', 'p-4', 'per_docenti,per_pta'), ('revisore', 'p-4', ''), ('direttore', 'p-4', ''), ('ufficio', 'p-4', '')");
         $this->db->esegui("INSERT INTO forms (id, codice, titolo) VALUES (13, 'abc', 'Questionario')");
         $this->db->esegui('INSERT INTO forms_gestori (form_id, utente_id) VALUES (13, 4)');
 
-        $attese = ['ruolo|2|4', 'attivita|11|7|4', 'attesa|5', 'ufficio|9', 'consiglio|6', 'risorsa|12', 'sosref|riserva|0|p-4', 'sosstud|4', 'pubbl|approvatore|p-4', 'form|13|4'];
+        $attese = ['ruolo|2|4', 'attivita|11|7|4', 'attesa|5', 'ufficio|9', 'consiglio|6', 'risorsa|12', 'sosref|riserva|0|p-4', 'sosstud|4', 'pubbl|approvatore|p-4', 'pubbl|revisore|p-4', 'pubbl|direttore|p-4', 'form|13|4'];
         $righe = $this->permessi();
         foreach ($attese as $chiave) {
             $this->assertArrayHasKey($chiave, $righe);
         }
         $this->assertArrayNotHasKey('consiglio|7', $righe, 'un componente del consiglio non ha permessi in più');
         $this->assertSame(4, $righe['sosstud|4']['utente_id'], 'lo studente è riconosciuto dalla matricola');
+        $this->assertStringContainsString('Docenti, Personale tecnico amministrativo', $righe['pubbl|approvatore|p-4']['permesso'], 'un primo approvatore lo è solo per alcune voci: la revisione le mostra');
+        $this->assertArrayNotHasKey('pubbl|ufficio|p-4', $righe, 'chi lavora e chi è informato ricevono solo email: nessun permesso');
 
         $rimozione = $this->contenitore()->get(RimozionePermessi::class);
         foreach ($attese as $chiave) {

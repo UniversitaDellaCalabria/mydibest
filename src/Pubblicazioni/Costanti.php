@@ -8,31 +8,48 @@ namespace App\Pubblicazioni;
 final class Costanti
 {
     /**
-     * Stati di una richiesta, nell'ordine in cui si mostrano: In attesa di approvazione → Approvata, da inoltrare → Approvata → In lavorazione → Pubblicata (oppure Respinta).
-     * «ricevuta» è lo stato di sempre e adesso si legge «Approvata»: le richieste di prima dell'approvazione non si toccano e valgono come approvate.
-     * «da_inoltrare» c'è solo se qualcuno è nella lista «Chi inoltra agli operatori»: la richiesta è approvata ma gli operatori non l'hanno ancora ricevuta.
+     * Stati di una richiesta, nell'ordine in cui si mostrano: In attesa del primo approvatore → Da controllare → In attesa del Direttore → Approvata → In lavorazione → Pubblicata (oppure Respinta).
+     * «ricevuta» è lo stato di sempre e si legge «Approvata»: le richieste di prima dell'approvazione non si toccano e valgono come approvate.
+     * I tre stati di attesa (STATI_DI_ATTESA) sono i tre passaggi dell'approvazione (v171); i passaggi senza nessuno con un account si saltano. Ci stanno in VARCHAR(12): la colonna non si allarga.
+     * «da_inoltrare» (v159) non esiste più: la migrazione v171 lo ha trasformato in «ricevuta».
      */
     public const STATI = [
-        'da_approvare' => 'In attesa di approvazione',
-        'da_inoltrare' => 'Approvata, da inoltrare',
+        'da_approvare' => 'In attesa del primo approvatore',
+        'da_rivedere' => 'Da controllare',
+        'da_decidere' => 'In attesa del Direttore',
         'ricevuta' => 'Approvata',
         'lavorazione' => 'In lavorazione',
         'pubblicata' => 'Pubblicata',
         'respinta' => 'Respinta',
     ];
 
-    /** Le quattro liste di persone dell'approvazione (tabella pubblicazioni_persone): chi approva, chi inoltra agli operatori la richiesta approvata, chi la lavora, chi ne è solo informato. */
+    /** Gli stati in cui una richiesta aspetta una decisione: non va nel file Excel, non si crea a mano, non si imposta né si toglie dalla scheda. */
+    public const STATI_DI_ATTESA = ['da_approvare', 'da_rivedere', 'da_decidere'];
+
+    /**
+     * I tre passaggi dell'approvazione, nell'ordine: stato di attesa => [nome del passaggio, chi lo fa, colonna di chi l'ha fatto, colonna di quando].
+     * «decisa_*» è anche dove sta ogni rifiuto, di qualunque passaggio.
+     */
+    public const PASSAGGI = [
+        'da_approvare' => ['Primo approvatore', 'il primo approvatore', 'primo_da', 'primo_il'],
+        'da_rivedere' => ['Controllo', 'chi controlla', 'rivista_da', 'rivista_il'],
+        'da_decidere' => ['Direttore', 'il Direttore', 'decisa_da', 'decisa_il'],
+    ];
+
+    /**
+     * Le cinque liste di persone dell'approvazione (tabella pubblicazioni_persone), nell'ordine del flusso: i primi approvatori (ognuno con le voci di «A chi è rivolto» a cui è collegato),
+     * chi controlla e corregge, il Direttore (approvazione finale), chi lavora e chi è informato.
+     */
     public const RUOLI_PERSONE = [
-        'approvatore' => 'Chi approva',
-        'inoltro' => 'Chi inoltra agli operatori',
+        'approvatore' => 'Primi approvatori',
+        'revisore' => 'Chi controlla e corregge',
+        'direttore' => 'Approvazione finale (Direttore)',
         'ufficio' => 'Chi lavora',
         'conoscenza' => 'Chi è informato',
     ];
 
     /** Lunghezza massima del motivo con cui si respinge una richiesta (la colonna respinta_motivo è VARCHAR(1000)). */
     public const MAX_MOTIVO = 1000;
-    /** Lunghezza massima della nota facoltativa di chi inoltra (la colonna inoltro_nota è VARCHAR(1000)). */
-    public const MAX_NOTA_INOLTRO = 1000;
 
     /** Modalità di svolgimento (colonna I dell'Excel). */
     public const MODALITA = [

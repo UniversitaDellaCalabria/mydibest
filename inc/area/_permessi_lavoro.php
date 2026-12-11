@@ -27,7 +27,7 @@ if (!function_exists('area_permessi_lavoro')) {
             'sos' => $app->get(\App\SosAule\CodaInterventi::class)->ammesso($user_info),
             // la stessa regola del pannello e di ServizioPubblicazioni::puoGestire (non una copia)
             'pubblicazioni' => $app->get(\App\Amministrazione\PermessiAmministrazione::class)->puoPubblicazioni($user_info),
-            // chi approva le richieste di pubblicazione: account collegato a una persona della lista «Chi approva» (per persona_id, mai per email); non è un permesso del pannello
+            // chi ha un ruolo nell'approvazione delle richieste di pubblicazione (primo approvatore, chi controlla, Direttore): account collegato a una persona delle liste (per persona_id, mai per email); non è un permesso del pannello
             'pubblicazioni_approva' => $app->get(\App\Pubblicazioni\ApprovazionePubblicazioni::class)->puoApprovare($user_info),
             'aree' => $admin || utente_ha_abilitazioni($conn, $uid),
         ];

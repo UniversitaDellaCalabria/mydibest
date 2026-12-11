@@ -8,7 +8,9 @@
 // stanno in fondo al passo che ha scelto (1-7) e si controllano sul server con lo stesso codice di MyForms (ServizioPubblicazioni → CampiAggiunti). Dopo l'invio c'è un rimando alla pagina (F5 non rimanda la richiesta).
 // Le email (avviso all'ufficio comunicazione e, se accesa, ricevuta a chi invia) le manda il servizio; i file stanno in uploads/pubblicazioni/ (bloccata al web).
 // Passo 5: la LOCANDINA (un file, sempre obbligatoria), testo e copertina per i social (sempre: ogni richiesta è anche per i social; la copertina 1080×1350 la fa il
-// portale, CopertinaSocial; il browser ne mostra l'anteprima e offre «Parti dal contenuto»), «Altri allegati» e «Ulteriori immagini» (facoltativi). Le note operative e l'elenco «Dove vuoi che si pubblichi?»
+// portale, CopertinaSocial, dalla locandina; il browser ne mostra l'anteprima e, se la locandina è un PDF, ne disegna la prima pagina con pdf.js caricato solo allora e la mette
+// nel campo social_copertina; il campo sta in «Vuoi usare un'altra immagine?», chiuso; il browser offre anche «Parti dal contenuto»), «Altri allegati» e «Ulteriori immagini»
+// (facoltativi). Le note operative e l'elenco «Dove vuoi che si pubblichi?»
 // sono impostazioni (Amministrazione › Impostazioni › Testi): con l'elenco vuoto l'URL è un indirizzo libero, con l'elenco pieno sono caselle più «Altra pagina del sito DiBEST».
 require_once dirname(__DIR__) . '/config.php';
 require_once dirname(__DIR__) . '/functions.php';
@@ -58,7 +60,8 @@ if ($puo && $aperta && $_SERVER['REQUEST_METHOD'] === 'POST') {
             $esito = $sv->invia($utente, $_POST, $file);
             if ($esito['id'] > 0) {
                 $quando = $app->get(\App\Core\Orologio::class)->adesso();
-                $attesa = $sv->statoIniziale() === 'da_approvare'; // con l'approvazione accesa la riceve prima chi approva
+                // con l'approvazione accesa la riceve prima chi approva: lo dice lo stato con cui è stata salvata (dipende anche dalle voci scelte)
+                $attesa = in_array((string)($app->get(\App\Pubblicazioni\PubblicazioniRepository::class)->perId($esito['id'])['stato'] ?? ''), \App\Pubblicazioni\Costanti::STATI_DI_ATTESA, true);
                 $_SESSION['pubblicazione_inviata'] = ['id' => $esito['id'], 'quando' => $quando->format('Y-m-d H:i:s'), 'attesa' => $attesa];
                 flash_set('Richiesta inviata il ' . $quando->format('d/m/Y \a\l\l\e H:i') . ($attesa ? ': è in attesa di approvazione.' : ': la riceve l\'ufficio comunicazione.'), 'success');
                 header('Location: ' . $pagina . '?inviata=1');
@@ -101,6 +104,7 @@ $url_accedi = 'saml_login.php?redirect=' . urlencode($pagina);
     .rp-copertina { display: block; width: 240px; max-width: 100%; height: auto; aspect-ratio: 4 / 5; background: #fff; border: 1px solid #9ca3af; }
     .rp-copertina[hidden] { display: none; }
     .rp-copertina-piccola { width: 140px; margin-top: .35rem; }
+    #rp-altra-immagine > summary { cursor: pointer; }
     html[data-tema="scuro"] body.ui-scuro-ok #rp-form .form-text { color: var(--ui-testo-2); }
 </style>
 <div class="container my-4" style="max-width: 860px;">
@@ -322,21 +326,31 @@ $url_accedi = 'saml_login.php?redirect=' . urlencode($pagina);
         <?php $H['social_testo'] = ob_get_clean();
 
         ob_start(); ?>
-                <div class="rp-campo ui-campo">
-                    <label class="form-label fw-bold" for="social_copertina"><?php echo $etic_rp('social_copertina'); ?> <span class="fw-normal text-secondary">(facoltativo se la locandina è un'immagine)</span></label>
-                    <div class="form-text" id="aiuto-social-copertina">
-                        <?php echo $aiuto_rp('social_copertina'); ?>
-                        Non serve prepararla: il portale la mette da solo nel formato giusto (1080 × 1350, bordi bianchi). Preferisci farla tu?
-                        <a href="assets/modelli/Guida_locandina_social.pptx" download>Scarica la guida</a>.
-                    </div>
-                    <input type="file" class="form-control" name="social_copertina" id="social_copertina" accept=".jpg,.jpeg,.png,image/jpeg,image/png" aria-describedby="aiuto-social-copertina">
-                    <?php echo $err('social_copertina'); ?>
+                <?php // Prima l'anteprima (la copertina la fa il portale dalla locandina, anche PDF), poi, chiuso, «Vuoi usare un'altra immagine?» con il campo file.
+                // Senza JavaScript il riquadro resta aperto (serve se la locandina è un PDF); con JavaScript lo chiude, salvo che ci sia un errore sulla copertina (anche quello del server). ?>
+                <div class="rp-campo ui-campo" id="rp-copertina-blocco">
+                    <div class="form-label fw-bold" id="rp-copertina-titolo"><?php echo $etic_rp('social_copertina'); ?></div>
+                    <?php $ai = $aiuto_rp('social_copertina'); echo $aiuto_div_rp('social_copertina', $ai); ?>
                     <!-- Solo un'anteprima disegnata dal browser (niente si invia da qui: il file vero lo fa il server). Senza JavaScript resta nascosta -->
-                    <div class="mt-2" id="rp-anteprima" hidden>
+                    <div class="mt-2" id="rp-anteprima" hidden aria-live="polite">
                         <div class="small fw-bold mb-1" id="rp-anteprima-titolo">Anteprima della copertina</div>
                         <canvas class="rp-copertina" id="rp-anteprima-tela" width="<?php echo intdiv(CopertinaSocial::LARGHEZZA, 2); ?>" height="<?php echo intdiv(CopertinaSocial::ALTEZZA, 2); ?>" role="img" aria-label="Anteprima della copertina per i social" hidden></canvas>
                         <div class="small text-secondary mt-1" id="rp-anteprima-testo" role="status"></div>
                     </div>
+                    <details class="mt-3" id="rp-altra-immagine" open>
+                        <summary class="fw-bold">Vuoi usare un'altra immagine?</summary>
+                        <div class="pt-2">
+                            <div class="form-text" id="aiuto-copertina-altra">
+                                Non serve: la copertina la prepara il portale dalla locandina, nel formato giusto (1080 × 1350, bordi bianchi). Carica un'immagine tua solo se preferisci una copertina diversa,
+                                oppure se la locandina è un PDF e il portale non riesce a leggerlo. Se la fai tu, <a href="assets/modelli/Guida_locandina_social.pptx" download>scarica la guida</a>.
+                            </div>
+                            <label class="form-label small fw-bold mt-2" for="social_copertina">La tua immagine <span class="fw-normal text-secondary">(JPG o PNG, facoltativo)</span></label>
+                            <input type="file" class="form-control" name="social_copertina" id="social_copertina" accept=".jpg,.jpeg,.png,image/jpeg,image/png" aria-describedby="aiuto-copertina-altra rp-copertina-stato">
+                            <div class="form-text" id="rp-copertina-stato" role="status"></div>
+                            <button type="button" class="btn btn-sm btn-outline-secondary fw-bold mt-1" id="rp-copertina-togli" hidden>Togli la mia immagine e usa la locandina</button>
+                            <?php echo $err('social_copertina'); ?>
+                        </div>
+                    </details>
                 </div>
         <?php $H['social_copertina'] = ob_get_clean();
 
@@ -454,6 +468,7 @@ $url_accedi = 'saml_login.php?redirect=' . urlencode($pagina);
               data-max-sottotitolo="<?php echo (int)$lim['max_sottotitolo']; ?>" data-max-social-testo="<?php echo (int)$lim['max_social_testo']; ?>"
               data-messaggio-pdf="<?php echo $h(RegolePubblicazione::MESSAGGIO_LOCANDINA_PDF); ?>" data-max-titolo="<?php echo (int)Costanti::MAX_TITOLO; ?>"
               data-copertina-l="<?php echo CopertinaSocial::LARGHEZZA; ?>" data-copertina-a="<?php echo CopertinaSocial::ALTEZZA; ?>" data-copertina-max-punti="<?php echo CopertinaSocial::MAX_PUNTI; ?>"
+              data-pdfjs="<?php echo $h(url_vendor('cdnjs/ajax/libs/pdf.js/3.11.174/pdf.min.js')); ?>" data-pdfjs-worker="<?php echo $h(url_vendor('cdnjs/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js')); ?>"
               data-allegati-obbligatori="<?php echo $lim['allegati_obbligatori'] ? '1' : '0'; ?>" data-prima-inizio="<?php echo $h($prima_inizio); ?>"
               data-messaggio-inizio="<?php echo $h(RegolePubblicazione::messaggioInizio($oggi, $lim['giorni_minimi'])); ?>"
               data-campi="<?php echo $h(json_encode($cfg_rp->regole(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)); ?>"
@@ -512,7 +527,7 @@ $url_accedi = 'saml_login.php?redirect=' . urlencode($pagina);
             <div class="form-text mt-2">Inviando la richiesta dichiari di aver letto l'<a href="privacy.php" target="_blank" rel="noopener">informativa sul trattamento dei dati personali</a>.</div>
         </form>
         <script src="<?php echo $h(url_vendor('tinymce/8.10.2/tinymce.min.js')); ?>"></script>
-        <script src="assets/js/richiesta-pubblicazione.js?v=10"></script>
+        <script src="assets/js/richiesta-pubblicazione.js?v=11"></script>
     <?php endif; ?>
 </div>
 <?php require_once 'footer.php'; ?>

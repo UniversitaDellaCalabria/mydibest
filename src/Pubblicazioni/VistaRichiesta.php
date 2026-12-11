@@ -27,6 +27,19 @@ final class VistaRichiesta
      */
     public static function righe(array $p, array $allegati, string $base = '../', ?ConfigurazioneCampi $config = null): array
     {
+        return array_map(static fn (array $r): array => array_slice($r, 1), self::righeConChiave($p, $allegati, $base, $config));
+    }
+
+    /**
+     * Come righe(), con la chiave del campo davanti (quella di ConfigurazioneCampi, o «locandina», «social_copertina»…): serve alla pagina di chi controlla, che mostra i testi
+     * correggibili in un modulo e il resto (i file, quello che è nascosto) a sola lettura.
+     *
+     * @param array<string, mixed> $p
+     * @param list<array<string, mixed>> $allegati
+     * @return list<array{0: string, 1: string, 2: string, 3?: array{testo: string, html: ?string}}> chiave, etichetta, valore in HTML, e se c'è quello da copiare
+     */
+    public static function righeConChiave(array $p, array $allegati, string $base = '../', ?ConfigurazioneCampi $config = null): array
+    {
         $config ??= ConfigurazioneCampi::predefinita();
         $tipiNuovi = array_column($config->campiExtra(), 'tipo', 'chiave');
         // I file entrano come link di scaricamento (RiepilogoRichiesta li scrive come nomi, senza link)
@@ -41,7 +54,7 @@ final class VistaRichiesta
             } elseif ($chiave === 'social_copertina') {
                 $valore = self::copertinaSocial($p, $allegati, $base);
             }
-            $riga = [$etichetta, $valore];
+            $riga = [$chiave, $etichetta, $valore];
             $copia = self::daCopiare($chiave, $p, $tipiNuovi[$chiave] ?? null);
             if ($copia !== null) {
                 $riga[] = $copia;

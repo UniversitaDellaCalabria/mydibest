@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Integration\Portale;
 
 use App\Auth\Csrf;
+use App\Anagrafi\ClientApiAteneo;
 use App\Auth\Saml\CollegamentoAnagrafe;
 use App\Auth\Sessione;
 use App\Core\Container;
@@ -19,9 +20,11 @@ use App\Infrastructure\Mail\Mailer;
 use App\Infrastructure\Storage\Upload;
 use App\Portale\Pagine\PaginaApprovaPubblicazioni;
 use App\Pubblicazioni\AllegatiPubblicazioni;
+use App\Pubblicazioni\CorrezionePubblicazione;
 use App\Pubblicazioni\PersonePubblicazioni;
 use App\Pubblicazioni\PubblicazioniRepository;
 use App\Pubblicazioni\ServizioPubblicazioni;
+use Tests\Doppi\AnagrafiClientApiFinto;
 use Tests\Doppi\AuthSessioneInMemoria;
 use Tests\Doppi\ClientFinto;
 use Tests\Doppi\FileDiProva;
@@ -31,7 +34,7 @@ use Tests\Integration\DatabaseDiProva;
 
 /**
  * La pagina di chi approva (App\Portale\Pagine\PaginaApprovaPubblicazioni) provata senza browser: una Richiesta::finta() entra, si legge la Risposta.
- * Le regole di approva/respingi (una sola decisione, il motivo obbligatorio…) le prova già ApprovazionePubblicazioniTest: qui si prova solo la pagina.
+ * Le regole dei tre passaggi (una sola decisione, il motivo obbligatorio, la fase vista…) le prova già ApprovazionePubblicazioniTest: qui si prova solo la pagina.
  * Modello come PaginaContattiTest: database di prova, modello VERO in una radice temporanea con testate finte.
  */
 final class PaginaApprovaPubblicazioniTest extends DatabaseDiProva
@@ -39,6 +42,7 @@ final class PaginaApprovaPubblicazioniTest extends DatabaseDiProva
     private const DOCENTE = ['id' => 3, 'nome' => 'Maria', 'cognome' => 'Rossi', 'email' => 'maria.rossi@unical.it', 'ruolo_id' => 5, 'ruoli_secondari' => '6', 'persona_id' => 'P-DOC'];
     private const DIRETTORE = ['id' => 10, 'nome' => 'Dario', 'cognome' => 'Direttore', 'ruolo_id' => 5, 'ruoli_secondari' => '6', 'persona_id' => 'P-DIR'];
     private const FLORIANA = ['id' => 11, 'nome' => 'Floriana', 'cognome' => 'Mantovano', 'ruolo_id' => 4, 'ruoli_secondari' => '', 'persona_id' => 'P-FLO'];
+    private const ALTRA_VOCE = ['id' => 14, 'nome' => 'Piero', 'cognome' => 'Secondo', 'ruolo_id' => 4, 'ruoli_secondari' => '', 'persona_id' => 'P-PR2'];
     private const OPERATORE = ['id' => 4, 'nome' => 'Ugo', 'cognome' => 'Operatore', 'ruolo_id' => 4, 'ruoli_secondari' => ''];
 
     private Container $c;
@@ -55,6 +59,7 @@ final class PaginaApprovaPubblicazioniTest extends DatabaseDiProva
             'pubblicazioni' => Definizioni::tabelle()['pubblicazioni'],
             'pubblicazioni_allegati' => Definizioni::tabelle()['pubblicazioni_allegati'],
             'pubblicazioni_persone' => Definizioni::tabelle()['pubblicazioni_persone'],
+            'pubblicazioni_campi' => Definizioni::tabelle()['pubblicazioni_campi'],
             'personale_ateneo' => Definizioni::tabelle()['personale_ateneo'],
             'utenti' => 'CREATE TABLE utenti (id INT PRIMARY KEY, nome VARCHAR(100), cognome VARCHAR(100), persona_id VARCHAR(80) DEFAULT NULL, ruolo_id INT DEFAULT 5, ruoli_secondari VARCHAR(255) DEFAULT \'\')',
             'ruoli' => 'CREATE TABLE ruoli (id INT PRIMARY KEY, nome VARCHAR(100))',
@@ -71,10 +76,10 @@ final class PaginaApprovaPubblicazioniTest extends DatabaseDiProva
         parent::setUp();
         $this->db->esegui("INSERT INTO ruoli (id, nome) VALUES (6, 'Docenti')");
         $this->db->esegui('INSERT INTO impostazioni_sistema (id, pubblicazioni_approvazione_attiva) VALUES (1, 1)');
-        foreach ([self::DOCENTE, self::DIRETTORE, self::FLORIANA, self::OPERATORE] as $u) {
+        foreach ([self::DOCENTE, self::DIRETTORE, self::FLORIANA, self::OPERATORE, self::ALTRA_VOCE] as $u) {
             $this->db->esegui('INSERT INTO utenti (id, nome, cognome, persona_id, ruolo_id, ruoli_secondari) VALUES (?, ?, ?, ?, ?, ?)', [$u['id'], $u['nome'], $u['cognome'], $u['persona_id'] ?? null, $u['ruolo_id'], $u['ruoli_secondari']]);
         }
-        foreach ([['P-DIR', 'Dario', 'Direttore'], ['P-FLO', 'Floriana', 'Mantovano']] as [$id, $n, $co]) {
+        foreach ([['P-DIR', 'Dario', 'Direttore'], ['P-FLO', 'Floriana', 'Mantovano'], ['P-PR2', 'Piero', 'Secondo']] as [$id, $n, $co]) {
             $this->db->esegui('INSERT INTO personale_ateneo (id, nome, cognome, email, attivo) VALUES (?, ?, ?, ?, 1)', [$id, $n, $co, strtolower($n . '.' . $co) . '@unical.it']);
         }
         $this->cartella = 'cache/prove_pagina_approva_' . bin2hex(random_bytes(4)) . '/';
@@ -95,11 +100,15 @@ final class PaginaApprovaPubblicazioniTest extends DatabaseDiProva
         $c->istanza(IndirizzoClient::class, new ClientFinto());
         $c->istanza(Sito::class, new Sito(dirname(__DIR__, 3), 'https://portale.test/eventi'));
         $c->istanza(Mailer::class, new MailerFinto());
+        $c->istanza(ClientApiAteneo::class, new AnagrafiClientApiFinto());
         $c->set(AllegatiPubblicazioni::class, fn (Container $c): AllegatiPubblicazioni => new AllegatiPubblicazioni($c->get(Upload::class), $c->get(Sito::class), $this->cartella, false));
         $this->c = $c;
-        foreach (['P-DIR', 'P-FLO'] as $p) {
-            $c->get(PersonePubblicazioni::class)->aggiungi('approvatore', $p, 1);
-        }
+        // Floriana è primo approvatore della Cittadinanza E chi controlla, Piero primo approvatore dei Docenti, Dario il Direttore
+        $persone = $c->get(PersonePubblicazioni::class);
+        $persone->aggiungi('approvatore', 'P-FLO', 1, ['per_cittadinanza']);
+        $persone->aggiungi('approvatore', 'P-PR2', 1, ['per_docenti']);
+        $persone->aggiungi('revisore', 'P-FLO', 1);
+        $persone->aggiungi('direttore', 'P-DIR', 1);
 
         $this->radice = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'pagina_approva_' . bin2hex(random_bytes(4));
         mkdir($this->radice . '/viste/pubblico', 0777, true);
@@ -157,6 +166,12 @@ final class PaginaApprovaPubblicazioniTest extends DatabaseDiProva
         return $pagina(Richiesta::finta($metodo, '/approva_pubblicazioni.php', $query, $post));
     }
 
+    /** Decide un passaggio come farebbe il modulo della pagina: manda anche la fase che la persona aveva davanti. */
+    private function decide(array $utente, int $id, string $fase, array $altro = []): \App\Http\Risposta
+    {
+        return $this->come($utente, 'POST', ['id' => $id], ['id' => $id, 'fase' => $fase] + $altro);
+    }
+
     public function testChiNonApprovaNonEntra(): void
     {
         $id = $this->inviata();
@@ -166,39 +181,278 @@ final class PaginaApprovaPubblicazioniTest extends DatabaseDiProva
         self::assertStringContainsString('riservata a chi approva', $r->corpo());
         self::assertStringNotContainsString('Notte dei ricercatori', $r->corpo(), 'niente titoli a chi non approva');
 
-        $r = $this->come(self::OPERATORE, 'POST', ['id' => $id], ['id' => $id]);
+        $r = $this->decide(self::OPERATORE, $id, 'da_approvare');
         self::assertSame(403, $r->codice(), 'neanche con un POST');
         self::assertSame('da_approvare', $this->stato($id), 'e la richiesta resta com\'era');
     }
 
-    public function testChiApprovaDecideESiTornaAllaRichiesta(): void
+    public function testUnPrimoApprovatoreDiUnaltraVoceNonVedeLaRichiestaNeLaDecide(): void
+    {
+        $id = $this->inviata();   // Cittadinanza: Piero è primo approvatore dei Docenti
+
+        self::assertStringNotContainsString('Notte dei ricercatori', $this->come(self::ALTRA_VOCE, 'GET')->corpo(), 'non è nel suo elenco');
+        $r = $this->come(self::ALTRA_VOCE, 'GET', ['id' => $id]);
+        self::assertSame(403, $r->codice(), 'e non la apre scrivendo l\'indirizzo');
+        self::assertStringNotContainsString('Notte dei ricercatori', $r->corpo());
+        self::assertSame(303, $this->decide(self::ALTRA_VOCE, $id, 'da_approvare')->codice(), 'il servizio rifiuta e la pagina torna indietro con un avviso');
+        self::assertSame('da_approvare', $this->stato($id));
+    }
+
+    public function testIlPrimoApprovatoreDecideESiTornaAllaRichiesta(): void
     {
         $id = $this->inviata();
         self::assertSame('da_approvare', $this->stato($id));
-        self::assertStringContainsString('Notte dei ricercatori', $this->come(self::DIRETTORE, 'GET')->corpo(), 'sta nell\'elenco «Da approvare»');
+        self::assertStringContainsString('Notte dei ricercatori', $this->come(self::FLORIANA, 'GET')->corpo(), 'sta nel suo elenco');
+        self::assertStringNotContainsString('Notte dei ricercatori', $this->come(self::DIRETTORE, 'GET')->corpo(), 'il Direttore la vedrà quando toccherà a lui');
 
-        $r = $this->come(self::DIRETTORE, 'POST', ['id' => $id], ['id' => $id]);
+        $r = $this->decide(self::FLORIANA, $id, 'da_approvare');
 
         self::assertSame(303, $r->codice());
         self::assertSame('approva_pubblicazioni.php?id=' . $id, $r->intestazione('Location'));
+        self::assertSame('da_rivedere', $this->stato($id), 'primo ok: ora tocca a chi controlla');
+        $corpo = $this->come(self::DIRETTORE, 'GET', ['id' => $id])->corpo();
+        self::assertStringContainsString('Notte dei ricercatori', $corpo, 'il Direttore la apre, anche se non tocca ancora a lui');
+        self::assertStringNotContainsString('name="approva"', $corpo, 'ma non ha i pulsanti: non è il suo passaggio');
+    }
+
+    public function testIlModuloVecchioNonApprovaAncheIlPassaggioDopo(): void
+    {
+        $id = $this->inviata();
+        $this->decide(self::FLORIANA, $id, 'da_approvare');
+
+        // Floriana è anche chi controlla: ripreme il pulsante del modulo di prima (fase «da_approvare»)
+        $r = $this->decide(self::FLORIANA, $id, 'da_approvare');
+
+        self::assertSame(303, $r->codice(), 'si torna alla richiesta, nessuna pagina d\'errore');
+        self::assertSame('da_rivedere', $this->stato($id), 'il controllo non lo ha fatto lei per sbaglio');
+        self::assertNull($this->c->get(PubblicazioniRepository::class)->perId($id)['rivista_da']);
+        // e senza fase non si decide niente
+        $this->come(self::FLORIANA, 'POST', ['id' => $id], ['id' => $id]);
+        self::assertSame('da_rivedere', $this->stato($id));
+    }
+
+    public function testITrePassaggiDallaPaginaFinoAlFileExcel(): void
+    {
+        $id = $this->inviata();
+        $this->decide(self::FLORIANA, $id, 'da_approvare');
+        self::assertStringContainsString('Notte dei ricercatori', $this->come(self::FLORIANA, 'GET')->corpo(), 'ora tocca a chi controlla: è nel suo elenco');
+        $this->decide(self::FLORIANA, $id, 'da_rivedere');
+        self::assertSame('da_decidere', $this->stato($id));
+        self::assertStringContainsString('Notte dei ricercatori', $this->come(self::DIRETTORE, 'GET')->corpo(), 'ora tocca al Direttore');
+
+        $r = $this->decide(self::DIRETTORE, $id, 'da_decidere');
+
+        self::assertSame(303, $r->codice());
         self::assertSame('ricevuta', $this->stato($id), 'approvata: passa all\'ufficio');
+        self::assertSame(1, (int) $this->c->get(PubblicazioniRepository::class)->perId($id)['nel_monitoraggio'], 'ed è già nel file Excel');
         $corpo = $this->come(self::DIRETTORE, 'GET', ['id' => $id])->corpo();
         self::assertStringContainsString("L'hai approvata tu il 19/11/2026", $corpo, 'chi ha deciso lo legge in prima persona');
         self::assertStringNotContainsString('Non devi fare niente', $corpo);
     }
 
+    public function testRespingereVuoleIlMotivoEDaUnaRichiestaRespinta(): void
+    {
+        $id = $this->inviata();
+
+        $r = $this->decide(self::FLORIANA, $id, 'da_approvare', ['respingi' => '1', 'motivo' => '  ']);
+        self::assertSame(303, $r->codice());
+        self::assertStringContainsString('respingi=1', (string) $r->intestazione('Location'), 'senza motivo si riapre il campo del motivo');
+        self::assertSame('da_approvare', $this->stato($id));
+
+        $this->decide(self::FLORIANA, $id, 'da_approvare', ['respingi' => '1', 'motivo' => 'Manca la data di fine']);
+        self::assertSame('respinta', $this->stato($id));
+        $corpo = $this->come(self::DIRETTORE, 'GET', ['id' => $id])->corpo();
+        self::assertStringContainsString('Manca la data di fine', $corpo);
+    }
+
     public function testSeUnAltroHaGiaDecisoUnMessaggioChiaroENonUnErroreTecnico(): void
     {
         $id = $this->inviata();
-        $this->come(self::DIRETTORE, 'POST', ['id' => $id], ['id' => $id]);
+        $this->decide(self::FLORIANA, $id, 'da_approvare');
+        $this->decide(self::FLORIANA, $id, 'da_rivedere');
+        $this->decide(self::DIRETTORE, $id, 'da_decidere');
 
-        $r = $this->come(self::FLORIANA, 'POST', ['id' => $id], ['id' => $id]);
+        $r = $this->decide(self::FLORIANA, $id, 'da_decidere');
         self::assertSame(303, $r->codice(), 'si torna alla richiesta, nessuna pagina d\'errore');
 
         $corpo = $this->come(self::FLORIANA, 'GET', ['id' => $id])->corpo();
-        self::assertStringContainsString('già stata approvata da Dario Direttore il 19/11/2026', $corpo);
+        self::assertStringContainsString('Dario Direttore', $corpo);
         self::assertStringContainsString('Non devi fare niente', $corpo);
         self::assertStringNotContainsString('name="respingi"', $corpo, 'e i pulsanti non ci sono più');
         self::assertSame('ricevuta', $this->stato($id));
+    }
+    // ───── Passo 4: i tre passaggi in alto, il modulo di correzione, i testi rivisti ─────
+
+    /** Quello che il modulo di correzione rimanda: i valori com'erano all'apertura, con sopra i cambi. @param array<string, mixed> $cambi */
+    private function modulo(int $id, array $cambi = []): array
+    {
+        $servizio = $this->c->get(CorrezionePubblicazione::class);
+        $p = $this->c->get(PubblicazioniRepository::class)->perId($id);
+
+        return $cambi + $servizio->valoriSalvati($p) + ['id' => $id, 'fase' => 'da_rivedere', 'versione' => $servizio->versione($p), 'correggi' => 'salva'];
+    }
+
+    private function inControllo(): int
+    {
+        $id = $this->inviata();
+        $this->decide(self::FLORIANA, $id, 'da_approvare');
+        self::assertSame('da_rivedere', $this->stato($id));
+
+        return $id;
+    }
+
+    public function testInAltoCisonoITrePassaggiEChiControllaTrovaIlModulo(): void
+    {
+        $id = $this->inControllo();
+
+        $corpo = $this->come(self::FLORIANA, 'GET', ['id' => $id])->corpo();
+
+        self::assertStringContainsString('ui-percorso', $corpo, 'i tre passaggi in alto');
+        self::assertStringContainsString('Floriana Mantovano', $corpo, 'con chi ha fatto il primo');
+        self::assertStringContainsString('name="correggi" value="salva"', $corpo);
+        self::assertStringContainsString('name="correggi" value="approva"', $corpo);
+        self::assertStringContainsString('Salva e approva', $corpo);
+        self::assertStringContainsString('id="cr-titolo"', $corpo);
+        self::assertStringContainsString('name="versione"', $corpo);
+        self::assertStringNotContainsString('type="file"', $corpo, 'i file non si toccano');
+        self::assertStringNotContainsString('name="approva"', $corpo, 'chi controlla approva dal modulo, col salvataggio');
+        self::assertStringContainsString('non vengono salvate', $corpo, 'chi respinge sa che le correzioni non salvate si perdono');
+        self::assertStringContainsString('allegato_pubblicazione.php?p=' . $id, $corpo, 'la locandina si guarda');
+        // chi non controlla non ha il modulo, nemmeno aprendo la stessa richiesta
+        $corpo = $this->come(self::DIRETTORE, 'GET', ['id' => $id])->corpo();
+        self::assertStringNotContainsString('name="correggi"', $corpo);
+        self::assertStringContainsString('Adesso non tocca a te', $corpo);
+    }
+
+    public function testSalvareLeCorrezioniTornaAllaRichiestaEIlDirettoreLeLegge(): void
+    {
+        $id = $this->inControllo();
+
+        $r = $this->come(self::FLORIANA, 'POST', ['id' => $id], $this->modulo($id, ['titolo' => 'Notte europea', 'contenuto' => '<p>Testo <em>riveduto</em>.</p>']));
+
+        self::assertSame(303, $r->codice());
+        self::assertSame('approva_pubblicazioni.php?id=' . $id, $r->intestazione('Location'));
+        self::assertSame('da_rivedere', $this->stato($id), 'salvare non approva');
+        self::assertSame('Notte europea', $this->c->get(PubblicazioniRepository::class)->perId($id)['titolo']);
+
+        $r = $this->come(self::FLORIANA, 'POST', ['id' => $id], ['correggi' => 'approva'] + $this->modulo($id));   // «Salva e approva» senza altre correzioni
+        self::assertSame('da_decidere', $this->stato($id));
+        $mail = array_values(array_filter($this->c->get(Mailer::class)->inviate, static fn (array $m): bool => $m['a'] === 'dario.direttore@unical.it'));
+        self::assertNotSame([], $mail, 'l\'email al Direttore parte dopo');
+        self::assertStringContainsString('I testi sono stati rivisti da Floriana Mantovano', $mail[0]['corpo']);
+
+        $corpo = $this->come(self::DIRETTORE, 'GET', ['id' => $id])->corpo();
+        self::assertStringContainsString('Testi rivisti da Floriana Mantovano: titolo, contenuto', $corpo);
+        self::assertStringContainsString("Com'era scritto prima", $corpo);
+        self::assertStringContainsString('Notte dei ricercatori', $corpo, 'il valore di prima si può aprire');
+        self::assertStringNotContainsString('name="correggi"', $corpo, 'il Direttore legge e approva, non corregge');
+        self::assertStringContainsString('Approva e manda all&#039;ufficio', $corpo);
+    }
+
+    public function testSeUnCampoNonVaLaPaginaSiRidisegnaConQuelloCheLaPersonaAvevaScritto(): void
+    {
+        $id = $this->inControllo();
+
+        $r = $this->come(self::FLORIANA, 'POST', ['id' => $id], $this->modulo($id, ['titolo' => '', 'tag' => 'scritto-da-floriana']));
+
+        self::assertSame(200, $r->codice(), 'niente redirect: i campi non si perdono');
+        $corpo = $r->corpo();
+        self::assertStringContainsString('non è stato salvato niente', $corpo);
+        self::assertStringContainsString('scritto-da-floriana', $corpo, 'quello che aveva scritto è ancora lì');
+        self::assertStringContainsString('cr-errore', $corpo);
+        self::assertSame('Notte dei ricercatori', $this->c->get(PubblicazioniRepository::class)->perId($id)['titolo']);
+    }
+
+    public function testDuePersoneInsiemeLaSecondaVedeChiHaCorrettoENonPerdeIlTesto(): void
+    {
+        $id = $this->inControllo();
+        $vecchio = $this->modulo($id, ['sottotitolo' => 'Il mio sottotitolo']);
+        $this->come(self::FLORIANA, 'POST', ['id' => $id], $this->modulo($id, ['titolo' => 'Titolo dell\'altra persona']));
+
+        $r = $this->come(self::FLORIANA, 'POST', ['id' => $id], $vecchio);
+
+        self::assertSame(200, $r->codice());
+        $corpo = $r->corpo();
+        self::assertStringContainsString('ha corretto questa richiesta', $corpo);
+        self::assertStringContainsString('Il mio sottotitolo', $corpo, 'il testo scritto resta nel modulo');
+        self::assertStringContainsString("Com'è salvato adesso", $corpo);
+        self::assertStringContainsString('Laboratori aperti', $corpo, 'con il valore di adesso');
+        self::assertSame('Laboratori aperti', $this->c->get(PubblicazioniRepository::class)->perId($id)['sottotitolo']);
+        // il modulo ridisegnato porta la versione nuova: premendo di nuovo si salva
+        preg_match('/name="versione" value="([a-f0-9]+)"/', $corpo, $m);
+        $r = $this->come(self::FLORIANA, 'POST', ['id' => $id], ['versione' => $m[1]] + $vecchio);
+        self::assertSame(303, $r->codice());
+        self::assertSame('Il mio sottotitolo', $this->c->get(PubblicazioniRepository::class)->perId($id)['sottotitolo']);
+    }
+
+    public function testUnContenutoConHtmlNonPulitoNonSiStampaMai(): void
+    {
+        $id = $this->inControllo();
+        $this->come(self::FLORIANA, 'POST', ['id' => $id], $this->modulo($id, ['contenuto' => '<p>Nuovo</p>']));
+        // il valore di prima, anche se nel registro c'è markup sporco, passa dalla pulizia
+        $this->db->esegui('UPDATE log_attivita SET dettagli_json = REPLACE(dettagli_json, ?, ?) WHERE azione LIKE ?', ['Il testo completo.', 'Il testo <script>alert(1)<\\/script><img src=x onerror=alert(2)>', '%testi corretti']);
+
+        $corpo = $this->come(self::DIRETTORE, 'GET', ['id' => $id])->corpo();
+
+        self::assertStringContainsString('Testi rivisti da', $corpo);
+        self::assertStringNotContainsString('<script>alert(1)', $corpo);
+        self::assertStringNotContainsString('onerror=', $corpo);
+    }
+
+    public function testChiRespingeConCorrezioniNonSalvateNonLeSalvaEIlRifiutoFunziona(): void
+    {
+        $id = $this->inControllo();
+
+        $r = $this->come(self::FLORIANA, 'POST', ['id' => $id], ['id' => $id, 'fase' => 'da_rivedere', 'respingi' => '1', 'motivo' => 'Va rifatta', 'titolo' => 'Titolo non salvato']);
+
+        self::assertSame(303, $r->codice());
+        $p = $this->c->get(PubblicazioniRepository::class)->perId($id);
+        self::assertSame(['respinta', 'Notte dei ricercatori'], [$p['stato'], $p['titolo']], 'il rifiuto non porta con sé le correzioni scritte e non salvate');
+    }
+
+    // ───── Passo F: i passaggi che non ci sono stati non hanno il segno verde ─────
+
+    public function testUnaRichiestaRespintaHaIPassaggiFermiENonVerdi(): void
+    {
+        $id = $this->inviata();
+        $this->decide(self::FLORIANA, $id, 'da_approvare', ['respingi' => '1', 'motivo' => 'Manca la data']);
+
+        $corpo = $this->come(self::DIRETTORE, 'GET', ['id' => $id])->corpo();
+
+        self::assertSame(3, substr_count($corpo, 'data-stato="fermo"'), 'nessun passaggio è andato in fondo: tutti e tre sono grigi');
+        self::assertSame(0, substr_count($corpo, 'data-stato="fatto"'), 'e nessuno ha il segno verde di «fatto»');
+        self::assertStringContainsString('non approvata', $corpo);
+    }
+
+    public function testUnaSceltaDiChiHaInviatoChePiuNonEnellElencoSiMostraSpuntata(): void
+    {
+        $this->db->esegui("INSERT INTO pubblicazioni_campi (chiave, etichetta, tipo, opzioni, passo, visibile, obbligatorio) VALUES ('x_1', 'Livello', 'radio', 'Base, Avanzato', 3, 1, 0)");
+        $id = $this->inControllo();
+        $this->db->esegui('UPDATE pubblicazioni SET campi_extra_json = ? WHERE id = ?', ['{"x_1":"Intermedio"}', $id]);
+
+        $corpo = $this->come(self::FLORIANA, 'GET', ['id' => $id])->corpo();
+
+        self::assertMatchesRegularExpression('/<input[^>]*name="x_1"[^>]*value="Intermedio"[^>]* checked>/', $corpo, 'la scelta di prima si vede, già spuntata');
+        self::assertStringContainsString('non più nell&#039;elenco', $corpo, 'e dice perché è lì');
+        self::assertStringContainsString('value="Base"', $corpo, 'insieme alle scelte di oggi');
+        // salvando una correzione senza toccarla, resta com'è
+        $this->come(self::FLORIANA, 'POST', ['id' => $id], $this->modulo($id, ['titolo' => 'Titolo nuovo', 'x_1' => 'Intermedio']));
+        $p = $this->c->get(PubblicazioniRepository::class)->perId($id);
+        self::assertSame(['Titolo nuovo', 'Intermedio'], [$p['titolo'], $p['x_1']]);
+    }
+
+    public function testUnPassaggioSaltatoNonHaIlSegnoVerdeMaQuelloFattoSi(): void
+    {
+        $id = $this->inControllo();
+        $this->decide(self::FLORIANA, $id, 'da_rivedere');
+        $this->decide(self::DIRETTORE, $id, 'da_decidere');
+        // come una richiesta in cui il primo passaggio non è stato fatto da nessuno (non c'era nessuno con un account)
+        $this->db->esegui('UPDATE pubblicazioni SET primo_da = NULL, primo_il = NULL WHERE id = ?', [$id]);
+
+        $corpo = $this->come(self::DIRETTORE, 'GET', ['id' => $id])->corpo();
+
+        self::assertSame(1, substr_count($corpo, 'data-stato="fermo"'), 'il primo passaggio che non c\'è stato è grigio');
+        self::assertSame(2, substr_count($corpo, 'data-stato="fatto"'), 'gli altri due, fatti davvero, restano verdi');
+        self::assertStringContainsString('non c&#039;è stato', $corpo);
     }
 }

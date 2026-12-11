@@ -761,6 +761,7 @@ final class Definizioni
             campi_extra_json TEXT DEFAULT NULL, colonne_extra_json TEXT DEFAULT NULL,
             decisa_da INT DEFAULT NULL, decisa_il DATETIME DEFAULT NULL, respinta_motivo VARCHAR(1000) NOT NULL DEFAULT '',
             inoltrata_da INT DEFAULT NULL, inoltrata_il DATETIME DEFAULT NULL, inoltro_nota VARCHAR(1000) NOT NULL DEFAULT '',
+            primo_da INT DEFAULT NULL, primo_il DATETIME DEFAULT NULL, rivista_da INT DEFAULT NULL, rivista_il DATETIME DEFAULT NULL,
             INDEX idx_stato (stato), INDEX idx_monitoraggio (nel_monitoraggio), INDEX idx_data_evento (data_evento), INDEX idx_utente (utente_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         // v146: l'approvazione. Una sola coppia di colonne per chi ha deciso, che ha approvato O respinto (lo dice lo stato: «da_approvare» → «ricevuta», che si legge «Approvata»,
@@ -774,11 +775,12 @@ final class Definizioni
             INDEX idx_pubblicazione (pubblicazione_id),
             CONSTRAINT fk_pubblicazioni_allegati FOREIGN KEY (pubblicazione_id) REFERENCES pubblicazioni (id) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
-        // v146: le liste di persone dell'approvazione, scelte dall'anagrafe di Ateneo (personale_ateneo): ruolo = approvatore | inoltro (v159) | ufficio | conoscenza. L'email NON si copia: si legge ogni
-        // volta dall'anagrafe. Il permesso di approvare vale per l'account con utenti.persona_id uguale a persona_id. Il nominativo è copiato solo per mostrarlo anche se la persona esce dall'anagrafe.
+        // v146: le liste di persone dell'approvazione, scelte dall'anagrafe di Ateneo (personale_ateneo): ruolo = approvatore | revisore | direttore | ufficio | conoscenza (v171: i primi approvatori
+        // con le voci di «A chi è rivolto» in destinatari, chi controlla, il Direttore; prima c'erano approvatore = chi decideva e inoltro = chi inoltrava, che la migrazione ha trasformato in direttore e
+        // revisore). L'email NON si copia: si legge ogni volta dall'anagrafe. Il permesso di approvare vale per l'account con utenti.persona_id uguale a persona_id. Il nominativo è copiato solo per mostrarlo anche se la persona esce dall'anagrafe.
         'pubblicazioni_persone' => "CREATE TABLE IF NOT EXISTS pubblicazioni_persone (
             id INT AUTO_INCREMENT PRIMARY KEY, ruolo VARCHAR(12) NOT NULL, persona_id VARCHAR(80) NOT NULL, nominativo VARCHAR(200) NOT NULL DEFAULT '',
-            aggiunta_il DATETIME DEFAULT CURRENT_TIMESTAMP, aggiunta_da INT DEFAULT NULL,
+            aggiunta_il DATETIME DEFAULT CURRENT_TIMESTAMP, aggiunta_da INT DEFAULT NULL, destinatari VARCHAR(100) NOT NULL DEFAULT '',
             UNIQUE KEY uq_ruolo_persona (ruolo, persona_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         // v146: «Chi compila cosa» (src/Pubblicazioni/ColonneDiChi): quali colonne degli operatori della tabella di monitoraggio vede e compila ogni persona (chiave = chiave della colonna,
@@ -1508,6 +1510,26 @@ final class Definizioni
             // v160: «Da pubblicare sui social?» (NULL = richieste di prima e righe a mano, 1 = sì, 0 = no) e il testo per i social; la copertina è un allegato di tipo «social»
             'social'             => 'ADD COLUMN social TINYINT(1) DEFAULT NULL',
             'social_testo'       => 'ADD COLUMN social_testo TEXT DEFAULT NULL',
+            // v171: i tre passaggi dell'approvazione. primo_* = il primo approvatore, rivista_* = chi controlla e corregge; decisa_* resta per la decisione finale del Direttore e per ogni rifiuto.
+            // Le colonne inoltrata_* restano (storia delle richieste di prima), nessuno le scrive più. Una volta sola, quando si aggiunge primo_da, i due stati cambiano nome in UN solo UPDATE
+            // (un UPDATE per colonna: due UPDATE in fila farebbero scorrere le richieste): «da_approvare» (prima = in attesa di chi approva, che adesso è il Direttore) → «da_decidere»,
+            // «da_inoltrare» (approvata, gli operatori non l'avevano ancora ricevuta) → «ricevuta». Chi arriva dopo la migrazione con «da_approvare» è in attesa del primo approvatore e non si tocca.
+            'primo_da'           => ["ADD COLUMN primo_da INT DEFAULT NULL",
+                "UPDATE pubblicazioni SET stato = CASE stato WHEN 'da_approvare' THEN 'da_decidere' WHEN 'da_inoltrare' THEN 'ricevuta' ELSE stato END WHERE stato IN ('da_approvare', 'da_inoltrare')"],
+            'primo_il'           => 'ADD COLUMN primo_il DATETIME DEFAULT NULL',
+            // Insieme a rivista_da, una volta sola: nelle note operative salvate nel database la vecchia frase «Le informazioni inviate non saranno modificate…» diventa quella nuova («I testi possono essere
+            // rivisti da chi controlla…»), perché chi controlla ora può correggere. Solo quella frase, se c'è uguale: un testo riscritto dall'amministratore non si tocca. La versione resta 171 (non è mai uscita).
+            'rivista_da'         => ["ADD COLUMN rivista_da INT DEFAULT NULL",
+                "UPDATE impostazioni_sistema SET pubblicazioni_note_operative = REPLACE(pubblicazioni_note_operative, '" . str_replace("'", "''", \App\Pubblicazioni\ImpostazioniPubblicazioni::NOTA_COMPILAZIONE_PRIMA) . "', '"
+                    . str_replace("'", "''", \App\Pubblicazioni\ImpostazioniPubblicazioni::NOTA_COMPILAZIONE) . "') WHERE pubblicazioni_note_operative LIKE '%Le informazioni inviate non saranno modificate%'"],
+            'rivista_il'         => 'ADD COLUMN rivista_il DATETIME DEFAULT NULL',
+        ],
+        // v171: le voci di «A chi è rivolto» (chiavi di Costanti::DESTINATARI separate da virgola) di ogni primo approvatore; vuoto per gli altri ruoli. Una volta sola, quando si aggiunge la colonna,
+        // i ruoli di prima diventano quelli nuovi in UN solo UPDATE: «approvatore» (chi decideva) → «direttore», «inoltro» (chi inoltrava) → «revisore». Così chi approvava continua ad approvare e nessuna
+        // richiesta nasce approvata da sola; poi l'amministratore sistema le liste. Un «approvatore» aggiunto dopo la migrazione è un primo approvatore e non si tocca.
+        'pubblicazioni_persone' => [
+            'destinatari'        => ["ADD COLUMN destinatari VARCHAR(100) NOT NULL DEFAULT ''",
+                "UPDATE pubblicazioni_persone SET ruolo = CASE ruolo WHEN 'approvatore' THEN 'direttore' WHEN 'inoltro' THEN 'revisore' ELSE ruolo END WHERE ruolo IN ('approvatore', 'inoltro')"],
         ],
         'pubblicazioni_campi' => [
             'tipo'               => 'ADD COLUMN tipo VARCHAR(20) DEFAULT NULL',

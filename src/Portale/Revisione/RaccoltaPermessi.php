@@ -8,6 +8,7 @@ use App\Auth\Abilitazioni\IdsGestori;
 use App\Auth\UtenteRepository;
 use App\Core\Database;
 use App\Core\Orologio;
+use App\Pubblicazioni\PersonePubblicazioni;
 use App\SosAule\PersoneSos;
 
 /**
@@ -281,11 +282,19 @@ final class RaccoltaPermessi
     private function pubblicazioni(): void
     {
         // solo le liste che danno la possibilità di fare qualcosa: chi lavora e chi è informato ricevono soltanto email
-        $liste = ['approvatore' => 'Approva le richieste di pubblicazione', 'inoltro' => 'Inoltra agli operatori le richieste di pubblicazione'];
-        foreach ($this->db->righe("SELECT ruolo, persona_id, nominativo, aggiunta_il FROM pubblicazioni_persone WHERE ruolo IN ('approvatore', 'inoltro')") as $r) {
+        $liste = [
+            'approvatore' => 'Primo approvatore delle richieste di pubblicazione',
+            'revisore' => 'Controlla e corregge le richieste di pubblicazione',
+            'direttore' => 'Approvazione finale (Direttore) delle richieste di pubblicazione',
+        ];
+        foreach ($this->db->righe("SELECT ruolo, persona_id, nominativo, destinatari, aggiunta_il FROM pubblicazioni_persone WHERE ruolo IN ('approvatore', 'revisore', 'direttore')") as $r) {
             $pid = (string) $r['persona_id'];
             $ruolo = (string) $r['ruolo'];
-            $this->aggiungi("pubbl|$ruolo|$pid", $this->accountDi($pid), $liste[$ruolo], (string) $r['aggiunta_il'], (string) $r['nominativo']);
+            $descrizione = $liste[$ruolo];
+            if ($ruolo === 'approvatore' && ($voci = PersonePubblicazioni::nomiVoci(PersonePubblicazioni::voci((string) $r['destinatari']))) !== []) {
+                $descrizione .= ' (' . implode(', ', $voci) . ')'; // chi è un primo approvatore lo è solo per alcune voci: la revisione le mostra
+            }
+            $this->aggiungi("pubbl|$ruolo|$pid", $this->accountDi($pid), $descrizione, (string) $r['aggiunta_il'], (string) $r['nominativo']);
         }
     }
 

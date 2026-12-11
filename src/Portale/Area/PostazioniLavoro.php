@@ -17,7 +17,7 @@ final class PostazioniLavoro
 
     /** Permessi e numeri che il chiamante deve passare (le chiavi mancanti valgono falso e zero). */
     public const PERMESSI = ['admin', 'didattica_tutto', 'did_pratiche', 'didattica', 'conv_tesi', 'tutorato', 'fsl_convenzioni', 'assistenza', 'sos', 'pubblicazioni', 'pubblicazioni_approva', 'aree'];
-    public const NUMERI = ['smistare', 'smistare_giorni', 'protocollare', 'verbali', 'conv_tesi', 'tutorato', 'conv_fsl', 'assistenza_prendere', 'assistenza_mie', 'sos_da_fare', 'pubblicazioni_da_guardare', 'pubblicazioni_giorni', 'pubblicazioni_da_completare', 'pubblicazioni_da_approvare', 'pubblicazioni_da_inoltrare'];
+    public const NUMERI = ['smistare', 'smistare_giorni', 'protocollare', 'verbali', 'conv_tesi', 'tutorato', 'conv_fsl', 'assistenza_prendere', 'assistenza_mie', 'sos_da_fare', 'pubblicazioni_da_guardare', 'pubblicazioni_giorni', 'pubblicazioni_da_completare', 'pubblicazioni_da_approvare'];
 
     /**
      * Le postazioni della persona, nell'ordine in cui compaiono.
@@ -109,23 +109,18 @@ final class PostazioniLavoro
             if ($completare > 0) {
                 $testo .= ' ' . ($completare === 1 ? '1 riga del file Excel' : $completare . ' righe del file Excel') . ' da completare.';
             }
-            // chi inoltra (il numero arriva solo per lui): prima le richieste da inoltrare, che senza di lui non vanno avanti
-            $inoltrare = $n['pubblicazioni_da_inoltrare'];
-            $href = 'admin/pubblicazioni.php?vista=arrivate' . ($inoltrare > 0 ? '&stato=da_inoltrare' : '');
             $etichetta = $guardare === 1 ? 'richiesta da guardare' : 'richieste da guardare';
-            if ($inoltrare > 0) {
-                $etichetta = $guardare > 0 ? 'richieste da inoltrare o guardare' : ($inoltrare === 1 ? 'richiesta da inoltrare' : 'richieste da inoltrare');
-            }
             $out[] = self::voce('pubblicazioni', 'Richieste di pubblicazione', $testo, 'fa-bullhorn', $colori['amministrazione'] ?? '#334155',
-                $href, $guardare + $inoltrare, $etichetta, array_merge($inoltrare > 0 ? [['Da inoltrare', $href, false, true, $inoltrare]] : [], [
+                'admin/pubblicazioni.php?vista=arrivate', $guardare, $etichetta, [
                     ['Da guardare', 'admin/pubblicazioni.php?vista=arrivate', false, $n['pubblicazioni_giorni'] >= self::GIORNI_FERMA, $guardare],
                     ['Tabella di monitoraggio', 'admin/pubblicazioni.php?vista=monitoraggio', false, false, $completare],
-                ]));
+                ]);
         }
         if ($p['pubblicazioni_approva']) {
-            // «pubblicazioni_approva» = ApprovazionePubblicazioni::puoApprovare (account collegato a una persona della lista «Chi approva»): non è un permesso del pannello, la pagina sta fuori dal pannello
+            // «pubblicazioni_approva» = ApprovazionePubblicazioni::puoApprovare (un ruolo nei tre passaggi, con un account collegato): non è un permesso del pannello, la pagina sta fuori dal pannello.
+            // Il numero (ApprovazionePubblicazioni::contaDaFare) conta solo le richieste che QUELLA persona può decidere adesso.
             $attesa = $n['pubblicazioni_da_approvare'];
-            $out[] = self::voce('pubblicazioni_approva', 'Richieste di pubblicazione da approvare', 'Le richieste dei docenti da approvare o respingere prima che arrivino all\'ufficio comunicazione. Basta che ne decida uno solo di chi approva.', 'fa-stamp', '#be123c',
+            $out[] = self::voce('pubblicazioni_approva', 'Richieste di pubblicazione da approvare', 'Le richieste dei docenti da approvare, controllare o decidere prima che arrivino all\'ufficio comunicazione: primo approvatore, controllo e Direttore. Per ogni passaggio basta una persona sola.', 'fa-stamp', '#be123c',
                 'approva_pubblicazioni.php', $attesa, $attesa === 1 ? 'richiesta da approvare' : 'richieste da approvare', [
                     ['Da approvare', 'approva_pubblicazioni.php', false, $attesa > 0, $attesa],
                 ]);

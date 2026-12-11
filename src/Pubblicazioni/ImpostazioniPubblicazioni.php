@@ -24,15 +24,22 @@ use Throwable;
  *   della data di inizio pubblicazione: 0 = da oggi in poi, come prima). La colonna pubblicazioni_max_descrizione resta nel database, non la legge più nessuno;
  * - email: ricevuta_al_richiedente. A chi arrivano le richieste non è un'impostazione: lo dicono le liste di persone (PersonePubblicazioni). La colonna
  *   pubblicazioni_email_notifica di prima resta nel database col suo valore, ma non la legge più nessuno;
- * - approvazione_attiva: se le richieste nascono «in attesa di approvazione» (v146, SPENTA di partenza). Non si accende senza almeno un approvatore con account
+ * - approvazione_attiva: se le richieste nascono «in attesa di approvazione» (v146, SPENTA di partenza). Non si accende senza almeno un Direttore con account
  *   collegato (PersonePubblicazioni), e anche accesa vale solo finché ce n'è uno: ServizioPubblicazioni::invia ricontrolla ogni volta, così niente resta in attesa di nessuno.
- *   Le quattro liste di persone (approvatori, inoltro, ufficio, conoscenza) NON stanno qui: le gestisce PersonePubblicazioni.
+ *   Le cinque liste di persone (primi approvatori, chi controlla, Direttore, ufficio, conoscenza) NON stanno qui: le gestisce PersonePubblicazioni.
  *
  * Una colonna che non c'è ancora (caricamento a metà) o un valore fuori misura nel database valgono come il valore di partenza (INIZIALI) o il limite
  * più vicino: la pagina della richiesta non si rompe mai per le impostazioni. Costanti::MAX_* restano solo come valori di partenza.
  */
 final class ImpostazioniPubblicazioni
 {
+    /**
+     * La frase delle note operative di prima della v171 («Le informazioni inviate non saranno modificate…») e quella di adesso: chi controlla la richiesta ora può rivedere i testi.
+     * La migrazione v171 (Definizioni, colonna rivista_da) sostituisce SOLO la vecchia frase nel testo salvato nel database, se c'è uguale: un testo riscritto dall'amministratore non si tocca.
+     */
+    public const NOTA_COMPILAZIONE_PRIMA = 'Le informazioni inviate non saranno modificate: è opportuno controllare che il testo sia corretto e completo prima di inviare.';
+    public const NOTA_COMPILAZIONE = 'I testi possono essere rivisti da chi controlla la richiesta prima della pubblicazione: controlla comunque che siano corretti e completi prima di inviare.';
+
     /** I valori di partenza: quelli di prima di AM3, tranne chi può inviare (prima solo i docenti). */
     public const INIZIALI = [
         'chi_puo_inviare' => [Pubblico::DOCENTI, Pubblico::PTA],
@@ -41,7 +48,7 @@ final class ImpostazioniPubblicazioni
         'testo_introduttivo' => 'Richiesta di pubblicazione su pagina web e canali social istituzionali DiBEST, indirizzata al Direttore.',
         'testo_dopo_invio' => 'La richiesta è arrivata all\'ufficio comunicazione.',
         'note_operative' => "Invio richieste: le richieste di pubblicazione su pagine web e social istituzionali devono essere inviate esclusivamente da questo modulo.\n"
-            . "Compilazione: compila con attenzione tutti i campi. Le informazioni inviate non saranno modificate: è opportuno controllare che il testo sia corretto e completo prima di inviare.\n"
+            . "Compilazione: compila con attenzione tutti i campi. " . self::NOTA_COMPILAZIONE . "\n"
             . "Materiale illustrativo: le immagini da pubblicare insieme al testo devono essere in formato .jpg oppure .png. Non saranno estratte né pubblicate le immagini contenute dentro i file .pdf.\n"
             . 'Allegati: i file PDF saranno pubblicati come allegati con il nome «Locandina_titolo_breve».',
         'pagine_pubblicazione' => '',
@@ -63,7 +70,7 @@ final class ImpostazioniPubblicazioni
         'testi' => ['testo_introduttivo', 'testo_dopo_invio', 'note_operative', 'pagine_pubblicazione'],
         'limiti' => ['max_sottotitolo', 'max_contenuto', 'max_social_testo', 'max_allegati', 'max_immagini', 'allegati_obbligatori', 'giorni_minimi'],
         'email' => ['ricevuta_al_richiedente'],
-        // salvata a parte (con le liste di persone, nella parte «Chi approva, chi inoltra, chi lavora, chi è informato»): non fa parte del «Salva» della scheda principale
+        // salvata a parte (con le liste di persone, nella parte «Chi approva, chi lavora, chi è informato»): non fa parte del «Salva» della scheda principale
         'approvazione' => ['approvazione_attiva'],
     ];
 
@@ -302,8 +309,8 @@ final class ImpostazioniPubblicazioni
             return ['errori' => $errori, 'cambi' => []];
         }
         $attuali = $this->tutte();
-        if (($valori['approvazione_attiva'] ?? false) && !$attuali['approvazione_attiva'] && PersonePubblicazioni::contaApprovatoriConAccount($this->db) === 0) {
-            return ['errori' => ['approvazione_attiva' => 'Per accendere l\'approvazione serve almeno un approvatore con un account collegato: sceglilo nell\'elenco «Chi approva» e fagli fare il primo accesso al portale.'], 'cambi' => []];
+        if (($valori['approvazione_attiva'] ?? false) && !$attuali['approvazione_attiva'] && PersonePubblicazioni::contaDirettoriConAccount($this->db) === 0) {
+            return ['errori' => ['approvazione_attiva' => 'Per accendere l\'approvazione serve almeno un Direttore con un account collegato: sceglilo nell\'elenco «Approvazione finale (Direttore)» e fagli fare il primo accesso al portale.'], 'cambi' => []];
         }
         $cambi = [];
         $set = [];

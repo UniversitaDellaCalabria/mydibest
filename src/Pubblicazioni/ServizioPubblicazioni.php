@@ -18,9 +18,10 @@ use Throwable;
 /**
  * Le richieste di pubblicazione (di docenti e personale: chi può inviarle lo dicono le impostazioni) e la tabella di monitoraggio (il file Excel).
  *
- * La richiesta del docente NON entra da sola nella tabella di monitoraggio: arriva come «ricevuta» con nel_monitoraggio = 0 e le colonne degli
+ * Senza approvazione la richiesta del docente NON entra da sola nella tabella di monitoraggio: arriva come «ricevuta» con nel_monitoraggio = 0 e le colonne degli
  * operatori vuote; ci entra solo quando un operatore preme «Invia al file Excel» (inviaAlMonitoraggio), e in quel momento si precompilano D, E
- * e i destinatari L, P, Q, R. Si può togliere (togliDalMonitoraggio) senza perdere le colonne compilate. Le righe a mano (creaManuale) entrano subito.
+ * e i destinatari L, P, Q, R (daPrecompilare, una regola sola). Con l'approvazione ci entra invece da sola, con le stesse colonne precompilate, nel momento in cui il
+ * Direttore la approva (ApprovazionePubblicazioni). Si può togliere (togliDalMonitoraggio) senza perdere le colonne compilate. Le righe a mano (creaManuale) entrano subito.
  *
  * Chi gestisce le richieste (puoGestire: amministratori e abilitati al modulo Amministrazione o alle sole richieste di pubblicazione) lo decide una
  * regola sola (PermessiAmministrazione::puoPubblicazioni), usata dalle pagine del pannello e da puoVedere. Chi può inviare (puoInviare), se la procedura è
@@ -30,12 +31,11 @@ use Throwable;
  * Ogni operazione degli operatori lascia una riga nel registro (log_attivita, AuditLog).
  * Quali colonne un operatore può compilare lo dice ColonneDiChi («Chi compila cosa»): ogni salvataggio che ne contiene una non sua è rifiutato per intero.
  *
- * L'approvazione (v146): se è accesa nelle impostazioni E c'è almeno un approvatore con un account collegato, la richiesta del form nasce «da_approvare» (visibile solo
- * a chi l'ha inviata, agli approvatori e a chi gestisce) e non si può mandare al file Excel finché non è approvata (ApprovazionePubblicazioni); altrimenti nasce «ricevuta» come sempre,
- * così non resta mai in attesa di nessuno. Le righe a mano dell'ufficio nascono sempre approvate. Lo stato «da_approvare» non si imposta né si toglie dalla scheda: lo decide solo l'approvatore.
- *
- * L'inoltro (v159): se qualcuno è in «Chi inoltra agli operatori», la richiesta approvata resta «da_inoltrare» finché non la inoltra (ApprovazionePubblicazioni::inoltra):
- * fino ad allora non va nel file Excel e il suo stato non si cambia dalla scheda.
+ * L'approvazione (v146, a tre passaggi dalla v171): se è accesa nelle impostazioni E c'è almeno un Direttore con un account collegato, la richiesta del form nasce in attesa
+ * (statoIniziale): «da_approvare» (il primo approvatore collegato a una sua voce), «da_rivedere» (chi controlla) o «da_decidere» (il Direttore), saltando i passaggi in cui nessuno ha un account.
+ * In attesa la leggono solo chi l'ha inviata, chi gestisce e chi ha un ruolo nei passaggi (un primo approvatore solo se ha una delle sue voci: PersonePubblicazioni::nelFlusso), e non si
+ * può mandare al file Excel finché il Direttore non l'ha approvata (ApprovazionePubblicazioni); altrimenti nasce «ricevuta» come sempre, così non resta mai in attesa di nessuno, e non
+ * entra da sola nel file Excel. Le righe a mano dell'ufficio nascono sempre approvate. I tre stati di attesa non si impostano né si tolgono dalla scheda: li decide solo chi approva.
  */
 final class ServizioPubblicazioni
 {
@@ -140,11 +140,12 @@ final class ServizioPubblicazioni
         if ($errori) {
             return ['id' => 0, 'errori' => $errori];
         }
-        $campi = RegolePubblicazione::normalizza($dati, $this->config->nascosti()) + $this->aggiunti->leggi($dati)['valori'] + [
+        $normali = RegolePubblicazione::normalizza($dati, $this->config->nascosti());
+        $campi = $normali + $this->aggiunti->leggi($dati)['valori'] + [
             'utente_id' => (int) $utente['id'],
             'richiedente' => self::nomeCognome($utente),
             'origine' => 'form',
-            'stato' => $this->statoIniziale(),
+            'stato' => $this->statoIniziale($normali),
             'inviata_il' => $this->adesso(),
             'nel_monitoraggio' => 0,
         ];
@@ -173,18 +174,29 @@ final class ServizioPubblicazioni
     }
 
     /**
-     * Lo stato con cui nasce una richiesta del form: «da_approvare» solo se l'approvazione è accesa e c'è almeno un approvatore con account collegato
-     * (senza, nessuno potrebbe approvare); altrimenti «ricevuta», cioè approvata, come prima dell'approvazione.
+     * Lo stato con cui nasce una richiesta del form: in attesa solo se l'approvazione è accesa e c'è almeno un Direttore con account collegato
+     * (senza, nessuno potrebbe approvare); altrimenti «ricevuta», cioè approvata, come prima dell'approvazione. In attesa, il primo passaggio che qualcuno con un account può fare:
+     * quello dei primi approvatori se uno di loro ha una voce della richiesta, poi chi controlla, poi il Direttore.
+     *
+     * @param array<string, mixed> $richiesta i dati della richiesta con le voci «A chi è rivolto» (per_*)
      */
-    public function statoIniziale(): string
+    public function statoIniziale(array $richiesta): string
     {
-        return self::statoPer($this->impostazioni->approvazioneAttiva(), $this->persone->approvatoriConAccount());
+        return self::statoPer(
+            $this->impostazioni->approvazioneAttiva(),
+            $this->persone->direttoriConAccount(),
+            $this->persone->haPrimiApprovatori($richiesta),
+            $this->persone->revisoriConAccount() > 0
+        );
     }
 
-    /** La regola dello stato iniziale, senza database: serve l'approvazione accesa E almeno un approvatore con un account collegato. */
-    public static function statoPer(bool $approvazioneAttiva, int $approvatoriConAccount): string
+    /**
+     * La regola dello stato iniziale, senza database: serve l'approvazione accesa E almeno un Direttore con un account collegato; poi il primo passaggio non vuoto
+     * (ApprovazionePubblicazioni::statoDopo).
+     */
+    public static function statoPer(bool $approvazioneAttiva, int $direttoriConAccount, bool $haPrimi = false, bool $haRevisori = false): string
     {
-        return $approvazioneAttiva && $approvatoriConAccount > 0 ? 'da_approvare' : 'ricevuta';
+        return $approvazioneAttiva && $direttoriConAccount > 0 ? ApprovazionePubblicazioni::statoDopo(null, $haPrimi, $haRevisori) : 'ricevuta';
     }
 
     /**
@@ -200,7 +212,8 @@ final class ServizioPubblicazioni
     }
 
     /**
-     * Chi può vedere la richiesta e scaricarne i file: chi l'ha inviata, chi gestisce le richieste (puoGestire) e gli approvatori (devono leggerla per decidere).
+     * Chi può vedere la richiesta e scaricarne i file: chi l'ha inviata, chi gestisce le richieste (puoGestire) e chi la deve decidere (PersonePubblicazioni::nelFlusso:
+     * il Direttore e chi controlla le leggono tutte; un primo approvatore solo quelle con una delle sue voci).
      *
      * @param array<string, mixed>|null $utente la riga di utenti
      * @param array<string, mixed> $p la riga di pubblicazioni
@@ -214,7 +227,7 @@ final class ServizioPubblicazioni
             return true;
         }
 
-        return $this->puoGestire($utente) || $this->persone->eApprovatore($utente);
+        return $this->puoGestire($utente) || $this->persone->nelFlusso($utente, $p);
     }
 
     /**
@@ -301,17 +314,14 @@ final class ServizioPubblicazioni
         if ($p['stato'] === 'respinta') {
             return Esito::errore('Una richiesta respinta non si può inviare al file Excel.');
         }
-        if ($p['stato'] === 'da_approvare') {
+        if (in_array($p['stato'], Costanti::STATI_DI_ATTESA, true)) {
             return Esito::errore('La richiesta è in attesa di approvazione: si può inviare al file Excel solo dopo che è stata approvata.');
-        }
-        if ($p['stato'] === 'da_inoltrare') {
-            return Esito::errore('La richiesta è approvata ma non ancora inoltrata agli operatori: si può inviare al file Excel solo dopo l\'inoltro.');
         }
         if ((int) $p['nel_monitoraggio'] === 1) {
             return Esito::errore('La richiesta è già nel file Excel.');
         }
         $uid = (int) ($operatore['id'] ?? 0);
-        $precompilate = array_filter(self::precompilazione($p), static fn (string $v, string $k): bool => self::vuota($p[$k] ?? null), ARRAY_FILTER_USE_BOTH);
+        $precompilate = self::daPrecompilare($p);
         $this->db->transazione(function () use ($id, $uid, $precompilate): void {
             $this->repo->impostaMonitoraggio($id, true, $uid, $this->adesso());
             $this->repo->precompila($id, $precompilate);
@@ -372,8 +382,8 @@ final class ServizioPubblicazioni
             'utente_id' => null,
             'richiedente' => $richiedente,
             'origine' => 'manuale',
-            // una riga dell'ufficio nasce approvata: né «respinta» né «da_approvare» né «da_inoltrare»
-            'stato' => isset(Costanti::STATI[$stato]) && !in_array($stato, ['respinta', 'da_approvare', 'da_inoltrare'], true) ? $stato : 'ricevuta',
+            // una riga dell'ufficio nasce approvata: né «respinta» né uno dei tre stati di attesa
+            'stato' => isset(Costanti::STATI[$stato]) && $stato !== 'respinta' && !in_array($stato, Costanti::STATI_DI_ATTESA, true) ? $stato : 'ricevuta',
             'inviata_il' => $adesso,
             'nel_monitoraggio' => 1,
             'monitoraggio_dal' => $adesso,
@@ -534,12 +544,8 @@ final class ServizioPubblicazioni
             return ['errore' => 'Lo stato scelto non è valido.'] + $vuoto;
         }
         // l'approvazione non si aggira dalla scheda: dentro e fuori da «in attesa di approvazione» si passa solo da ApprovazionePubblicazioni
-        if ($stato !== $p['stato'] && ($stato === 'da_approvare' || $p['stato'] === 'da_approvare')) {
-            return ['errore' => 'Lo stato «In attesa di approvazione» lo cambia solo chi approva le richieste.'] + $vuoto;
-        }
-        // allo stesso modo «da inoltrare» non si mette e non si toglie dalla scheda: si passa solo da ApprovazionePubblicazioni (decisione e «Inoltra agli operatori»)
-        if ($stato !== $p['stato'] && ($stato === 'da_inoltrare' || $p['stato'] === 'da_inoltrare')) {
-            return ['errore' => 'Lo stato «Approvata, da inoltrare» cambia solo con «Inoltra agli operatori».'] + $vuoto;
+        if ($stato !== $p['stato'] && (in_array($stato, Costanti::STATI_DI_ATTESA, true) || in_array($p['stato'], Costanti::STATI_DI_ATTESA, true))) {
+            return ['errore' => 'Gli stati «In attesa» e «Da controllare» li cambia solo chi approva le richieste.'] + $vuoto;
         }
         // revisione P4: nemmeno il «no» di chi approva si ribalta dalla scheda (diventerebbe «Approvata da» chi l'aveva respinta); chi ha inviato ne manda una nuova
         if ($stato !== $p['stato'] && !PubblicazioniRepository::approvata($p)) {
@@ -613,7 +619,7 @@ final class ServizioPubblicazioni
     public function elimina(int $id, array $operatore): Esito
     {
         $p = $this->repo->perId($id);
-        if ($p && (string) $p['stato'] === 'da_approvare') {
+        if ($p && in_array((string) $p['stato'], Costanti::STATI_DI_ATTESA, true)) {
             // revisione P4: chi approva la sta guardando (e ha ricevuto l'email): prima decide, poi l'ufficio può eliminarla
             return Esito::errore('Una richiesta in attesa di approvazione non si elimina: prima deve decidere chi approva.');
         }
@@ -651,6 +657,18 @@ final class ServizioPubblicazioni
         }
 
         return array_filter($v, static fn (string $x): bool => $x !== '');
+    }
+
+    /**
+     * Le colonne che l'ingresso nel file Excel precompila davvero: quelle di precompilazione() che nella richiesta sono ancora vuote (una colonna già compilata non si sovrascrive).
+     * La usano «Invia al file Excel» e l'approvazione finale del Direttore: la regola sta qui e in nessun altro posto.
+     *
+     * @param array<string, mixed> $p la riga di pubblicazioni
+     * @return array<string, string>
+     */
+    public static function daPrecompilare(array $p): array
+    {
+        return array_filter(self::precompilazione($p), static fn (string $v, string $k): bool => self::vuota($p[$k] ?? null), ARRAY_FILTER_USE_BOTH);
     }
 
     /**

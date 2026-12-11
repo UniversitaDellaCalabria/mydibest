@@ -55,6 +55,58 @@ final class PubblicazioniRepository
     }
 
     /**
+     * La riga bloccata per una correzione: da chiamare DENTRO una transazione (Database::transazione). Chi arriva dopo aspetta che la transazione finisca e poi legge la riga già corretta.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function perIdPerModifica(int $id): ?array
+    {
+        $riga = $this->db->riga('SELECT * FROM pubblicazioni WHERE id = ? FOR UPDATE', [$id]);
+
+        return $riga === null ? null : self::arricchisci($riga);
+    }
+
+    /**
+     * Scrive i testi corretti da chi controlla, SOLO se la richiesta è ancora «da controllare». Le colonne indicate sono solo quelle del docente (RegolePubblicazione::CAMPI_DOCENTE, senza «social»):
+     * le altre chiavi si ignorano. I campi nuovi (x_<n>) cambiano solo le chiavi indicate nel JSON, le altre (anche quelle dei campi nascosti) restano com'erano; un valore vuoto toglie la chiave.
+     * Da chiamare dentro la transazione che ha già bloccato la riga (perIdPerModifica).
+     *
+     * @param array<string, string|int|null> $campi colonna => nuovo valore
+     * @param array<string, string> $extra chiave x_<n> => nuovo valore
+     * @return int le righe cambiate (0 se non è più «da controllare» o niente da scrivere, -1 se la scrittura non è riuscita)
+     */
+    public function correggi(int $id, array $campi, array $extra): int
+    {
+        $campi = array_intersect_key($campi, array_flip(array_diff(RegolePubblicazione::CAMPI_DOCENTE, ['social'])));
+        $set = [];
+        $par = [];
+        foreach ($campi as $k => $v) {
+            $set[] = "`$k` = ?";
+            $par[] = $v;
+        }
+        $extra = array_filter($extra, static fn (string $k): bool => ConfigurazioneCampi::eCampoNuovo($k), ARRAY_FILTER_USE_KEY);
+        if ($extra) {
+            $attuali = json_decode((string) ($this->db->valore('SELECT campi_extra_json FROM pubblicazioni WHERE id = ?', [$id]) ?? ''), true);
+            $attuali = is_array($attuali) ? $attuali : [];
+            foreach ($extra as $k => $v) {
+                if (trim($v) === '') {
+                    unset($attuali[$k]);
+                } else {
+                    $attuali[$k] = $v;
+                }
+            }
+            $set[] = 'campi_extra_json = ?';
+            $par[] = $attuali ? json_encode($attuali, JSON_UNESCAPED_UNICODE) : null;
+        }
+        if ($set === []) {
+            return 0;
+        }
+        $par[] = $id;
+
+        return $this->db->esegui('UPDATE pubblicazioni SET ' . implode(', ', $set) . " WHERE id = ? AND stato = 'da_rivedere'", $par);
+    }
+
+    /**
      * Elenco con filtri, dalla data dell'evento più recente.
      * $filtri: stato (una chiave di Costanti::STATI), dal / al («Y-m-d», sulla data dell'evento), testo (titolo, sottotitolo, richiedente, tag),
      * monitoraggio: 'si' = solo le righe nella tabella di monitoraggio, 'no' = solo quelle non ancora inviate, altro = tutte.
@@ -98,8 +150,8 @@ final class PubblicazioniRepository
     }
 
     /**
-     * Se la richiesta è tra quelle degli operatori: approvata (o arrivata senza approvazione) e, quando c'è il passaggio, inoltrata. Non lo sono quelle in attesa di
-     * approvazione, quelle da inoltrare e quelle respinte da chi approva, che si riconoscono dal motivo: è obbligatorio per respingere, mentre chi segna «Respinta»
+     * Se la richiesta è tra quelle degli operatori: approvata dal Direttore (o arrivata senza approvazione). Non lo sono quelle in uno dei tre passaggi dell'approvazione
+     * e quelle respinte da chi approva, che si riconoscono dal motivo: è obbligatorio per respingere, mentre chi segna «Respinta»
      * dalla scheda del pannello non ne scrive uno. Finché non lo è, lo stato non si cambia dalla scheda.
      *
      * @param array<string, mixed> $p la riga di pubblicazioni
@@ -108,7 +160,7 @@ final class PubblicazioniRepository
     {
         $stato = (string) ($p['stato'] ?? '');
 
-        return !in_array($stato, ['da_approvare', 'da_inoltrare'], true) && !($stato === 'respinta' && trim((string) ($p['respinta_motivo'] ?? '')) !== '');
+        return !in_array($stato, Costanti::STATI_DI_ATTESA, true) && !($stato === 'respinta' && trim((string) ($p['respinta_motivo'] ?? '')) !== '');
     }
 
     /**
@@ -204,12 +256,16 @@ final class PubblicazioniRepository
      * Non cambia modificata_il/da (non è una modifica di un operatore).
      *
      * @param array<string, string> $valori
+     * @return bool false se una delle scritture non è riuscita (chi la usa in una transazione deve annullare tutto)
      */
-    public function precompila(int $id, array $valori): void
+    public function precompila(int $id, array $valori): bool
     {
+        $riuscita = true;
         foreach (array_intersect_key($valori, array_flip(ColonneMonitoraggio::colonneOperatori())) as $k => $v) {
-            $this->db->esegui("UPDATE pubblicazioni SET $k = ? WHERE id = ? AND ($k IS NULL OR $k = '')", [$v, $id]);
+            $riuscita = $this->db->esegui("UPDATE pubblicazioni SET $k = ? WHERE id = ? AND ($k IS NULL OR $k = '')", [$v, $id]) >= 0 && $riuscita;
         }
+
+        return $riuscita;
     }
 
     public function cambiaStato(int $id, string $stato, int $da, string $quando): void

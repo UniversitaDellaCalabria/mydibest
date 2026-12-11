@@ -13,8 +13,13 @@
  *   di unical.it con «dibest» nel nome (come RegolePubblicazione::indirizzoDibest); con l'elenco vuoto è un indirizzo libero;
  * - passo 5: la locandina (un file, sempre obbligatoria), gli altri allegati e le immagini (facoltativi);
  * - i social: ogni richiesta è per il sito e per i social (dal 09/12/2026 niente domanda Sì/No), quindi testo e copertina si chiedono e si controllano sempre;
- * - l'anteprima della copertina (dal file scelto o, se manca, dalla locandina JPG/PNG) si disegna con lo stesso calcolo di CopertinaSocial::misure, nel passo 5 e
- *   nel riepilogo: è solo un disegno, il file vero lo fa sempre il server (da qui non parte niente);
+ * - l'anteprima della copertina (dal file scelto o, se manca, dalla locandina) si disegna con lo stesso calcolo di CopertinaSocial::misure, nel passo 5 e
+ *   nel riepilogo: è solo un disegno, il file vero lo fa sempre il server;
+ * - locandina PDF e nessuna immagine scelta dal docente: il browser disegna la prima pagina con pdf.js (caricato solo allora, con isEvalSupported: false), ne fa un JPEG
+ *   (lato lungo 2000 punti, fondo bianco), lo mostra nell'anteprima e lo mette nel campo social_copertina (DataTransfer): il server lo tratta come una copertina caricata
+ *   a mano. Vale sempre l'ultima locandina scelta; l'immagine scelta dal docente vince, e se la toglie si torna alla locandina; «Avanti» e «Invia» premuti mentre il PDF
+ *   si prepara aspettano. Il disegno ha un tempo massimo di 30 secondi e usa intent «print» (finisce anche con la scheda nascosta); un file con quel nome già nel campo all'apertura si svuota.
+ *   Se il PDF non si legge (protetto, rovinato, troppo lento, browser senza DataTransfer) resta la richiesta di un'immagine e «Vuoi usare un'altra immagine?» si apre;
  * - «Parti dal contenuto» riempie il testo per i social con sottotitolo e contenuto senza formattazione, tagliati al limite a parola intera;
  * - i campi nuovi aggiunti dall'amministratore (x_<n>, contenitori con data-extra) si controllano e si riassumono come gli altri, ognuno nel suo passo
  *   (anche il primo e l'ultimo); messaggi uguali a quelli del server (LetturaRisposte, lo stesso codice di MyForms).
@@ -86,18 +91,217 @@
         var na = Math.max(1, Math.min(COPERTINA.a, Math.round(a * scala + 1e-9)));
         return { x: Math.floor((COPERTINA.l - nl) / 2), y: Math.floor((COPERTINA.a - na) / 2), l: nl, a: na };
     }
-    // Da cosa si fa la copertina, come sul server: quella scelta apposta, altrimenti la locandina se è un'immagine. {file, da} oppure {messaggio}
+    // ── Copertina dalla locandina PDF: il browser disegna la prima pagina (pdf.js, caricato solo al primo PDF), ne fa un JPEG e lo mette nel campo social_copertina ──
+    // Il server la tratta come una copertina caricata a mano (le sue regole non cambiano). `auto` ricorda quello che il browser ha fatto per la locandina di adesso:
+    // {stato: 'attesa'|'pronta'|'errore', giro, jpeg: File, messaggio, nelCampo: true se il file nel campo l'ha messo il codice, fine: Promise che si risolve sempre}.
+    // La scelta del docente vince: un file scelto da lui nel campo si riconosce perché `nelCampo` è falso.
+    var PUNTI_PDF = 2000; // lato lungo dell'immagine fatta dal PDF
+    var TEMPO_MASSIMO = 30000; // millisecondi: oltre, il PDF vale come «non leggibile»
+    var DA_LOCANDINA = 'La prepara il portale dalla locandina: non devi caricare niente.';
+    var auto = null;
+    var giroPdf = 0; // ogni nuova scelta della locandina lo alza: il lavoro di un PDF vecchio che finisce tardi non conta
+    var promessaPdfjs = null;
+    var copertinaCampo = el('social_copertina');
+    function proprio() { return !!copertinaCampo && copertinaCampo.files.length > 0 && !(auto && auto.nelCampo); }
+    function puoDataTransfer() {
+        try { var dt = new DataTransfer(); return !!dt && 'files' in dt && 'files' in HTMLInputElement.prototype; } catch (x) { return false; }
+    }
+    function mettiNelCampo(file) {
+        var dt = new DataTransfer();
+        dt.items.add(file);
+        copertinaCampo.files = dt.files; // l'assegnazione non lancia l'evento «change»: quello è solo di chi sceglie un file
+        if (copertinaCampo.files.length !== 1) { throw new Error('campo'); }
+    }
+    function svuotaCampo() {
+        try { copertinaCampo.files = new DataTransfer().files; } catch (x) { copertinaCampo.value = ''; }
+    }
+    function caricaPdfjs() {
+        if (window.pdfjsLib) { return Promise.resolve(window.pdfjsLib); }
+        if (!promessaPdfjs) {
+            promessaPdfjs = new Promise(function (ok, no) {
+                var s = document.createElement('script');
+                s.src = cfg.pdfjs;
+                s.onload = function () {
+                    if (!window.pdfjsLib) { promessaPdfjs = null; no(new Error('pdfjs')); return; }
+                    window.pdfjsLib.GlobalWorkerOptions.workerSrc = cfg.pdfjsWorker;
+                    ok(window.pdfjsLib);
+                };
+                s.onerror = function () { promessaPdfjs = null; no(new Error('pdfjs')); };
+                document.head.appendChild(s);
+            });
+        }
+        return promessaPdfjs;
+    }
+    function leggiByte(file) {
+        return new Promise(function (ok, no) {
+            var r = new FileReader();
+            r.onload = function () { ok(new Uint8Array(r.result)); };
+            r.onerror = function () { no(new Error('lettura')); };
+            r.readAsArrayBuffer(file);
+        });
+    }
+    // La prima pagina del PDF come JPEG su fondo bianco, lato lungo PUNTI_PDF (solo questa funzione parla con pdf.js)
+    // Un PDF che non finisce mai lascerebbe «Avanti» e «Invia» bloccati: dopo TEMPO_MASSIMO vale come «PDF non leggibile» e il lavoro si annulla.
+    function jpegDaPdf(file) {
+        var compito = null, disegno = null, timer = null;
+        var lavoro = jpegDaPdfSenzaLimite(file, function (c) { compito = c; }, function (d) { disegno = d; });
+        var limite = new Promise(function (ok, no) {
+            timer = window.setTimeout(function () {
+                try { if (disegno) { disegno.cancel(); } } catch (x) { /* già finito */ }
+                try { if (compito) { compito.destroy(); } } catch (x) { /* già chiuso */ }
+                no(new Error('tempo'));
+            }, TEMPO_MASSIMO);
+        });
+        function pulisci() { window.clearTimeout(timer); }
+        lavoro.then(pulisci, pulisci);
+        lavoro.catch(function () { /* se ha vinto il tempo, l'errore del lavoro annullato non serve a nessuno */ });
+        return Promise.race([lavoro, limite]);
+    }
+    function jpegDaPdfSenzaLimite(file, ricordaCompito, ricordaDisegno) {
+        var compito = null;
+        return Promise.all([leggiByte(file), caricaPdfjs()]).then(function (r) {
+            compito = r[1].getDocument({ data: r[0], isEvalSupported: false }); // isEvalSupported: false (CVE-2024-4367, e la CSP non ha unsafe-eval)
+            ricordaCompito(compito);
+            return compito.promise;
+        }).then(function (pdf) {
+            return pdf.getPage(1);
+        }).then(function (pagina) {
+            var v1 = pagina.getViewport({ scale: 1 });
+            var vp = pagina.getViewport({ scale: PUNTI_PDF / Math.max(v1.width, v1.height, 1) });
+            var tela = document.createElement('canvas');
+            tela.width = Math.max(1, Math.floor(vp.width));
+            tela.height = Math.max(1, Math.floor(vp.height));
+            var c = tela.getContext('2d');
+            c.fillStyle = '#fff';
+            c.fillRect(0, 0, tela.width, tela.height);
+            // intent «print»: pdf.js non aspetta requestAnimationFrame, quindi il disegno finisce anche se il docente passa a un'altra scheda del browser
+            var disegno = pagina.render({ canvasContext: c, viewport: vp, background: '#fff', intent: 'print' });
+            ricordaDisegno(disegno);
+            return disegno.promise.then(function () { return tela; });
+        }).then(function (tela) {
+            // se per qualche motivo supera il peso massimo di un file si abbassa la qualità
+            return new Promise(function (ok, no) {
+                var qualita = [0.9, 0.8, 0.7, 0.55, 0.4];
+                (function prova(i) {
+                    tela.toBlob(function (b) {
+                        if (!b) { no(new Error('jpeg')); return; }
+                        if (b.size > parseInt(cfg.maxByte, 10) && i + 1 < qualita.length) { prova(i + 1); return; }
+                        if (b.size > parseInt(cfg.maxByte, 10)) { no(new Error('jpeg')); return; }
+                        ok(new File([b], 'copertina-dalla-locandina.jpg', { type: 'image/jpeg' }));
+                    }, 'image/jpeg', qualita[i]);
+                })(0);
+            });
+        }).then(function (jpeg) {
+            if (compito) { compito.destroy(); }
+            return jpeg;
+        }, function (x) {
+            if (compito) { compito.destroy(); }
+            throw x;
+        });
+    }
+    function messaggioPdfNonLeggibile(x) {
+        if (x && x.message === 'pdfjs') { return 'Il programma che legge i PDF non è disponibile in questo momento. Apri «Vuoi usare un\'altra immagine?» e carica una JPG o PNG della locandina.'; }
+        if (x && x.message === 'tempo') { return 'Il PDF ci mette troppo a essere letto per farne la copertina. Apri «Vuoi usare un\'altra immagine?» e carica una JPG o PNG della locandina.'; }
+        if (x && x.name === 'PasswordException') { return 'Il PDF è protetto da password, quindi non riesco a farne la copertina. Apri «Vuoi usare un\'altra immagine?» e carica una JPG o PNG della locandina.'; }
+        return 'Non riesco a leggere questo PDF per farne la copertina (forse è rovinato o troppo particolare). Apri «Vuoi usare un\'altra immagine?» e carica una JPG o PNG della locandina.';
+    }
+    // La locandina di adesso, se è un PDF (che si può provare a leggere): File, altrimenti null
+    function locandinaPdf() {
+        var loc = el('locandina') ? el('locandina').files : [];
+        if (loc.length !== 1 || estensione(loc[0].name) !== 'pdf') { return null; }
+        return errorePerFile(loc, ['pdf'], 'PDF', 1, '') ? null : loc[0];
+    }
+    // Parte il lavoro per la locandina PDF di adesso, se serve (nessuna immagine scelta dal docente, PDF leggibile come file, browser con DataTransfer)
+    function avviaCopertinaDaPdf() {
+        var pdf = locandinaPdf();
+        if (!pdf || !copertinaCampo || proprio() || auto || !puoDataTransfer()) { return; }
+        var mio = ++giroPdf;
+        var a = auto = { stato: 'attesa', giro: mio, jpeg: null, messaggio: '', nelCampo: false, fine: null };
+        a.fine = jpegDaPdf(pdf).then(function (jpeg) {
+            if (mio !== giroPdf) { return; } // nel frattempo è stata scelta un'altra locandina
+            a.jpeg = jpeg;
+            if (!proprio()) { mettiNelCampo(jpeg); a.nelCampo = true; } // se il docente ha scelto una sua immagine, vince la sua
+            a.stato = 'pronta';
+        }).catch(function (x) {
+            if (mio !== giroPdf) { return; }
+            if (a.nelCampo) { svuotaCampo(); a.nelCampo = false; }
+            a.stato = 'errore';
+            a.messaggio = messaggioPdfNonLeggibile(x);
+        }).then(function () {
+            if (mio !== giroPdf) { return; }
+            if (a.stato === 'errore') { apriAltraImmagine(); }
+            aggiornaStatoCopertina();
+            anteprima();
+        });
+    }
+    // Scelta una locandina nuova: il lavoro del PDF di prima non vale più
+    function nuovaLocandina() {
+        giroPdf++;
+        if (auto && auto.nelCampo) { svuotaCampo(); }
+        auto = null;
+        avviaCopertinaDaPdf();
+    }
+    // Il docente ha scelto (o tolto) un file nel campo della copertina: se l'ha tolto si torna alla locandina
+    function nuovaCopertinaScelta() {
+        if (auto) { auto.nelCampo = false; }
+        if (!proprio()) {
+            if (auto && auto.stato === 'pronta') { try { mettiNelCampo(auto.jpeg); auto.nelCampo = true; } catch (x) { auto = null; } }
+            else if (!auto) { avviaCopertinaDaPdf(); }
+        }
+        aggiornaStatoCopertina();
+    }
+    function apriAltraImmagine() { var d = el('rp-altra-immagine'); if (d) { d.open = true; } }
+    // Le due righe sotto il campo: cosa c'è dentro e, se l'ha scelta il docente, come toglierla
+    function aggiornaStatoCopertina() {
+        var stato = el('rp-copertina-stato'), togli = el('rp-copertina-togli');
+        if (!stato || !togli) { return; }
+        var mia = proprio();
+        togli.hidden = !mia;
+        if (auto && auto.nelCampo) {
+            stato.textContent = 'Qui c\'è l\'immagine fatta dal portale dalla locandina, non l\'hai scelta tu: non serve cambiarla. Scegli un altro file solo se ne vuoi usare uno tuo.';
+        } else if (mia) {
+            stato.textContent = 'Hai scelto una tua immagine: vale questa, al posto di quella della locandina.';
+        } else {
+            stato.textContent = '';
+        }
+    }
+    // Quando il PDF si sta ancora preparando e il docente va avanti o invia: si aspetta, poi si rifà quello che aveva chiesto.
+    // `azione` è l'ultima richiesta in attesa; chi torna indietro la annulla.
+    var azioneInAttesa = 0;
+    function pdfInPreparazione() { return !!auto && auto.stato === 'attesa' && !proprio(); }
+    function dopoIlPdf(bottone, azione) {
+        if (!pdfInPreparazione()) { return false; }
+        var id = ++azioneInAttesa;
+        var testoPrima = bottone.innerHTML;
+        bottone.disabled = true;
+        bottone.textContent = 'Preparo l\'anteprima…';
+        auto.fine.then(function () {
+            bottone.disabled = false;
+            bottone.innerHTML = testoPrima;
+            if (id === azioneInAttesa) { azione(); } // se nel frattempo ha fatto altro, non si ripete
+        });
+        return true;
+    }
+
+    // Da cosa si fa la copertina, come sul server: quella scelta apposta, altrimenti la locandina (immagine, o prima pagina del PDF).
+    // {file, da} se c'è l'immagine, {attesa: true} se il PDF si sta preparando, altrimenti {messaggio}
     function sorgenteCopertina() {
-        var cop = el('social_copertina') ? el('social_copertina').files : [];
-        if (cop.length > 0) {
+        var cop = copertinaCampo ? copertinaCampo.files : [];
+        if (proprio()) {
             var ec = errorePerFile(cop, ['jpg', 'jpeg', 'png'], 'JPG o PNG', 1, 'La copertina è un file solo.');
-            return ec ? { messaggio: ec } : { file: cop[0], da: 'Dall\'immagine che hai scelto qui.' };
+            return ec ? { messaggio: ec } : { file: cop[0], da: 'Dall\'immagine che hai scelto qui. La copertina vera la prepara il portale quando invii.' };
         }
         var loc = el('locandina') ? el('locandina').files : [];
-        if (loc.length === 0) { return { messaggio: 'Scegli la locandina (o un\'immagine qui sopra): qui vedi come viene la copertina.' }; }
-        if (estensione(loc[0].name) === 'pdf') { return { messaggio: cfg.messaggioPdf }; }
-        var el_ = errorePerFile(loc, ['jpg', 'jpeg', 'png'], 'PDF, JPG o PNG', 1, 'La locandina è un file solo.');
-        return el_ ? { messaggio: el_ } : { file: loc[0], da: 'Dalla locandina.' };
+        if (loc.length === 0) { return { messaggio: 'Scegli la locandina: qui vedi come viene la copertina.' }; }
+        var el_ = errorePerFile(loc, ['pdf', 'jpg', 'jpeg', 'png'], 'PDF, JPG o PNG', 1, 'La locandina è un file solo.');
+        if (el_) { return { messaggio: el_ }; }
+        if (estensione(loc[0].name) === 'pdf') {
+            if (!auto) { return { messaggio: cfg.messaggioPdf }; } // browser senza DataTransfer
+            if (auto.stato === 'attesa') { return { attesa: true }; }
+            if (auto.stato === 'errore') { return { messaggio: auto.messaggio }; }
+            return { file: auto.jpeg, da: DA_LOCANDINA };
+        }
+        return { file: loc[0], da: DA_LOCANDINA };
     }
     // L'immagine aperta dal browser (una volta per file); l'orientamento scritto dal telefono (EXIF) lo rispetta il browser, come fa il server
     var aperta = null;
@@ -143,12 +347,14 @@
             testo.textContent = rosso && rosso.textContent === m ? '' : m;
         }
         var s = sorgenteCopertina();
+        if (s.attesa) { soloTesto('Preparo l\'anteprima…'); box.setAttribute('aria-busy', 'true'); return; }
+        box.removeAttribute('aria-busy');
         if (!s.file) { soloTesto(s.messaggio); return; }
         apri(s.file).then(function (img) {
             if (mio !== giro) { return; }
             disegnaCopertina(tela, img);
             tela.hidden = false;
-            testo.textContent = s.da + ' La copertina vera la prepara il portale quando invii.';
+            testo.textContent = s.da;
         }, function (m) {
             if (mio === giro) { soloTesto(m); }
         });
@@ -157,13 +363,35 @@
     function nuovaSceltaCopertina() {
         var rosso = form.querySelector('[data-errore-per="social_copertina"]');
         if (rosso) { rosso.textContent = ''; }
-        if (el('social_copertina')) { el('social_copertina').classList.remove('rp-invalido'); }
+        if (copertinaCampo) { copertinaCampo.classList.remove('rp-invalido'); }
+        aggiornaStatoCopertina();
         anteprima();
     }
     // La stessa anteprima, più piccola, in una riga del riepilogo
     function anteprimaNelRiepilogo(dd) {
         var s = sorgenteCopertina();
-        if (!s.file) { return; }
+        if (s.attesa) {
+            // il PDF si sta ancora preparando (si è arrivati qui da «Modifica»): si aspetta e poi si ridisegna
+            var attesa = document.createElement('div');
+            attesa.className = 'small text-secondary';
+            attesa.textContent = 'Preparo l\'anteprima…';
+            dd.appendChild(attesa);
+            auto.fine.then(function () {
+                if (attesa.parentNode !== dd) { return; } // il riepilogo nel frattempo è stato rifatto
+                dd.removeChild(attesa);
+                anteprimaNelRiepilogo(dd);
+            });
+            return;
+        }
+        if (!s.file) {
+            if (s.messaggio) {
+                var avv = document.createElement('div');
+                avv.className = 'rp-errore';
+                avv.textContent = s.messaggio;
+                dd.appendChild(avv);
+            }
+            return;
+        }
         var tela = document.createElement('canvas');
         tela.width = Math.floor(COPERTINA.l / 4);
         tela.height = Math.floor(COPERTINA.a / 4);
@@ -353,12 +581,13 @@
             if (form.elements.social_testo) {
                 var n = lunghezzaSocial();
                 if (n === 0) { e.social_testo = 'Scrivi il testo per i social.'; } else if (n > parseInt(cfg.maxSocialTesto, 10)) { e.social_testo = 'Il testo per i social ha ' + n + ' caratteri: al massimo ' + cfg.maxSocialTesto + ', spazi inclusi.'; }
-                var cop = el('social_copertina') ? el('social_copertina').files : [];
+                var cop = copertinaCampo ? copertinaCampo.files : [];
                 if (cop.length > 0) {
                     var ec = errorePerFile(cop, ['jpg', 'jpeg', 'png'], 'JPG o PNG', 1, 'La copertina è un file solo.');
                     if (ec) { e.social_copertina = ec; }
-                } else if (!e.locandina && el('locandina') && el('locandina').files.length > 0 && estensione(el('locandina').files[0].name) === 'pdf') {
-                    e.social_copertina = cfg.messaggioPdf;
+                } else if (!e.locandina && locandinaPdf()) {
+                    // PDF senza copertina nel campo: il browser non ci è riuscito (o non può). Se sta ancora lavorando, prima si aspetta (dopoIlPdf), qui non è un errore
+                    if (!pdfInPreparazione()) { e.social_copertina = auto && auto.stato === 'errore' ? auto.messaggio : cfg.messaggioPdf; }
                 }
             }
             if (vis('allegati') && el('allegati')) {
@@ -402,6 +631,7 @@
         Object.keys(errori).forEach(function (nome) {
             var box = passo.querySelector('[data-errore-per="' + nome + '"]');
             if (box) { box.textContent = errori[nome]; }
+            if (nome === 'social_copertina') { apriAltraImmagine(); } // il campo sta nel riquadro chiuso: si apre prima di portarci il cursore
             var c = campoDi(nome);
             if (c && c.classList) { c.classList.add('rp-invalido'); }
             if (primo === null && c) { primo = c; }
@@ -449,7 +679,8 @@
     // Le righe del riepilogo sui social: testo e copertina, sempre
     function righeSocial() {
         if (!form.elements.social_testo) { return []; }
-        var cop = el('social_copertina') ? nomiFile(el('social_copertina').files) : '';
+        // il file messo nel campo dal portale (dalla locandina PDF) non si presenta come scelto dal docente: resta «La prepara il portale dalla locandina»
+        var cop = proprio() ? nomiFile(copertinaCampo.files) : '';
         return [['social_testo', valore('social_testo'), 'Testo per i social'],
             ['social_copertina', { copertina: cop === '' ? 'La prepara il portale dalla locandina' : cop }, 'Copertina per i social']];
     }
@@ -552,11 +783,13 @@
     form.classList.add('rp-con-passi');
 
     el('rp-avanti').addEventListener('click', function () {
+        // PDF ancora in preparazione: si aspetta e si rifà il clic (senza dare l'errore del PDF)
+        if (dopoIlPdf(el('rp-avanti'), function () { el('rp-avanti').click(); })) { return; }
         var r = controllaPasso(corrente);
         if (!r.ok) { focalizza(r.primo); return; }
         vai(corrente + 1);
     });
-    el('rp-indietro').addEventListener('click', function () { vai(corrente - 1); });
+    el('rp-indietro').addEventListener('click', function () { azioneInAttesa++; vai(corrente - 1); });
     // Invio dentro un campo di testo = Avanti (non deve inviare la richiesta a metà strada)
     form.addEventListener('keydown', function (ev) {
         if (ev.key === 'Enter' && ev.target.tagName === 'INPUT' && ev.target.type !== 'submit' && ev.target.type !== 'button') {
@@ -565,6 +798,8 @@
         }
     });
     form.addEventListener('submit', function (ev) {
+        // PDF ancora in preparazione: l'invio parte da solo appena è pronto
+        if (pdfInPreparazione()) { ev.preventDefault(); dopoIlPdf(el('rp-invia'), function () { el('rp-invia').click(); }); return; }
         Object.keys(editor).forEach(function (k) { editor[k].save(); });
         for (var i = 0; i < TOTALE; i++) { // anche l'ultimo passo: può avere campi nuovi da compilare
             var r = controllaPasso(i);
@@ -579,7 +814,24 @@
     form.querySelectorAll('.rp-destinatario').forEach(function (c) { c.addEventListener('change', cittadinanza); });
     cittadinanza();
     if (form.elements.social_testo) { form.elements.social_testo.addEventListener('input', aggiornaContatori); }
-    ['locandina', 'social_copertina'].forEach(function (id) { if (el(id)) { el(id).addEventListener('change', nuovaSceltaCopertina); } });
+    if (el('locandina')) { el('locandina').addEventListener('change', function () { nuovaLocandina(); nuovaSceltaCopertina(); }); }
+    if (copertinaCampo) { copertinaCampo.addEventListener('change', function () { nuovaCopertinaScelta(); nuovaSceltaCopertina(); }); }
+    if (el('rp-copertina-togli')) {
+        el('rp-copertina-togli').addEventListener('click', function () {
+            copertinaCampo.value = ''; // vuoto il campo (non lancia «change»): si torna alla locandina
+            nuovaCopertinaScelta();
+            nuovaSceltaCopertina();
+        });
+    }
+    // il riquadro «Vuoi usare un'altra immagine?» si apre solo con un errore sulla copertina (anche quello del server): senza JavaScript la pagina lo lascia aperto
+    if (el('rp-altra-immagine')) {
+        var rossoCop = form.querySelector('[data-errore-per="social_copertina"]');
+        el('rp-altra-immagine').open = !!(rossoCop && rossoCop.textContent !== '');
+    }
+    // Firefox, dopo un ricarica, rimette nel campo anche il file fatto dal portale: non l'ha scelto il docente, e se resta lì passerebbe per una sua immagine
+    // e vincerebbe su una locandina nuova. Si svuota prima di ripartire dalla locandina.
+    if (copertinaCampo && copertinaCampo.files.length === 1 && copertinaCampo.files[0].name === 'copertina-dalla-locandina.jpg') { svuotaCampo(); }
+    nuovaLocandina(); // un browser che rimette i file scelti dopo un ricarica: si prepara la copertina anche per quelli
     if (el('rp-dal-contenuto') && (form.elements.sottotitolo || form.elements.contenuto)) {
         el('rp-dal-contenuto').hidden = false;
         el('rp-dal-contenuto').addEventListener('click', partiDalContenuto);

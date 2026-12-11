@@ -73,8 +73,24 @@ final class GuidePubblicazioniTest extends TestCase
     {
         $guide = GuidePerRuolo::tutte();
         $t = self::testo($guide['approvazione']);
-        foreach (['Chi approva', 'Approva', 'Respingi', 'motivo', 'Basta', 'Decise di recente'] as $parola) {
+        // una parte per ognuno dei tre passaggi: primo approvatore, chi controlla, Direttore
+        foreach (['Primo approvatore', 'Chi controlla', 'Il Direttore', 'Approva', 'Respingi', 'motivo', 'Basta una persona sola', 'Decise di recente', 'Salva e approva', 'I file non si cambiano', 'Approva e manda all’ufficio'] as $parola) {
             $this->assertStringContainsString($parola, $t, $parola);
+        }
+        // dell'inoltro agli operatori non c'è più niente, in nessuna guida
+        foreach (['pubblicazione', 'pubblicazioni', 'approvazione', 'amministrazione'] as $k) {
+            $testo = self::testo($guide[$k]);
+            foreach (['Chi inoltra', 'Inoltra agli operatori', 'da inoltrare', 'non saranno modificate'] as $vecchio) {
+                $this->assertStringNotContainsString($vecchio, $testo, $k . ': ' . $vecchio);
+            }
+        }
+        // la copertina per i social la fa il portale anche con la locandina PDF
+        $this->assertStringNotContainsString('con la locandina PDF va caricata', self::testo($guide['pubblicazione']));
+        $this->assertStringContainsString('anche se è un PDF', self::testo($guide['pubblicazione']));
+        // le cinque liste, nell'ordine del giro
+        $g5 = self::testo($guide['pubblicazioni']);
+        foreach (['Primi approvatori', 'Chi controlla e corregge', 'Approvazione finale (Direttore)', 'Chi lavora', 'Chi è informato', 'non i file'] as $parola) {
+            $this->assertStringContainsString($parola, $g5, $parola);
         }
         $g = self::testo($guide['pubblicazioni']);
         foreach (['Ognuno modifica solo le sue colonne', 'Chi compila cosa', 'In attesa di approvazione', 'copia parziale', 'locandina'] as $parola) {

@@ -277,7 +277,7 @@ $rp = '/mydibest/richiesta_pubblicazione.php';
 $r = $http($rp);
 prova($apre($r, 'Accedi per compilare', 'canali social istituzionali DiBEST, indirizzata al Direttore.') && !str_contains($r['corpo'], 'id="rp-form"'), "richiesta_pubblicazione.php (anonimo): testo in cima dalle impostazioni e «Accedi per compilare»");
 $r = $http($rp, null, $j_p);
-prova($apre($r, 'id="rp-form"', 'data-max-sottotitolo="75"', 'data-max-contenuto="3000"', 'data-max-allegati="10"', 'data-allegati-obbligatori="1"', 'min="' . date('Y-m-d') . '"', 'non può essere una data passata', 'richiesta-pubblicazione.js?v=10')
+prova($apre($r, 'id="rp-form"', 'data-max-sottotitolo="75"', 'data-max-contenuto="3000"', 'data-max-allegati="10"', 'data-allegati-obbligatori="1"', 'min="' . date('Y-m-d') . '"', 'non può essere una data passata', 'richiesta-pubblicazione.js?v=11')
     && !str_contains($r['corpo'], 'riservata a'), "richiesta_pubblicazione.php (PTA): il modulo a sette passi, con i limiti delle impostazioni");
 $r = $http($rp, null, $j_s3);
 prova($apre($r, 'Questa richiesta è riservata a: Docenti, Personale tecnico amministrativo.') && !str_contains($r['corpo'], 'id="rp-form"') && !str_contains($r['corpo'], 'riservata ai docenti'), "richiesta_pubblicazione.php (studente): «riservata a: Docenti, Personale tecnico amministrativo»");
@@ -440,7 +440,7 @@ prova($apre($r, 'value="Frase breve"', 'Con queste scelte il passo non ha campi 
 
 // La richiesta: il passo senza campi visibili non c'è, i passi si ricontano, il sottotitolo è facoltativo e ha il nome nuovo; il JavaScript riceve le regole
 $r = $http($rp, null, $j_d3);
-prova($apre($r, 'id="rp-form"', 'Passo 1 di 6', 'id="rp-passo-5"', 'id="rp-passo-7"', '>6. Riepilogo', 'name="locandina"', 'Frase breve <span class="fw-normal text-secondary">(facoltativo)</span>', 'richiesta-pubblicazione.js?v=10',
+prova($apre($r, 'id="rp-form"', 'Passo 1 di 6', 'id="rp-passo-5"', 'id="rp-passo-7"', '>6. Riepilogo', 'name="locandina"', 'Frase breve <span class="fw-normal text-secondary">(facoltativo)</span>', 'richiesta-pubblicazione.js?v=11',
         'data-campi=', '&quot;visibile&quot;:false')
     && !str_contains($r['corpo'], 'id="rp-passo-6"') && !str_contains($r['corpo'], 'name="tag"') && !str_contains($r['corpo'], 'name="data_inizio_pubblicazione"') && !preg_match('/name="sottotitolo"[^>]*required/', $r['corpo']),
     "richiesta_pubblicazione.php: un passo senza campi visibili si salta (6 passi), campi nascosti assenti, sottotitolo facoltativo e rinominato");
@@ -515,7 +515,7 @@ prova($apre($r, 'value="Livello"', 'value="Scadenza iscrizioni"') && str_contain
 // La richiesta: i campi nuovi sono in fondo al loro passo, con la scelta e la data; il JavaScript li conosce
 $r = $http($rp, null, $j_d3);
 $pos = fn(string $t) => strpos($r['corpo'], $t);
-prova($apre($r, 'data-extra="x_1"', 'data-extra="x_2"', 'type="radio" name="x_1"', 'value="Avanzato"', 'type="date" class="form-control" style="max-width:220px;" name="x_2"', 'richiesta-pubblicazione.js?v=10', '&quot;extra&quot;:true')
+prova($apre($r, 'data-extra="x_1"', 'data-extra="x_2"', 'type="radio" name="x_1"', 'value="Avanzato"', 'type="date" class="form-control" style="max-width:220px;" name="x_2"', 'richiesta-pubblicazione.js?v=11', '&quot;extra&quot;:true')
     && $pos('name="contenuto"') < $pos('data-extra="x_1"') && $pos('data-extra="x_1"') < $pos('id="rp-passo-4"')
     && $pos('name="altri_link_docente"') < $pos('data-extra="x_2"') && $pos('data-extra="x_2"') < $pos('id="rp-passo-3"'),
     "richiesta_pubblicazione.php: il campo a scelta è in fondo al passo 3, la data in fondo al passo 2");

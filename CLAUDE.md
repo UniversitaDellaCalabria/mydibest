@@ -33,8 +33,8 @@ nucleo e un esempio da copiare: `documentazione/nucleo.md`. Piano e storia: `doc
 # MariaDB DEVE essere accesa, altrimenti centinaia di prove risultano SALTATE (devono essere 2, non di più)
 C:/xampp/mysql/bin/mysqld.exe --defaults-file=C:/xampp/mysql/bin/my.ini --standalone
 # PHPUnit 9.6 (phar fuori dal progetto, con un bootstrap che carica src/autoload.php e definisce RADICE_SITO): una cartella alla volta
-php -d extension=zip phpunit-9.6.phar --bootstrap bootstrap.php --no-configuration tests/Unit
-php -d extension=zip phpunit-9.6.phar --bootstrap bootstrap.php --no-configuration tests/Integration
+php -d extension=zip -d extension=gd phpunit-9.6.phar --bootstrap bootstrap.php --no-configuration tests/Unit
+php -d extension=zip -d extension=gd phpunit-9.6.phar --bootstrap bootstrap.php --no-configuration tests/Integration
 # Prove delle funzioni e delle pagine via HTTP (database di prova usa e getta); --sposta-ancora=N sposta di N giorni la settimana delle prenotazioni
 php -d extension=zip -d extension=gd -d extension=intl strumenti/prove/esegui.php
 bash strumenti/prove/apache_nucleo.sh          # Apache vero: ogni indirizzo di oggi risponde uguale con e senza nucleo

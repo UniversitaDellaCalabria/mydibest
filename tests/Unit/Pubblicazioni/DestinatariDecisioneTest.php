@@ -24,7 +24,7 @@ final class DestinatariDecisioneTest extends TestCase
     {
         return [
             'richiedente' => [self::persona('P-DOC', 'maria.rossi@unical.it')],
-            'approvatore' => [self::persona('P-DIR', 'dario@unical.it'), self::persona('P-FLO', 'floriana@unical.it')],
+            'altri' => [self::persona('P-DIR', 'dario@unical.it'), self::persona('P-FLO', 'floriana@unical.it')],
             'ufficio' => [self::persona('P-UFF', 'silvana@unical.it')],
             'conoscenza' => [self::persona('P-CON', 'anna@unical.it')],
         ];
@@ -38,21 +38,21 @@ final class DestinatariDecisioneTest extends TestCase
 
     public function testApprovataVaAOgniListaTranneAChiHaDeciso(): void
     {
-        $d = NotifichePubblicazioni::destinatariDecisione(true, self::liste(), 'P-DIR');
+        $d = NotifichePubblicazioni::destinatariDecisione('finale', self::liste(), 'P-DIR');
 
         self::assertSame([
             'silvana@unical.it' => 'ufficio',
             'maria.rossi@unical.it' => 'richiedente',
-            'floriana@unical.it' => 'approvatore',
+            'floriana@unical.it' => 'altri',
             'anna@unical.it' => 'conoscenza',
         ], self::mappa($d));
     }
 
     public function testRespintaVaSoloAChiHaInviatoEAgliAltriApprovatori(): void
     {
-        $d = NotifichePubblicazioni::destinatariDecisione(false, self::liste(), 'P-FLO');
+        $d = NotifichePubblicazioni::destinatariDecisione('respinta', self::liste(), 'P-FLO');
 
-        self::assertSame(['maria.rossi@unical.it' => 'richiedente', 'dario@unical.it' => 'approvatore'], self::mappa($d));
+        self::assertSame(['maria.rossi@unical.it' => 'richiedente', 'dario@unical.it' => 'altri'], self::mappa($d));
     }
 
     public function testChiStaInPiuListeRiceveUnaSolaEmail(): void
@@ -66,9 +66,9 @@ final class DestinatariDecisioneTest extends TestCase
         // chi ha inviato è anche informato, con l'indirizzo dell'anagrafe diverso da quello del suo account
         $liste['conoscenza'][] = self::persona('P-DOC', 'm.rossi@unical.it');
         // un approvatore che ha inviato lui la richiesta
-        $liste['approvatore'][] = self::persona('P-DOC', 'maria.rossi@unical.it');
+        $liste['altri'][] = self::persona('P-DOC', 'maria.rossi@unical.it');
 
-        $d = NotifichePubblicazioni::destinatariDecisione(true, $liste, 'P-DIR');
+        $d = NotifichePubblicazioni::destinatariDecisione('finale', $liste, 'P-DIR');
 
         self::assertSame([
             'silvana@unical.it' => 'ufficio',
@@ -84,7 +84,7 @@ final class DestinatariDecisioneTest extends TestCase
         $liste = self::liste();
         $liste['ufficio'][] = self::persona('P-DIR', 'dario@unical.it');
 
-        $d = NotifichePubblicazioni::destinatariDecisione(true, $liste, 'P-DIR');
+        $d = NotifichePubblicazioni::destinatariDecisione('finale', $liste, 'P-DIR');
 
         self::assertSame('ufficio', self::mappa($d)['dario@unical.it'], 'da chi lavora lo riceve; come approvatore no');
         self::assertCount(1, array_filter($d, static fn (array $x): bool => $x['email'] === 'dario@unical.it'));
@@ -98,17 +98,27 @@ final class DestinatariDecisioneTest extends TestCase
         // la stessa persona di chi ha inviato, in un'altra lista con un indirizzo buono: la riceve da lì
         $liste['conoscenza'][] = self::persona('P-DOC', 'm.rossi@unical.it');
 
-        $d = NotifichePubblicazioni::destinatariDecisione(true, $liste, 'P-DIR');
+        $d = NotifichePubblicazioni::destinatariDecisione('finale', $liste, 'P-DIR');
 
         self::assertSame([
-            'floriana@unical.it' => 'approvatore',
+            'floriana@unical.it' => 'altri',
             'anna@unical.it' => 'conoscenza',
             'm.rossi@unical.it' => 'conoscenza',
         ], self::mappa($d));
     }
 
+    public function testUnPassaggioChePassaAvantiVaAlProssimoEAgliAltriDelPassaggio(): void
+    {
+        $liste = self::liste() + ['prossimo' => [self::persona('P-REV', 'revisore@unical.it'), self::persona('P-FLO', 'floriana@unical.it')]];
+
+        $d = NotifichePubblicazioni::destinatariDecisione('avanti', $liste, 'P-DIR');
+
+        // l'ufficio, chi ha inviato e chi è informato aspettano la fine; Floriana è sia tra i prossimi sia tra gli altri del passaggio: una email sola, come prossimo
+        self::assertSame(['revisore@unical.it' => 'prossimo', 'floriana@unical.it' => 'prossimo'], self::mappa($d));
+    }
+
     public function testListeVuoteNessunDestinatario(): void
     {
-        self::assertSame([], NotifichePubblicazioni::destinatariDecisione(true, [], ''));
+        self::assertSame([], NotifichePubblicazioni::destinatariDecisione('finale', [], ''));
     }
 }

@@ -10,11 +10,16 @@ use App\Core\Database;
  * Le modifiche fatte dagli operatori a una richiesta, lette dal registro delle operazioni (log_attivita) e scritte in parole:
  * «D · URL effettiva pubblicazione sito: «(vuoto)» → «https://…»», «Stato: Ricevuta → In lavorazione».
  * Le voci del registro le scrive ServizioPubblicazioni (azione «Richieste di pubblicazione: …», dettagli con «id» come primo campo).
+ *
+ * Le correzioni di chi controlla (azione «Richieste di pubblicazione: testi corretti», scritta da CorrezionePubblicazione) hanno i dettagli {id, titolo, cambi: {campo: {da, a}}} con i valori
+ * INTERI di prima e di adesso (il contenuto è HTML già pulito): la scheda li mostra accorciati e senza tag (voce), la pagina del Direttore li mostra per intero (correzioni, riassuntoCorrezioni).
  */
 final class RegistroModifiche
 {
     private const PREFISSO = 'Richieste di pubblicazione: ';
     private const MAX_VALORE = 140;
+    /** Il tipo di voce (dopo il prefisso) delle correzioni di chi controlla. */
+    public const TIPO_CORREZIONE = 'testi corretti';
 
     public function __construct(private Database $db, private ?ConfigurazioneCampi $config = null)
     {
@@ -94,9 +99,100 @@ final class RegistroModifiche
                 }
 
                 return ['titolo' => 'Modifica', 'righe' => $righe];
+            case self::TIPO_CORREZIONE:
+                $righe = [];
+                foreach ((array) ($dettagli['cambi'] ?? []) as $chiave => $cambio) {
+                    if (is_array($cambio)) {
+                        $righe[] = self::nomeCampo((string) $chiave, $config) . ': ' . self::valore(self::testoDi((string) $chiave, $cambio['da'] ?? null)) . ' → ' . self::valore(self::testoDi((string) $chiave, $cambio['a'] ?? null));
+                    }
+                }
+
+                return ['titolo' => 'Testi corretti da chi controlla', 'righe' => $righe];
             default:
                 return ['titolo' => $tipo !== '' ? ucfirst($tipo) : 'Operazione', 'righe' => []];
         }
+    }
+
+    /**
+     * Le correzioni di chi controlla a una richiesta, dalla più vecchia alla più recente, con i valori INTERI di prima e di adesso (il contenuto è HTML già pulito al momento di salvare, ma
+     * chi lo mostra lo ripulisce di nuovo).
+     *
+     * @return list<array{quando: string, chi: string, cambi: array<string, array{da: string, a: string}>}>
+     */
+    public function correzioni(int $id): array
+    {
+        if ($id <= 0) {
+            return [];
+        }
+        $righe = $this->db->righe(
+            "SELECT l.id, l.utente_id, l.dettagli_json, l.data_ora, TRIM(CONCAT(COALESCE(u.nome, ''), ' ', COALESCE(u.cognome, ''))) AS chi
+             FROM log_attivita l LEFT JOIN utenti u ON u.id = l.utente_id
+             WHERE l.azione = ? AND l.dettagli_json LIKE ? ORDER BY l.id",
+            [self::PREFISSO . self::TIPO_CORREZIONE, '{"id":' . $id . ',%']
+        );
+        $out = [];
+        foreach ($righe as $r) {
+            $dettagli = json_decode((string) ($r['dettagli_json'] ?? ''), true);
+            $cambi = [];
+            foreach (is_array($dettagli) ? (array) ($dettagli['cambi'] ?? []) : [] as $chiave => $c) {
+                if (is_array($c)) {
+                    $cambi[(string) $chiave] = ['da' => (string) ($c['da'] ?? ''), 'a' => (string) ($c['a'] ?? '')];
+                }
+            }
+            if ($cambi !== []) {
+                $out[] = ['quando' => (string) $r['data_ora'], 'chi' => trim((string) ($r['chi'] ?? '')) !== '' ? trim((string) $r['chi']) : 'Chi controlla', 'cambi' => $cambi];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Il risultato netto di tutte le correzioni (senza database): per ogni campo, il valore di PRIMA della prima correzione e quello di DOPO l'ultima; un campo tornato com'era non c'è.
+     * «chi» sono le persone che hanno corretto, nell'ordine in cui lo hanno fatto, senza ripetizioni.
+     *
+     * @param list<array{quando: string, chi: string, cambi: array<string, array{da: string, a: string}>}> $correzioni come le dà correzioni()
+     * @return array{chi: list<string>, campi: list<array{chiave: string, da: string, a: string}>}
+     */
+    public static function riassuntoCorrezioni(array $correzioni): array
+    {
+        $chi = [];
+        $campi = [];
+        foreach ($correzioni as $c) {
+            if (!in_array($c['chi'], $chi, true)) {
+                $chi[] = $c['chi'];
+            }
+            foreach ($c['cambi'] as $chiave => $cambio) {
+                $campi[$chiave] = ['da' => $campi[$chiave]['da'] ?? $cambio['da'], 'a' => $cambio['a']];
+            }
+        }
+        $out = [];
+        foreach ($campi as $chiave => $v) {
+            if ($v['da'] !== $v['a']) {
+                $out[] = ['chiave' => (string) $chiave, 'da' => $v['da'], 'a' => $v['a']];
+            }
+        }
+
+        return ['chi' => $chi, 'campi' => $out];
+    }
+
+    /** Il nome di un campo del form come lo legge chi guarda («Titolo», «Contenuto»…): l'etichetta di adesso (la chiave stessa se non è un campo noto). */
+    public static function nomeCampo(string $chiave, ?ConfigurazioneCampi $config = null): string
+    {
+        $config ??= ConfigurazioneCampi::predefinita();
+
+        return $config->campo($chiave)['etichetta'] ?? $chiave;
+    }
+
+    /** Il valore di un campo per la scheda: il contenuto è HTML e qui diventa testo semplice (senza tag), così nel registro non finisce mai markup. */
+    private static function testoDi(string $chiave, mixed $v): string
+    {
+        $t = (string) ($v ?? '');
+        if ($chiave === 'contenuto') {
+            $t = html_entity_decode(strip_tags((string) preg_replace('#<br\s*/?>|</p>\s*<p[^>]*>#i', "\n", $t)), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        }
+
+        return $t;
     }
 
     /** «D · URL effettiva pubblicazione sito» dalla chiave della colonna, con l'intestazione di adesso (la chiave stessa se non è una colonna nota). */

@@ -41,6 +41,7 @@ final class ServizioPubblicazioniTest extends DatabaseDiProva
         return [
             'pubblicazioni' => Definizioni::tabelle()['pubblicazioni'],
             'pubblicazioni_allegati' => Definizioni::tabelle()['pubblicazioni_allegati'],
+            'pubblicazioni_campi' => Definizioni::tabelle()['pubblicazioni_campi'],
             'ruoli' => 'CREATE TABLE ruoli (id INT PRIMARY KEY, nome VARCHAR(100))',
             'log_attivita' => 'CREATE TABLE log_attivita (id INT AUTO_INCREMENT PRIMARY KEY, utente_id INT DEFAULT NULL, azione VARCHAR(255) NOT NULL, dettagli_json TEXT DEFAULT NULL, indirizzo_ip VARCHAR(45) DEFAULT NULL, data_ora DATETIME DEFAULT CURRENT_TIMESTAMP)',
             'impostazioni_sistema' => "CREATE TABLE impostazioni_sistema (id INT PRIMARY KEY, pubblicazioni_email_notifica VARCHAR(500) NOT NULL DEFAULT 'comunicazione.dibest@unical.it')",

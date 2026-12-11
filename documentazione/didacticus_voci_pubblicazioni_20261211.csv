@@ -1,0 +1,69 @@
+﻿Argomento;Titolo;Domande;Parole chiave;Risposta;Link (etichetta|indirizzo);Attiva;Usi;Utile;Non utile;Propone operatore;Solo con accesso
+altro;Come chiedo la pubblicazione di un evento sul sito e sui social?;"Come faccio pubblicare un evento sul sito del dipartimento
+Come chiedo la pubblicazione di un'iniziativa
+Dove compilo la richiesta di pubblicazione
+Voglio pubblicare una locandina sul sito e sui social
+Come mando una notizia all'ufficio comunicazione
+Cosa devo scrivere nella richiesta di pubblicazione";pubblicazione, pubblicare, richiesta di pubblicazione, locandina, brochure, sito, social, comunicazione, evento, notizia, homepage, docente, personale, contenuto, sottotitolo;"La richiesta è per **docenti e personale tecnico amministrativo** e si fa online, a passi. La trovi nella tua **Area personale**, nella tessera **«Le mie richieste di pubblicazione»**, con il pulsante **«Nuova richiesta»**.
+
+Di solito servono la data dell'evento, il titolo, un sottotitolo (al massimo 75 caratteri), il **contenuto**, cioè il testo completo della notizia (al massimo 3000 caratteri), almeno un destinatario e la **locandina** (un file PDF, JPG o PNG). Ogni richiesta è anche per i social: scrivi un breve testo per i social. La copertina non devi prepararla: la fa il portale dalla locandina. I limiti di caratteri li leggi sotto ogni campo.
+
+Dopo l'invio, se è prevista l'approvazione, la richiesta fa **tre passaggi**: primo approvatore, controllo dei testi, Direttore. Non ricevi una email a ogni passaggio: ti scriviamo alla fine, quando è approvata o respinta.";"Richiesta di pubblicazione|richiesta_pubblicazione.php
+Come si fa: chiedere la pubblicazione|guida.php?r=pubblicazione";sì;0;0;0;no;no
+altro;Dove vedo lo stato della mia richiesta di pubblicazione?;"Come vedo a che punto è la mia richiesta di pubblicazione
+La mia richiesta è stata approvata?
+Perché la mia richiesta di pubblicazione è ferma
+Dove leggo il motivo del rifiuto";stato, richiesta di pubblicazione, approvata, respinta, in attesa, motivo, le mie richieste;"Apri la tua **Area personale**: nella tessera **«Le mie richieste di pubblicazione»** vedi, per ogni richiesta, il titolo, la data dell'evento e lo stato.
+
+Mentre la richiesta fa i tre passaggi vedi sempre **«In attesa di approvazione»**. Poi diventa **Approvata**, **In lavorazione**, **Pubblicata** (la parola diventa un collegamento alla pagina pubblicata) oppure **Respinta**, con il motivo. Se chi controlla ha corretto i testi, la ricevuta dell'esito lo dice: «I testi sono stati rivisti da…».
+
+Una richiesta già inviata non si modifica dal portale: per correzioni scrivi a comunicazione.dibest@unical.it. Se è stata respinta puoi inviarne una nuova.";"Le mie richieste di pubblicazione|area_personale.php
+Come si fa: chiedere la pubblicazione|guida.php?r=pubblicazione";sì;0;0;0;no;sì
+altro;Come approvo una richiesta di pubblicazione?;"Sono primo approvatore: cosa faccio
+Come si approva una richiesta di pubblicazione
+Come respingo una richiesta di pubblicazione
+Mi è arrivata una email da approvare";approvare, approvazione, primo approvatore, respingere, motivo, richiesta di pubblicazione, email, area personale;"La richiesta fa **tre passaggi**: primo approvatore, chi controlla, Direttore. Per ogni passaggio decide **una sola persona**: vale la prima decisione, che dal portale non si annulla.
+
+Il **primo approvatore** è una persona collegata a una o più voci di «A chi è rivolto» (Cittadinanza, Studenti universitari, Docenti, PTA). Riceve solo le richieste rivolte alle sue voci. Entra con le credenziali di Ateneo, almeno una volta.
+
+Premi il pulsante nell'email, oppure nell'**Area personale** apri la tessera **«Richieste di pubblicazione da approvare»**. Leggi il riepilogo e i file, poi **«Approva»** oppure **«Respingi»**: il motivo è obbligatorio e lo legge chi ha chiesto. Il pannello di gestione non serve.";"Richieste da approvare|approva_pubblicazioni.php
+Come si fa: approvare|guida.php?r=approvazione";sì;0;0;0;no;sì
+altro;Come controllo e correggo i testi di una richiesta di pubblicazione?;"Sono chi controlla: cosa faccio
+Come correggo i testi di una richiesta
+Posso modificare la locandina di una richiesta
+Come passo la richiesta al Direttore
+Cosa vuol dire Salva e approva";controllo, controllare, correggere, correzione, testi, salva e approva, revisore, locandina, richiesta di pubblicazione;"Controlla chi è nella lista **«Chi controlla e corregge»**. Ti arriva una email quando una richiesta è pronta.
+
+Aprila: trovi i testi in un **modulo già riempito**. Cambia solo quello che è sbagliato. **I file (locandina, copertina, allegati) non si cambiano**: se è sbagliata la locandina, premi **«Respingi»** e scrivi il motivo.
+
+**«Salva le correzioni»** salva e lascia la richiesta da controllare. **«Salva e approva»** salva e manda la richiesta al Direttore: o fa tutte e due le cose, o non ne fa nessuna. Il Direttore legge chi ha corretto e può vedere com'era scritto prima.";"Richieste da approvare|approva_pubblicazioni.php
+Come si fa: approvare|guida.php?r=approvazione";sì;0;0;0;no;sì
+altro;Come approva il Direttore una richiesta di pubblicazione?;"Sono il Direttore: come approvo una richiesta di pubblicazione
+Cosa succede quando il Direttore approva
+Dove vedo chi ha corretto i testi
+Come respingo una richiesta";direttore, approvazione finale, approvare, respingere, richiesta di pubblicazione, testi rivisti, ufficio;"Il Direttore decide per ultimo e **non si salta mai**. Ti arriva una email quando la richiesta è pronta: dice chi ha dato il primo ok e chi ha controllato.
+
+Aprila dal pulsante dell'email o dall'**Area personale**. In alto vedi i tre passaggi. Se i testi sono stati corretti, leggi **«Testi rivisti da…»** e puoi aprire com'era scritto prima.
+
+**«Approva e manda all'ufficio»** chiede una conferma: la richiesta entra da sola nella tabella di monitoraggio e l'ufficio la riceve. **«Respingi»** vuole il motivo, che legge chi ha chiesto.";"Richieste da approvare|approva_pubblicazioni.php
+Come si fa: approvare|guida.php?r=approvazione";sì;0;0;0;no;sì
+altro;Come inoltro agli operatori una richiesta di pubblicazione approvata?;Come inoltro una richiesta agli operatori;inoltro, inoltrare;Questo passaggio non c'è più. Una richiesta approvata dal Direttore arriva da sola a chi la lavora ed entra da sola nella tabella di monitoraggio. Chi inoltrava prima ora **controlla e corregge i testi** prima del Direttore.;"Richieste da approvare|approva_pubblicazioni.php
+Come si fa: approvare|guida.php?r=approvazione";no;0;0;0;no;sì
+altro;Chi riceve le richieste di pubblicazione?;"Chi lavora le richieste di pubblicazione
+Chi è informato per conoscenza
+Chi riceve l'email di una richiesta approvata
+Come copio il testo di una richiesta";chi lavora, ufficio, operatori, per conoscenza, informato, liste, richieste arrivate, copia;"Le richieste arrivano solo alle **persone delle liste**, scelte dall'anagrafe di Ateneo nelle **Impostazioni** del modulo Amministrazione: non c'è un indirizzo da scrivere. Le liste sono cinque, nell'ordine del giro: **primi approvatori**, **chi controlla**, **Direttore**, **chi lavora**, **chi è informato**.
+
+Serve almeno una persona in **«Chi lavora»**. Riceve la richiesta quando il Direttore ha approvato, e la trova **già nella tabella di monitoraggio**. **«Chi è informato»** riceve solo il riepilogo di quelle approvate.
+
+Una lista non dà permessi: per aprire la scheda serve l'abilitazione «Richieste di pubblicazione». Nella scheda, **«Copia»** accanto a ogni campo copia solo quel campo e **«Copia tutto»** titolo, sottotitolo e contenuto.";"Richieste di pubblicazione|admin/pubblicazioni.php
+Come si fa: gestire le richieste|guida.php?r=pubblicazioni";sì;0;0;0;no;sì
+altro;Come preparo la copertina per i social della mia richiesta?;"Devo preparare la copertina per i social?
+Dove carico l'immagine per i social
+La mia locandina è un PDF: cosa faccio
+Che misura ha la copertina per i social";copertina, social, facebook, instagram, immagine, locandina, pdf, formato, 1080, anteprima;"**Non serve prepararla.** La copertina la fa il portale dalla locandina, nel formato **1080 × 1350**: l'immagine resta intera e non deformata, con i bordi bianchi. Ne vedi l'anteprima mentre compili.
+
+Anche se la locandina è un **PDF** non devi fare niente: il portale usa la prima pagina. Solo se il PDF non si riesce a leggere (protetto o rovinato) ti chiede un'immagine JPG o PNG. Se vuoi un'altra immagine, scegli **«Vuoi usare un'altra immagine?»**.
+
+Il **testo per i social** è sempre richiesto: una sintesi per Facebook e Instagram (al massimo 500 caratteri). **«Parti dal contenuto»** lo riempie con sottotitolo e contenuto, da sistemare.";"Richiesta di pubblicazione|richiesta_pubblicazione.php
+Come si fa: chiedere la pubblicazione|guida.php?r=pubblicazione";sì;0;0;0;no;no

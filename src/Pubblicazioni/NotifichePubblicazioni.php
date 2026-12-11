@@ -7,31 +7,32 @@ namespace App\Pubblicazioni;
 use App\Auth\UtenteRepository;
 use App\Core\Sito;
 use App\Email\InvioEmail;
-use App\Email\ModelliEmail;
 use Throwable;
 
 /**
  * Le email di una richiesta di pubblicazione. I testi stanno nel catalogo delle email (CatalogoPubblicazioni), modificabili dalla pagina «Email» del pannello.
  * I file NON si allegano: si scaricano dalla scheda (o, per chi approva, dalla pagina «Da approvare»).
  *
- * All'invio (richiestaInviata), secondo lo STATO con cui è nata la richiesta (ServizioPubblicazioni::statoIniziale: «da_approvare» solo se l'approvazione è accesa E c'è
- * almeno un approvatore con un account, altrimenti nessuno potrebbe decidere):
- * - «da_approvare»: l'email «da approvare» a ogni persona della lista «Chi approva» (con riepilogo e pulsante «Apri e approva») e la ricevuta a chi ha inviato, che dice
- *   «in attesa di approvazione» (solo se la ricevuta è accesa nelle impostazioni). NIENTE all'ufficio comunicazione: lo avvisa l'approvazione.
+ * All'invio (richiestaInviata), secondo lo STATO con cui è nata la richiesta (ServizioPubblicazioni::statoIniziale):
+ * - in uno dei tre passaggi (l'approvazione è accesa E c'è un Direttore con un account): l'email del passaggio a chi può farlo (chiDeveFare) e la ricevuta a chi ha inviato, che dice
+ *   «in attesa di approvazione» (solo se la ricevuta è accesa nelle impostazioni). NIENTE all'ufficio comunicazione: lo avvisa l'approvazione finale.
+ *   · da_approvare: «pubblicazioni_da_approvare» ai soli primi approvatori collegati a una voce della richiesta;
+ *   · da_rivedere: «pubblicazioni_da_controllare» a chi controlla;
+ *   · da_decidere: «pubblicazioni_da_decidere» al Direttore, con chi ha approvato e chi ha controllato.
  * - altrimenti, come prima dell'approvazione: l'avviso alle persone della lista «Chi lavora» e, se accesa, la ricevuta a chi ha inviato. Con la lista vuota
  *   l'avviso non parte: resta nel log del server.
  *
- * Dopo una decisione (richiestaDecisa; chi riceve cosa lo dice destinatariDecisione):
- * - approvata: l'avviso all'ufficio alle persone della lista «Chi lavora», «la tua richiesta è stata approvata» a chi l'ha inviata, «X ha approvato» alle
- *   ALTRE persone che approvano e l'email «per conoscenza», senza collegamenti, alla lista «Chi è informato»;
- * - respinta: «la tua richiesta è stata respinta», con il motivo, a chi l'ha inviata e «X ha respinto» alle altre persone che approvano. A ufficio e conoscenza niente.
- *
- * Con l'inoltro (v159: approvata ma «da_inoltrare», perché qualcuno è in «Chi inoltra agli operatori») le email dell'approvazione sono tre: «da inoltrare» a chi
- * inoltra, «approvata» a chi l'ha inviata (non aspetta l'inoltro) e «X ha approvato» agli altri approvatori. A ufficio e conoscenza ancora niente: le ricevono
- * quando qualcuno preme «Inoltra agli operatori» (richiestaInoltrata; chi riceve cosa lo dice destinatariInoltro), con chi ha approvato, chi ha inoltrato e,
- * in cima al riepilogo, la nota se c'è.
+ * Dopo una decisione (richiestaDecisa, chiamata DOPO che è salvata; chi riceve cosa lo dice destinatariDecisione):
+ * - approvata in un passaggio che non è l'ultimo: l'email del passaggio dopo a chi lo fa (chi ha inviato non riceve niente: aspetta la fine) e «X ha già approvato»
+ *   (pubblicazioni_decisa_altro) agli ALTRI dello stesso passaggio, quelli che avevano ricevuto la richiesta;
+ * - approvata dal Direttore: l'avviso all'ufficio alle persone della lista «Chi lavora» (la richiesta è già nel file Excel), «la tua richiesta è stata approvata» a chi l'ha inviata,
+ *   «X ha approvato» agli altri Direttori e l'email «per conoscenza», senza collegamenti, alla lista «Chi è informato»;
+ * - respinta (in qualunque passaggio): «la tua richiesta è stata respinta», con il motivo, a chi l'ha inviata e «X ha respinto» agli altri dello stesso passaggio. A ufficio e conoscenza niente.
  *
  * Le email a chi ha inviato la richiesta dicono di scrivere, per le correzioni, a Costanti::EMAIL_PREDEFINITA (l'ufficio comunicazione).
+ *
+ * Se chi controlla ha corretto i testi (CorrezionePubblicazione), l'email «da decidere» al Direttore e quella «approvata» a chi ha inviato portano la frase « I testi sono stati rivisti da X.»
+ * (segnaposto {{testi_rivisti_testo}}, vuoto se nessuno ha corretto niente) e l'avviso all'ufficio la aggiunge a quello che dice di chi ha fatto i passaggi. La frase viene dal registro (RegistroModifiche).
  *
  * Una persona riceve UNA sola email per evento (non si ripete né l'indirizzo né la persona dell'anagrafe, anche se è in più liste o è chi ha inviato la richiesta).
  * Un errore di invio non si propaga mai (la richiesta o la decisione sono già salvate): resta solo nel log del server.
@@ -39,13 +40,19 @@ use Throwable;
 final class NotifichePubblicazioni
 {
     /**
-     * Chi sta in più liste riceve l'email del primo di questi gruppi in cui compare: prima quella che chiede di lavorare (con il collegamento alla scheda), poi l'esito
-     * della propria richiesta, poi l'avviso a chi approva, per ultima la sola conoscenza. «inoltro» e «ufficio» chiedono tutti e due di lavorare e non ci sono mai
-     * insieme: dopo l'approvazione c'è l'uno o l'altro.
+     * Chi sta in più liste riceve l'email del primo di questi gruppi in cui compare: prima quella che chiede di lavorare (con il collegamento alla scheda o alla pagina di chi approva),
+     * poi l'esito della propria richiesta, poi l'avviso agli altri dello stesso passaggio, per ultima la sola conoscenza.
      */
-    private const PRECEDENZA_APPROVATA = ['inoltro', 'ufficio', 'richiedente', 'approvatore', 'conoscenza'];
-    private const PRECEDENZA_RESPINTA = ['richiedente', 'approvatore'];
-    private const PRECEDENZA_INOLTRO = ['ufficio', 'conoscenza'];
+    private const PRECEDENZA_FINALE = ['ufficio', 'richiedente', 'altri', 'conoscenza'];
+    private const PRECEDENZA_AVANTI = ['prossimo', 'altri'];
+    private const PRECEDENZA_RESPINTA = ['richiedente', 'altri'];
+
+    /** Il modello di email di chi deve fare un passaggio, per stato di attesa. */
+    private const EMAIL_PASSAGGIO = [
+        'da_approvare' => 'pubblicazioni_da_approvare',
+        'da_rivedere' => 'pubblicazioni_da_controllare',
+        'da_decidere' => 'pubblicazioni_da_decidere',
+    ];
 
     public function __construct(
         private InvioEmail $invio,
@@ -55,6 +62,8 @@ final class NotifichePubblicazioni
         private ConfigurazioneCampi $config,
         private PersonePubblicazioni $persone,
         private UtenteRepository $utenti,
+        private ApprovazionePubblicazioni $approvazione,
+        private RegistroModifiche $registro,
     ) {
     }
 
@@ -72,8 +81,8 @@ final class NotifichePubblicazioni
             }
             $riepilogo = RiepilogoRichiesta::tabella($p, $this->repo->allegati($id), $this->config);
             $quando = $this->quando((string) $p['inviata_il']);
-            if ((string) $p['stato'] === 'da_approvare') {
-                $this->agliApprovatori($p, $utente, $riepilogo, $quando, $id);
+            if (in_array((string) $p['stato'], Costanti::STATI_DI_ATTESA, true)) {
+                $this->alPrimoPassaggio($p, $utente, $riepilogo, $quando, $id);
 
                 return;
             }
@@ -89,66 +98,73 @@ final class NotifichePubblicazioni
     }
 
     /**
-     * Le email dopo che una persona ha approvato o respinto (vedi la descrizione della classe). Chi ha deciso non riceve l'avviso agli altri approvatori. Non lancia
-     * mai eccezioni.
+     * Le email dopo che una persona ha approvato o respinto un passaggio (vedi la descrizione della classe). Si chiama dopo che la decisione è salvata. Non lancia mai eccezioni.
      *
      * @param array<string, mixed> $decisore la riga di utenti di chi ha deciso
+     * @param string $fase il passaggio che ha deciso (lo stato di partenza, quello mandato dal modulo)
      */
-    public function richiestaDecisa(int $id, array $decisore): void
+    public function richiestaDecisa(int $id, array $decisore, string $fase): void
     {
         try {
             $p = $this->repo->perId($id);
-            if ($p === null || empty($p['decisa_il'])) {
+            if ($p === null || !isset(Costanti::PASSAGGI[$fase])) {
                 return;
             }
-            $approvata = (string) $p['stato'] !== 'respinta';
-            // approvata ma da inoltrare (o già inoltrata mentre si preparavano le email): a ufficio e conoscenza pensa richiestaInoltrata
-            $conInoltro = $approvata && ((string) $p['stato'] === 'da_inoltrare' || !empty($p['inoltrata_il']));
+            $dopo = (string) $p['stato'];
+            if ($dopo === $fase) {
+                return; // la decisione non c'è stata
+            }
+            $esito = $dopo === 'respinta' ? 'respinta' : ($dopo === 'ricevuta' ? 'finale' : 'avanti');
+            $approvata = $esito !== 'respinta';
             $motivo = trim((string) ($p['respinta_motivo'] ?? ''));
             $nomeDecisore = trim((string) ($decisore['nome'] ?? '') . ' ' . (string) ($decisore['cognome'] ?? ''));
             $chi = $nomeDecisore !== '' ? $nomeDecisore : 'Un approvatore';
-            $quando = $this->quando((string) $p['decisa_il']);
+            // quando ha deciso: il rifiuto e l'approvazione finale stanno in decisa_il, gli altri passaggi nella loro colonna
+            $colonnaIl = $esito === 'avanti' ? Costanti::PASSAGGI[$fase][3] : 'decisa_il';
+            $quando = $this->quando((string) ($p[$colonnaIl] ?? ''));
             $titolo = (string) $p['titolo'];
             $autore = $this->autore($p);
 
-            $liste = ['richiedente' => $this->comeDestinatario($autore, $p), 'approvatore' => $this->persone->destinatari('approvatore')];
-            $riepilogo = '';
-            if ($conInoltro) {
-                $liste['inoltro'] = $this->persone->destinatari('inoltro');
-                if ($liste['inoltro'] === []) {
-                    error_log('[Pubblicazioni] la richiesta n. ' . $id . ' è da inoltrare ma nella lista «Chi inoltra agli operatori» nessuno ha un indirizzo email valido: nessun avviso');
+            $liste = [
+                'richiedente' => $esito === 'avanti' ? [] : $this->comeDestinatario($autore, $p),   // chi ha inviato lo sa alla fine, non a ogni passaggio
+                'altri' => $this->chiDeveFare($p, $fase),
+            ];
+            if ($esito === 'avanti') {
+                $liste['prossimo'] = $this->chiDeveFare($p, $dopo);
+                if ($liste['prossimo'] === []) {
+                    error_log('[Pubblicazioni] la richiesta n. ' . $id . ' è passata a «' . (Costanti::STATI[$dopo] ?? $dopo) . '» ma nessuno ha un indirizzo email valido: nessun avviso');
                 }
-            } elseif ($approvata) {
+            } elseif ($esito === 'finale') {
                 $liste['ufficio'] = $this->persone->destinatari('ufficio');
                 $liste['conoscenza'] = $this->persone->destinatari('conoscenza');
                 if ($liste['ufficio'] === []) {
                     error_log('[Pubblicazioni] la richiesta n. ' . $id . ' è approvata ma nella lista «Chi lavora» nessuno ha un indirizzo email valido: nessun avviso all\'ufficio');
                 }
             }
-            if ($approvata) {
-                $riepilogo = RiepilogoRichiesta::tabella($p, $this->repo->allegati($id), $this->config);
-            }
+            $riepilogo = $approvata ? RiepilogoRichiesta::tabella($p, $this->repo->allegati($id), $this->config) : '';
+            $passaggi = $approvata ? $this->passaggiTesto($p) : '';
+            $rivisti = $approvata ? $this->testiRivisti($id) : '';
 
             $base = $this->sito->urlBase();
-            foreach (self::destinatariDecisione($approvata, $liste, (string) ($decisore['persona_id'] ?? '')) as $d) {
+            foreach (self::destinatariDecisione($esito, $liste, (string) ($decisore['persona_id'] ?? '')) as $d) {
                 [$chiave, $dati, $link] = match ($d['gruppo']) {
-                    'inoltro' => [
-                        'pubblicazioni_da_inoltrare',
-                        ['nome' => $d['nome'], 'titolo' => $titolo, 'richiedente' => (string) $p['richiedente'], 'approvata_da' => $chi, 'approvata_il' => $quando, 'riepilogo' => $riepilogo],
-                        $base . '/admin/pubblicazioni.php?id=' . $id,
+                    'prossimo' => [
+                        self::EMAIL_PASSAGGIO[$dopo],
+                        $this->datiPassaggio($p, $autore, $riepilogo, $this->quando((string) $p['inviata_il']), $passaggi) + ['nome' => $d['nome']],
+                        $base . '/approva_pubblicazioni.php?id=' . $id,
                     ],
                     'ufficio' => [
                         'pubblicazioni_comunicazione_nuova',
-                        $this->datiUfficio($p, $autore, $riepilogo, $this->quando((string) $p['inviata_il']), $chi, $quando),
+                        $this->datiUfficio($p, $autore, $riepilogo, $this->quando((string) $p['inviata_il']), $chi, $quando, $passaggi . $rivisti),
                         $base . '/admin/pubblicazioni.php?id=' . $id,
                     ],
                     'richiedente' => [
                         $approvata ? 'pubblicazioni_approvata' : 'pubblicazioni_respinta',
                         ['nome' => $d['nome'], 'titolo' => $titolo, 'email_ufficio' => Costanti::EMAIL_PREDEFINITA]
-                            + ($approvata ? ['approvata_da' => $chi, 'approvata_il' => $quando] : ['respinta_il' => $quando, 'motivo' => $motivo]),
+                            + ($approvata ? ['approvata_da' => $chi, 'approvata_il' => $quando, 'testi_rivisti_testo' => $rivisti] : ['respinta_il' => $quando, 'motivo' => $motivo]),
                         $base . '/area_personale.php',
                     ],
-                    'approvatore' => [
+                    'altri' => [
                         'pubblicazioni_decisa_altro',
                         ['nome' => $d['nome'], 'titolo' => $titolo, 'chi' => $chi, 'esito' => $approvata ? 'approvato' : 'respinto', 'quando' => $quando,
                             'motivo_testo' => !$approvata && $motivo !== '' ? ' Motivo: ' . $motivo : ''],
@@ -156,6 +172,7 @@ final class NotifichePubblicazioni
                     ],
                     'conoscenza' => [
                         'pubblicazioni_conoscenza',
+                        // «inoltro_testo» non c'è più nel modello originale, ma un testo cambiato dal pannello può ancora averlo: si passa vuoto, altrimenti nell'email si leggerebbe {{inoltro_testo}}
                         ['nome' => $d['nome'], 'titolo' => $titolo, 'richiedente' => (string) $p['richiedente'], 'approvata_da' => $chi, 'approvata_il' => $quando, 'inoltro_testo' => '', 'riepilogo' => $riepilogo],
                         '',   // nessun collegamento: chi è solo informato non può aprire né il pannello né i file
                     ],
@@ -168,84 +185,34 @@ final class NotifichePubblicazioni
     }
 
     /**
-     * Le email dopo «Inoltra agli operatori»: l'avviso all'ufficio alla lista «Chi lavora» e quella «per conoscenza», senza collegamenti, a «Chi è informato».
-     * Chi ha inoltrato, se sta in una di queste liste, la riceve come gli altri. Non lancia mai eccezioni.
-     *
-     * @param array<string, mixed> $chi la riga di utenti di chi ha inoltrato
-     */
-    public function richiestaInoltrata(int $id, array $chi): void
-    {
-        try {
-            $p = $this->repo->perId($id);
-            if ($p === null || empty($p['inoltrata_il'])) {
-                return;
-            }
-            $decisore = $this->autore(['utente_id' => $p['decisa_da'] ?? 0]);
-            $approvataDa = trim((string) ($decisore['nome'] ?? '') . ' ' . (string) ($decisore['cognome'] ?? '')) ?: 'un approvatore';
-            $approvataIl = $this->quando((string) $p['decisa_il']);
-            $inoltrataDa = trim((string) ($chi['nome'] ?? '') . ' ' . (string) ($chi['cognome'] ?? '')) ?: 'un operatore';
-            $inoltrataIl = $this->quando((string) $p['inoltrata_il']);
-
-            $liste = ['ufficio' => $this->persone->destinatari('ufficio'), 'conoscenza' => $this->persone->destinatari('conoscenza')];
-            if ($liste['ufficio'] === []) {
-                error_log('[Pubblicazioni] la richiesta n. ' . $id . ' è inoltrata ma nella lista «Chi lavora» nessuno ha un indirizzo email valido: nessun avviso all\'ufficio');
-            }
-            // la nota va in cima al riepilogo: così arriva anche con un testo dell'email cambiato dal pannello
-            $nota = trim((string) ($p['inoltro_nota'] ?? ''));
-            $riepilogo = ($nota === '' ? '' : '<div style="' . ModelliEmail::STILE_CITAZIONE . '"><strong>Nota di ' . htmlspecialchars($inoltrataDa, ENT_QUOTES, 'UTF-8') . ':</strong><br>'
-                . nl2br(htmlspecialchars($nota, ENT_QUOTES, 'UTF-8'), false) . '</div>')
-                . RiepilogoRichiesta::tabella($p, $this->repo->allegati($id), $this->config);
-
-            $ufficio = $this->datiUfficio($p, $this->autore($p), $riepilogo, $this->quando((string) $p['inviata_il']), $approvataDa, $approvataIl, $inoltrataDa, $inoltrataIl);
-            foreach (self::destinatariInoltro($liste) as $d) {
-                [$chiave, $dati, $link] = $d['gruppo'] === 'ufficio'
-                    ? ['pubblicazioni_comunicazione_nuova', $ufficio, $this->sito->urlBase() . '/admin/pubblicazioni.php?id=' . $id]
-                    : ['pubblicazioni_conoscenza', [
-                        'nome' => $d['nome'], 'titolo' => (string) $p['titolo'], 'richiedente' => (string) $p['richiedente'], 'approvata_da' => $approvataDa, 'approvata_il' => $approvataIl,
-                        'inoltro_testo' => ' È stata inoltrata agli operatori da ' . $inoltrataDa . ' il ' . $inoltrataIl . '.', 'riepilogo' => $riepilogo,
-                    ], ''];
-                $this->manda($d['email'], $chiave, $dati, $link, 'email dell\'inoltro (' . $d['gruppo'] . ')');
-            }
-        } catch (Throwable $e) {
-            error_log('[Pubblicazioni] email dell\'inoltro non inviate: ' . $e->getMessage());
-        }
-    }
-
-    /**
-     * La regola di chi riceve un'email dopo l'inoltro, senza database: «ufficio» (chi lavora) e «conoscenza», una volta sola a testa, con le stesse regole di
-     * doppioni e indirizzi di destinatariDecisione. Le altre liste non contano.
-     *
-     * @param array<string, list<array{email?: string, nome?: string, persona_id?: string}>> $liste
-     * @return list<array{gruppo: string, email: string, nome: string}>
-     */
-    public static function destinatariInoltro(array $liste): array
-    {
-        return self::unaVoltaSola($liste, self::PRECEDENZA_INOLTRO, static fn (): bool => false);
-    }
-
-    /**
-     * La regola di chi riceve un'email dopo la decisione, senza database. Ognuno compare una volta sola, nel primo gruppo della precedenza in cui sta: due voci sono la
+     * La regola di chi riceve un'email dopo la decisione di un passaggio, senza database. Ognuno compare una volta sola, nel primo gruppo della precedenza in cui sta: due voci sono la
      * stessa persona se hanno lo stesso indirizzo (maiuscole a parte) o la stessa persona dell'anagrafe. Una voce senza un indirizzo valido si salta. Chi ha deciso
-     * non è tra gli approvatori da avvisare (nelle altre liste resta). Se la richiesta è respinta contano solo «richiedente» e «approvatore».
-     * Quando c'è l'inoltro chi chiama passa «inoltro» al posto di «ufficio» e «conoscenza».
+     * non è tra gli «altri» da avvisare (nelle altre liste resta: se deve fare lui il passaggio dopo, lo riceve).
      *
-     * @param array<string, list<array{email?: string, nome?: string, persona_id?: string}>> $liste gruppo (inoltro, ufficio, richiedente, approvatore, conoscenza) => voci
+     * @param string $esito «avanti» (approvato un passaggio che non è l'ultimo: contano «prossimo» e «altri»), «finale» (approvato dal Direttore: «ufficio», «richiedente», «altri», «conoscenza»)
+     *                      o «respinta» (contano «richiedente» e «altri»)
+     * @param array<string, list<array{email?: string, nome?: string, persona_id?: string}>> $liste gruppo (prossimo, ufficio, richiedente, altri, conoscenza) => voci; «altri» sono TUTTE le persone
+     *                      dello stesso passaggio, compreso chi ha deciso (che si salta da solo)
      * @param string $personaDecisore la persona dell'anagrafe di chi ha deciso (vuota se il suo account non è collegato)
      * @return list<array{gruppo: string, email: string, nome: string}>
      */
-    public static function destinatariDecisione(bool $approvata, array $liste, string $personaDecisore): array
+    public static function destinatariDecisione(string $esito, array $liste, string $personaDecisore): array
     {
         $mio = trim($personaDecisore);
         $indirizziDecisore = [];
-        foreach ($liste['approvatore'] ?? [] as $a) {
+        foreach ($liste['altri'] ?? [] as $a) {
             if ($mio !== '' && ($a['persona_id'] ?? '') === $mio) {
                 $indirizziDecisore[strtolower(trim((string) ($a['email'] ?? '')))] = true;   // chi ha deciso non riceve l'avviso, qualunque sia l'indirizzo
             }
         }
-        $daSaltare = static fn (string $gruppo, string $email, string $persona): bool => $gruppo === 'approvatore'
+        $daSaltare = static fn (string $gruppo, string $email, string $persona): bool => $gruppo === 'altri'
             && (($mio !== '' && $persona === $mio) || isset($indirizziDecisore[strtolower($email)]));
 
-        return self::unaVoltaSola($liste, $approvata ? self::PRECEDENZA_APPROVATA : self::PRECEDENZA_RESPINTA, $daSaltare);
+        return self::unaVoltaSola($liste, match ($esito) {
+            'finale' => self::PRECEDENZA_FINALE,
+            'avanti' => self::PRECEDENZA_AVANTI,
+            default => self::PRECEDENZA_RESPINTA,
+        }, $daSaltare);
     }
 
     /**
@@ -280,6 +247,65 @@ final class NotifichePubblicazioni
         }
 
         return $out;
+    }
+
+    /**
+     * Le persone che ricevono la richiesta in un passaggio (e quindi possono deciderla): i primi approvatori collegati a una voce della richiesta, chi controlla, i Direttori.
+     * Con l'indirizzo letto adesso dall'anagrafe; chi non ha un indirizzo valido non c'è.
+     *
+     * @param array<string, mixed> $p la riga di pubblicazioni
+     * @param string $fase lo stato di attesa del passaggio
+     * @return list<array{persona_id: string, nominativo: string, nome: string, email: string, voci: list<string>}>
+     */
+    private function chiDeveFare(array $p, string $fase): array
+    {
+        return match ($fase) {
+            'da_approvare' => PersonePubblicazioni::collegati($this->persone->destinatari('approvatore'), $p),
+            'da_rivedere' => $this->persone->destinatari('revisore'),
+            'da_decidere' => $this->persone->destinatari('direttore'),
+            default => [],
+        };
+    }
+
+    /**
+     * Chi ha fatto i passaggi prima del Direttore, per chi deve decidere dopo e per l'ufficio: « Il primo ok è di X il …. L'ha controllata Y il ….» (con lo spazio davanti; vuoto se
+     * nessuno ha fatto il suo passaggio, per esempio perché non c'era nessuno).
+     *
+     * @param array<string, mixed> $p la riga di pubblicazioni
+     */
+    private function passaggiTesto(array $p): string
+    {
+        $testo = '';
+        foreach ($this->approvazione->storia($p) as $s) {
+            if ($s['esito'] !== 'fatto' || $s['passo'] === 'da_decidere') {
+                continue;
+            }
+            $testo .= ($s['passo'] === 'da_approvare' ? ' Il primo ok è di ' : ' L\'ha controllata ') . $s['chi'] . ' il ' . $this->quando($s['quando']) . '.';
+        }
+
+        return $testo;
+    }
+
+    /**
+     * « I testi sono stati rivisti da X.» (con lo spazio davanti) se chi controlla ha cambiato qualcosa e il risultato non è tornato com'era; vuoto altrimenti. I nomi vengono dal registro.
+     * Un errore nel leggerlo non ferma le email: la frase manca e basta.
+     */
+    private function testiRivisti(int $id): string
+    {
+        try {
+            $r = RegistroModifiche::riassuntoCorrezioni($this->registro->correzioni($id));
+        } catch (Throwable $e) {
+            error_log('[Pubblicazioni] correzioni non lette per l\'email: ' . $e->getMessage());
+
+            return '';
+        }
+        if ($r['campi'] === []) {
+            return '';
+        }
+        $chi = $r['chi'];
+        $ultimo = array_pop($chi);
+
+        return ' I testi sono stati rivisti da ' . ($chi === [] ? $ultimo : implode(', ', $chi) . ' e ' . $ultimo) . '.';
     }
 
     /**
@@ -318,34 +344,28 @@ final class NotifichePubblicazioni
     }
 
     /**
-     * Approvazione in corso: la richiesta va SOLO a chi approva, e la ricevuta a chi ha inviato dice che è in attesa. Chi è anche tra gli approvatori (per esempio chi approva e
-     * invia la propria richiesta) riceve l'email «da approvare», non la ricevuta: una sola email.
+     * Approvazione in corso, all'invio: la richiesta va SOLO a chi può fare il primo passaggio non vuoto, e la ricevuta a chi ha inviato dice che è in attesa. Chi è anche tra chi decide
+     * (per esempio chi approva e invia la propria richiesta) riceve l'email del passaggio, non la ricevuta: una sola email.
      *
      * @param array<string, mixed> $p
      * @param array<string, mixed> $utente
      */
-    private function agliApprovatori(array $p, array $utente, string $riepilogo, string $quando, int $id): void
+    private function alPrimoPassaggio(array $p, array $utente, string $riepilogo, string $quando, int $id): void
     {
-        $email = trim((string) ($utente['email'] ?? ''));
-        $dati = [
-            'titolo' => (string) $p['titolo'],
-            'richiedente' => (string) $p['richiedente'],
-            'email_testo' => $email !== '' ? ' (' . $email . ')' : '',
-            'inviata_il' => $quando,
-            'riepilogo' => $riepilogo,
-        ];
+        $stato = (string) $p['stato'];
+        $dati = $this->datiPassaggio($p, $utente, $riepilogo, $quando, '');
         $link = $this->sito->urlBase() . '/approva_pubblicazioni.php?id=' . $id;
         $inviati = [];
-        foreach ($this->persone->destinatari('approvatore') as $a) {
+        foreach ($this->chiDeveFare($p, $stato) as $a) {
             $k = strtolower($a['email']);
             if (isset($inviati[$k])) {
                 continue;
             }
             $inviati[$k] = true;
-            $this->manda($a['email'], 'pubblicazioni_da_approvare', ['nome' => $a['nome']] + $dati, $link, 'richiesta da approvare');
+            $this->manda($a['email'], self::EMAIL_PASSAGGIO[$stato], ['nome' => $a['nome']] + $dati, $link, 'richiesta da fare');
         }
         if ($inviati === []) {
-            error_log('[Pubblicazioni] la richiesta n. ' . $id . ' aspetta l\'approvazione ma nessun approvatore ha un indirizzo email valido in anagrafe: nessun avviso partito');
+            error_log('[Pubblicazioni] la richiesta n. ' . $id . ' aspetta «' . (Costanti::STATI[$stato] ?? $stato) . '» ma nessuno ha un indirizzo email valido in anagrafe: nessun avviso partito');
         }
         if ($this->impostazioni->ricevuta()) {
             $this->ricevuta($p, $utente, $riepilogo, $quando, 'pubblicazioni_docente_attesa', $inviati);
@@ -353,7 +373,30 @@ final class NotifichePubblicazioni
     }
 
     /**
-     * L'avviso all'ufficio all'invio, quando non c'è l'approvazione.
+     * I dati dell'email a chi deve fare un passaggio.
+     *
+     * @param array<string, mixed> $p
+     * @param array<string, mixed> $autore la riga di utenti di chi ha inviato la richiesta
+     * @param string $passaggi chi ha già fatto i passaggi prima (passaggiTesto), con lo spazio davanti
+     * @return array<string, string>
+     */
+    private function datiPassaggio(array $p, array $autore, string $riepilogo, string $inviataIl, string $passaggi): array
+    {
+        $email = trim((string) ($autore['email'] ?? ''));
+
+        return [
+            'titolo' => (string) $p['titolo'],
+            'richiedente' => (string) $p['richiedente'],
+            'email_testo' => $email !== '' ? ' (' . $email . ')' : '',
+            'inviata_il' => $inviataIl,
+            'passaggi_testo' => $passaggi,
+            'testi_rivisti_testo' => $this->testiRivisti((int) $p['id']),
+            'riepilogo' => $riepilogo,
+        ];
+    }
+
+    /**
+     * L'avviso all'ufficio comunicazione all'invio, quando non c'è l'approvazione.
      *
      * @param list<string> $indirizzi
      * @param array<string, mixed> $p
@@ -378,9 +421,10 @@ final class NotifichePubblicazioni
      *
      * @param array<string, mixed> $p
      * @param array<string, mixed> $autore la riga di utenti di chi ha inviato la richiesta
+     * @param string $passaggi chi ha fatto i passaggi prima del Direttore (passaggiTesto), con lo spazio davanti
      * @return array<string, string>
      */
-    private function datiUfficio(array $p, array $autore, string $riepilogo, string $inviataIl, string $approvataDa = '', string $approvataIl = '', string $inoltrataDa = '', string $inoltrataIl = ''): array
+    private function datiUfficio(array $p, array $autore, string $riepilogo, string $inviataIl, string $approvataDa = '', string $approvataIl = '', string $passaggi = ''): array
     {
         $email = trim((string) ($autore['email'] ?? ''));
 
@@ -391,8 +435,7 @@ final class NotifichePubblicazioni
             'inviata_il' => $inviataIl,
             'approvata_da' => $approvataDa,
             'approvata_il' => $approvataIl,
-            'approvazione_testo' => $approvataDa === '' ? ''
-                : ' È stata approvata da ' . $approvataDa . ' il ' . $approvataIl . ($inoltrataDa !== '' ? ' e inoltrata da ' . $inoltrataDa . ' il ' . $inoltrataIl : '') . '.',
+            'approvazione_testo' => $approvataDa === '' ? '' : ' È stata approvata da ' . $approvataDa . ' il ' . $approvataIl . ' ed è già nel file Excel.' . $passaggi,
             'riepilogo' => $riepilogo,
         ];
     }

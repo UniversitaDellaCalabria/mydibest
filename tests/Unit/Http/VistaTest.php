@@ -410,21 +410,43 @@ final class VistaTest extends TestCase
             })(),
             'pubblico/approva_pubblicazioni' => (static function () use ($cattivo): array {
                 $base = ['avvisoHtml' => '<div class="alert alert-warning">Avviso</div>', 'temaHtml' => '<script nonce="x"></script>'];
-                $scheda = ['titolo' => $cattivo, 'richiedente' => $cattivo, 'dataEvento' => '10/12/2026', 'inviata' => '26/11/2026 alle 10:30', 'href' => 'approva_pubblicazioni.php?id=5', 'locandina' => ''];
+                $scheda = ['titolo' => $cattivo, 'richiedente' => $cattivo, 'dataEvento' => '10/12/2026', 'inviata' => '26/11/2026 alle 10:30', 'href' => 'approva_pubblicazioni.php?id=5', 'locandina' => '', 'passaggio' => 'Da controllare', 'azione' => 'Apri e controlla'];
                 $decisa = ['titolo' => $cattivo, 'richiedente' => $cattivo, 'approvata' => 1, 'chi' => $cattivo, 'quando' => '26/11/2026 alle 11:00', 'motivo' => '', 'href' => 'approva_pubblicazioni.php?id=4'];
+                $opzione = static fn (string $nome, int $spuntato) => ['nome' => $nome, 'id' => 'cr-o', 'valore' => $nome, 'etichetta' => $nome, 'spuntato' => $spuntato];
+                $campo = ['chiave' => 'titolo', 'id' => 'cr-titolo', 'etichetta' => $cattivo, 'aiuto' => $cattivo, 'obbligatorio' => 1, 'tipo' => 'campo', 'tipoHtml' => 'text', 'haAltra' => 0, 'valore' => $cattivo, 'righe' => 3,
+                    'max' => 0, 'maxlength' => 300, 'opzioni' => [], 'altra' => '', 'errore' => '', 'cambiato' => 0, 'prima' => '', 'spuntato' => 0];
                 $richiesta = $base + ['quale' => 'richiesta', 'id' => 5, 'titolo' => $cattivo, 'richiedente' => $cattivo, 'inviata' => '26/11/2026 alle 10:30', 'attesa' => 1, 'campoCsrf' => '<input type="hidden" name="csrf_token" value="tok">',
                     'righe' => [['etichetta' => 'Titolo', 'valore' => '<strong>Titolo</strong>'], ['etichetta' => 'Locandina', 'valore' => '<a href="allegato_pubblicazione.php?p=5&amp;a=1">locandina.pdf</a>']],
-                    'hrefElenco' => 'approva_pubblicazioni.php', 'decisa' => 0, 'decisaApprovata' => 0, 'decisaDaMe' => 0, 'decisaDa' => '', 'decisaIl' => '', 'decisaMotivo' => '', 'statoTesto' => 'Da approvare', 'maxMotivo' => 1000, 'apriRespingi' => 0];
+                    'hrefElenco' => 'approva_pubblicazioni.php', 'passiHtml' => '<ol class="ui-percorso"><li class="ui-passo"></li></ol>', 'puoDecidere' => 1, 'fase' => 'da_approvare', 'confermaApprova' => $cattivo, 'etichettaApprova' => 'Approva', 'dopoApprova' => $cattivo,
+                    'decisa' => 0, 'decisaApprovata' => 0, 'decisaDaMe' => 0, 'decisaDa' => '', 'decisaIl' => '', 'decisaMotivo' => '', 'statoTesto' => 'Da approvare', 'maxMotivo' => 1000, 'apriRespingi' => 0,
+                    'puoCorreggere' => 0, 'campi' => [], 'versione' => '', 'erroreModulo' => '', 'conflitto' => 0, 'configJs' => [], 'tinymceJs' => '', 'rivisti' => []];
+                $correzione = ['puoCorreggere' => 1, 'fase' => 'da_rivedere', 'etichettaApprova' => 'Salva e approva', 'versione' => 'abc123', 'tinymceJs' => 'assets/vendor/tinymce/8.10.2/tinymce.min.js',
+                    'configJs' => ['tinymceBase' => 'assets/vendor/tinymce/8.10.2', 'tinymceIt' => 'assets/vendor/tinymce/8.10.2/langs/it.js', 'maxContenuto' => 2000, 'maxSottotitolo' => 200, 'maxSocialTesto' => 600, 'maxTitolo' => 300],
+                    'campi' => [
+                        $campo,
+                        ['chiave' => 'contenuto', 'id' => 'cr-contenuto', 'tipo' => 'editor', 'righe' => 10, 'max' => 2000, 'cambiato' => 1, 'prima' => '<p>Com\'era</p>', 'errore' => $cattivo] + $campo,
+                        ['chiave' => 'sottotitolo', 'id' => 'cr-sottotitolo', 'tipo' => 'area', 'righe' => 2, 'max' => 200] + $campo,
+                        ['chiave' => 'data_evento', 'id' => 'cr-data_evento', 'tipoHtml' => 'date', 'valore' => '2026-12-05'] + $campo,
+                        ['chiave' => 'modalita', 'tipo' => 'scelta', 'opzioni' => [$opzione('presenza', 1), $opzione('online', 0)]] + $campo,
+                        ['chiave' => 'destinatari', 'tipo' => 'multi', 'opzioni' => [$opzione('per_docenti', 1)]] + $campo,
+                        ['chiave' => 'url_docente', 'tipo' => 'multi', 'haAltra' => 1, 'altra' => $cattivo, 'opzioni' => [$opzione('https://dibest.unical.it', 1)]] + $campo,
+                        ['chiave' => 'x_1', 'tipo' => 'spunta', 'spuntato' => 1] + $campo,
+                    ]];
+                $rivisti = ['rivisti' => ['chi' => $cattivo, 'campi' => 'titolo, contenuto', 'dettagli' => [['etichetta' => 'Titolo', 'prima' => '<p>Com\'era</p>'], ['etichetta' => 'Contenuto', 'prima' => '(vuoto)']]]];
 
                 return [
                     $base + ['quale' => 'elenco', 'da' => [], 'decise' => []],
                     $base + ['quale' => 'elenco', 'da' => [$scheda, ['locandina' => 'allegato_pubblicazione.php?p=5&a=1'] + $scheda], 'decise' => [$decisa, ['approvata' => 0, 'motivo' => $cattivo] + $decisa]],
                     $richiesta,
                     ['apriRespingi' => 1] + $richiesta,
-                    ['attesa' => 0, 'decisa' => 1, 'decisaApprovata' => 1, 'decisaDa' => $cattivo, 'decisaIl' => '26/11/2026 alle 11:00', 'decisaMotivo' => $cattivo, 'statoTesto' => 'Ricevuta'] + $richiesta,
-                    ['attesa' => 0, 'decisa' => 1, 'decisaApprovata' => 0, 'decisaDa' => 'Maria Rossi', 'decisaIl' => '26/11/2026 alle 11:00'] + $richiesta,
-                    ['attesa' => 0, 'decisa' => 1, 'decisaApprovata' => 0, 'decisaDaMe' => 1, 'decisaIl' => '26/11/2026 alle 11:00', 'decisaMotivo' => $cattivo] + $richiesta,
-                    ['attesa' => 0, 'statoTesto' => 'Pubblicata'] + $richiesta,
+                    $rivisti + ['fase' => 'da_decidere', 'etichettaApprova' => 'Approva e manda all\'ufficio'] + $richiesta,
+                    $correzione + $richiesta,
+                    ['erroreModulo' => $cattivo, 'conflitto' => 1, 'apriRespingi' => 1] + $rivisti + $correzione + $richiesta,
+                    ['puoDecidere' => 0] + $richiesta,
+                    ['attesa' => 0, 'puoDecidere' => 0, 'decisa' => 1, 'decisaApprovata' => 1, 'decisaDa' => $cattivo, 'decisaIl' => '26/11/2026 alle 11:00', 'decisaMotivo' => $cattivo, 'statoTesto' => 'Ricevuta'] + $richiesta,
+                    ['attesa' => 0, 'puoDecidere' => 0, 'decisa' => 1, 'decisaApprovata' => 0, 'decisaDa' => 'Maria Rossi', 'decisaIl' => '26/11/2026 alle 11:00'] + $richiesta,
+                    ['attesa' => 0, 'puoDecidere' => 0, 'decisa' => 1, 'decisaApprovata' => 0, 'decisaDaMe' => 1, 'decisaIl' => '26/11/2026 alle 11:00', 'decisaMotivo' => $cattivo] + $richiesta,
+                    ['attesa' => 0, 'puoDecidere' => 0, 'statoTesto' => 'Pubblicata'] + $richiesta,
                     $base + ['quale' => 'mancante'],
                 ];
             })(),

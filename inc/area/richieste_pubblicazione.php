@@ -27,8 +27,9 @@ if (!$mie_rp) {
     }
 } else {
     foreach (array_slice($mie_rp, 0, 5) as $r_rp) {
-        // per chi l'ha inviata «da inoltrare» è già «Approvata»: l'inoltro agli operatori è un passaggio interno
-        $stato_rp = \App\Pubblicazioni\Costanti::STATI[$r_rp['stato'] === 'da_inoltrare' ? 'ricevuta' : $r_rp['stato']] ?? (string)$r_rp['stato'];
+        // per chi l'ha inviata i tre passaggi dell'approvazione sono uno solo: «In attesa di approvazione» (chi la controlla e chi la approva è un fatto interno)
+        $in_attesa_rp = in_array($r_rp['stato'], \App\Pubblicazioni\Costanti::STATI_DI_ATTESA, true);
+        $stato_rp = $in_attesa_rp ? 'In attesa di approvazione' : (\App\Pubblicazioni\Costanti::STATI[$r_rp['stato']] ?? (string)$r_rp['stato']);
         $url_rp = trim((string)($r_rp['d_url_pubblicazione'] ?? ''));
         $parola_rp = ($r_rp['stato'] === 'pubblicata' && \App\Pubblicazioni\RegolePubblicazione::url($url_rp))
             ? '<a href="' . $h_rp($url_rp) . '" target="_blank" rel="noopener noreferrer" class="fw-bold">' . $h_rp($stato_rp) . ' <i class="fa fa-arrow-up-right-from-square" aria-hidden="true"></i></a>'

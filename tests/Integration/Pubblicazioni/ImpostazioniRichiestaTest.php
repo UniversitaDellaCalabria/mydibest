@@ -43,6 +43,7 @@ final class ImpostazioniRichiestaTest extends DatabaseDiProva
         return [
             'pubblicazioni' => Definizioni::tabelle()['pubblicazioni'],
             'pubblicazioni_allegati' => Definizioni::tabelle()['pubblicazioni_allegati'],
+            'pubblicazioni_campi' => Definizioni::tabelle()['pubblicazioni_campi'],
             'abilitazioni_ambito' => Definizioni::tabelle()['abilitazioni_ambito'],
             'pubblicazioni_persone' => Definizioni::tabelle()['pubblicazioni_persone'],
             'personale_ateneo' => Definizioni::tabelle()['personale_ateneo'],
