@@ -5,6 +5,9 @@
 // che chiude anche la sessione SAML: altrimenti «Accedi» farebbe rientrare la persona di prima senza password. L'avviso lo mostra logout-success.php.
 // Le richieste di soli dati (AJAX, controlli automatici, immagini) non possono fare l'uscita: ricevono 401 e in sessione resta il segno «da chiudere»,
 // così la prima pagina aperta dopo passa comunque da esci.php.
+// «Resta collegato su questo telefono» (App\Auth\Passkey): chi ha il gettone sul telefono perde l'identità come tutti, ma invece che a esci.php va a
+// «Conferma che sei tu» (conferma_identita.php). Lì la passkey lo fa rientrare; «Accedi» passa prima da esci.php?scaduta=1, quindi l'uscita completa
+// si fa prima che chiunque possa usare il login di Ateneo. La pagina di conferma stessa prosegue: senza identità, è lì per ridarla.
 if (empty($_SESSION['utente_id']) && empty($_SESSION['scadenza_da_chiudere'])) {
     unset($_SESSION['ultima_attivita']); // un'ora rimasta da un accesso precedente non deve far scadere il prossimo
 } else {
@@ -20,14 +23,17 @@ if (empty($_SESSION['utente_id']) && empty($_SESSION['scadenza_da_chiudere'])) {
             (new \App\Auth\CookieUscito())->imposta(true);
             $_SESSION[\App\Auth\ScadenzaSessione::DA_CHIUDERE] = true;
         }
-        if (\App\Auth\ScadenzaSessione::chiedeDati($_SERVER)) {
-            http_response_code(401);
-            header('Content-Type: application/json; charset=utf-8');
-            echo json_encode(['ok' => false, 'errore' => 'Sessione scaduta: ricarica la pagina.'], JSON_UNESCAPED_UNICODE);
-        } else {
-            header('Location: ' . \App\Auth\ScadenzaSessione::indirizzoUscita((string)($_SERVER['SCRIPT_NAME'] ?? '')), true, 302);
+        if (!\App\Auth\Passkey\RimandoConferma::eLaPagina((string)($_SERVER['SCRIPT_NAME'] ?? ''))) {
+            if (\App\Auth\ScadenzaSessione::chiedeDati($_SERVER)) {
+                http_response_code(401);
+                header('Content-Type: application/json; charset=utf-8');
+                echo json_encode(['ok' => false, 'errore' => 'Sessione scaduta: ricarica la pagina.'], JSON_UNESCAPED_UNICODE);
+            } else {
+                $__conferma = \App\Auth\Passkey\RimandoConferma::indirizzo($_SERVER, $_COOKIE, $_SESSION, \App\Core\Ambiente::corrente()->nomeCookieRicorda());
+                header('Location: ' . ($__conferma ?? \App\Auth\ScadenzaSessione::indirizzoUscita((string)($_SERVER['SCRIPT_NAME'] ?? ''))), true, 302);
+            }
+            exit;
         }
-        exit;
     }
     unset($__ora, $__esito, $__k);
 }

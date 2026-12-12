@@ -240,6 +240,8 @@ Le pagine servite da `App\Http\Nucleo` (tabella `App\Portale\Instradamento\Rotte
 | Rotta | Indirizzi | Pagina (classe) | File di oggi | Chi la apre |
 |---|---|---|---|---|
 | `contatti` | `contatti`, `pagine/contatti.php`, `pagine/contatti` | `App\Portale\Pagine\PaginaContatti` | `pagine/contatti.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
+| `conferma_identita` | `conferma_identita`, `pagine/conferma_identita.php`, `pagine/conferma_identita` | `App\Portale\Pagine\PaginaConfermaIdentita` | `pagine/conferma_identita.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
+| `collega_telefono` | `collega_telefono`, `pagine/collega_telefono.php`, `pagine/collega_telefono` | `App\Portale\Pagine\PaginaTelefonoCollegato` | `pagine/collega_telefono.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
 | `approva_pubblicazioni` | `approva_pubblicazioni`, `pagine/approva_pubblicazioni.php`, `pagine/approva_pubblicazioni` | `App\Portale\Pagine\PaginaApprovaPubblicazioni` | `pagine/approva_pubblicazioni.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
 | `sos` | `sos`, `pagine/sos.php`, `pagine/sos` | `App\Portale\Pagine\PaginaSos` | `pagine/sos.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
 | `sos_interventi` | `sos_interventi`, `pagine/sos_interventi.php`, `pagine/sos_interventi` | `App\Portale\Pagine\PaginaSosInterventi` | `pagine/sos_interventi.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |

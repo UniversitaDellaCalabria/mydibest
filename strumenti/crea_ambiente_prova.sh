@@ -375,6 +375,15 @@ dopo_i_dati() {
         MSG "Notifiche push: sottoscrizioni azzerate (i telefoni veri non ricevono nulla dalla copia)"
     fi
 
+    # «Resta collegato su questo telefono»: i telefoni collegati al sito vero non devono valere anche nella copia (stesso indirizzo, stesse passkey)
+    local p
+    for p in sessioni_ricordate passkey; do
+        if esiste "$p"; then sql "$DB_PP" -e "DELETE FROM \`$p\`"; fi
+    done
+    # anche il nome della persona dentro la passkey: con lo stesso, una passkey creata nella copia prenderebbe sul telefono il posto di quella del sito vero
+    # (la colonna può non esserci ancora: nasce con l'aggiornamento dello schema)
+    sql "$DB_PP" -e "UPDATE utenti SET passkey_handle=NULL" >/dev/null 2>&1 || true
+
     # Firma con U-Sign: le richieste del sito vero hanno i token dei processi di PRODUZIONE. Nella copia non devono esserci
     # (il cron di prova o la scrivania potrebbero chiederne lo stato o annullarli).
     local t n=0
@@ -637,6 +646,8 @@ costruisci_aggiornamenti() {
     azzera assistenza_messaggi
     azzera assistenza_conversazioni
     azzera push_sottoscrizioni
+    azzera sessioni_ricordate       # «Resta collegato»: gettoni e passkey dei telefoni veri
+    azzera passkey
     azzera rate_limit_attempts
     azzera log_email                # registro invii: destinatari e oggetti veri del sito vero
 }

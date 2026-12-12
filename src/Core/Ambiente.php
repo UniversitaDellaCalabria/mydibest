@@ -25,6 +25,9 @@ final class Ambiente
     public const NOME_SESSIONE_PROVA = 'MYDIBEST_PP';
     public const COOKIE_USCITO = 'dibest_uscito';
     public const COOKIE_USCITO_PROVA = 'dibest_uscito_pp';
+    /** Il gettone di «Resta collegato su questo telefono» (App\Auth\Passkey\RientroApp). */
+    public const COOKIE_RICORDA = 'portale_ricorda';
+    public const COOKIE_RICORDA_PROVA = 'portale_ricorda_pp';
 
     /** Parte dell'indirizzo che dice «pre-produzione» di Cineca (titulus-unical.pp.cineca.it). */
     public const SEGNO_TITULUS_PREPROD = '.pp.cineca.it';
@@ -117,6 +120,11 @@ final class Ambiente
     public function nomeCookieUscito(): string
     {
         return $this->prova ? self::COOKIE_USCITO_PROVA : self::COOKIE_USCITO;
+    }
+
+    public function nomeCookieRicorda(): string
+    {
+        return $this->prova ? self::COOKIE_RICORDA_PROVA : self::COOKIE_RICORDA;
     }
 
     /**

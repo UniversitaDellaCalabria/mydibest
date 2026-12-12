@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Auth\Saml;
 
+use App\Auth\DopoAccesso;
 use App\Auth\LogAccessiRepository;
 use App\Auth\RuoloRepository;
+use App\Auth\ScadenzaSessione;
 use App\Auth\Sessione;
 use App\Auth\UtenteRepository;
 
@@ -17,13 +19,43 @@ use App\Auth\UtenteRepository;
  */
 final class AccessoSso
 {
+    /** Come si scrive nel registro degli accessi il rientro con la passkey. */
+    public const TIPO_RIENTRO = "rientro dall'app con passkey";
+
     public function __construct(
         private UtenteRepository $utenti,
         private RuoloRepository $ruoli,
         private LogAccessiRepository $accessi,
         private CollegamentoAnagrafe $anagrafe,
         private Sessione $sessione,
+        private ?DopoAccesso $dopo = null,
     ) {
+    }
+
+    /**
+     * Rientro senza il login di Ateneo, per chi ha confermato la sua passkey (App\Auth\Passkey): stessa strada di un accesso normale (utente con il
+     * ruolo, collegamento all'anagrafe con i gruppi, sessione, registro degli accessi). L'email per l'anagrafe è solo quella verificata, e auth_meta
+     * non dice SPID né CIE: le conferme che li chiedono vogliono un accesso vero.
+     */
+    public function rientra(int $utenteId, string $ip, string $userAgent): bool
+    {
+        $uInfo = $this->utenti->perIdConRuolo($utenteId);
+        if ($uInfo === null) {
+            return false;
+        }
+        $secAg = $this->anagrafe->collega($utenteId, (string) UtenteRepository::emailVerificata($uInfo));
+        if ($secAg !== null) {
+            $uInfo['ruoli_secondari'] = $secAg;
+        }
+        $this->apriSessione($uInfo, ['metodo' => 'passkey', 'istante' => date('c'), 'ip' => $ip]);
+        foreach ([ScadenzaSessione::DA_CHIUDERE, ScadenzaSessione::CHIAVE] as $chiave) {
+            $this->sessione->togli($chiave);
+        }
+        $this->utenti->segnaAccesso($utenteId);
+        $this->accessi->registra($utenteId, $uInfo['email'], $uInfo['nome'], $uInfo['cognome'], substr($ip, 0, 45), substr($userAgent, 0, 512), self::TIPO_RIENTRO);
+        $this->sessione->scrivi('accesso_sso_loggato', 1);
+
+        return true;
     }
 
     /** I parametri del cookie della sessione del portale (gli stessi di config.php): vanno rimessi dopo che SimpleSAML ha usato la sua sessione. @return array<string, mixed> */
@@ -231,6 +263,12 @@ final class AccessoSso
         $this->sessione->scrivi('utente_ruolo_id', (int) $uInfo['ruolo_id']);
         $this->sessione->scrivi('utente_ruoli_secondari', $uInfo['ruoli_secondari'] ?? '');
         $this->sessione->scrivi('auth_meta', $metaAccesso);
+        try {
+            $this->dopo?->entrata((int) $uInfo['id']);
+        } catch (\Throwable $e) {
+            // il gettone del telefono non deve mai impedire di entrare
+            error_log('[Passkey] dopo l\'accesso: ' . $e->getMessage());
+        }
     }
 
     /** @param array<string, mixed> $uInfo */

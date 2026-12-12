@@ -400,6 +400,8 @@ final class VistaTest extends TestCase
             ],
             'pannello/autenticazione_richiesta' => [['css_bootstrap' => 'a.css', 'css_icone' => 'b.css', 'link_accedi' => '../saml_login.php?redirect=admin%2Findex.php'],
                 ['css_bootstrap' => 'a.css?x=1&y=2', 'css_icone' => 'b.css', 'link_accedi' => '../saml_login.php?redirect=' . urlencode($cattivo)]],
+            'pubblico/conferma_identita' => [['nome' => $cattivo, 'torna' => '/mydibest/area_personale.php', 'csrfToken' => 'tok', 'temaHtml' => '<script nonce="x"></script>'],
+                ['nome' => '', 'torna' => 'area_personale.php', 'csrfToken' => 'tok', 'temaHtml' => '']],
             'pubblico/contatti' => [['contatti' => []], ['contatti' => [$pubblico, ['link_url' => '', 'esterno' => false] + $pubblico]]],
             'pubblico/i_miei_dati' => (static function () use ($cattivo): array {
                 $sezione = ['titolo' => $cattivo, 'quanti' => 1, 'conservazione' => $cattivo, 'link' => 'profilo.php', 'link_testo' => 'Il mio profilo', 'elementi' => [['righe' => [['etichetta' => $cattivo, 'valore' => $cattivo]]]]];

@@ -34,6 +34,9 @@ if (session_status() === PHP_SESSION_NONE) {
 // La sessione scade dopo 2 ore senza attività (inc/scadenza_sessione.php)
 require_once __DIR__ . '/inc/scadenza_sessione.php';
 
+// «Resta collegato su questo telefono»: senza sessione ma con il gettone del telefono si passa da «Conferma che sei tu» (inc/rientro_app.php)
+require_once __DIR__ . '/inc/rientro_app.php';
+
 // «Entra come…» dell'amministratore: se si sta guardando il portale come un'altra persona, la guardia blocca ogni modifica (inc/simulazione_guardia.php)
 require_once __DIR__ . '/inc/simulazione_guardia.php';
 

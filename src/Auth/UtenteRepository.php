@@ -19,6 +19,14 @@ final class UtenteRepository
         return $id > 0 ? $this->db->riga('SELECT * FROM utenti WHERE id = ?', [$id]) : null;
     }
 
+    /** La scheda di Ateneo c'è e non è più attiva (chi ha lasciato l'Ateneo). false anche se la scheda non esiste: gli esterni non ne hanno. */
+    public function schedaNonAttiva(string $personaId): bool
+    {
+        $attivo = $this->db->valore('SELECT attivo FROM personale_ateneo WHERE id = ?', [$personaId]);
+
+        return $attivo !== null && (int) $attivo === 0;
+    }
+
     /** @return array<string, array<string, mixed>> ruolo, struttura, gruppo e stato in Ateneo delle persone dell'anagrafe, per id (letto a parte: le due tabelle possono avere collation diverse) */
     public function personaleAteneoPerId(): array
     {
@@ -78,6 +86,12 @@ final class UtenteRepository
                 email = IF(? != '' AND email_personalizzata = 0, ?, email), nome = IF(nome = 'Utente' AND ? != 'Utente', ?, nome), cognome = IF(cognome = '' AND ? != '', ?, cognome) WHERE id = ?",
             [$identita, $identita, $email, $email, $nome, $nome, $cognome, $cognome, $id]
         );
+    }
+
+    /** La data dell'ultimo accesso, per chi rientra con la passkey (l'accesso SSO la scrive in aggiornaAccessoSso). */
+    public function segnaAccesso(int $id): void
+    {
+        $this->db->esegui('UPDATE utenti SET ultimo_accesso = NOW() WHERE id = ?', [$id]);
     }
 
     /** Nuovo utente dal primo accesso SSO; ritorna l'id creato (0 se non riesce). */

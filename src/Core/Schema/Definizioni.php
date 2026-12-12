@@ -33,7 +33,7 @@ final class Definizioni
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         'log_accessi' => "CREATE TABLE IF NOT EXISTS log_accessi (
             id INT AUTO_INCREMENT PRIMARY KEY, utente_id INT DEFAULT NULL, email VARCHAR(255), nome VARCHAR(100), cognome VARCHAR(100),
-            ip VARCHAR(45), user_agent VARCHAR(512), tipo VARCHAR(20) DEFAULT 'sso', created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            ip VARCHAR(45), user_agent VARCHAR(512), tipo VARCHAR(40) DEFAULT 'sso', created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             INDEX idx_uid (utente_id), INDEX idx_cat (created_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         'log_email' => "CREATE TABLE IF NOT EXISTS log_email (
@@ -308,6 +308,20 @@ final class Definizioni
         // v173: le categorie di notifica che la persona ha spento (App\Portale\CategorieAvvisi). Nessuna riga = categoria accesa
         'push_preferenze' => "CREATE TABLE IF NOT EXISTS push_preferenze (
             utente_id INT NOT NULL, categoria VARCHAR(30) NOT NULL, attiva TINYINT(1) NOT NULL DEFAULT 1, PRIMARY KEY (utente_id, categoria)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        // v174: «Resta collegato su questo telefono» (App\Auth\Passkey). La passkey che il telefono ha creato: qui resta solo la chiave PUBBLICA (punto P-256
+        // di 65 byte, in base64url); credential_id (base64url) distingue maiuscole e minuscole. contatore = quello dell'autenticatore, non deve scendere
+        'passkey' => "CREATE TABLE IF NOT EXISTS passkey (
+            id INT AUTO_INCREMENT PRIMARY KEY, utente_id INT NOT NULL, credential_id VARCHAR(700) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+            chiave_pubblica VARCHAR(100) CHARACTER SET ascii NOT NULL, contatore INT UNSIGNED NOT NULL DEFAULT 0, creata_il DATETIME NOT NULL, ultimo_uso_il DATETIME DEFAULT NULL,
+            agente VARCHAR(200) NOT NULL DEFAULT '', UNIQUE KEY uq_credential (credential_id), INDEX idx_utente (utente_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        // v174: il gettone del telefono. Solo l'impronta SHA-256: il gettone vero sta unicamente nel cookie di quel telefono; a ogni rientro l'impronta cambia,
+        // scade_il resta quella dell'attivazione (12 mesi)
+        'sessioni_ricordate' => "CREATE TABLE IF NOT EXISTS sessioni_ricordate (
+            id INT AUTO_INCREMENT PRIMARY KEY, utente_id INT NOT NULL, impronta CHAR(64) CHARACTER SET ascii NOT NULL, passkey_id INT NOT NULL,
+            creata_il DATETIME NOT NULL, scade_il DATETIME NOT NULL, ultimo_uso_il DATETIME DEFAULT NULL, agente VARCHAR(200) NOT NULL DEFAULT '',
+            UNIQUE KEY uq_impronta (impronta), INDEX idx_utente (utente_id), INDEX idx_passkey (passkey_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         // v89: Didacticus, il bot dell'assistenza a regole: la base di conoscenza (voci con domande, parole chiave, risposta, link e allegati, scritte dal pannello)
         // e le domande a cui non ha saputo rispondere (o la cui risposta non è servita), da trasformare in voci con un clic
@@ -1665,6 +1679,8 @@ final class Definizioni
             'persona_id'           => "ADD COLUMN persona_id VARCHAR(80) DEFAULT NULL, ADD INDEX idx_persona (persona_id)",
             // v107: quando la persona ha confermato con il codice l'email scelta nel profilo (NULL: email del login, impostata dal pannello o scelta prima della verifica)
             'email_verificata_il'  => "ADD COLUMN email_verificata_il DATETIME DEFAULT NULL",
+            // v174: il numero a caso con cui le passkey riconoscono la persona (WebAuthn user.id): fisso per persona e diverso dall'id del database
+            'passkey_handle'       => "ADD COLUMN passkey_handle VARCHAR(90) DEFAULT NULL",
         ],
         'abilitazioni_attesa' => [
             // v29: perimetro dell'abilitazione in attesa del primo accesso ('area', 'attivita', 'progetti', 'eventi' o un tipo di abilitazioni_ambito)
@@ -1705,6 +1721,8 @@ final class Definizioni
             ['abilitazioni_ambito', 'tipo', static fn (string $t): bool => $t === 'varchar(20)', 'MODIFY COLUMN tipo VARCHAR(40) NOT NULL'],
             // v161: lo stesso per chi aspetta il primo accesso, così anche «tutta l'Amministrazione» si può mettere in attesa
             ['abilitazioni_attesa', 'ambito', static fn (string $t): bool => $t === 'varchar(20)', "MODIFY COLUMN ambito VARCHAR(40) NOT NULL DEFAULT 'area'"],
+            // v174: nel registro degli accessi c'è anche «rientro dall'app con passkey», che nei 20 non sta
+            ['log_accessi', 'tipo', static fn (string $t): bool => $t === 'varchar(20)', "MODIFY COLUMN tipo VARCHAR(40) DEFAULT 'sso'"],
         ];
     }
 }

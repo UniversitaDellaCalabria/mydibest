@@ -7,6 +7,7 @@ namespace App\Portale\Instradamento;
 use App\Http\Rotta;
 use App\Portale\Pagine\PaginaAllegatoPrenotazione;
 use App\Portale\Pagine\PaginaApprovaPubblicazioni;
+use App\Portale\Pagine\PaginaConfermaIdentita;
 use App\Portale\Pagine\PaginaContatti;
 use App\Portale\Pagine\PaginaContattiPannello;
 use App\Portale\Pagine\PaginaNumeriFsl;
@@ -15,6 +16,7 @@ use App\Portale\Pagine\PaginaSos;
 use App\Portale\Pagine\PaginaSosCartello;
 use App\Portale\Pagine\PaginaSosPannello;
 use App\Portale\Pagine\PaginaStampaRicevuta;
+use App\Portale\Pagine\PaginaTelefonoCollegato;
 
 /**
  * La tabella delle rotte del portale: una riga per pagina servita dal Nucleo (App\Http\Nucleo).
@@ -36,6 +38,8 @@ final class Rotte
     {
         return [
             new Rotta('contatti', PaginaContatti::class, 'Contatti', 'pagine/contatti.php'),
+            new Rotta('conferma_identita', PaginaConfermaIdentita::class, 'Conferma che sei tu', 'pagine/conferma_identita.php'),
+            new Rotta('collega_telefono', PaginaTelefonoCollegato::class, 'Resta collegato su questo telefono', 'pagine/collega_telefono.php'),
             new Rotta('approva_pubblicazioni', PaginaApprovaPubblicazioni::class, 'Richieste di pubblicazione da approvare', 'pagine/approva_pubblicazioni.php'),
             new Rotta('sos', PaginaSos::class, 'SOS assistenza didattica', 'pagine/sos.php'),
             new Rotta('sos_interventi', \App\Portale\Pagine\PaginaSosInterventi::class, 'SOS aule · Interventi', 'pagine/sos_interventi.php'),

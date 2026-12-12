@@ -262,6 +262,8 @@ echo ui_tema_script();
             </script>
             <?php endif; ?>
 
+            <?php include dirname(__DIR__) . '/inc/ricorda_telefoni.php'; // «Telefoni collegati» (Resta collegato su questo telefono) ?>
+
             <!-- Email -->
             <div class="card shadow-sm border-0 mb-4">
                 <div class="card-header fw-bold" id="email"><i class="fa fa-envelope me-2 text-secondary"></i>Indirizzo email</div>

@@ -13,6 +13,13 @@ setcookie(COOKIE_USCITO, '1', ['expires' => time() + 30 * 86400, 'path' => '/', 
 // Uscita per inattività (inc/scadenza_sessione.php): dall'indirizzo si prende solo un sì/no, che logout-success.php trasforma nell'avviso
 $pagina_uscita = 'logout-success.php' . (($_GET['scaduta'] ?? null) === '1' ? '?scaduta=1' : '');
 
+// «Esci» scollega anche questo telefono (gettone di «Resta collegato»). Non nell'uscita per inattività, né durante «Entra come…»
+$gettone_telefono = $_COOKIE[\App\Core\Ambiente::corrente()->nomeCookieRicorda()] ?? '';
+if (($_GET['scaduta'] ?? null) !== '1' && empty($_SESSION['simula']) && is_string($gettone_telefono) && $gettone_telefono !== '') {
+    require_once dirname(__DIR__) . '/src/bootstrap.php';
+    \App\Auth\Passkey\UscitaTelefono::scollega(new \App\Sistema\FileEnv(FILE_ENV), dirname(__DIR__), $gettone_telefono, !AMBIENTE_LOCALE);
+}
+
 // 1. Svuota i dati applicativi dalla sessione e distruggi subito la sessione PHP.
 //    SimpleSAML usa la propria sessione (cookie "SimpleSAML"), separata da PHPSESSID,
 //    quindi distruggere qui la sessione PHP non impedisce il flusso SLO.
