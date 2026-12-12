@@ -478,7 +478,8 @@ consumaToken($t, $sedutaId)    // vale una sola volta, per quel verbale''')
         + tab(['Tabella', 'Contenuto'], [
             ['<code>assistenza_conversazioni</code>', 'una chat: canale (<code>utente</code> con login / <code>esterno</code> con link personale <code>token</code>), argomento, contesto (pratica/prenotazione), stato <code>bot → nuova → assegnata → chiusa</code>, operatore, tempi (<code>prima_risposta_il</code>, <code>passata_il</code>), <code>risolta_da_bot</code>, <code>bot_mancate</code>, valutazione, presenze e orari degli avvisi'],
             ['<code>assistenza_messaggi</code>', 'messaggi (<code>da</code> utente · operatore · bot · sistema; <code>tipo</code> messaggio · nota interna), <code>extra</code> JSON per link, allegati e suggerimenti di Didacticus'],
-            ['<code>push_sottoscrizioni</code>', 'i recapiti dei browser (endpoint unico per impronta SHA-256, chiavi, ruolo, preferenze: silenzia, solo le mie chat)'],
+            ['<code>push_sottoscrizioni</code>', 'i recapiti dei browser (una riga per endpoint (impronta SHA-256) e ruolo, chiavi, ruolo, preferenze: silenzia, solo le mie chat)'],
+            ['<code>push_preferenze</code>', 'le categorie di notifica spente dalla persona (nessuna riga = accesa); le categorie stanno in <code>src/Portale/CategorieAvvisi.php</code>'],
             ['<code>didacticus_voci</code>', 'la base di conoscenza: argomento, titolo, domande, parole chiave, risposta, link e allegati (JSON), solo_login, proponi_operatore, attiva, contatori usi/utile/non_utile'],
             ['<code>didacticus_mancate</code>', 'domande senza risposta o la cui risposta non è bastata (da trasformare in voci)'],
             ['<code>didacticus_pagine</code>', 'v100: pagine pubbliche di unical.it (solo https) lette ogni settimana, con titolo, testo, esito e data dell\'ultima lettura: fonti del modello linguistico'],

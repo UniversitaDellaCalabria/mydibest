@@ -1,0 +1,39 @@
+COMMIT «NOTIFICHE PER TUTTO E APP ANDROID» (N1-N5 + ritocchi)  -  prepara il commit l'utente, qui c'e' tutto pronto
+====================================================================================================
+Non e' stato fatto nessun commit e nessun "git add". Dalla cartella del portale (Git Bash):
+ 1) incolla i comandi "git add" qui sotto (uno per file: niente "git add ." o "git add -A", nella cartella ci sono file di altri lavori);
+ 2) "git status": in "Changes to be committed" devono esserci SOLO i 57 file dell'elenco (39 modificati + 18 nuovi);
+ 3) git commit -F documentazione/commit_app_android_messaggio.txt
+    Poi: git push tutti main  (solo se vuoi).
+
+NON ADD-ARE: documentazione/istruzioni_aggiornamento_riordino.txt (altro lavoro), tutte le cartelle schermate_*, schizzo_*.html, ogni desktop.ini,
+ strumenti/locale/*.ps1, gli altri file di documentazione/ che c'erano gia' prima di questo lavoro.
+ Il progetto Android (C:\progetti\mydibest-android) ha il SUO git: non c'entra con questo commit.
+
+COMANDI "git add" (da incollare)
+----------------------------------------------------------------------------------------------------
+git add admin/admin_footer.php admin/assistenza.php admin/push_ajax.php
+git add assets/js/assistenza-push-operatori.js assets/js/assistenza-push.js
+git add footer.php manifest.json sw.js
+git add pagine/area_personale.php pagine/assistenza.php pagine/profilo.php pagine/push_persona_ajax.php
+git add src/Assistenza/Push/ClienteCurl.php src/Assistenza/Push/ClienteHttp.php src/Assistenza/Push/InvioPush.php src/Assistenza/Push/ServizioPush.php src/Assistenza/Push/SottoscrizioniRepository.php
+git add src/Auth/UtenteRepository.php src/Core/Container.php src/Core/Schema/Definizioni.php src/Core/Schema/Migrazioni.php src/Email/InvioEmail.php
+git add src/Portale/AvvisiPush.php src/Portale/GuidePerRuolo.php src/Portale/Pagine/PaginaSosInterventi.php src/Portale/Pagine/PaginaSosPannello.php src/Portale/Registrazione.php
+git add src/SosAule/NotificheSos.php src/Tutorato/NotificheIncarichi.php
+git add strumenti/mappa/mappa_tecnica.py strumenti/prove/oop/assistenza_push_db.php
+git add tests/Integration/Pubblicazioni/MigrazioneTreApprovazioniTest.php tests/Integration/SosAule/NotificheSosTest.php tests/Unit/Core/ContainerTest.php
+git add tests/Unit/Email/NessunaEmailScrittaNelCodiceTest.php tests/Unit/Http/VistaTest.php
+git add viste/pannello/_sos_persona.php viste/pannello/_sos_persone.php viste/pubblico/sos_interventi.php
+git add assets/icon-badge-96.png assets/icon-maskable-192.png assets/icon-maskable-512.png
+git add inc/push_dispositivo.php inc/push_invito.php
+git add src/Email/DopoEmail.php src/Portale/CategorieAvvisi.php src/Portale/NotificaDopoEmail.php
+git add strumenti/android/assetlinks.json strumenti/genera_icone_app.php
+git add tests/Doppi/ServizioPushFinto.php tests/Integration/Assistenza/PreferenzeNotificheTest.php tests/Integration/Assistenza/RecapitiPushTest.php
+git add tests/Integration/Portale/NotificaDopoEmailTest.php tests/Unit/Portale/CategorieAvvisiTest.php
+git add documentazione/istruzioni_aggiornamento_app_android.txt documentazione/commit_app_android.txt documentazione/commit_app_android_messaggio.txt
+
+DOPO IL COMMIT
+----------------------------------------------------------------------------------------------------
+ - pacchetto con strumenti/crea_pacchetto.sh, prima su mydibest_pp poi sul sito vero (lo schema sale a v173 da solo alla prima pagina);
+ - controllare che nel .env del sito vero ci siano le chiavi VAPID (senza, le notifiche restano spente);
+ - assetlinks.json alla radice del dominio: documentazione/istruzioni_aggiornamento_app_android.txt.

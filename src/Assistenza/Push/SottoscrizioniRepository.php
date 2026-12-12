@@ -7,7 +7,7 @@ namespace App\Assistenza\Push;
 use App\Core\Database;
 use App\Eventi\Righe;
 
-/** I recapiti push dei browser (tabella push_sottoscrizioni). */
+/** I recapiti push dei browser (tabella push_sottoscrizioni): una riga per dispositivo (indirizzo) e ruolo. */
 final class SottoscrizioniRepository
 {
     public const OPERATORE = 'operatore';
@@ -26,7 +26,8 @@ final class SottoscrizioniRepository
     }
 
     /**
-     * Salva o aggiorna il recapito di un browser (lo stesso indirizzo passa da una persona all'altra se cambia chi usa il browser).
+     * Salva o aggiorna il recapito di un browser per QUEL ruolo, senza toccare gli altri ruoli dello stesso browser (la riga del ruolo passa da una
+     * persona all'altra se cambia chi usa il browser).
      *
      * @param array{endpoint: string, p256dh: string, auth: string} $s
      */
@@ -34,26 +35,45 @@ final class SottoscrizioniRepository
     {
         $this->db->esegui(
             'INSERT INTO push_sottoscrizioni (endpoint_hash, endpoint, p256dh, auth, ruolo, utente_id, conversazione_id, agente, creato_il) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-             ON DUPLICATE KEY UPDATE endpoint = VALUES(endpoint), p256dh = VALUES(p256dh), auth = VALUES(auth), ruolo = VALUES(ruolo), utente_id = VALUES(utente_id),
+             ON DUPLICATE KEY UPDATE endpoint = VALUES(endpoint), p256dh = VALUES(p256dh), auth = VALUES(auth), utente_id = VALUES(utente_id),
              conversazione_id = VALUES(conversazione_id), agente = VALUES(agente), errori = 0',
             [self::impronta($s['endpoint']), $s['endpoint'], $s['p256dh'], $s['auth'], $ruolo, $utenteId, $conversazioneId, mb_substr($agente, 0, 200), $quando]
         );
     }
 
-    /** @return array<string, string|null>|null */
-    public function perEndpoint(string $endpoint): ?array
+    /** @return array<string, string|null>|null la riga di questo browser per quel ruolo */
+    public function perEndpoint(string $endpoint, string $ruolo): ?array
     {
-        return Righe::riga($this->db->riga('SELECT * FROM push_sottoscrizioni WHERE endpoint_hash = ?', [self::impronta($endpoint)]));
+        return Righe::riga($this->db->riga('SELECT * FROM push_sottoscrizioni WHERE endpoint_hash = ? AND ruolo = ?', [self::impronta($endpoint), $ruolo]));
     }
 
+    /** Il browser ha ancora almeno un ruolo? (se sì, il suo recapito serve ancora) */
+    public function presente(string $endpoint): bool
+    {
+        return (int) $this->db->valore('SELECT COUNT(*) FROM push_sottoscrizioni WHERE endpoint_hash = ?', [self::impronta($endpoint)]) > 0;
+    }
+
+    /** Toglie il recapito con tutti i suoi ruoli (il servizio push dice che non esiste più). */
     public function eliminaPerEndpoint(string $endpoint): void
     {
         $this->db->esegui('DELETE FROM push_sottoscrizioni WHERE endpoint_hash = ?', [self::impronta($endpoint)]);
     }
 
-    public function elimina(int $id): void
+    public function eliminaPerEndpointERuolo(string $endpoint, string $ruolo): void
     {
-        $this->db->esegui('DELETE FROM push_sottoscrizioni WHERE id = ?', [$id]);
+        $this->db->esegui('DELETE FROM push_sottoscrizioni WHERE endpoint_hash = ? AND ruolo = ?', [self::impronta($endpoint), $ruolo]);
+    }
+
+    /**
+     * Toglie da questo browser i recapiti (avvisi «persona» e «operatore») di persone diverse da $tranneUtente: quelli suoi restano,
+     * e resta anche il recapito di chi chiede aiuto in una chat.
+     */
+    public function eliminaPersonali(string $endpoint, int $tranneUtente): void
+    {
+        $this->db->esegui(
+            "DELETE FROM push_sottoscrizioni WHERE endpoint_hash = ? AND ruolo IN ('persona', 'operatore') AND (utente_id IS NULL OR utente_id <> ?)",
+            [self::impronta($endpoint), $tranneUtente]
+        );
     }
 
     /** @return list<array<string, string|null>> */
@@ -99,5 +119,33 @@ final class SottoscrizioniRepository
         }
         $this->db->esegui('UPDATE push_sottoscrizioni SET errori = errori + 1 WHERE id = ?', [$id]);
         $this->db->esegui('DELETE FROM push_sottoscrizioni WHERE id = ? AND errori >= ?', [$id, self::MAX_ERRORI]);
+    }
+
+    /** La persona ha spento questa categoria di notifiche? (nessuna riga = accesa) */
+    public function spenta(int $utenteId, string $categoria): bool
+    {
+        return (int) $this->db->valore('SELECT COUNT(*) FROM push_preferenze WHERE utente_id = ? AND categoria = ? AND attiva = 0', [$utenteId, $categoria]) > 0;
+    }
+
+    /** @return list<string> le categorie spente dalla persona */
+    public function spente(int $utenteId): array
+    {
+        return array_map(static fn (array $r): string => (string) $r['categoria'], $this->db->righe('SELECT categoria FROM push_preferenze WHERE utente_id = ? AND attiva = 0 ORDER BY categoria', [$utenteId]));
+    }
+
+    public function scegliCategoria(int $utenteId, string $categoria, bool $attiva): void
+    {
+        $this->db->esegui('INSERT INTO push_preferenze (utente_id, categoria, attiva) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE attiva = VALUES(attiva)', [$utenteId, $categoria, $attiva ? 1 : 0]);
+    }
+
+    /** Il promemoria «Da fare» è già arrivato a questa persona in quel giorno (Y-m-d)? */
+    public function promemoriaDelGiorno(int $utenteId, string $giorno): bool
+    {
+        return (int) $this->db->valore("SELECT COUNT(*) FROM push_sottoscrizioni WHERE ruolo = 'persona' AND utente_id = ? AND da_fare_il = ?", [$utenteId, $giorno]) > 0;
+    }
+
+    public function segnaPromemoria(int $utenteId, string $giorno): void
+    {
+        $this->db->esegui("UPDATE push_sottoscrizioni SET da_fare_il = ? WHERE ruolo = 'persona' AND utente_id = ?", [$giorno, $utenteId]);
     }
 }

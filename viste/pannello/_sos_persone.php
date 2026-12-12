@@ -65,6 +65,9 @@
                 <?php echo $s->attivo ? '' : \App\Portale\Vista\Pannello::stato('Spento', 'spento'); ?>
                 <div class="small text-secondary">Matricola: <?php echo $s->matricola !== '' ? $s->matricola : '—'; ?> · <?php if ($s->email !== ''): ?><?php echo $s->email; ?> · <?php endif; ?><?php echo $s->periodo; ?></div>
                 <?php if ($s->note !== ''): ?><div class="small"><?php echo $s->note; ?></div><?php endif; ?>
+                <?php if ($s->telefono !== ''): ?>
+                    <div class="small text-secondary"><i class="fa <?php echo $s->telefonoSi ? 'fa-bell' : 'fa-bell-slash'; ?> me-1" aria-hidden="true"></i><?php echo $s->telefono; ?></div>
+                <?php endif; ?>
                 <?php foreach ($s->elenco('avvisi') as $avviso): ?>
                     <div class="ui-sos-avviso"><i class="fa fa-triangle-exclamation me-1" aria-hidden="true"></i><?php echo $avviso; ?></div>
                 <?php endforeach; ?>

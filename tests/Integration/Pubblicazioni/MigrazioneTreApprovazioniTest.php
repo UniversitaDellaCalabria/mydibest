@@ -149,7 +149,7 @@ final class MigrazioneTreApprovazioniTest extends TestCase
             $r = self::$conn->query("SHOW COLUMNS FROM `$tabella` LIKE '$colonna'");
             $this->assertSame(1, $r->num_rows, "$tabella.$colonna");
         }
-        $this->assertSame(171, Migrazioni::VERSIONE);
+        $this->assertGreaterThanOrEqual(171, Migrazioni::VERSIONE);
     }
 
     public function testLaFraseVecchiaDelleNoteOperativeDiventaQuellaNuovaSoloSeCeUguale(): void

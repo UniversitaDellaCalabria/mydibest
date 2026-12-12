@@ -1,4 +1,4 @@
-/* assistenza-push-operatori.js - La barra «Notifiche sul computer» della pagina Assistenza: attiva o toglie le notifiche a finestrella di questo browser,
+/* assistenza-push-operatori.js - La barra «Notifiche sul dispositivo» della pagina Assistenza: attiva o toglie le notifiche a finestrella di questo browser,
    le silenzia per un po', sceglie «solo le mie chat» e manda una notifica di prova. Usa AssistenzaPush (assistenza-push.js). */
 (function () {
     'use strict';
@@ -30,12 +30,13 @@
     }
 
     function mostra(attive, dettaglio) {
+        if (attive && el('as-push-avviso')) el('as-push-avviso').classList.add('d-none'); // l'avviso rosso in cima alla pagina
         el('as-push-attiva').classList.toggle('d-none', attive);
         el('as-push-attive').classList.toggle('d-none', !attive);
         if (dettaglio) {
             el('as-push-silenzia').value = dettaglio.silenzia_fino ? 'si' : '0';
             el('as-push-solomie').checked = !!dettaglio.solo_mie;
-            el('as-push-stato').textContent = dettaglio.silenzia_fino ? 'Silenziate fino alle ' + dettaglio.silenzia_fino.slice(11, 16) : 'Attive su questo computer';
+            el('as-push-stato').textContent = dettaglio.silenzia_fino ? 'Silenziate fino alle ' + dettaglio.silenzia_fino.slice(11, 16) : 'Attive su questo dispositivo';
         }
     }
 
@@ -52,7 +53,7 @@
         });
     }
 
-    el('as-push-attiva').addEventListener('click', function () {
+    function attiva() {
         messaggio('Un momento…');
         window.AssistenzaPush.iscrivi(CHIAVE).then(function (s) {
             return chiama({ azione: 'iscrivi', sottoscrizione: JSON.stringify(s.toJSON()) }, true);
@@ -61,13 +62,15 @@
             messaggio('Fatto: da ora le nuove richieste compaiono come finestrella, anche a sito chiuso (basta che il browser sia aperto).');
             aggiorna();
         }).catch(function (e) { messaggio(e.message, true); });
-    });
+    }
+    el('as-push-attiva').addEventListener('click', attiva);
+    if (el('as-push-avviso-attiva')) el('as-push-avviso-attiva').addEventListener('click', attiva);
 
     el('as-push-disattiva').addEventListener('click', function () {
-        window.AssistenzaPush.disiscrivi().then(function (e) { return chiama({ azione: 'disiscrivi', endpoint: e || endpoint }, true); }).then(function () {
-            messaggio('Notifiche disattivate su questo computer.');
+        window.AssistenzaPush.disiscrivi(function (e) { return chiama({ azione: 'disiscrivi', endpoint: e }, true); }).then(function () {
+            messaggio('Notifiche disattivate su questo dispositivo.');
             aggiorna();
-        });
+        }).catch(function (e) { messaggio(e.message, true); });
     });
 
     el('as-push-prova').addEventListener('click', function () {

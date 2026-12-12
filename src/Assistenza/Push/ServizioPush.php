@@ -6,6 +6,7 @@ namespace App\Assistenza\Push;
 
 use App\Assistenza\Costanti;
 use App\Core\Orologio;
+use App\Portale\CategorieAvvisi;
 
 /**
  * Le notifiche a finestrella: chi le accetta si iscrive dal suo browser (operatori dalla pagina Assistenza, chi chiede aiuto dalla chat) e poi riceve un
@@ -14,6 +15,9 @@ use App\Core\Orologio;
  */
 final class ServizioPush
 {
+    /** Quanto il servizio push conserva un avviso di email o «Da fare» se il dispositivo non è raggiungibile. */
+    public const UN_GIORNO = 86400;
+
     /** Quanti caratteri del messaggio si mostrano nella finestrella dell'operatore. */
     private const ANTEPRIMA = 90;
 
@@ -69,6 +73,7 @@ final class ServizioPush
         if ($s === null) {
             return 'Il browser non ha dato un recapito valido: riprova.';
         }
+        $this->repo->eliminaPersonali($s['endpoint'], $utenteId); // il browser segue chi lo usa adesso
         $this->repo->salva($s, SottoscrizioniRepository::OPERATORE, $utenteId, null, $agente, $this->adesso());
 
         return null;
@@ -108,6 +113,7 @@ final class ServizioPush
         if ($s === null) {
             return 'Il browser non ha dato un recapito valido: riprova.';
         }
+        $this->repo->eliminaPersonali($s['endpoint'], $utenteId); // il browser segue chi lo usa adesso
         $this->repo->salva($s, SottoscrizioniRepository::PERSONA, $utenteId, null, $agente, $this->adesso());
 
         return null;
@@ -116,9 +122,9 @@ final class ServizioPush
     /** Questo browser è iscritto agli avvisi dei compiti per quella persona? */
     public function iscrittoPersona(string $endpoint, int $utenteId): bool
     {
-        $s = $this->repo->perEndpoint($endpoint);
+        $s = $this->repo->perEndpoint($endpoint, SottoscrizioniRepository::PERSONA);
 
-        return $s !== null && $s['ruolo'] === SottoscrizioniRepository::PERSONA && (int) $s['utente_id'] === $utenteId;
+        return $s !== null && (int) $s['utente_id'] === $utenteId;
     }
 
     /** Persone con almeno un dispositivo iscritto agli avvisi dei compiti, con l'ultimo invio ('' se mai). @return array<int, string> id utente => ultimo invio */
@@ -133,44 +139,101 @@ final class ServizioPush
         return $out;
     }
 
-    /** Un avviso per la persona (tutti i suoi dispositivi iscritti). Ritorna quanti ne sono partiti. */
-    public function avvisaPersona(int $utenteId, string $titolo, string $corpo, string $link): int
+    /**
+     * Un avviso per la persona (tutti i suoi dispositivi iscritti). Ritorna quanti ne sono partiti; niente se ha spento quella categoria.
+     *
+     * @param string $tag con lo stesso tag la notifica nuova sostituisce la precedente sul dispositivo
+     * @param string $urgenza very-low, low, normal o high
+     * @param int $ttl per quanti secondi il servizio push la conserva se il dispositivo non è raggiungibile
+     * @param string $categoria una di CategorieAvvisi: quelle spegnibili seguono la scelta della persona, le altre arrivano sempre
+     */
+    public function avvisaPersona(int $utenteId, string $titolo, string $corpo, string $link, string $tag = 'da-fare', string $urgenza = 'normal', int $ttl = 3600, string $categoria = 'da_fare'): int
     {
-        return $this->manda($this->repo->perUtente($utenteId, SottoscrizioniRepository::PERSONA), ['titolo' => $titolo, 'corpo' => $corpo, 'url' => $link, 'tag' => 'da-fare'], 'normal');
+        if (CategorieAvvisi::siPuoSpegnere($categoria) && $this->repo->spenta($utenteId, $categoria)) {
+            return 0;
+        }
+
+        return $this->manda($this->repo->perUtente($utenteId, SottoscrizioniRepository::PERSONA), ['titolo' => $titolo, 'corpo' => $corpo, 'url' => $link, 'tag' => $tag], $urgenza, $ttl);
     }
 
-    /** Toglie il recapito di questo browser. Gli operatori possono togliere solo i propri. */
-    public function disiscrivi(string $endpoint, ?int $soloDiUtente = null): void
+    /** La persona ha almeno un dispositivo iscritto per quel ruolo? */
+    public function haDispositivo(int $utenteId, string $ruolo = SottoscrizioniRepository::PERSONA): bool
     {
-        $s = $this->repo->perEndpoint($endpoint);
-        if ($s !== null && ($soloDiUtente === null || (int) $s['utente_id'] === $soloDiUtente)) {
-            $this->repo->eliminaPerEndpoint($endpoint);
+        return $this->repo->perUtente($utenteId, $ruolo) !== [];
+    }
+
+    /** Le categorie che la persona ha spento. @return list<string> */
+    public function categorieSpente(int $utenteId): array
+    {
+        return array_values(array_filter($this->repo->spente($utenteId), static fn (string $c): bool => CategorieAvvisi::siPuoSpegnere($c)));
+    }
+
+    /** La scelta della persona per una categoria: vale per tutti i suoi dispositivi. Ritorna l'errore o null. */
+    public function scegliCategoria(int $utenteId, string $categoria, bool $attiva): ?string
+    {
+        if ($utenteId <= 0 || !CategorieAvvisi::siPuoSpegnere($categoria)) {
+            return 'Questa notifica non si può cambiare.';
         }
+        $this->repo->scegliCategoria($utenteId, $categoria, $attiva);
+
+        return null;
+    }
+
+    /** Il promemoria «Da fare» di oggi è già arrivato alla persona? */
+    public function promemoriaFattoOggi(int $utenteId): bool
+    {
+        return $this->repo->promemoriaDelGiorno($utenteId, substr($this->adesso(), 0, 10));
+    }
+
+    public function segnaPromemoria(int $utenteId): void
+    {
+        $this->repo->segnaPromemoria($utenteId, substr($this->adesso(), 0, 10));
+    }
+
+    /** Toglie da questo browser il recapito di QUEL ruolo (gli altri restano). Con $soloDiUtente si toglie solo il proprio. */
+    public function disiscrivi(string $endpoint, string $ruolo, ?int $soloDiUtente = null): void
+    {
+        $s = $this->repo->perEndpoint($endpoint, $ruolo);
+        if ($s !== null && ($soloDiUtente === null || (int) $s['utente_id'] === $soloDiUtente)) {
+            $this->repo->eliminaPerEndpointERuolo($endpoint, $ruolo);
+        }
+    }
+
+    /** Il browser ha ancora qualche ruolo? Se sì non va disiscritto dal servizio push: smetterebbero di arrivare anche gli altri avvisi. */
+    public function inUso(string $endpoint): bool
+    {
+        return $this->repo->presente($endpoint);
+    }
+
+    /** Su questo browser è entrata la persona $utenteId: gli avvisi personali e da operatore di chi c'era prima si tolgono. */
+    public function entraPersona(string $endpoint, int $utenteId): void
+    {
+        $this->repo->eliminaPersonali($endpoint, $utenteId);
     }
 
     /** Chi ha chiesto aiuto toglie il recapito di questo browser: solo se è legato alla sua conversazione. @param array<string, string|null> $conv */
     public function disiscriviUtente(array $conv, string $endpoint): void
     {
-        $s = $this->repo->perEndpoint($endpoint);
-        if ($s !== null && $s['ruolo'] === SottoscrizioniRepository::UTENTE && (int) $s['conversazione_id'] === (int) $conv['id']) {
-            $this->repo->eliminaPerEndpoint($endpoint);
+        $s = $this->repo->perEndpoint($endpoint, SottoscrizioniRepository::UTENTE);
+        if ($s !== null && (int) $s['conversazione_id'] === (int) $conv['id']) {
+            $this->repo->eliminaPerEndpointERuolo($endpoint, SottoscrizioniRepository::UTENTE);
         }
     }
 
     /** Questo browser è iscritto per questa conversazione? @param array<string, string|null> $conv */
     public function iscrittoUtente(array $conv, string $endpoint): bool
     {
-        $s = $this->repo->perEndpoint($endpoint);
+        $s = $this->repo->perEndpoint($endpoint, SottoscrizioniRepository::UTENTE);
 
-        return $s !== null && $s['ruolo'] === SottoscrizioniRepository::UTENTE && (int) $s['conversazione_id'] === (int) $conv['id'];
+        return $s !== null && (int) $s['conversazione_id'] === (int) $conv['id'];
     }
 
     /** Questo browser è iscritto (per quell'operatore)? */
     public function iscrittoOperatore(string $endpoint, int $utenteId): bool
     {
-        $s = $this->repo->perEndpoint($endpoint);
+        $s = $this->repo->perEndpoint($endpoint, SottoscrizioniRepository::OPERATORE);
 
-        return $s !== null && $s['ruolo'] === SottoscrizioniRepository::OPERATORE && (int) $s['utente_id'] === $utenteId;
+        return $s !== null && (int) $s['utente_id'] === $utenteId;
     }
 
     /**
@@ -196,19 +259,19 @@ final class ServizioPush
     }
 
     /**
-     * Manda un messaggio a un elenco di recapiti: elimina quelli scaduti e conta gli errori degli altri. Ritorna quanti sono partiti.
+     * Manda un messaggio a un elenco di recapiti: elimina quelli scaduti (con tutti i loro ruoli) e conta gli errori degli altri. Ritorna quanti sono partiti.
      *
      * @param list<array<string, string|null>> $recapiti
      * @param array<string, mixed> $messaggio titolo, corpo, url, tag
      */
-    private function manda(array $recapiti, array $messaggio, string $urgenza = 'normal'): int
+    private function manda(array $recapiti, array $messaggio, string $urgenza = 'normal', int $ttl = 3600): int
     {
         $json = (string) json_encode($messaggio, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         $n = 0;
         foreach ($recapiti as $r) {
-            $e = $this->invio->invia(['endpoint' => (string) $r['endpoint'], 'p256dh' => (string) $r['p256dh'], 'auth' => (string) $r['auth']], $json, 3600, $urgenza);
+            $e = $this->invio->invia(['endpoint' => (string) $r['endpoint'], 'p256dh' => (string) $r['p256dh'], 'auth' => (string) $r['auth']], $json, $ttl, $urgenza);
             if ($e['scaduta']) {
-                $this->repo->elimina((int) $r['id']);
+                $this->repo->eliminaPerEndpoint((string) $r['endpoint']);
             } else {
                 $this->repo->esito((int) $r['id'], $e['ok'], $this->adesso());
             }

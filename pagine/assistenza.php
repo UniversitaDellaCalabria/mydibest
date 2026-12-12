@@ -225,7 +225,7 @@ if (!$servizio_attivo): ?>
     <?php if ($avvio && !$pannello): ?><p class="small text-secondary mt-2 mb-1">Preferisci scrivere un messaggio all'ufficio? <a href="<?php echo $h($url_pagina(['modulo' => 1])); ?>">Usa il modulo</a>.</p><?php endif; ?>
     <?php if ($utente && !$pannello): ?><p class="small mt-2"><a href="assistenza_storico.php"><i class="fa fa-clock-rotate-left me-1" aria-hidden="true"></i>Le mie conversazioni</a></p><?php endif; ?>
     <?php if ($c_url !== '' && !$avvio): ?><script nonce="<?php echo csp_nonce(); ?>">try { sessionStorage.setItem('assistenza_c', '<?php echo $c_url; ?>'); } catch (e) {}</script><?php endif; ?>
-    <?php if ($push_pub->attivo()): ?><script src="assets/js/assistenza-push.js?v=2"></script><?php endif; ?>
+    <?php if ($push_pub->attivo()): ?><script src="assets/js/assistenza-push.js?v=6"></script><?php endif; ?>
     <script src="assets/js/assistenza-chat.js?v=8"></script>
     <?php if (!$avvio && $conv['canale'] === $Cost::CANALE_ESTERNO): ?>
         <script nonce="<?php echo csp_nonce(); ?>">try { localStorage.setItem('assistenza_t', <?php echo json_encode($token, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>); } catch (e) {}</script>

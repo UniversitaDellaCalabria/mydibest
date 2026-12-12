@@ -117,6 +117,8 @@ echo ui_tema_script();
         </div>
     <?php endif; ?>
 
+    <?php if ($vedi_come === null) include dirname(__DIR__) . '/inc/push_invito.php'; // «Ricevi le notifiche su questo dispositivo» ?>
+
     <?php // «Il prossimo passo»: una sola tessera grande con la cosa più urgente, prima delle icone
     if ($prossimo_passo !== null) echo ui_prossimo_passo($prossimo_passo); ?>
 

@@ -98,6 +98,7 @@
         }
     });
 </script>
+<?php include __DIR__ . '/../inc/push_dispositivo.php'; // il recapito delle notifiche segue chi è collegato ?>
 <?php include __DIR__ . '/../inc/barra_simulazione.php'; ?>
 <?php
 // Percorso in alto: ora la pagina ha detto qual è l'elemento aperto ($percorso_elemento), si completa il segnaposto lasciato da admin_header.php

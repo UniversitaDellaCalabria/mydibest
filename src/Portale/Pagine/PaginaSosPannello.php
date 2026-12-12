@@ -7,6 +7,7 @@ namespace App\Portale\Pagine;
 use App\Amministrazione\PermessiAmministrazione;
 use App\Anagrafi\PersonaRepository;
 use App\Anagrafi\Vista\Persone;
+use App\Assistenza\Push\ServizioPush;
 use App\Attestati\Vista\Qr;
 use App\Auth\Csrf;
 use App\Auth\Permessi;
@@ -56,6 +57,7 @@ final class PaginaSosPannello implements Pagina
         private readonly Sessione $sessione,
         private readonly Sito $sito,
         private readonly RegistroSosPannello $registro,
+        private readonly ServizioPush $push,
     ) {
     }
 
@@ -143,9 +145,13 @@ final class PaginaSosPannello implements Pagina
         $strutture = $conAnagrafe ? $this->anagrafe->opzioni('struttura') : [];
         $ricerca = static fn (string $id): string => $conAnagrafe ? Persone::ricerca($ruoli, $strutture, 'Aggiungi', '', $id) : '';
 
+        // per ogni tecnico: ha un dispositivo iscritto? (le notifiche di un SOS vanno lì). null = notifiche non attive sul server, non si dice niente
+        $iscritte = $this->push->attivo() ? $this->push->personeIscritte() : null;
+        $conTelefono = static fn (array $persone): array => array_map(static fn (array $p): array => $p + self::telefono($p['utenti'] ?? [], $iscritte), $persone);
+
         $aule = [];
         foreach ($this->aule->tutte() as $a) {
-            $referenti = $this->persone->referentiDellAula((int) $a['id']);
+            $referenti = $conTelefono($this->persone->referentiDellAula((int) $a['id']));
             $aule[] = [
                 'id' => (int) $a['id'], 'nome' => $a['nome'], 'edificio' => $a['edificio'], 'attiva' => (int) $a['attiva'] === 1,
                 'persone' => $referenti, 'quanti' => count($referenti), 'ricerca' => $ricerca('sosa' . (int) $a['id']),
@@ -170,13 +176,14 @@ final class PaginaSosPannello implements Pagina
             $studenti[] = [
                 'id' => (int) $s['id'], 'nominativo' => trim($s['cognome'] . ' ' . $s['nome']), 'email' => (string) $s['email'], 'matricola' => (string) $s['matricola'], 'note' => $s['note'],
                 'periodo' => $periodo === '' ? 'senza scadenza' : $periodo, 'attivo' => (int) $s['attivo'] === 1, 'avvisi' => $s['avvisi'],
+                ...self::telefono($iscritte === null ? [] : $this->persone->accountDelloStudente($s), $iscritte),
                 'modulo' => $modulo([
                     'id' => (int) $s['id'], 'nome' => $s['nome'], 'cognome' => $s['cognome'], 'email' => (string) $s['email'], 'matricola' => (string) $s['matricola'], 'dal' => (string) $s['dal'],
                     'al' => (string) $s['al'], 'note' => $s['note'], 'attivo' => (int) $s['attivo'],
                 ], 'studente_salva'),
             ];
         }
-        $riserva = $this->persone->riserva();
+        $riserva = $conTelefono($this->persone->riserva());
 
         return [
             'scoperte' => array_values(array_map(static fn (array $a): string => (string) $a['nome'], $this->persone->auleSenzaNessuno())),
@@ -191,6 +198,27 @@ final class PaginaSosPannello implements Pagina
             'cercaCorta' => $cerca !== '' && mb_strlen($cerca) < 2,
             'trovati' => $this->persone->cercaTraGliEntrati($cerca),
         ];
+    }
+
+    /**
+     * «Dispositivo iscritto sì/no» e l'ultima notifica riuscita, per gli account di una persona.
+     *
+     * @param list<int> $utenti
+     * @param array<int, string>|null $iscritte id utente => ultimo invio (ServizioPush::personeIscritte), null = notifiche spente sul server
+     * @return array{telefono: string, telefonoSi: bool} telefono '' = non si mostra niente
+     */
+    private static function telefono(array $utenti, ?array $iscritte): array
+    {
+        if ($iscritte === null) {
+            return ['telefono' => '', 'telefonoSi' => false];
+        }
+        $suoi = array_intersect_key($iscritte, array_flip($utenti));
+        if ($suoi === []) {
+            return ['telefono' => 'Nessun dispositivo iscritto alle notifiche', 'telefonoSi' => false];
+        }
+        $ultimo = (string) max($suoi);
+
+        return ['telefono' => 'Dispositivo iscritto · ' . ($ultimo === '' ? 'nessuna notifica ancora riuscita' : 'ultima notifica riuscita il ' . date('d/m/Y H:i', (int) strtotime($ultimo))), 'telefonoSi' => true];
     }
 
     /** @param array{errore: string, post: array<string, mixed>}|null $rimasto i campi aggiunti da ridisegnare */

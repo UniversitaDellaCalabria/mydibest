@@ -14,6 +14,9 @@ use Throwable;
  */
 final class InvioPush
 {
+    /** Quanti secondi si aspetta al massimo il servizio push: chi sta facendo un'azione sul portale non deve restare fermo. */
+    public const ATTESA = 5;
+
     public function __construct(private ChiaviVapid $chiavi, private ClienteHttp $http, private ?Ambiente $ambiente = null)
     {
     }
@@ -46,7 +49,7 @@ final class InvioPush
                 'Authorization: ' . $this->chiavi->autorizzazione($sottoscrizione['endpoint']),
                 'Content-Encoding: aes128gcm', 'Content-Type: application/octet-stream', 'Content-Length: ' . strlen($corpo),
                 'TTL: ' . max(0, $ttl), 'Urgency: ' . (in_array($urgenza, ['very-low', 'low', 'normal', 'high'], true) ? $urgenza : 'normal'),
-            ], $corpo);
+            ], $corpo, self::ATTESA);
         } catch (Throwable $e) {
             return ['ok' => false, 'scaduta' => false, 'codice' => 0, 'errore' => $e->getMessage()];
         }

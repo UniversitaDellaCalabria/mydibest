@@ -11,5 +11,5 @@ interface ClienteHttp
      * @param list<string> $intestazioni righe «Nome: valore»
      * @return array{codice: int, corpo: string} codice 0 se il servizio non risponde
      */
-    public function post(string $url, array $intestazioni, string $corpo, int $secondi = 10): array;
+    public function post(string $url, array $intestazioni, string $corpo, int $secondi = 5): array;
 }

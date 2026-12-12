@@ -40,14 +40,15 @@ if ($azione === 'iscrivi') {
     $rispondi($err === null ? ['ok' => true] : ['ok' => false, 'errore' => $err]);
 }
 if ($azione === 'disiscrivi') {
-    $push->disiscrivi((string)($_POST['endpoint'] ?? ''), $uid);
-    $rispondi(['ok' => true]);
+    $endpoint = (string)($_POST['endpoint'] ?? '');
+    $push->disiscrivi($endpoint, \App\Assistenza\Push\SottoscrizioniRepository::OPERATORE, $uid);
+    $rispondi(['ok' => true, 'altri' => $push->inUso($endpoint)]);
 }
 if ($azione === 'preferenze') {
     $rispondi(['ok' => true] + $push->preferenze($uid, max(0, (int)($_POST['silenzia'] ?? 0)), !empty($_POST['solo_mie'])));
 }
 if ($azione === 'prova') {
     $n = $push->prova($uid, $sito->urlBase() . '/admin/assistenza.php');
-    $rispondi($n > 0 ? ['ok' => true, 'inviate' => $n] : ['ok' => false, 'errore' => 'Non è partita nessuna notifica: controlla di averle attivate su questo computer (e che il server riesca a raggiungere internet).']);
+    $rispondi($n > 0 ? ['ok' => true, 'inviate' => $n] : ['ok' => false, 'errore' => 'Non è partita nessuna notifica: controlla di averle attivate su questo dispositivo (e che il server riesca a raggiungere internet).']);
 }
 $rispondi(['ok' => false, 'errore' => 'Azione non valida.'], 400);

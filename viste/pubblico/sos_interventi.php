@@ -16,8 +16,16 @@
         </div></div>
     <?php endif; ?>
     <?php if ((int) $d->grezzo('push') === 1): ?>
-        <button type="button" class="btn btn-outline-primary fw-bold ui-sos-notifiche" id="sos-push" data-csrf="<?php echo $d->csrfToken; ?>" hidden><i class="fa fa-bell me-2" aria-hidden="true"></i>Attiva le notifiche su questo telefono</button>
-        <div class="ui-sos-facoltativo mb-2" id="sos-push-stato" aria-live="polite"></div>
+        <?php if ((int) $d->grezzo('senzaDispositivo') === 1): ?>
+            <div class="ui-sos-box azione" id="sos-push-avviso" role="alert"><i class="fa fa-triangle-exclamation" aria-hidden="true"></i><div>
+                <p class="mb-2"><strong>Non riceverai le richieste sul telefono: attiva le notifiche</strong></p>
+                <button type="button" class="btn fw-bold ui-sos-notifiche mb-0" id="sos-push" data-csrf="<?php echo $d->csrfToken; ?>" hidden><i class="fa fa-bell me-2" aria-hidden="true"></i>Attiva le notifiche su questo telefono</button>
+                <div class="small" id="sos-push-stato" aria-live="polite"></div>
+            </div></div>
+        <?php else: ?>
+            <button type="button" class="btn btn-outline-primary fw-bold ui-sos-notifiche" id="sos-push" data-csrf="<?php echo $d->csrfToken; ?>" hidden><i class="fa fa-bell me-2" aria-hidden="true"></i>Attiva le notifiche su questo telefono</button>
+            <div class="ui-sos-facoltativo mb-2" id="sos-push-stato" aria-live="polite"></div>
+        <?php endif; ?>
     <?php endif; ?>
     <?php echo $d->grezzo('avvisoHtml'); ?>
 
@@ -65,25 +73,19 @@
         <script src="<?php echo $d->scriptPush; ?>"></script>
         <script nonce="<?php echo csp_nonce(); ?>">
         (function () {
-            var btn = document.getElementById('sos-push'), st = document.getElementById('sos-push-stato'), P = window.AssistenzaPush, chiave = '';
+            var btn = document.getElementById('sos-push'), st = document.getElementById('sos-push-stato'), P = window.AssistenzaPush, avviso = document.getElementById('sos-push-avviso');
             if (!P || !P.supportato()) { st.textContent = 'Questo browser non supporta le notifiche (su iPhone aggiungi prima il sito alla schermata Home).'; return; }
-            function fatto() { btn.hidden = true; st.textContent = 'Le notifiche sono attive su questo telefono.'; }
-            P.stato().then(function (s) {
-                var endpoint = s.sottoscrizione ? s.sottoscrizione.endpoint : '';
-                return fetch('push_persona_ajax.php?endpoint=' + encodeURIComponent(endpoint), { credentials: 'same-origin' }).then(function (r) { return r.json(); });
-            }).then(function (j) {
-                chiave = j.chiave || '';
-                if (j.iscritto) fatto(); else btn.hidden = false;
-            }).catch(function () {});
+            var persona = P.persona('push_persona_ajax.php', btn.dataset.csrf);
+            function fatto() {
+                btn.hidden = true;
+                // l'avviso rosso non serve più: il messaggio di conferma esce dal riquadro
+                if (avviso) { avviso.before(st); avviso.remove(); avviso = null; }
+                st.textContent = 'Le notifiche sono attive su questo telefono.';
+            }
+            persona.stato().then(function (s) { if (s.iscritto) fatto(); else btn.hidden = false; }).catch(function () {});
             btn.addEventListener('click', function () {
                 btn.disabled = true;
-                P.iscrivi(chiave).then(function (s) {
-                    var corpo = new URLSearchParams({ csrf_token: btn.dataset.csrf, azione: 'iscrivi', sottoscrizione: JSON.stringify(s.toJSON()) });
-                    return fetch('push_persona_ajax.php', { method: 'POST', body: corpo, credentials: 'same-origin' }).then(function (r) { return r.json(); });
-                }).then(function (j) {
-                    if (!j.ok) throw new Error(j.errore);
-                    fatto();
-                }).catch(function (e) { st.textContent = e.message || 'Non è stato possibile.'; btn.disabled = false; });
+                persona.attiva().then(fatto).catch(function (e) { st.textContent = e.message || 'Non è stato possibile.'; btn.disabled = false; });
             });
         })();
         </script>

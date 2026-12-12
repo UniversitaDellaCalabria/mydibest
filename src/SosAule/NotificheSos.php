@@ -25,9 +25,13 @@ use Throwable;
  * - staArrivando(): solo la notifica sul telefono a chi ha segnalato, se l'ha attivata;
  * - chiusa(): al docente, per «Risolta», «Chiusa senza soluzione» e «Inoltrata», solo all'email verificata copiata nella segnalazione.
  * Una persona riceve una sola email per evento (stesso indirizzo) e una sola notifica (stesso account), anche se compare due volte; chi ha agito non riceve niente.
+ * Le notifiche sono urgenti e durano poco; hanno il tag «sos-<id>»: sul telefono quella nuova sostituisce la precedente della stessa segnalazione, mai quella di un'altra.
  */
 final class NotificheSos
 {
+    /** Dopo un quarto d'ora la notifica di un SOS non serve più: il servizio push può buttarla. */
+    private const TTL_PUSH = 900;
+
     public function __construct(
         private InvioEmail $invio,
         private ServizioPush $push,
@@ -212,7 +216,7 @@ final class NotificheSos
             if ($s === null || $docente <= 0 || $docente === (int) ($chi['id'] ?? 0)) {
                 return;
             }
-            $this->push->avvisaPersona($docente, 'SOS ' . self::conAula((string) $s['aula_nome']), trim(($chi['nome'] ?? '') . ' ' . ($chi['cognome'] ?? '')) . ' sta arrivando.',
+            $this->notifica($docente, $id, 'SOS ' . self::conAula((string) $s['aula_nome']), trim(($chi['nome'] ?? '') . ' ' . ($chi['cognome'] ?? '')) . ' sta arrivando.',
                 $this->sito->urlBase() . '/sos.php?segnalazione=' . $id);
         } catch (Throwable $e) {
             error_log('[SOS aule] notifica a chi ha segnalato (segnalazione ' . $id . '): ' . $e->getMessage());
@@ -362,12 +366,18 @@ final class NotificheSos
                 }
                 $account[$utenteId] = true;
                 try {
-                    $this->push->avvisaPersona($utenteId, $titolo, $testoPush, $link);
+                    $this->notifica($utenteId, $id, $titolo, $testoPush, $link);
                 } catch (Throwable $e) {
                     error_log('[SOS aule] notifica (segnalazione ' . $id . '): ' . $e->getMessage());
                 }
             }
         }
+    }
+
+    /** La notifica sul telefono di una segnalazione: urgente, breve e con il tag di quella segnalazione. */
+    private function notifica(int $utenteId, int $id, string $titolo, string $testo, string $link): void
+    {
+        $this->push->avvisaPersona($utenteId, $titolo, $testo, $link, 'sos-' . $id, 'high', self::TTL_PUSH, 'sos');
     }
 
     /** «Cognome Nome». @param array<string, mixed> $utente */

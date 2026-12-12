@@ -1,0 +1,71 @@
+APP ANDROID - IL FILE assetlinks.json SUL SERVER
+====================================================================================================
+A COSA SERVE
+ E' la "firma di riconoscimento" con cui il sito dibest2.unical.it dichiara che l'app MyDiBEST e' sua.
+ Se manca (o e' sbagliato) l'app funziona lo stesso, ma in alto si vede la barra con l'indirizzo, e i link e i QR non si aprono nell'app.
+
+DOVE VA
+ Alla RADICE DEL DOMINIO, NON dentro /mydibest:
+      https://dibest2.unical.it/.well-known/assetlinks.json
+ Sul server (Apache2 di Ubuntu) la radice del dominio e' la cartella /opt/lampp/htdocs, quindi il file e':
+      /opt/lampp/htdocs/.well-known/assetlinks.json
+ Il pacchetto del portale non lo porta e non lo cancella: si mette a mano, una volta sola.
+
+QUANDO
+ Il passo A2 (chiave di firma) e' fatto: nel file c'e' gia' l'impronta, si puo' caricare.
+
+----------------------------------------------------------------------------------------------------
+PASSO 1 - Dal tuo computer (PowerShell): copia il file sul server, nella tua cartella personale
+      scp "G:\Il mio Drive\SITI WEB\Eventi DiBEST\sito_claude\strumenti\android\assetlinks.json" dodaroe@160.97.37.188:~/
+
+PASSO 2 - Entra sul server
+      ssh dodaroe@160.97.37.188
+
+PASSO 3 - Controlla qual e' la radice del dominio
+      grep -R DocumentRoot /etc/apache2/sites-enabled/
+   Devi vedere /opt/lampp/htdocs (due righe: porta 80 e porta 443). Se vedi un'altra cartella, usa quella nei passi 5 e 6 al posto di
+   /opt/lampp/htdocs.
+
+PASSO 4 - Controlla il file: l'impronta deve esserci
+      grep IMPRONTA_DA_A2 ~/assetlinks.json
+   NON deve stampare niente. Se stampa una riga, fermati: il file non e' ancora completo.
+      python3 -m json.tool ~/assetlinks.json
+   Deve ristampare il contenuto, senza errori.
+
+PASSO 5 - Guarda se la cartella .well-known c'e' gia' (puo' darsi di no: va bene)
+      ls -la /opt/lampp/htdocs/.well-known/
+   Se c'e' gia' un file assetlinks.json (di un'altra app), NON sovrascriverlo: fermati e chiedi, le due voci vanno unite.
+
+PASSO 6 - Metti il file al suo posto
+      sudo mkdir -p /opt/lampp/htdocs/.well-known
+      sudo chmod 755 /opt/lampp/htdocs/.well-known
+      sudo install -m 644 ~/assetlinks.json /opt/lampp/htdocs/.well-known/assetlinks.json
+   Apache non va riavviato.
+
+PASSO 7 - La prova
+      curl -I https://dibest2.unical.it/.well-known/assetlinks.json
+   Deve rispondere:
+      HTTP/1.1 200 OK
+      ...
+      Content-Type: application/json
+   La prima riga deve essere 200: un 301 o un 302 (un rimando) NON va bene, Android non segue i rimandi. 404 = il file non e' dove deve.
+
+ SE Content-Type NON e' application/json, crea questo piccolo file e rifai la prova:
+      printf '<Files "assetlinks.json">\n    ForceType application/json\n</Files>\n' | sudo tee /opt/lampp/htdocs/.well-known/.htaccess
+ SE risponde 301, 302 o 403, mandami la risposta di curl insieme a:
+      ls -la /opt/lampp/htdocs/.htaccess
+
+PASSO 8 - La prova da fuori (il comando curl dal server o dall'Ateneo non basta: Google legge il file da internet)
+   a) col telefono in DATI MOBILI (Wi-Fi spento) apri https://dibest2.unical.it/.well-known/assetlinks.json : si deve vedere il contenuto;
+   b) apri nel browser questo indirizzo: e' Google che legge il tuo file.
+      https://digitalassetlinks.googleapis.com/v1/statements:list?source.web.site=https://dibest2.unical.it&relation=delegate_permission/common.handle_all_urls
+      Nella risposta deve comparire it.unical.dibest.mydibest.
+
+----------------------------------------------------------------------------------------------------
+DOPO IL PLAY STORE (NON DIMENTICARE)
+ Quando l'app si carica sul Play Store con "Play App Signing", Google la firma di nuovo con una SUA chiave. L'app scaricata dallo Store ha quindi
+ un'altra impronta, e senza di lei ricompare la barra con l'indirizzo.
+ 1) Play Console -> la tua app -> Integrita' dell'app -> Firma dell'app: copia l'impronta del certificato SHA-256.
+ 2) Aggiungila nel file, DOPO la prima, senza togliere niente (servono tutte e due):
+        "sha256_cert_fingerprints": ["PRIMA:IMPRONTA:...", "SECONDA:IMPRONTA:..."]
+ 3) Rifai i passi 1, 2, 4, 6, 7 e 8.

@@ -8,12 +8,12 @@ use App\Infrastructure\Mail\Mailer;
 
 /**
  * Invia un'email scritta da un modello del catalogo (testi modificabili dalla pagina «Email» del pannello): oggetto, testo e testo del pulsante
- * vengono dal modello, il link del pulsante lo mette il codice, il colore è quello del modulo. Lo usano tutti i moduli tranne il tutorato,
- * che ha il suo wrapper (NotificheIncarichi::inviaModello) con la frase «Il link è personale».
+ * vengono dal modello, il link del pulsante lo mette il codice, il colore è quello del modulo. Dopo un invio riuscito di invia() e inviaHtml()
+ * avvisa il collaboratore facoltativo DopoEmail (nel portale: la notifica sul telefono).
  */
 final class InvioEmail
 {
-    public function __construct(private Mailer $mailer, private ModelliEmail $modelli)
+    public function __construct(private Mailer $mailer, private ModelliEmail $modelli, private ?DopoEmail $dopo = null)
     {
     }
 
@@ -28,7 +28,12 @@ final class InvioEmail
     {
         $p = $this->prepara($chiave, $dati, $link, $coda, $colore);
 
-        return $this->mailer->invia((string) $a, $p['oggetto'], $p['corpo'], $p['colore'], $allegati);
+        $ok = $this->mailer->invia((string) $a, $p['oggetto'], $p['corpo'], $p['colore'], $allegati);
+        if ($ok) {
+            $this->avvisaDopo((string) $a, $chiave, $p['oggetto'], $link);
+        }
+
+        return $ok;
     }
 
     /**
@@ -80,7 +85,22 @@ final class InvioEmail
             return false;
         }
 
-        return $this->mailer->invia((string) $a, $r['oggetto'], $r['corpo'] . $coda, $colore);
+        $ok = $this->mailer->invia((string) $a, $r['oggetto'], $r['corpo'] . $coda, $colore);
+        if ($ok) {
+            $this->avvisaDopo((string) $a, $chiave, $r['oggetto'], '');
+        }
+
+        return $ok;
+    }
+
+    /** L'email è già partita: un errore di quello che viene dopo si scrive nel log e basta. */
+    private function avvisaDopo(string $a, string $chiave, string $oggetto, string $link): void
+    {
+        try {
+            $this->dopo?->dopo($a, $chiave, $oggetto, $link);
+        } catch (\Throwable $e) {
+            error_log('[Email] dopo l\'invio di «' . $chiave . '»: ' . $e->getMessage());
+        }
     }
 
     /** Colore dell'email: quello del modello, altrimenti quello del suo gruppo (null = rosso istituzionale). @param array<string, mixed> $modello */

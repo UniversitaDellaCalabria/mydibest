@@ -18,7 +18,6 @@ final class NessunaEmailScrittaNelCodiceTest extends TestCase
         'Infrastructure/Mail/',              // il Mailer stesso
         'Email/InvioEmail.php',              // l'unico ponte tra i modelli e il Mailer
         'Core/App.php',                      // collegamento delle classi
-        'Tutorato/NotificheIncarichi.php',   // ponte del tutorato (modelli del catalogo + frase «Il link è personale»)
         'Didattica/ServizioConvocazioni.php', // la convocazione la scrive per ogni seduta chi la manda
         'Iscritti/ServizioEmailMassiva.php', // il messaggio lo scrive chi lo manda
         'Sistema/LogEmailRepository.php',    // registro degli invii

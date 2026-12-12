@@ -103,6 +103,8 @@ final class PaginaSosInterventi implements Pagina
 
         $aule = $this->persone->auleDelReferente($utente);
         $script = 'assets/js/assistenza-push.js';
+        // in visione («Entra come…») il browser è dell'amministratore: niente iscrizioni
+        $push = $this->push->attivo() && $this->sessione->leggi('simula') === null;
 
         return $this->pagina('elenco', [
             'sottotitolo' => $aule === null ? 'Le segnalazioni di tutte le aule.' : ($aule !== [] ? 'Le segnalazioni delle tue aule.' : 'Gli interventi affidati a te.'),
@@ -110,7 +112,9 @@ final class PaginaSosInterventi implements Pagina
             'elencoHtml' => Vista::rendi('pubblico/_sos_interventi_elenco', $elenco),
             'urlFrammento' => self::url($id, $elenco['scheda']) . ($id > 0 || $elenco['scheda'] !== 'da_fare' ? '&' : '?') . 'frammento=1',
             'ancora' => $id > 0 ? 'sos-' . $id : '',
-            'push' => $this->push->attivo(),
+            'push' => $push,
+            // nessun dispositivo iscritto: le richieste non gli arrivano sul telefono, avviso rosso
+            'senzaDispositivo' => $push && !$this->push->haDispositivo($uid),
             'csrfToken' => $this->csrf->token(),
             'scriptPush' => $script . '?v=' . (File::modificato($this->sito->radice() . '/' . $script) ?: 1),
         ]);

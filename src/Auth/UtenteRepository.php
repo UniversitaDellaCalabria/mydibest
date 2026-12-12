@@ -104,6 +104,14 @@ final class UtenteRepository
         return $this->db->esegui('UPDATE utenti SET email = ?, email_personalizzata = 1, email_verificata_il = ? WHERE id = ?', [$email, $quando, $id]) >= 0;
     }
 
+    /** @return list<array<string, mixed>> gli account con quell'indirizzo (righe di utenti; di solito zero o uno) */
+    public function conEmail(string $email): array
+    {
+        $email = trim($email);
+
+        return $email === '' ? [] : $this->db->righe('SELECT * FROM utenti WHERE email = ? LIMIT 2', [$email]);
+    }
+
     /**
      * L'email dell'account di cui ci si può fidare, in minuscolo: quella arrivata dal login di Ateneo/SPID/CIE (non personalizzata) oppure scelta
      * dall'utente e confermata con il codice (email_verificata_il). Un'email scelta a mano e mai confermata, o inserita dal pannello, NON è verificata:

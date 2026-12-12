@@ -54,8 +54,8 @@ final class AvvisiPush
         $adesso = $this->orologio->adesso();
         $oggi = $adesso->format('Y-m-d');
         $inviati = $saltati = 0;
-        foreach ($this->push->personeIscritte() as $utenteId => $ultimo) {
-            if ($ultimo !== '' && substr($ultimo, 0, 10) === $oggi) {
+        foreach (array_keys($this->push->personeIscritte()) as $utenteId) {
+            if ($this->push->promemoriaFattoOggi($utenteId)) {
                 $saltati++;
                 continue;
             }
@@ -65,7 +65,10 @@ final class AvvisiPush
                 $saltati++;
                 continue;
             }
-            $inviati += $this->push->avvisaPersona($utenteId, self::testo($n), 'Apri «Da fare per te» per vedere cosa e entro quando.', $this->sito->urlBase() . '/area_personale.php') > 0 ? 1 : 0;
+            if ($this->push->avvisaPersona($utenteId, self::testo($n), 'Apri «Da fare per te» per vedere cosa e entro quando.', $this->sito->urlBase() . '/area_personale.php', ttl: ServizioPush::UN_GIORNO) > 0) {
+                $this->push->segnaPromemoria($utenteId);
+                $inviati++;
+            }
         }
 
         return ['inviati' => $inviati, 'saltati' => $saltati];

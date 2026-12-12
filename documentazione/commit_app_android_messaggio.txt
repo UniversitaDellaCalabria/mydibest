@@ -1,0 +1,18 @@
+Notifiche per tutto e preparazione all'app Android (TWA)
+
+Notifiche sul telefono:
+- un dispositivo può ricevere più tipi di notifica insieme (operatore dell'assistenza, avvisi personali, chi chiede aiuto):
+  la chiave di push_sottoscrizioni diventa impronta + ruolo (schema v172)
+- il recapito segue chi è collegato: quando entra un'altra persona, gli avvisi di chi c'era prima si tolgono; «Esci» non li toglie
+- SOS aule: notifica urgente, valida 15 minuti, una per segnalazione (tag sos-<id>), resta sullo schermo finché non si tocca
+- ogni email del portale a una persona con account parte anche come notifica (DopoEmail → NotificaDopoEmail), divisa in categorie
+  (CategorieAvvisi): eventi, prenotazioni e diario, pratiche e firme, pubblicazioni, da fare, sistema; SOS e assistenza sempre attive;
+  codici e cambi di email mai; titolo generico dove l'oggetto contiene nomi; validità 24 ore; attesa massima 5 secondi
+- preferenze per categoria nel profilo (push_preferenze, schema v173), invito ad attivarle in area personale, avviso rosso a chi
+  interviene sugli SOS o fa l'operatore senza un dispositivo iscritto, stato dei dispositivi nel pannello SOS
+- il tutorato manda le email con InvioEmail come gli altri moduli
+
+App Android:
+- manifest con orientamento libero e icone maskable vere, icona bianca per la barra delle notifiche
+- il portale riconosce l'app (?app=android o provenienza android-app://) e nasconde «Installa l'app»
+- strumenti/android/assetlinks.json da mettere alla radice del dominio, istruzioni in documentazione/istruzioni_aggiornamento_app_android.txt

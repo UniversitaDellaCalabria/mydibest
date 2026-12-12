@@ -138,12 +138,16 @@ if ('serviceWorker' in navigator) {
 }
 </script>
 
+<?php include __DIR__ . '/inc/push_dispositivo.php'; // il recapito delle notifiche segue chi è collegato; porta anche AssistenzaPush.dallApp() ?>
+
 <!-- App installabile: i pulsanti con data-installa-app (nell'area personale) compaiono solo se il browser permette di installarla; su iPhone/iPad spiegano come fare -->
 <script nonce="<?php echo csp_nonce(); ?>">
 (function () {
     var evento = null;
     var installata = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
     var ios = /iphone|ipad|ipod/i.test(navigator.userAgent) && !window.MSStream;
+    // Dentro l'app Android l'app c'è già: non si propone di installarla
+    if (window.AssistenzaPush && window.AssistenzaPush.dallApp()) installata = true;
     function mostra(si) { document.querySelectorAll('[data-installa-app]').forEach(function (b) { b.hidden = !si; }); }
     window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); evento = e; mostra(!installata); });
     window.addEventListener('appinstalled', function () { evento = null; mostra(false); });

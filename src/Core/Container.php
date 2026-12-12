@@ -86,7 +86,8 @@ final class Container
         $argomenti = [];
         foreach ($costruttore->getParameters() as $p) {
             $tipo = $p->getType();
-            if ($tipo instanceof ReflectionNamedType && !$tipo->isBuiltin()) {
+            // un collaboratore facoltativo (es. un'interfaccia) che nessuno ha collegato resta al valore predefinito
+            if ($tipo instanceof ReflectionNamedType && !$tipo->isBuiltin() && (!$p->isDefaultValueAvailable() || $this->has($tipo->getName()))) {
                 $argomenti[] = $this->get($tipo->getName());
             } elseif ($p->isDefaultValueAvailable()) {
                 $argomenti[] = $p->getDefaultValue();

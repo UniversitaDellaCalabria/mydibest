@@ -296,12 +296,18 @@ final class Definizioni
             INDEX idx_conversazione (conversazione_id, id), INDEX idx_letti (conversazione_id, da, letto_il)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         // v88: notifiche push (Web Push): i «recapiti» dei browser di chi ha accettato di ricevere gli avvisi. Gli operatori sono legati all'utente (e hanno
-        // le preferenze: silenzia fino a, solo le mie chat); chi chiede aiuto è legato alla sua conversazione. L'indirizzo (endpoint) è unico: lo si riconosce dall'impronta
+        // le preferenze: silenzia fino a, solo le mie chat); chi chiede aiuto è legato alla sua conversazione. L'indirizzo (endpoint) lo si riconosce dall'impronta.
+        // v172: lo stesso dispositivo può avere più ruoli (operatore, utente, persona), una riga per ruolo: l'unica chiave è impronta + ruolo (Definizioni::indici())
         'push_sottoscrizioni' => "CREATE TABLE IF NOT EXISTS push_sottoscrizioni (
             id INT AUTO_INCREMENT PRIMARY KEY, endpoint_hash CHAR(64) NOT NULL, endpoint TEXT NOT NULL, p256dh VARCHAR(130) NOT NULL DEFAULT '', auth VARCHAR(40) NOT NULL DEFAULT '',
             ruolo VARCHAR(10) NOT NULL DEFAULT 'operatore', utente_id INT DEFAULT NULL, conversazione_id INT DEFAULT NULL, silenzia_fino DATETIME DEFAULT NULL,
             solo_mie TINYINT(1) NOT NULL DEFAULT 0, agente VARCHAR(200) NOT NULL DEFAULT '', creato_il DATETIME NOT NULL, ultimo_invio_il DATETIME DEFAULT NULL, errori SMALLINT NOT NULL DEFAULT 0,
-            UNIQUE KEY uq_endpoint (endpoint_hash), INDEX idx_utente (ruolo, utente_id), INDEX idx_conversazione (conversazione_id)
+            da_fare_il DATE DEFAULT NULL,
+            UNIQUE KEY uq_endpoint_ruolo (endpoint_hash, ruolo), INDEX idx_utente (ruolo, utente_id), INDEX idx_conversazione (conversazione_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        // v173: le categorie di notifica che la persona ha spento (App\Portale\CategorieAvvisi). Nessuna riga = categoria accesa
+        'push_preferenze' => "CREATE TABLE IF NOT EXISTS push_preferenze (
+            utente_id INT NOT NULL, categoria VARCHAR(30) NOT NULL, attiva TINYINT(1) NOT NULL DEFAULT 1, PRIMARY KEY (utente_id, categoria)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         // v89: Didacticus, il bot dell'assistenza a regole: la base di conoscenza (voci con domande, parole chiave, risposta, link e allegati, scritte dal pannello)
         // e le domande a cui non ha saputo rispondere (o la cui risposta non è servita), da trasformare in voci con un clic
@@ -1641,6 +1647,10 @@ final class Definizioni
         'pratiche_conferme' => [
             'persona_id' => "ADD COLUMN persona_id VARCHAR(80) DEFAULT NULL, ADD INDEX idx_persona (persona_id)",
         ],
+        'push_sottoscrizioni' => [
+            // v173: il giorno dell'ultimo promemoria «Da fare»: con le notifiche per ogni email, ultimo_invio_il non dice più se il promemoria è già partito
+            'da_fare_il' => "ADD COLUMN da_fare_il DATE DEFAULT NULL",
+        ],
         'utenti' => [
             'matricola_studente'   => "ADD COLUMN matricola_studente VARCHAR(50) DEFAULT NULL",
             'matricola_dipendente' => "ADD COLUMN matricola_dipendente VARCHAR(50) DEFAULT NULL",
@@ -1661,6 +1671,20 @@ final class Definizioni
             'ambito' => "ADD COLUMN ambito VARCHAR(40) NOT NULL DEFAULT 'area'",
         ],
     ];
+    }
+
+    /**
+     * Indici da sostituire nei database più vecchi: [tabella, indice di prima, ALTER che lo toglie e mette quello nuovo]. Si fa solo dove
+     * l'indice di prima c'è ancora, in un ALTER solo: se non riesce resta tutto com'era e si riprova alla richiesta dopo.
+     *
+     * @return list<array{0: string, 1: string, 2: string}>
+     */
+    public static function indici(): array
+    {
+        return [
+            // v172: un dispositivo, più ruoli. Le righe di oggi restano: avevano l'impronta unica, quindi stanno anche nella chiave nuova
+            ['push_sottoscrizioni', 'uq_endpoint', 'DROP INDEX uq_endpoint, ADD UNIQUE KEY uq_endpoint_ruolo (endpoint_hash, ruolo)'],
+        ];
     }
 
     /**

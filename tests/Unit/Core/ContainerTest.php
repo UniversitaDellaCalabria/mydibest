@@ -36,6 +36,18 @@ final class ContainerTest extends TestCase
         (new Container())->get(Orologio::class);
     }
 
+    public function testCollaboratoreFacoltativoNonCollegatoRestaAlPredefinito(): void
+    {
+        $c = new Container();
+        self::assertNull($c->get(ConAiutante::class)->aiutante);
+
+        $c = new Container();
+        $aiutante = new class implements Aiutante {
+        };
+        $c->istanza(Aiutante::class, $aiutante);
+        self::assertSame($aiutante, $c->get(ConAiutante::class)->aiutante);
+    }
+
     public function testDipendenzaCircolareRiconosciuta(): void
     {
         $this->expectException(RuntimeException::class);
@@ -60,6 +72,17 @@ final class Promemoria
     public function data(): string
     {
         return $this->orologio->oggi;
+    }
+}
+
+interface Aiutante
+{
+}
+
+final class ConAiutante
+{
+    public function __construct(public ?Aiutante $aiutante = null)
+    {
     }
 }
 

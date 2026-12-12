@@ -723,15 +723,15 @@ final class VistaTest extends TestCase
             'cancellabile' => true, 'prima' => true, 'ultima' => false, 'qr' => '<svg></svg>', 'urlCartello' => 'sos_cartello.php?p_id=1&aula=3', 'urlProva' => '../sos.php?aula=ABCD2345'];
         $aule = $comuni + ['aule' => [$aula, ['id' => 4, 'edificio' => '', 'note' => '', 'attiva' => false, 'cancellabile' => false, 'prima' => false, 'ultima' => true] + $aula], 'attive' => 1, 'urlTutti' => 'sos_cartello.php?p_id=1&tutte=1'];
 
-        $persona = ['persona_id' => $cattivo, 'nominativo' => $cattivo, 'email' => $cattivo, 'avvisi' => [$cattivo]];
+        $persona = ['persona_id' => $cattivo, 'nominativo' => $cattivo, 'email' => $cattivo, 'avvisi' => [$cattivo], 'telefono' => $cattivo, 'telefonoSi' => true];
         $modulo = ['azione' => 'studente_salva', 'id' => 9, 'nome' => $cattivo, 'cognome' => $cattivo, 'email' => $cattivo, 'matricola' => $cattivo, 'erroreRecapiti' => $cattivo, 'dal' => '2026-10-01', 'al' => '2027-09-30', 'note' => $cattivo, 'attivo' => 1,
             'errore' => $cattivo, 'conferma' => true, 'aperto' => true];
         $nuovo = ['azione' => 'studente_aggiungi', 'id' => 0, 'nome' => '', 'cognome' => '', 'email' => '', 'matricola' => '', 'erroreRecapiti' => '', 'dal' => '', 'al' => '', 'note' => '', 'attivo' => 1, 'errore' => '', 'conferma' => false, 'aperto' => false];
         $persone = $comuni + ['scoperte' => [$cattivo], 'conAnagrafe' => true, 'apreAnagrafe' => true,
-            'aule' => [['id' => 3, 'nome' => $cattivo, 'edificio' => $cattivo, 'attiva' => false, 'persone' => [$persona, ['email' => '', 'avvisi' => []] + $persona], 'quanti' => 2, 'ricerca' => '<div class="ricerca"></div>'],
+            'aule' => [['id' => 3, 'nome' => $cattivo, 'edificio' => $cattivo, 'attiva' => false, 'persone' => [$persona, ['email' => '', 'avvisi' => [], 'telefono' => '', 'telefonoSi' => false] + $persona], 'quanti' => 2, 'ricerca' => '<div class="ricerca"></div>'],
                 ['id' => 4, 'nome' => '5C3', 'edificio' => '', 'attiva' => true, 'persone' => [], 'quanti' => 0, 'ricerca' => '']],
             'riserva' => [$persona], 'quantiRiserva' => 1, 'ricercaRiserva' => '<div class="ricerca"></div>',
-            'studenti' => [['id' => 9, 'nominativo' => $cattivo, 'email' => $cattivo, 'matricola' => $cattivo, 'note' => $cattivo, 'periodo' => 'dal 01/10/2026', 'attivo' => false, 'avvisi' => [$cattivo], 'modulo' => $modulo]],
+            'studenti' => [['id' => 9, 'nominativo' => $cattivo, 'email' => $cattivo, 'matricola' => $cattivo, 'note' => $cattivo, 'periodo' => 'dal 01/10/2026', 'attivo' => false, 'avvisi' => [$cattivo], 'modulo' => $modulo, 'telefono' => $cattivo, 'telefonoSi' => false]],
             'nuovo' => $nuovo, 'cerca' => $cattivo, 'cercaCorta' => false, 'trovati' => [['id' => 7, 'nome' => $cattivo, 'cognome' => $cattivo, 'matricola' => $cattivo, 'email' => $cattivo]]];
 
         $icone = [['valore' => 'fa-video', 'nome' => $cattivo, 'scelta' => true], ['valore' => 'fa-key', 'nome' => 'Chiave', 'scelta' => false]];
@@ -835,11 +835,12 @@ final class VistaTest extends TestCase
         $elenco = static fn (array $righe): string => Vista::rendi('pubblico/_sos_interventi_elenco', ['scheda' => 'da_fare', 'card' => $righe, 'vuoto' => 'Niente da fare.',
             'linguette' => [['testo' => 'Da fare', 'numero' => 2, 'attiva' => true, 'url' => 'sos_interventi.php'], ['testo' => 'In corso', 'numero' => 0, 'attiva' => false, 'url' => 'sos_interventi.php?scheda=in_corso']]]);
         $pagina = $base + ['quale' => 'elenco', 'sottotitolo' => 'Le segnalazioni delle tue aule.', 'spento' => true, 'elencoHtml' => $elenco([$card, ['affida' => 'Mando uno studente'] + $spoglia, $spoglia]),
-            'urlFrammento' => 'sos_interventi.php?id=5&frammento=1', 'ancora' => 'sos-5', 'push' => true, 'csrfToken' => 'tok', 'scriptPush' => 'assets/js/assistenza-push.js?v=1'];
+            'urlFrammento' => 'sos_interventi.php?id=5&frammento=1', 'ancora' => 'sos-5', 'push' => true, 'senzaDispositivo' => true, 'csrfToken' => 'tok', 'scriptPush' => 'assets/js/assistenza-push.js?v=1'];
 
         return [
             $pagina,
             ['spento' => false, 'push' => false, 'ancora' => '', 'elencoHtml' => $elenco([])] + $pagina,
+            ['senzaDispositivo' => false] + $pagina,
             $base + ['quale' => 'messaggio', 'testo' => $cattivo, 'tono' => 'azione', 'indietro' => 'sos_interventi.php'],
         ];
     }

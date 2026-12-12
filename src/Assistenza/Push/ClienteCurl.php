@@ -7,7 +7,7 @@ namespace App\Assistenza\Push;
 /** Spedisce le notifiche con curl. */
 final class ClienteCurl implements ClienteHttp
 {
-    public function post(string $url, array $intestazioni, string $corpo, int $secondi = 10): array
+    public function post(string $url, array $intestazioni, string $corpo, int $secondi = 5): array
     {
         if (!str_starts_with($url, 'https://') || !function_exists('curl_init')) {
             return ['codice' => 0, 'corpo' => 'Indirizzo non sicuro o curl non disponibile'];

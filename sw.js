@@ -4,7 +4,7 @@
 // In cache solo le librerie in assets/vendor e assets/js (percorsi con la versione: Cache-First) e la pagina offline.
 // Cambiare SW_VERSION fa cancellare ai browser tutte le cache delle versioni precedenti.
 
-const SW_VERSION = 'dibest-v9';
+const SW_VERSION = 'dibest-v11';
 
 const CACHE_STATIC  = SW_VERSION + '-static';   // CSS, JS, font e icone delle librerie
 const CACHE_OFFLINE = SW_VERSION + '-offline';  // Solo offline.html
@@ -55,14 +55,16 @@ self.addEventListener('fetch', event => {
     // Tutto il resto (AJAX, immagini, file locali): gestito normalmente dal browser
 });
 
-// Notifiche push dell'assistenza: il messaggio arriva cifrato dal portale (titolo, corpo, url, tag) e si mostra come finestrella del sistema.
-// Con lo stesso tag la notifica nuova sostituisce la precedente della stessa chat e suona di nuovo (renotify).
+// Notifiche push del portale: il messaggio arriva cifrato (titolo, corpo, url, tag) e si mostra come finestrella del sistema.
+// Con lo stesso tag la notifica nuova sostituisce la precedente (stessa chat, stessa segnalazione) e suona di nuovo (renotify).
+// Quelle di SOS aule (tag «sos-…») restano sullo schermo finché non si toccano.
 self.addEventListener('push', event => {
     let d = {};
     try { d = event.data ? event.data.json() : {}; } catch (e) { d = { corpo: event.data ? event.data.text() : '' }; }
     event.waitUntil(self.registration.showNotification(d.titolo || 'MyDiBEST', {
         body: d.corpo || '', tag: d.tag || undefined, renotify: !!d.tag,
-        icon: './assets/icon-192.png', badge: './assets/icon-192.png', data: { url: d.url || './' },
+        icon: './assets/icon-192.png', badge: './assets/icon-badge-96.png', data: { url: d.url || './' },
+        requireInteraction: String(d.tag || '').startsWith('sos-'),
     }));
 });
 

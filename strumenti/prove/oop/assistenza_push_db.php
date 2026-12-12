@@ -46,7 +46,7 @@ $ricevuto = function (array $br) use ($finto, $decifra): array {
 prova(ServizioPush::sottoscrizioneValida($br1['sott']) !== null && ServizioPush::sottoscrizioneValida(['endpoint' => 'http://x.it/abcdefgh'] + $br1['sott']) === null
     && ServizioPush::sottoscrizioneValida(['endpoint' => $br1['sott']['endpoint'], 'keys' => ['p256dh' => 'corta', 'auth' => $br1['sott']['keys']['auth']]]) === null
     && ServizioPush::sottoscrizioneValida(['endpoint' => $br1['sott']['endpoint'], 'keys' => ['p256dh' => $br1['sott']['keys']['p256dh'], 'auth' => 'a']]) === null && ServizioPush::sottoscrizioneValida([]) === null, "iscrizione: si accettano solo recapiti https con chiavi e segreto della lunghezza giusta");
-prova($push_spento->iscriviOperatore(98921, $br1['sott'], 'Chrome') !== null && $rep_pu->perEndpoint($br1['sott']['endpoint']) === null && !$push_spento->attivo(), "iscrizione: senza chiavi VAPID sul server non si iscrive nessuno");
+prova($push_spento->iscriviOperatore(98921, $br1['sott'], 'Chrome') !== null && $rep_pu->perEndpoint($br1['sott']['endpoint'], 'operatore') === null && !$push_spento->attivo(), "iscrizione: senza chiavi VAPID sul server non si iscrive nessuno");
 prova($push_pu->iscriviOperatore(98921, $br1['sott'], 'Chrome su Windows') === null && $push_pu->iscriviOperatore(98922, $br2['sott'], 'Edge') === null && $push_pu->iscriviOperatore(98921, ['endpoint' => 'x'], '') !== null, "iscrizione: due operatori si iscrivono, un recapito rotto è rifiutato");
 prova($push_pu->iscrittoOperatore($br1['sott']['endpoint'], 98921) && !$push_pu->iscrittoOperatore($br1['sott']['endpoint'], 98922) && count($rep_pu->operatori()) === 2, "iscrizione: ogni browser risulta iscritto solo per il suo operatore");
 $push_pu->iscriviOperatore(98922, $br1['sott'], 'Stesso browser, altra persona');
@@ -88,10 +88,10 @@ prova($push_pu->avvisaUtente(['id' => '777', 'utente_id' => null] + $conv_pu, 'h
 $push_pu->disiscriviUtente(['id' => '777'] + $conv_pu, $br3['sott']['endpoint']);
 prova($push_pu->iscrittoUtente($conv_pu, $br3['sott']['endpoint']), "rinuncia: nessuno toglie il recapito di un'altra conversazione");
 $push_pu->disiscriviUtente($conv_pu, $br3['sott']['endpoint']);
-prova(!$push_pu->iscrittoUtente($conv_pu, $br3['sott']['endpoint']) && $rep_pu->perEndpoint($br3['sott']['endpoint']) === null, "rinuncia: chi ha chiesto aiuto toglie il suo recapito");
-$push_pu->disiscrivi($br2['sott']['endpoint'], 98921);
+prova(!$push_pu->iscrittoUtente($conv_pu, $br3['sott']['endpoint']) && $rep_pu->perEndpoint($br3['sott']['endpoint'], 'utente') === null, "rinuncia: chi ha chiesto aiuto toglie il suo recapito");
+$push_pu->disiscrivi($br2['sott']['endpoint'], 'operatore', 98921);
 prova($push_pu->iscrittoOperatore($br2['sott']['endpoint'], 98922), "rinuncia: un operatore non toglie il recapito di un collega");
-$push_pu->disiscrivi($br2['sott']['endpoint'], 98922);
+$push_pu->disiscrivi($br2['sott']['endpoint'], 'operatore', 98922);
 prova(!$push_pu->iscrittoOperatore($br2['sott']['endpoint'], 98922), "rinuncia: ognuno toglie il proprio");
 $push_pu->iscriviOperatore(98922, $br2['sott'], 'Edge');
 
@@ -102,14 +102,14 @@ prova($rep_pu->operatori() === [], "recapito scaduto (410): il portale lo elimin
 $push_pu->iscriviOperatore(98921, $br1['sott'], 'Chrome');
 $finto->risposta = 503;
 for ($i = 0; $i < SottoscrizioniRepository::MAX_ERRORI - 1; $i++) $push_pu->avvisaOperatori($conv_pu, 'x', 'https://u/', true);
-$ancora = $rep_pu->perEndpoint($br1['sott']['endpoint']);
+$ancora = $rep_pu->perEndpoint($br1['sott']['endpoint'], 'operatore');
 prova($ancora !== null && (int) $ancora['errori'] === SottoscrizioniRepository::MAX_ERRORI - 1, "errore passeggero (503): si conta, il recapito resta");
 $finto->risposta = 201;
 $push_pu->avvisaOperatori($conv_pu, 'x', 'https://u/', true);
-prova((int) $rep_pu->perEndpoint($br1['sott']['endpoint'])['errori'] === 0 && $rep_pu->perEndpoint($br1['sott']['endpoint'])['ultimo_invio_il'] === '2026-10-22 11:00:01', "dopo un invio riuscito gli errori ripartono da zero");
+prova((int) $rep_pu->perEndpoint($br1['sott']['endpoint'], 'operatore')['errori'] === 0 && $rep_pu->perEndpoint($br1['sott']['endpoint'], 'operatore')['ultimo_invio_il'] === '2026-10-22 11:00:01', "dopo un invio riuscito gli errori ripartono da zero");
 $finto->risposta = 503;
 for ($i = 0; $i < SottoscrizioniRepository::MAX_ERRORI; $i++) $push_pu->avvisaOperatori($conv_pu, 'x', 'https://u/', true);
-prova($rep_pu->perEndpoint($br1['sott']['endpoint']) === null, "troppi errori di fila: il recapito si elimina");
+prova($rep_pu->perEndpoint($br1['sott']['endpoint'], 'operatore') === null, "troppi errori di fila: il recapito si elimina");
 $finto->risposta = 201;
 
 // Integrazione: la chat manda le finestrelle nei momenti giusti
@@ -157,7 +157,7 @@ prova($cg !== null && count($srv_g->messaggi($cg)) === 1, "servizio push guasto:
 $push_pu->iscriviUtente($cc_pu, $br3['sott'], 'Chrome Android');
 $q("UPDATE assistenza_conversazioni SET ultimo_il = '2025-01-01 10:00:00' WHERE id = " . (int) $cc_pu['id']);
 (new \App\Assistenza\ConservazioneAssistenza(\App\Core\Database::per($conn), $ora_pu))->applica(12);
-prova($rep_pu->perEndpoint($br3['sott']['endpoint']) === null && $rep_pu->perEndpoint($br1['sott']['endpoint']) !== null, "conservazione: con la chat si cancellano i recapiti di chi ha chiesto aiuto (non quelli degli operatori)");
+prova($rep_pu->perEndpoint($br3['sott']['endpoint'], 'utente') === null && $rep_pu->perEndpoint($br1['sott']['endpoint'], 'operatore') !== null, "conservazione: con la chat si cancellano i recapiti di chi ha chiesto aiuto (non quelli degli operatori)");
 
 foreach (["DELETE FROM push_sottoscrizioni", "DELETE FROM assistenza_messaggi", "DELETE FROM assistenza_conversazioni", "DELETE FROM utenti WHERE id IN (98921, 98922, 98923)"] as $sql) $q($sql);
 
@@ -196,9 +196,9 @@ prova($r_av2['inviati'] === 0 && $ricevuto($brA) === [], "avviso: al massimo uno
 prova($av->ora(new DateTimeImmutable('2026-11-02 09:00:00')) && !$av->ora(new DateTimeImmutable('2026-11-02 07:30:00')) && !$av->ora(new DateTimeImmutable('2026-11-02 20:00:00')) && !$av->ora(new DateTimeImmutable('2026-11-01 10:00:00')), "avviso: solo di giorno e nei giorni feriali");
 prova(\App\Portale\AvvisiPush::urgenti([['righe' => [['scadenza' => '2026-11-02'], ['scadenza' => '2026-11-20'], ['scadenza' => null], []]]], '2026-11-01') === 1 && \App\Portale\AvvisiPush::testo(3) === 'Hai 3 cose in scadenza', "urgenti: contano le scadenze entro tre giorni o passate");
 
-$push_av->disiscrivi($brA['sott']['endpoint'], 989852);
+$push_av->disiscrivi($brA['sott']['endpoint'], 'persona', 989852);
 prova($push_av->iscrittoPersona($brA['sott']['endpoint'], 989850), "disiscrizione: non si può togliere il recapito di un'altra persona");
-$push_av->disiscrivi($brA['sott']['endpoint'], 989850);
+$push_av->disiscrivi($brA['sott']['endpoint'], 'persona', 989850);
 prova(!$push_av->iscrittoPersona($brA['sott']['endpoint'], 989850), "disiscrizione: la persona toglie il suo");
 $rad_av = dirname(__DIR__, 3);
 prova(str_contains(file_get_contents($rad_av . '/cron_background.php'), 'AvvisiPush') && str_contains(file_get_contents($rad_av . '/pagine/profilo.php'), 'push_persona_ajax.php') && is_file($rad_av . '/pagine/push_persona_ajax.php'), "cron, profilo ed endpoint collegati");

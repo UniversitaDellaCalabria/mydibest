@@ -4,6 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Integration\SosAule;
 
+use App\Assistenza\Push\ChiaviVapid;
+use App\Assistenza\Push\CurvaEc;
+use App\Assistenza\Push\InvioPush;
+use App\Assistenza\Push\ServizioPush;
+use App\Core\Ambiente;
+use App\Core\Config;
 use App\Core\Container;
 use App\Core\Database;
 use App\Core\IndirizzoClient;
@@ -19,9 +25,21 @@ use App\SosAule\VociDiPartenza;
 use Tests\Doppi\ClientFinto;
 use Tests\Doppi\MailerFinto;
 use Tests\Doppi\OrologioFisso;
+use Tests\Doppi\ServizioPushFinto;
 use Tests\Integration\DatabaseDiProva;
 
-/** S4, con MariaDB: l'avviso di una segnalazione nuova per un'aula senza referenti. */
+// Windows (XAMPP): OpenSSL non trova openssl.cnf da solo e non crea le chiavi P-256. La variabile si legge all'avvio di PHP, per questo la classe
+// gira in processi figli (che la ereditano), come RecapitiPushTest.
+if (!getenv('OPENSSL_CONF') && DIRECTORY_SEPARATOR === '\\' && is_file('C:/xampp/php/extras/ssl/openssl.cnf')) {
+    putenv('OPENSSL_CONF=C:/xampp/php/extras/ssl/openssl.cnf');
+}
+
+/**
+ * S4, con MariaDB: gli avvisi delle segnalazioni, email e notifiche sul telefono.
+ *
+ * @runTestsInSeparateProcesses
+ * @preserveGlobalState disabled
+ */
 final class NotificheSosTest extends DatabaseDiProva
 {
     protected function tabelle(): array
@@ -36,6 +54,7 @@ final class NotificheSosTest extends DatabaseDiProva
             'sos_esiti' => $t['sos_esiti'],
             'sos_segnalazioni' => $t['sos_segnalazioni'],
             'sos_cronologia' => $t['sos_cronologia'],
+            'push_sottoscrizioni' => self::tabellaVera('push_sottoscrizioni'),
             'personale_ateneo' => $t['personale_ateneo'],
             'utenti' => 'CREATE TABLE utenti (id INT PRIMARY KEY, nome VARCHAR(100), cognome VARCHAR(100), email VARCHAR(255), ruolo_id INT DEFAULT 5, ruoli_secondari VARCHAR(255) NOT NULL DEFAULT \'\', persona_id VARCHAR(80) NULL)',
             'ruoli' => 'CREATE TABLE ruoli (id INT PRIMARY KEY, nome VARCHAR(100))',
@@ -158,6 +177,52 @@ final class NotificheSosTest extends DatabaseDiProva
         $c->get(NotificheSos::class)->affidata($id, $referente);
 
         self::assertSame(['sara.verdi@studenti.unical.it'], array_map(static fn (array $m): string => strtolower($m['a']), $mailer->inviate));
+    }
+
+    public function testLeNotificheSonoUrgentiConUnTagPerSegnalazione(): void
+    {
+        $push = new ServizioPushFinto();
+        $c = new Container();
+        $c->istanza(Container::class, $c);
+        $c->istanza(Database::class, $this->db);
+        $orologio = new OrologioFisso('2026-11-28 10:14:00');
+        $c->istanza(Orologio::class, $orologio);
+        $c->istanza(IndirizzoClient::class, new ClientFinto());
+        $c->istanza(Sito::class, new Sito(dirname(__DIR__, 3), 'https://portale.test/mydibest'));
+        $c->istanza(Mailer::class, new MailerFinto());
+        \App\Assistenza\Registrazione::registra($c);
+        $k = CurvaEc::genera();
+        $vapid = new ChiaviVapid(new Config(['PUSH_VAPID_PUBLIC' => CurvaEc::b64uCodifica($k['pubblica']), 'PUSH_VAPID_PRIVATE' => CurvaEc::b64uCodifica($k['privata'])]), $orologio);
+        $c->istanza(ChiaviVapid::class, $vapid);
+        $c->istanza(InvioPush::class, new InvioPush($vapid, $push, new Ambiente(false)));
+
+        $aula = $c->get(AuleRepository::class)->aggiungi(['nome' => '5C2'], 1);
+        $this->db->esegui("INSERT INTO personale_ateneo (id, nome, cognome, email, attivo) VALUES ('P-1', 'Anna', 'Rossi', 'referente@unical.it', 1)");
+        self::assertTrue($c->get(PersoneSos::class)->aggiungiReferente('aula', $aula, 'P-1', 1)->riuscito);
+        $this->db->esegui("INSERT INTO utenti (id, nome, cognome, email, persona_id) VALUES (4, 'Anna', 'Rossi', 'referente@unical.it', 'P-1')");
+        self::assertNull($c->get(ServizioPush::class)->iscriviPersona(4, $push->dispositivo('referente'), 'Chrome'));
+        self::assertNull($c->get(ServizioPush::class)->iscriviPersona(3, $push->dispositivo('docente'), 'Chrome'));
+        $tipo = (int) $this->db->valore("SELECT id FROM sos_tipi WHERE nome = 'Proiettore o schermo'");
+        $docente = (array) $this->db->riga('SELECT * FROM utenti WHERE id = 3');
+        $referente = (array) $this->db->riga('SELECT * FROM utenti WHERE id = 4');
+        $servizio = $c->get(ServizioSos::class);
+        $dati = ['aula_id' => $aula, 'tipo_id' => $tipo, 'urgenza' => 'ferma', 'descrizione' => 'Non si accende'];
+        $primo = $servizio->invia($docente, $dati, [])->id;
+        $secondo = $servizio->invia($docente, $dati, [])->id;
+        self::assertGreaterThan($primo, $secondo);
+        $notifiche = $c->get(NotificheSos::class);
+
+        $notifiche->nuova($primo);
+        $notifiche->nuova($secondo);
+        $notifiche->staArrivando($primo, $referente);
+
+        $partite = $push->notifiche();
+        self::assertSame(['sos-' . $primo, 'sos-' . $secondo, 'sos-' . $primo], array_column($partite, 'tag'), 'due SOS = due tag; «sta arrivando» sostituisce la sua');
+        self::assertSame(['high', 'high', 'high'], array_column($partite, 'urgenza'));
+        self::assertSame([900, 900, 900], array_column($partite, 'ttl'));
+        self::assertStringContainsString('referente-', $partite[0]['endpoint']);
+        self::assertStringContainsString('docente-', $partite[2]['endpoint']);
+        self::assertStringContainsString('sta arrivando', $partite[2]['corpo']);
     }
 
     public function testSenzaReferentiVaAllaRiservaUnaEmailPerPersona(): void

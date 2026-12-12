@@ -188,37 +188,76 @@ echo ui_tema_script();
             </div>
             <?php endif; ?>
 
-            <?php if (\App\Core\App::per($conn)->get(\App\Assistenza\Push\ServizioPush::class)->attivo()): ?>
-            <!-- Avvisi sul dispositivo per i compiti in scadenza -->
+            <?php $push_pr = \App\Core\App::per($conn)->get(\App\Assistenza\Push\ServizioPush::class);
+            // in visione («Entra come…») il browser è dell'amministratore: niente iscrizioni né scelte
+            if ($push_pr->attivo() && empty($_SESSION['simula'])):
+                $spente_pr = $push_pr->categorieSpente((int)$u_id);
+                // SOS e Assistenza non si spengono: si mostrano solo a chi ha il ruolo
+                $sos_pr = \App\Core\App::per($conn)->get(\App\SosAule\CodaInterventi::class)->ammesso($user_info);
+                $operatore_pr = \App\Core\App::per($conn)->get(\App\Assistenza\OperatoriAssistenza::class)->eOperatore($user_info); ?>
+            <!-- Notifiche sul telefono o sul computer: questo dispositivo e le categorie -->
             <div class="card shadow-sm border-0 mb-4" id="avvisi-dispositivo">
-                <div class="card-header fw-bold"><i class="fa fa-bell me-2 text-secondary" aria-hidden="true"></i>Avvisi sul dispositivo</div>
+                <div class="card-header fw-bold"><i class="fa fa-bell me-2 text-secondary" aria-hidden="true"></i>Notifiche su questo dispositivo</div>
                 <div class="card-body">
-                    <p class="small text-secondary mb-2">Ricevi una notifica su questo dispositivo quando una cosa da fare sta per scadere (al massimo una al giorno, nei giorni feriali). Non dice nulla di personale: basta toccarla per aprire «Da fare per te».</p>
+                    <p class="small text-secondary mb-2">Ricevi come notifica le novità che ti arrivano per email e le cose da fare in scadenza. Sullo schermo non compaiono dati personali: tocca la notifica per aprire.</p>
                     <div id="pushPersonaStato" class="small mb-2" aria-live="polite"></div>
-                    <button type="button" class="btn btn-outline-primary btn-sm fw-bold" id="pushPersonaBtn" hidden>Attiva gli avvisi</button>
+                    <button type="button" class="btn btn-outline-primary btn-sm fw-bold" id="pushPersonaBtn" hidden>Attiva</button>
                     <button type="button" class="btn btn-outline-secondary btn-sm" id="pushPersonaProva" hidden>Manda una prova</button>
+
+                    <h2 class="h6 fw-bold mt-4 mb-2">Quali notifiche ricevere</h2>
+                    <ul class="list-unstyled mb-2" id="pushCategorie">
+                        <?php foreach (\App\Portale\CategorieAvvisi::CATEGORIE as $k_pr => $c_pr):
+                            if (!$c_pr['spegnibile'] || ($k_pr === \App\Portale\CategorieAvvisi::SISTEMA && empty($is_full_admin))) continue; ?>
+                        <li class="form-check form-switch py-1">
+                            <input class="form-check-input" type="checkbox" role="switch" id="notif_<?php echo $k_pr; ?>" data-categoria="<?php echo $k_pr; ?>"<?php echo in_array($k_pr, $spente_pr, true) ? '' : ' checked'; ?>>
+                            <label class="form-check-label" for="notif_<?php echo $k_pr; ?>"><?php echo htmlspecialchars($c_pr['etichetta']); ?></label>
+                        </li>
+                        <?php endforeach; ?>
+                        <?php if ($sos_pr): ?>
+                        <li class="d-flex flex-wrap align-items-center gap-2 py-1"><span>SOS aule</span><span class="badge bg-secondary">sempre attive</span></li>
+                        <?php endif; if ($operatore_pr): ?>
+                        <li class="d-flex flex-wrap align-items-center gap-2 py-1"><span>Assistenza</span><span class="badge bg-secondary">sempre attive</span>
+                            <span class="small text-secondary">Le chat si accendono dalla pagina <a href="admin/assistenza.php">Assistenza</a>.</span></li>
+                        <?php endif; ?>
+                    </ul>
+                    <p class="small text-secondary mb-0">Le scelte valgono per te, su tutti i tuoi dispositivi.</p>
+                    <div id="pushCategorieStato" class="small mt-1" aria-live="polite"></div>
                 </div>
             </div>
-            <script src="assets/js/assistenza-push.js?v=2"></script>
+            <script src="assets/js/assistenza-push.js?v=6"></script>
             <script nonce="<?php echo csp_nonce(); ?>">
             (function () {
-                var btn = document.getElementById('pushPersonaBtn'), prova = document.getElementById('pushPersonaProva'), st = document.getElementById('pushPersonaStato'), P = window.AssistenzaPush;
-                var csrf = <?php echo json_encode(csrf_token()); ?>, chiave = '', iscritto = false, endpoint = '';
-                if (!P || !P.supportato()) { st.textContent = 'Questo browser non supporta le notifiche (su iPhone servono l\'app installata e iOS recente).'; return; }
-                function chiama(dati) { var b = new URLSearchParams(Object.assign({ csrf_token: csrf }, dati)); return fetch('push_persona_ajax.php', { method: 'POST', body: b, credentials: 'same-origin' }).then(function (r) { return r.json(); }); }
-                function mostra() { btn.hidden = false; btn.textContent = iscritto ? 'Disattiva gli avvisi' : 'Attiva gli avvisi'; prova.hidden = !iscritto; st.textContent = iscritto ? 'Gli avvisi sono attivi su questo dispositivo.' : 'Gli avvisi non sono attivi su questo dispositivo.'; }
-                P.stato().then(function (s) {
-                    endpoint = s.sottoscrizione ? s.sottoscrizione.endpoint : '';
-                    return fetch('push_persona_ajax.php?endpoint=' + encodeURIComponent(endpoint), { credentials: 'same-origin' }).then(function (r) { return r.json(); });
-                }).then(function (j) { chiave = j.chiave || ''; iscritto = !!j.iscritto; mostra(); });
+                var btn = document.getElementById('pushPersonaBtn'), prova = document.getElementById('pushPersonaProva'), st = document.getElementById('pushPersonaStato');
+                var P = window.AssistenzaPush, iscritto = false;
+                if (!P) return;
+                var persona = P.persona('push_persona_ajax.php', <?php echo json_encode(csrf_token()); ?>);
+
+                // le categorie si salvano appena si toccano, anche da un browser che non sa fare notifiche
+                var esito = document.getElementById('pushCategorieStato');
+                Array.prototype.forEach.call(document.querySelectorAll('#pushCategorie [data-categoria]'), function (c) {
+                    c.addEventListener('change', function () {
+                        c.disabled = true;
+                        persona.chiama({ azione: 'preferenza', categoria: c.dataset.categoria, attiva: c.checked ? '1' : '0' })
+                            .then(function () { esito.textContent = 'Salvato.'; })
+                            .catch(function () { c.checked = !c.checked; esito.textContent = 'Non è stato possibile salvare: ricarica la pagina.'; })
+                            .then(function () { c.disabled = false; });
+                    });
+                });
+
+                if (!P.supportato()) { st.textContent = 'Questo browser non supporta le notifiche (su iPhone servono l\'app installata e iOS recente).'; return; }
+                function mostra() { btn.hidden = false; btn.textContent = iscritto ? 'Disattiva' : 'Attiva'; prova.hidden = !iscritto; st.textContent = iscritto ? 'Le notifiche sono attive su questo dispositivo.' : 'Le notifiche non sono attive su questo dispositivo.'; }
+                persona.stato().then(function (s) { iscritto = s.iscritto; mostra(); }).catch(function () {});
                 btn.addEventListener('click', function () {
                     btn.disabled = true;
-                    var op = iscritto
-                        ? P.disiscrivi().then(function (e) { return chiama({ azione: 'disiscrivi', endpoint: e || endpoint }); }).then(function () { iscritto = false; })
-                        : P.iscrivi(chiave).then(function (s) { endpoint = s.endpoint; return chiama({ azione: 'iscrivi', sottoscrizione: JSON.stringify(s.toJSON()) }); }).then(function (j) { if (!j.ok) throw new Error(j.errore); iscritto = true; });
-                    op.then(mostra).catch(function (e) { st.textContent = e.message || 'Non è stato possibile.'; }).then(function () { btn.disabled = false; });
+                    (iscritto ? persona.disattiva() : persona.attiva())
+                        .then(function () { iscritto = !iscritto; mostra(); })
+                        .catch(function (e) { st.textContent = e.message || 'Non è stato possibile.'; })
+                        .then(function () { btn.disabled = false; });
                 });
-                prova.addEventListener('click', function () { chiama({ azione: 'prova' }).then(function (j) { st.textContent = j.ok ? 'Prova inviata: dovresti vederla subito.' : (j.errore || 'Prova non riuscita.'); }); });
+                prova.addEventListener('click', function () {
+                    persona.chiama({ azione: 'prova' }).then(function () { st.textContent = 'Prova inviata: dovresti vederla subito.'; })
+                        .catch(function (e) { st.textContent = e.message || 'Prova non riuscita.'; });
+                });
             })();
             </script>
             <?php endif; ?>

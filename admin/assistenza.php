@@ -43,14 +43,21 @@ $dur = fn($m) => \App\Assistenza\StatisticheAssistenza::durata($m);
 </ul>
 <?php $push_as = \App\Core\App::get(\App\Assistenza\Push\ServizioPush::class); ?>
 <?php if ($scheda_as === 'chat'): ?>
-<!-- NOTIFICHE A FINESTRELLA su questo computer (Web Push) -->
+<!-- NOTIFICHE A FINESTRELLA su questo dispositivo (Web Push) -->
 <?php if ($push_as->attivo()): ?>
+<?php // chi risponde alle chat senza nessun dispositivo iscritto non le riceve sul telefono
+if (empty($_SESSION['simula']) && !$push_as->haDispositivo((int)$u_id_curr, \App\Assistenza\Push\SottoscrizioniRepository::OPERATORE)): ?>
+<div class="alert alert-danger" id="as-push-avviso" role="alert">
+    <p class="fw-bold mb-2"><i class="fa fa-triangle-exclamation me-1" aria-hidden="true"></i>Non riceverai le richieste sul telefono: attiva le notifiche</p>
+    <button type="button" class="btn btn-danger btn-sm fw-bold" id="as-push-avviso-attiva"><i class="fa fa-bell me-1" aria-hidden="true"></i>Attiva le notifiche</button>
+</div>
+<?php endif; ?>
 <div id="as-push" class="card border-0 shadow-sm mb-3 d-none" data-url="push_ajax.php" data-csrf="<?php echo htmlspecialchars((string)csrf_token()); ?>" data-chiave="<?php echo htmlspecialchars($push_as->chiavePubblica()); ?>">
     <div class="card-body py-2 d-flex flex-wrap align-items-center gap-2">
-        <span class="fw-bold"><i class="fa fa-bell text-secondary me-1" aria-hidden="true"></i>Notifiche sul computer</span>
-        <button type="button" class="btn btn-azione btn-sm fw-bold" id="as-push-attiva"><i class="fa fa-bell me-1" aria-hidden="true"></i>Attiva le notifiche su questo computer</button>
+        <span class="fw-bold"><i class="fa fa-bell text-secondary me-1" aria-hidden="true"></i>Notifiche sul dispositivo</span>
+        <button type="button" class="btn btn-azione btn-sm fw-bold" id="as-push-attiva"><i class="fa fa-bell me-1" aria-hidden="true"></i>Attiva le notifiche su questo dispositivo</button>
         <span id="as-push-attive" class="d-none"><span class="d-inline-flex flex-wrap align-items-center gap-2">
-            <span class="badge bg-success" id="as-push-stato">Attive su questo computer</span>
+            <span class="badge bg-success" id="as-push-stato">Attive su questo dispositivo</span>
             <label class="visually-hidden" for="as-push-silenzia">Silenzia le notifiche</label>
             <select id="as-push-silenzia" class="form-select form-select-sm ui-w-auto">
                 <option value="0">Non silenziare</option><option value="60">Silenzia per 1 ora</option><option value="240">Silenzia per 4 ore</option><option value="1440">Silenzia fino a domani</option><option value="si" hidden>Silenziate</option>
@@ -143,8 +150,8 @@ $dur = fn($m) => \App\Assistenza\StatisticheAssistenza::durata($m);
 
 <script src="../assets/js/assistenza-operatori.js?v=2"></script>
 <?php if ($push_as->attivo()): ?>
-<script src="../assets/js/assistenza-push.js?v=2"></script>
-<script src="../assets/js/assistenza-push-operatori.js?v=2"></script>
+<script src="../assets/js/assistenza-push.js?v=6"></script>
+<script src="../assets/js/assistenza-push-operatori.js?v=6"></script>
 <?php endif; ?>
 <?php else: // STATISTICHE ?>
 <form method="GET" class="d-flex flex-wrap align-items-end gap-2 mb-3"><input type="hidden" name="p_id" value="<?php echo (int)$filtro_p; ?>"><input type="hidden" name="scheda" value="statistiche">

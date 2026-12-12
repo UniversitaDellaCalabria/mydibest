@@ -7,6 +7,7 @@ namespace App\Portale;
 use App\Auth\Csrf;
 use App\Auth\Flash;
 use App\Core\Container;
+use App\Email\DopoEmail;
 use App\Eventi\FonteAreeEventi;
 use App\Http\Avvisi;
 use App\Http\ControlloAccesso;
@@ -34,6 +35,8 @@ final class Registrazione
         Vista::layout(self::LAYOUT_VISTE);
         // L'impaginazione delle email
         $c->set(ImpaginatoreEmail::class, static fn (): ImpaginatoreEmail => new ImpaginatoreEmailPortale());
+        // Ogni email a una persona con account diventa anche una notifica sul suo telefono
+        $c->set(DopoEmail::class, static fn (Container $c): DopoEmail => $c->get(NotificaDopoEmail::class));
         // Le aree pubblicate le fornisce il modulo Eventi
         $c->set(FonteAree::class, static fn (Container $c): FonteAree => $c->get(FonteAreeEventi::class));
         // Il Nucleo (App\Http): la tabella delle rotte e il controllo dell'accesso sono del portale
