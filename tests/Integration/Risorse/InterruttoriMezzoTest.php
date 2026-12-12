@@ -117,6 +117,12 @@ final class InterruttoriMezzoTest extends MezzoPaginaBase
         self::assertCount(1, array_filter($this->mailer->inviate, static fn (array $m): bool => str_contains($m['oggetto'], 'Hai riconsegnato il mezzo')));
     }
 
+    /** Un giorno futuro calcolato da oggi (le date fisse diventano passate e si sovrappongono ai viaggi «scaduti» creati da NOW()). */
+    private static function giorno(int $traGiorni, string $ora): string
+    {
+        return date('Y-m-d', strtotime('+' . $traGiorni . ' days')) . ' ' . $ora;
+    }
+
     // ───────────────────────────── Diario obbligatorio ─────────────────────────────
 
     public function testConIlDiarioAccesoIlBloccoValeAncheSeDiarioBloccaEZero(): void
@@ -124,12 +130,12 @@ final class InterruttoriMezzoTest extends MezzoPaginaBase
         $this->db->esegui('UPDATE risorse SET diario_attivo = 1, diario_blocca = 0 WHERE id = ?', [$this->doblo]);
         $this->scaduta('RS-SENZADIARIO');   // un viaggio finito senza tratte
 
-        $esito = $this->prenota(4, '2026-12-10 09:00', '2026-12-11 18:00');
+        $esito = $this->prenota(4, self::giorno(20, '09:00'), self::giorno(21, '18:00'));
         self::assertStringContainsString('compila il diario di bordo del viaggio', (string) $esito['errore']);
-        self::assertNull($this->prenota(6, '2026-12-10 09:00', '2026-12-11 18:00')['errore'], 'chi ha il diario in regola prenota');
+        self::assertNull($this->prenota(6, self::giorno(20, '09:00'), self::giorno(21, '18:00'))['errore'], 'chi ha il diario in regola prenota');
 
         $this->db->esegui('UPDATE risorse SET diario_attivo = 0 WHERE id = ?', [$this->doblo]);
-        self::assertNull($this->prenota(4, '2026-12-14 09:00', '2026-12-15 18:00')['errore'], 'diario spento: nessun blocco');
+        self::assertNull($this->prenota(4, self::giorno(24, '09:00'), self::giorno(25, '18:00'))['errore'], 'diario spento: nessun blocco');
     }
 
     public function testUnViaggioSenzaDiarioColDobloBloccaAncheLaPanda(): void
@@ -141,13 +147,13 @@ final class InterruttoriMezzoTest extends MezzoPaginaBase
         $this->db->esegui("UPDATE risorse SET modalita = 'periodo', diario_attivo = 1, ritiro_riconsegna = 1, durata_slot = 30, max_giorni = 60, anticipo_ore = 0, chiede_motivo = 0 WHERE id = ?", [$this->ris['Panda']]);
         $this->scaduta('RS-DOBLO-VUOTO');   // viaggio finito col Doblò, senza tratte
 
-        $esito = $this->prenota(4, '2026-12-10 09:00', '2026-12-11 18:00', 'Missione', 'Panda');
+        $esito = $this->prenota(4, self::giorno(20, '09:00'), self::giorno(21, '18:00'), 'Missione', 'Panda');
         self::assertStringContainsString('compila il diario di bordo del viaggio', (string) $esito['errore']);
         self::assertStringContainsString('«Doblò»', (string) $esito['errore'], 'il messaggio dice di quale mezzo');
         self::assertSame([], $esito['codici']);
 
         $this->db->esegui('UPDATE risorse SET diario_attivo = 0 WHERE id = ?', [$this->ris['Panda']]);
-        self::assertNull($this->prenota(4, '2026-12-10 09:00', '2026-12-11 18:00', 'Missione', 'Panda')['errore'], 'una Panda senza diario non chiede il diario degli altri mezzi');
+        self::assertNull($this->prenota(4, self::giorno(20, '09:00'), self::giorno(21, '18:00'), 'Missione', 'Panda')['errore'], 'una Panda senza diario non chiede il diario degli altri mezzi');
     }
 
     public function testUnMezzoAOrarioConIlRitiroAccesoRimandaAllaSchedaDelViaggio(): void
