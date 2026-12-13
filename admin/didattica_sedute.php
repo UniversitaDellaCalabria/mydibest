@@ -610,10 +610,10 @@ if ($fase === 'azioni') {
         <div class="d-flex flex-wrap gap-2">
             <div class="dropdown"><button type="button" class="btn btn-outline-secondary dropdown-toggle fw-bold" data-bs-toggle="dropdown" aria-expanded="false"><i class="fa fa-download me-1" aria-hidden="true"></i>Scarica</button>
                 <ul class="dropdown-menu dropdown-menu-end">
-                    <li><a class="dropdown-item" href="<?php echo $h($url_sel); ?>&amp;esporta=docx"><i class="fa fa-file-word me-2" aria-hidden="true"></i>Verbale in Word</a></li>
-                    <li><a class="dropdown-item" href="<?php echo $h($url_sel); ?>&amp;esporta=xlsx"><i class="fa fa-file-excel me-2" aria-hidden="true"></i>Pratiche in Excel</a></li>
-                    <li><a class="dropdown-item" href="<?php echo $h($url_sel); ?>&amp;esporta=pdf"><i class="fa fa-file-pdf me-2" aria-hidden="true"></i>Pratiche in PDF</a></li>
-                    <li><a class="dropdown-item" href="<?php echo $h($url_sel); ?>&amp;esporta=csv"><i class="fa fa-file-csv me-2" aria-hidden="true"></i>Pratiche in CSV</a></li>
+                    <li><a class="dropdown-item" data-risponde-file href="<?php echo $h($url_sel); ?>&amp;esporta=docx"><i class="fa fa-file-word me-2" aria-hidden="true"></i>Verbale in Word</a></li>
+                    <li><a class="dropdown-item" data-risponde-file href="<?php echo $h($url_sel); ?>&amp;esporta=xlsx"><i class="fa fa-file-excel me-2" aria-hidden="true"></i>Pratiche in Excel</a></li>
+                    <li><a class="dropdown-item" data-risponde-file href="<?php echo $h($url_sel); ?>&amp;esporta=pdf"><i class="fa fa-file-pdf me-2" aria-hidden="true"></i>Pratiche in PDF</a></li>
+                    <li><a class="dropdown-item" data-risponde-file href="<?php echo $h($url_sel); ?>&amp;esporta=csv"><i class="fa fa-file-csv me-2" aria-hidden="true"></i>Pratiche in CSV</a></li>
                 </ul></div>
             <div class="dropdown pn-altro"><button type="button" class="btn btn-outline-secondary dropdown-toggle fw-bold" data-bs-toggle="dropdown" aria-expanded="false"><i class="fa fa-ellipsis me-1" aria-hidden="true"></i>Altro</button>
                 <ul class="dropdown-menu dropdown-menu-end">
@@ -856,8 +856,8 @@ if ($fase === 'azioni') {
                 <h6 class="fw-bold mb-0"><i class="fa fa-file-lines me-1 text-primary" aria-hidden="true"></i>Verbale</h6>
                 <span class="badge" style="background:<?php echo $sv[1]; ?>;"><?php echo $h($sv[0]); ?></span>
                 <span class="ms-auto d-flex gap-2 flex-wrap">
-                    <a class="btn btn-sm btn-primary fw-bold" href="<?php echo $h($url_sel); ?>&amp;esporta=docx"><i class="fa fa-file-word me-1" aria-hidden="true"></i>Verbale in Word</a>
-                    <?php if ($sel['verbale_pdf']): ?><?php echo pn_menu_riga([pn_voce_link($url_sel . '&esporta=verbale_pdf', $vs === 'firmato' ? 'PDF firmato' : 'PDF caricato', 'fa-download'), pn_voce_link($url_sel . '&esporta=xlsx', 'Pratiche in Excel', 'fa-file-excel')], 'Altro'); ?><?php else: ?><?php echo pn_menu_riga([pn_voce_link($url_sel . '&esporta=xlsx', 'Pratiche in Excel', 'fa-file-excel')], 'Altro'); ?><?php endif; ?>
+                    <a class="btn btn-sm btn-primary fw-bold" data-risponde-file href="<?php echo $h($url_sel); ?>&amp;esporta=docx"><i class="fa fa-file-word me-1" aria-hidden="true"></i>Verbale in Word</a>
+                    <?php if ($sel['verbale_pdf']): ?><?php echo pn_menu_riga([pn_voce_link($url_sel . '&esporta=verbale_pdf', $vs === 'firmato' ? 'PDF firmato' : 'PDF caricato', 'fa-download'), pn_voce_link($url_sel . '&esporta=xlsx', 'Pratiche in Excel', 'fa-file-excel', false, 'data-risponde-file')], 'Altro'); ?><?php else: ?><?php echo pn_menu_riga([pn_voce_link($url_sel . '&esporta=xlsx', 'Pratiche in Excel', 'fa-file-excel', false, 'data-risponde-file')], 'Altro'); ?><?php endif; ?>
                 </span>
             </div>
             <?php if ($vs === ''): ?>

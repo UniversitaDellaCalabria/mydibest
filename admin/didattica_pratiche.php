@@ -461,8 +461,8 @@ echo ui_passi($passi_pr['passi'], $passi_pr['corrente'], 'piccolo', 'Passi della
                         <?php if ($ev_domanda && !$ev_domanda_segnata): ?><a class="btn btn-sm btn-outline-danger py-0" href="../allegato_pratica.php?p=<?php echo (int)$p['id']; ?>&amp;e=<?php echo $ev_domanda; ?>" title="Domanda in PDF/A<?php echo $p['domanda_sha'] ? ' – SHA-256 ' . $h($p['domanda_sha']) : ''; ?>"><i class="fa fa-file-pdf me-1" aria-hidden="true"></i>Domanda</a><?php endif; ?>
                         <?php echo pn_menu_riga([
                             $ev_domanda && $ev_domanda_segnata ? pn_voce_link('../allegato_pratica.php?p=' . (int)$p['id'] . '&e=' . $ev_domanda, 'Domanda originale spedita a Titulus (senza stampigliatura)', 'fa-file-pdf') : '',
-                            pn_voce_link($base . '&tab=pratiche&esporta=xlsx&ids=' . (int)$p['id'], 'Scarica in Excel', 'fa-file-excel'),
-                            pn_voce_link($base . '&tab=pratiche&esporta=docx&ids=' . (int)$p['id'], 'Scarica in Word', 'fa-file-word'),
+                            pn_voce_link($base . '&tab=pratiche&esporta=xlsx&ids=' . (int)$p['id'], 'Scarica in Excel', 'fa-file-excel', false, 'data-risponde-file'),
+                            pn_voce_link($base . '&tab=pratiche&esporta=docx&ids=' . (int)$p['id'], 'Scarica in Word', 'fa-file-word', false, 'data-risponde-file'),
                             !empty($is_full_admin) ? pn_voce_post('elimina_pratica', '1', 'Elimina la pratica (solo amministratore)', 'fa-trash',
                                 'Eliminare del tutto la pratica ' . $p['codice'] . '? Si cancellano lo storico, le firme e i file e non si può annullare' . ((string)$p['protocollo'] !== '' ? '; il protocollo ' . $p['protocollo'] . ' resta in Titulus' : '') . '.',
                                 true, ['pratica_id' => (int)$p['id']], '', (string)$p['codice']) : '',
@@ -673,7 +673,7 @@ echo ui_passi($passi_pr['passi'], $passi_pr['corrente'], 'piccolo', 'Passi della
             <div class="dropdown"><button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle fw-bold" data-bs-toggle="dropdown" aria-expanded="false"><i class="fa fa-download me-1" aria-hidden="true"></i>Scarica</button>
                 <ul class="dropdown-menu">
                     <?php foreach (['xlsx' => ['Excel', 'fa-file-excel'], 'pdf' => ['PDF', 'fa-file-pdf'], 'csv' => ['CSV', 'fa-file-csv'], 'docx' => ['Word (per il verbale)', 'fa-file-word']] as $f_e => [$n_e, $i_e]): ?>
-                    <li><a class="dropdown-item dd-esp" data-formato="<?php echo $f_e; ?>" href="<?php echo $base; ?>&amp;tab=pratiche&amp;<?php echo $h($qs_filtri); ?>&amp;esporta=<?php echo $f_e; ?>"><i class="fa <?php echo $i_e; ?> me-2" aria-hidden="true"></i><?php echo $n_e; ?></a></li>
+                    <li><a class="dropdown-item dd-esp" data-risponde-file data-formato="<?php echo $f_e; ?>" href="<?php echo $base; ?>&amp;tab=pratiche&amp;<?php echo $h($qs_filtri); ?>&amp;esporta=<?php echo $f_e; ?>"><i class="fa <?php echo $i_e; ?> me-2" aria-hidden="true"></i><?php echo $n_e; ?></a></li>
                     <?php endforeach; ?>
                 </ul></div>
             <span class="small text-secondary">Scarica le pratiche dell'elenco o, se ne spunti alcune, solo quelle.</span>

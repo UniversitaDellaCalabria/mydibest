@@ -42,6 +42,10 @@ if ($azione === 'disiscrivi') {
     $push->disiscrivi($endpoint, \App\Assistenza\Push\SottoscrizioniRepository::PERSONA, $uid);
     $rispondi(['ok' => true, 'altri' => $push->inUso($endpoint)]);
 }
+if ($azione === 'rinnova') { // app Android: il token del telefono è cambiato, le iscrizioni di chi è collegato passano a quello nuovo
+    $push->rinnova($uid, (string)($_POST['vecchio'] ?? ''), (string)($_POST['endpoint'] ?? ''));
+    $rispondi(['ok' => true]);
+}
 if ($azione === 'preferenza') { // la scelta vale per chi è collegato, mai per un altro
     $err = $push->scegliCategoria($uid, (string)($_POST['categoria'] ?? ''), ($_POST['attiva'] ?? '') === '1');
     $rispondi($err === null ? ['ok' => true] : ['ok' => false, 'errore' => $err]);

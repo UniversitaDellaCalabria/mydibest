@@ -224,7 +224,7 @@ echo ui_tema_script();
                     <div id="pushCategorieStato" class="small mt-1" aria-live="polite"></div>
                 </div>
             </div>
-            <script src="assets/js/assistenza-push.js?v=6"></script>
+            <script src="assets/js/assistenza-push.js?v=8"></script>
             <script nonce="<?php echo csp_nonce(); ?>">
             (function () {
                 var btn = document.getElementById('pushPersonaBtn'), prova = document.getElementById('pushPersonaProva'), st = document.getElementById('pushPersonaStato');

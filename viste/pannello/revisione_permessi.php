@@ -10,7 +10,7 @@
     <div><h1 class="pn-titolo"><i class="fa fa-user-shield me-2" aria-hidden="true"></i>Revisione dei permessi</h1>
         <p class="pn-aiuto">Chi può fare più di un utente normale. Ogni sei mesi conferma o togli ogni permesso, poi premi «Revisione finita».
             In giallo chi non accede da più di 12 mesi (o non ha mai fatto l'accesso).</p></div>
-    <?php echo \App\Portale\Vista\Pannello::scarica('revisione_permessi.php?p_id=' . $area); ?>
+    <?php echo \App\Portale\Vista\Pannello::scarica('revisione_permessi.php?p_id=' . $area, 'Scarica', true); ?>
 </div>
 
 <p class="mb-3">

@@ -9,9 +9,9 @@ $conElenco = array_filter($eventi, static fn ($e): bool => (bool) $e->grezzo('pu
 <?php if (!$aMano && (int) $s->n_fsl_in_essere > 0): ?>
     <p class="small text-secondary">Con i dati dell'anagrafe e delle prenotazioni FSL in corso. Il logo della scuola non è incluso, a meno che l'abbia caricato la scuola.</p>
     <div class="d-grid gap-2 mb-3">
-        <a class="btn btn-azione fw-bold" href="allegato_a.php?k=<?php echo $d->chiaveUrl; ?>&amp;doc=allegato_pdf"><i class="fa fa-file-pdf me-1" aria-hidden="true"></i>Allegato A (PDF)</a>
-        <a class="btn btn-outline-secondary fw-bold" href="allegato_a.php?k=<?php echo $d->chiaveUrl; ?>&amp;doc=allegato"><i class="fa fa-file-word me-1" aria-hidden="true"></i>Allegato A (Word)</a>
-        <a class="btn btn-outline-secondary fw-bold" href="allegato_a.php?k=<?php echo $d->chiaveUrl; ?>&amp;doc=convenzione"><i class="fa fa-file-word me-1" aria-hidden="true"></i>Convenzione (Word)</a>
+        <a class="btn btn-azione fw-bold" data-risponde-file href="allegato_a.php?k=<?php echo $d->chiaveUrl; ?>&amp;doc=allegato_pdf"><i class="fa fa-file-pdf me-1" aria-hidden="true"></i>Allegato A (PDF)</a>
+        <a class="btn btn-outline-secondary fw-bold" data-risponde-file href="allegato_a.php?k=<?php echo $d->chiaveUrl; ?>&amp;doc=allegato"><i class="fa fa-file-word me-1" aria-hidden="true"></i>Allegato A (Word)</a>
+        <a class="btn btn-outline-secondary fw-bold" data-risponde-file href="allegato_a.php?k=<?php echo $d->chiaveUrl; ?>&amp;doc=convenzione"><i class="fa fa-file-word me-1" aria-hidden="true"></i>Convenzione (Word)</a>
     </div>
 <?php else: ?>
     <p class="small text-secondary">L'Allegato A e la convenzione precompilati si generano solo per una scuola in anagrafe che ha prenotazioni FSL ancora da svolgere.</p>

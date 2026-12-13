@@ -82,6 +82,8 @@ final class ScadenzaSessioneTest extends TestCase
         return [
             'pagina aperta' => [['HTTP_ACCEPT' => 'text/html,*/*', 'HTTP_SEC_FETCH_MODE' => 'navigate'], false],
             'browser senza Sec-Fetch' => [['HTTP_ACCEPT' => 'text/html'], false],
+            'pagina aperta dalla WebView dell\'app' => [['HTTP_ACCEPT' => 'text/html,*/*', 'HTTP_SEC_FETCH_MODE' => 'navigate', 'HTTP_X_REQUESTED_WITH' => 'it.unical.dibest.mydibest'], false],
+            'fetch dentro l\'app' => [['HTTP_ACCEPT' => '*/*', 'HTTP_SEC_FETCH_MODE' => 'same-origin', 'HTTP_X_REQUESTED_WITH' => 'it.unical.dibest.mydibest'], true],
             'AJAX dichiarato' => [['HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest'], true],
             'chiede JSON' => [['HTTP_ACCEPT' => 'application/json'], true],
             'fetch senza altro (badge dei messaggi)' => [['HTTP_ACCEPT' => '*/*', 'HTTP_SEC_FETCH_MODE' => 'cors'], true],

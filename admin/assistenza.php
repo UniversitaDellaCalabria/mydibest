@@ -150,8 +150,8 @@ if (empty($_SESSION['simula']) && !$push_as->haDispositivo((int)$u_id_curr, \App
 
 <script src="../assets/js/assistenza-operatori.js?v=2"></script>
 <?php if ($push_as->attivo()): ?>
-<script src="../assets/js/assistenza-push.js?v=6"></script>
-<script src="../assets/js/assistenza-push-operatori.js?v=6"></script>
+<script src="../assets/js/assistenza-push.js?v=8"></script>
+<script src="../assets/js/assistenza-push-operatori.js?v=7"></script>
 <?php endif; ?>
 <?php else: // STATISTICHE ?>
 <form method="GET" class="d-flex flex-wrap align-items-end gap-2 mb-3"><input type="hidden" name="p_id" value="<?php echo (int)$filtro_p; ?>"><input type="hidden" name="scheda" value="statistiche">

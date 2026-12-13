@@ -434,7 +434,7 @@ $da_controllare_t = array_values(array_filter(\App\Core\App::per($conn)->get(\Ap
         <?php endforeach; ?>
         </tbody></table></div></div>
     <p class="mt-3 d-flex flex-wrap gap-2 align-items-center"><button type="submit" name="passa_pagamenti" value="1" class="btn btn-success fw-bold" data-confirm="Passare le pratiche selezionate all'ufficio pagamenti?"><i class="fa fa-paper-plane me-1" aria-hidden="true"></i>Passa le selezionate all'ufficio pagamenti</button>
-        <?php if (\App\Tutorato\PacchettoTicket::disponibile()): ?><button type="submit" name="per_ticket" value="1" class="btn btn-outline-primary fw-bold" title="Un .zip con la lettera repertoriata e la dichiarazione individuale firmata delle pratiche selezionate"><i class="fa fa-file-zipper me-1" aria-hidden="true"></i>Per il ticket</button><?php endif; ?>
+        <?php if (\App\Tutorato\PacchettoTicket::disponibile()): ?><button type="submit" name="per_ticket" value="1" data-risponde-file class="btn btn-outline-primary fw-bold" title="Un .zip con la lettera repertoriata e la dichiarazione individuale firmata delle pratiche selezionate"><i class="fa fa-file-zipper me-1" aria-hidden="true"></i>Per il ticket</button><?php endif; ?>
         <span class="small text-secondary">Una pratica con documenti mancanti non si può passare: la colonna «Controlli» dice cosa manca.</span></p>
     </form>
     <script nonce="<?php echo csp_nonce(); ?>">document.getElementById('selTutte').addEventListener('change', function (e) { document.querySelectorAll('.pratica-pronta:not(:disabled)').forEach(function (c) { c.checked = e.target.checked; }); });</script>
@@ -698,10 +698,10 @@ $da_controllare_t = array_values(array_filter(\App\Core\App::per($conn)->get(\Ap
                     <?php endif; ?>
                     <?php if ($i['stato'] === 'protocollata' && empty($i['anonimizzata'])): ?>
                         <?php if (\App\Tutorato\PacchettoTicket::disponibile()): ?>
-                            <a class="btn btn-sm btn-outline-primary fw-bold" href="<?php echo $h($url_inc_i); ?>&amp;file=ticket" title="Un .zip con la lettera repertoriata e la dichiarazione individuale firmata"><i class="fa fa-file-zipper me-1" aria-hidden="true"></i>Per il ticket</a>
+                            <a class="btn btn-sm btn-outline-primary fw-bold" data-risponde-file href="<?php echo $h($url_inc_i); ?>&amp;file=ticket" title="Un .zip con la lettera repertoriata e la dichiarazione individuale firmata"><i class="fa fa-file-zipper me-1" aria-hidden="true"></i>Per il ticket</a>
                         <?php else: // senza l'estensione zip: i due file uno alla volta ?>
                             <a class="btn btn-sm btn-outline-primary" href="<?php echo $h($url_inc_i); ?>&amp;file=<?php echo !empty($i['file_segnato']) ? 'segnata' : 'pdf'; ?>&amp;scarica=1">Per il ticket: lettera</a>
-                            <?php if (!empty($i['scafis_pdf'])): ?><a class="btn btn-sm btn-outline-primary" href="../documento_tutorato.php?i=<?php echo (int)$i['id']; ?>&amp;f=scafis&amp;scarica=1">Per il ticket: dichiarazione</a><?php endif; ?>
+                            <?php if (!empty($i['scafis_pdf'])): ?><a class="btn btn-sm btn-outline-primary" data-risponde-file href="../documento_tutorato.php?i=<?php echo (int)$i['id']; ?>&amp;f=scafis&amp;scarica=1">Per il ticket: dichiarazione</a><?php endif; ?>
                         <?php endif; ?>
                     <?php endif; ?>
                     <?php echo pn_menu_riga([
@@ -790,7 +790,7 @@ $da_controllare_t = array_values(array_filter(\App\Core\App::per($conn)->get(\Ap
                     <div class="d-flex flex-wrap gap-2">
                         <?php if ($segnata_ok): ?><a class="btn btn-sm btn-primary fw-bold" href="<?php echo $base; ?>&amp;incarico=<?php echo (int)$i['id']; ?>&amp;file=segnata&amp;scarica=1"><i class="fa fa-download me-1" aria-hidden="true"></i>1. Lettera di incarico firmata e protocollata</a>
                         <?php else: ?><a class="btn btn-sm btn-primary fw-bold" href="<?php echo $base; ?>&amp;incarico=<?php echo (int)$i['id']; ?>&amp;file=pdf&amp;scarica=1"><i class="fa fa-download me-1" aria-hidden="true"></i>1. Lettera di incarico firmata</a><?php endif; ?>
-                        <?php if ($scafis_ok): ?><a class="btn btn-sm btn-primary fw-bold" href="../documento_tutorato.php?i=<?php echo (int)$i['id']; ?>&amp;f=scafis&amp;scarica=1"><i class="fa fa-download me-1" aria-hidden="true"></i>2. Modello SCAFIS compilato</a>
+                        <?php if ($scafis_ok): ?><a class="btn btn-sm btn-primary fw-bold" data-risponde-file href="../documento_tutorato.php?i=<?php echo (int)$i['id']; ?>&amp;f=scafis&amp;scarica=1"><i class="fa fa-download me-1" aria-hidden="true"></i>2. Modello SCAFIS compilato</a>
                         <?php else: ?><span class="badge text-bg-warning align-self-center">Il modello SCAFIS non è disponibile (la dichiarazione individuale non è stata compilata)</span><?php endif; ?>
                     </div>
                     <div class="small text-secondary mt-2"><i class="fa fa-lock me-1" aria-hidden="true"></i>Il modello SCAFIS contiene l'IBAN: ogni apertura viene registrata.</div>

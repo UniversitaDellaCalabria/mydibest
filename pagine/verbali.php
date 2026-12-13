@@ -78,7 +78,7 @@ body { margin:0; background:#475569; font-family:system-ui,sans-serif; -webkit-u
 <body data-blocca-menu>
 <div class="vv-barra">
     <a href="verbali.php">&larr; Elenco dei verbali</a><strong><?php echo $h($titolo_v); ?></strong>
-    <?php if ($puo_scaricare): ?><a href="verbali.php?d=<?php echo $id_v; ?>" style="background:#15803d;">Scarica il PDF</a>
+    <?php if ($puo_scaricare): ?><a data-risponde-file href="verbali.php?d=<?php echo $id_v; ?>" style="background:#15803d;">Scarica il PDF</a>
     <?php else: ?><span class="vv-nota">Sola visualizzazione: il download è riservato alle persone abilitate (accesso con le credenziali di Ateneo).</span><?php endif; ?>
 </div>
 <div id="vvStato">Caricamento del verbale…</div>
@@ -240,7 +240,7 @@ echo '<meta name="robots" content="noindex, nofollow, noarchive">';
         var riga = function (r) {
             return '<div class="vb-riga"><i class="fa fa-file-pdf text-danger" aria-hidden="true"></i><a class="leggi" href="verbali.php?v=' + r.id + '" target="_blank" rel="noopener">' + esc(nome(r)) + '</a>'
                 + '<a class="small text-primary text-decoration-none" href="verbali.php?v=' + r.id + '" target="_blank" rel="noopener">Leggi</a>'
-                + (SCARICA ? '<a class="btn btn-sm btn-outline-success py-0" href="verbali.php?d=' + r.id + '"><i class="fa fa-download me-1" aria-hidden="true"></i>Scarica</a>' : '') + '</div>';
+                + (SCARICA ? '<a class="btn btn-sm btn-outline-success py-0" data-risponde-file href="verbali.php?d=' + r.id + '"><i class="fa fa-download me-1" aria-hidden="true"></i>Scarica</a>' : '') + '</div>';
         };
 
         // ── Vista «Per corso»: corsi a sinistra, organi a schede, anni a comparsa ──
@@ -292,7 +292,7 @@ echo '<meta name="robots" content="noindex, nofollow, noarchive">';
             $('vbRighe').innerHTML = pg.map(function (r) {
                 return '<tr><td class="text-nowrap">' + esc(dm(r.d)) + '</td><td>' + esc(r.o) + '</td><td class="cut" title="' + esc(r.c) + '">' + esc(r.c) + '</td><td class="text-nowrap">' + esc(r.a) + '</td>'
                     + '<td class="text-end text-nowrap"><a class="small text-primary text-decoration-none me-2" href="verbali.php?v=' + r.id + '" target="_blank" rel="noopener">Leggi</a>'
-                    + (SCARICA ? '<a class="btn btn-sm btn-outline-success py-0" href="verbali.php?d=' + r.id + '"><i class="fa fa-download" aria-hidden="true" title="Scarica"></i></a>' : '') + '</td></tr>';
+                    + (SCARICA ? '<a class="btn btn-sm btn-outline-success py-0" data-risponde-file href="verbali.php?d=' + r.id + '"><i class="fa fa-download" aria-hidden="true" title="Scarica"></i></a>' : '') + '</td></tr>';
             }).join('') || '<tr><td colspan="5" class="text-secondary p-3">Nessun verbale con questi filtri.</td></tr>';
             $('vbConta').textContent = tot ? (st.pag * PAG + 1) + '–' + (st.pag * PAG + pg.length) + ' di ' + tot : '0 verbali';
             $('vbPrec').disabled = st.pag === 0; $('vbSucc').disabled = st.pag >= max;

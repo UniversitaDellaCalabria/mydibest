@@ -69,12 +69,15 @@ final class ScadenzaSessione
      */
     public static function chiedeDati(array $server): bool
     {
-        if (($server['HTTP_X_REQUESTED_WITH'] ?? '') !== '' || stripos((string) ($server['HTTP_ACCEPT'] ?? ''), 'json') !== false) {
+        $chi = (string) ($server['HTTP_X_REQUESTED_WITH'] ?? '');
+        if ($chi === 'XMLHttpRequest' || stripos((string) ($server['HTTP_ACCEPT'] ?? ''), 'json') !== false) {
             return true;
         }
+        // Con Sec-Fetch comanda il browser: un'apertura di pagina lo resta anche se la WebView dell'app Android aggiunge
+        // X-Requested-With (col nome dell'app) a ogni richiesta
         $modo = (string) ($server['HTTP_SEC_FETCH_MODE'] ?? '');
 
-        return $modo !== '' && $modo !== 'navigate';
+        return $modo !== '' ? $modo !== 'navigate' : $chi !== '';
     }
 
     /** L'uscita completa, dalla radice del portale (le pagine del pannello stanno in /admin): stesso calcolo di config.php per csp_report.php. */

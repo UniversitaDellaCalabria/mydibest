@@ -68,7 +68,7 @@
             <div><label class="form-label small fw-bold mb-0" for="rg-al">Al</label><input type="date" class="form-control form-control-sm" id="rg-al" name="ral" value="<?php echo $d->regAl; ?>"></div>
             <button type="submit" class="btn btn-sm btn-primary fw-bold">Mostra</button>
             <span class="ms-auto small d-flex flex-wrap gap-2 align-items-center"><i class="fa fa-download text-secondary" aria-hidden="true"></i>Scarica:
-                <?php foreach ($d->elenco('regScarica') as $f): ?><a class="btn btn-sm btn-outline-success py-0" href="<?php echo $f->url; ?>"><?php echo $f->formato; ?></a><?php endforeach; ?></span>
+                <?php foreach ($d->elenco('regScarica') as $f): ?><a class="btn btn-sm btn-outline-success py-0" data-risponde-file href="<?php echo $f->url; ?>"><?php echo $f->formato; ?></a><?php endforeach; ?></span>
         </form>
         <div class="alert alert-light border small py-2" id="registro-totali"><strong><?php echo (int) $d->regViaggi; ?> <?php echo (int) $d->regViaggi === 1 ? 'viaggio' : 'viaggi'; ?> · <?php echo (int) $d->regTratte; ?> <?php echo (int) $d->regTratte === 1 ? 'tratta' : 'tratte'; ?> · <?php echo $d->regKm; ?> km · <?php echo $d->regLitri; ?> litri</strong> nel periodo.</div>
         <?php $senza = $d->elenco('regSenza'); if ($senza): ?>

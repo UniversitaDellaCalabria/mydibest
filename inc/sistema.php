@@ -147,7 +147,8 @@ if (!function_exists('controlla_antivirus_caricamenti')) {
         $msg = \App\Infrastructure\Sicurezza\Antivirus::MESSAGGIO;
         http_response_code(422);
         // invii fatti dagli script (immagini dell'editor, import dei verbali): leggono «errore»
-        if (($_SERVER['HTTP_SEC_FETCH_DEST'] ?? '') === 'empty' || ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') !== '') {
+        // (la WebView dell'app mette X-Requested-With anche sulle pagine: «navigate» le distingue)
+        if (($_SERVER['HTTP_SEC_FETCH_DEST'] ?? '') === 'empty' || (($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') !== '' && ($_SERVER['HTTP_SEC_FETCH_MODE'] ?? '') !== 'navigate')) {
             header('Content-Type: application/json; charset=utf-8');
             exit(json_encode(['ok' => false, 'errore' => $msg], JSON_UNESCAPED_UNICODE));
         }

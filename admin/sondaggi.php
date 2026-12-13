@@ -476,7 +476,7 @@ foreach ($curr_domande as $d) $dom_id_map[$d['id']] = $d;
                 <hr class="my-5">
                 <div class="d-flex justify-content-between align-items-center mb-3 border-bottom pb-2">
                     <h5 class="fw-bold text-primary m-0"><i class="fa fa-chart-line me-1"></i> Risultati e Statistiche</h5>
-                    <form method="POST" class="m-0">
+                    <form data-risponde-file method="POST" class="m-0">
                         <?php csrf_field(); ?>
                         <input type="hidden" name="sondaggio_id_export" value="<?= $curr_sondaggio['id'] ?>">
                         <button type="submit" name="export_sondaggio_xls" class="btn btn-success fw-bold shadow-sm">

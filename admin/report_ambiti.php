@@ -40,7 +40,7 @@ $max_m = 1; foreach ($d['mesi'] as $x) $max_m = max($max_m, array_sum($x));
             <optgroup label="Anno solare"><?php foreach ($anni as $a): if (str_contains($a, '/')) continue; ?><option<?php echo $a === $anno ? ' selected' : ''; ?>><?php echo $a; ?></option><?php endforeach; ?></optgroup>
             <optgroup label="Anno accademico"><?php foreach ($anni as $a): if (!str_contains($a, '/')) continue; ?><option value="<?php echo $a; ?>"<?php echo $a === $anno ? ' selected' : ''; ?>>a.a. <?php echo $a; ?></option><?php endforeach; ?></optgroup>
         </select>
-        <?php echo str_replace('scarica=', 'esporta=', pn_scarica('report_ambiti.php?p_id=' . (int)$filtro_p . '&anno=' . urlencode($anno))); ?>
+        <?php echo str_replace('scarica=', 'esporta=', pn_scarica('report_ambiti.php?p_id=' . (int)$filtro_p . '&anno=' . urlencode($anno), 'Scarica', true)); ?>
     </form>
 </div>
 <p class="small text-secondary">Periodo: <?php echo $h($periodo); ?>. Contano i turni con data nel periodo, anche degli eventi archiviati. Partecipanti: per le prenotazioni delle classi il numero di studenti dichiarato dal docente. Un evento con più ambiti compare in ciascuno; il totale lo conta una volta.</p>

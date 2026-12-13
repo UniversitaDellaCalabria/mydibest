@@ -116,7 +116,7 @@ $eventi_archiviati = $repo_eventi->archiviatiAdmin($filtro_p, $sql_filtro_eventi
                             </td>
                             <td class="text-end">
                                 <div class="d-flex justify-content-end gap-2">
-                                    <form method="POST" class="m-0">
+                                    <form data-risponde-file method="POST" class="m-0">
                                         <input type="hidden" name="evento_id" value="<?php echo $ev['id']; ?>">
                                         <?php csrf_field(); ?>
                                         <input type="hidden" name="evento_titolo" value="<?php echo htmlspecialchars($ev['titolo']); ?>">

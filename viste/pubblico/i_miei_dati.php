@@ -17,7 +17,7 @@
     <div class="card border-0 bg-light p-3 mb-4">
         <h2 class="h5 fw-bold mb-1">Scarica i miei dati</h2>
         <p class="small text-secondary mb-2">Il file JSON si può leggere con un altro programma; il PDF è da leggere e stampare. Contengono tutto quello che vedi in questa pagina. Al massimo <?php echo $d->massimo; ?> scaricamenti al giorno.</p>
-        <form method="post" action="i_miei_dati.php" class="d-flex flex-wrap gap-2">
+        <form data-risponde-file method="post" action="i_miei_dati.php" class="d-flex flex-wrap gap-2">
             <?php echo $d->grezzo('campoCsrf'); ?>
             <button type="submit" name="formato" value="json" class="btn btn-primary fw-bold"><i class="fa fa-file-code me-1" aria-hidden="true"></i>Scarica (JSON)</button>
             <button type="submit" name="formato" value="pdf" class="btn btn-outline-primary fw-bold"><i class="fa fa-file-pdf me-1" aria-hidden="true"></i>Scarica il riepilogo (PDF)</button>

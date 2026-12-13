@@ -15,6 +15,8 @@ final class SottoscrizioniRepository
     public const PERSONA = 'persona';   // chi attiva gli avvisi sul dispositivo per i compiti urgenti di «Da fare per te» (dal profilo)
     /** Dopo tanti invii falliti di fila una sottoscrizione si elimina. */
     public const MAX_ERRORI = 5;
+    /** Condizione SQL: un Web Push fatto da un telefono o tablet Android. */
+    private const WEB_DI_ANDROID = "endpoint NOT LIKE 'fcm:%' AND agente LIKE '%Android%'";
 
     public function __construct(private Database $db)
     {
@@ -74,6 +76,45 @@ final class SottoscrizioniRepository
             "DELETE FROM push_sottoscrizioni WHERE endpoint_hash = ? AND ruolo IN ('persona', 'operatore') AND (utente_id IS NULL OR utente_id <> ?)",
             [self::impronta($endpoint), $tranneUtente]
         );
+    }
+
+    /**
+     * Chi passa all'app: le sue iscrizioni Web Push di quel ruolo fatte da un telefono o tablet Android (la vecchia app TWA, o Chrome sullo stesso
+     * telefono) si tolgono, se no ogni avviso arriverebbe due volte. Quelle di computer e iPhone restano.
+     */
+    public function eliminaWebDiAndroid(int $utenteId, string $ruolo): void
+    {
+        $this->db->esegui('DELETE FROM push_sottoscrizioni WHERE utente_id = ? AND ruolo = ? AND ' . self::WEB_DI_ANDROID, [$utenteId, $ruolo]);
+    }
+
+    /**
+     * Prima di togliere il Web Push di Android dell'operatore: le sue scelte («silenzia», «solo le mie») passano al recapito nuovo, se questo non ne
+     * ha già di sue. Fra più browser vale il più recente che ne ha.
+     */
+    public function passaSceltePerOperatoreDaAndroid(int $utenteId, string $nuovo): void
+    {
+        $vecchia = $this->db->riga(
+            "SELECT silenzia_fino, solo_mie FROM push_sottoscrizioni WHERE utente_id = ? AND ruolo = 'operatore' AND " . self::WEB_DI_ANDROID
+            . ' AND (silenzia_fino IS NOT NULL OR solo_mie = 1) ORDER BY id DESC LIMIT 1',
+            [$utenteId]
+        );
+        if ($vecchia !== null) {
+            $this->db->esegui(
+                "UPDATE push_sottoscrizioni SET silenzia_fino = ?, solo_mie = ? WHERE endpoint_hash = ? AND ruolo = 'operatore' AND utente_id = ?
+                 AND silenzia_fino IS NULL AND solo_mie = 0",
+                [$vecchia['silenzia_fino'], (int) $vecchia['solo_mie'], self::impronta($nuovo), $utenteId]
+            );
+        }
+    }
+
+    /** Le righe della persona passano al recapito nuovo, con ruoli e preferenze; dove il nuovo c'è già, la vecchia si toglie. */
+    public function cambiaRecapito(string $vecchio, string $nuovo, int $utenteId): void
+    {
+        $this->db->esegui(
+            'UPDATE IGNORE push_sottoscrizioni SET endpoint = ?, endpoint_hash = ?, errori = 0 WHERE endpoint_hash = ? AND utente_id = ?',
+            [$nuovo, self::impronta($nuovo), self::impronta($vecchio), $utenteId]
+        );
+        $this->db->esegui('DELETE FROM push_sottoscrizioni WHERE endpoint_hash = ? AND utente_id = ?', [self::impronta($vecchio), $utenteId]);
     }
 
     /** @return list<array<string, string|null>> */

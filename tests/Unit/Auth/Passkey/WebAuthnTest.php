@@ -58,6 +58,53 @@ final class WebAuthnTest extends TestCase
         self::fail('Doveva rifiutare: ' . $messaggio);
     }
 
+    /** Impronta e origine vere dell'app di prova, come lette dal clientDataJSON della WebView sul telefono (13/12/2026). */
+    private const IMPRONTA = '0B:B1:1F:26:14:08:1D:C9:EE:7D:6E:EB:5E:3E:BC:D6:00:73:33:92:C7:D4:07:EF:D7:1B:74:BA:E4:8F:EA:48';
+    private const ORIGINE_APP = 'android:apk-key-hash:C7EfJhQIHcnufW7rXj681gBzM5LH1Afv1xt0uuSP6kg';
+
+    public function testLOrigineDellAppSiCalcolaDallImprontaDelCertificato(): void
+    {
+        self::assertSame([self::ORIGINE_APP], WebAuthn::originiDaImpronte(self::IMPRONTA));
+        self::assertSame([self::ORIGINE_APP, self::ORIGINE_APP], WebAuthn::originiDaImpronte(' ' . strtolower(self::IMPRONTA) . ' , ' . str_replace(':', '', self::IMPRONTA)));
+        self::assertSame([], WebAuthn::originiDaImpronte(''));
+        self::assertSame([], WebAuthn::originiDaImpronte('0B:B1,non-una-impronta,' . str_repeat('zz', 32)));
+    }
+
+    public function testConLImprontaNelEnvPassaLaPasskeyFattaDallApp(): void
+    {
+        $server = WebAuthn::daIndirizzo('https://dibest2.unical.it/mydibest', self::IMPRONTA);
+        $t = new TelefonoFinto();
+        $r = $t->registra(self::SFIDA, ['origine' => self::ORIGINE_APP]);
+
+        $esito = $server->registrazione(CurvaEc::b64uDecodifica($r['clientDataJSON']), CurvaEc::b64uDecodifica($r['attestationObject']), self::SFIDA);
+        self::assertSame($t->chiaveB64(), $esito['chiave']);
+
+        foreach (['https://dibest2.unical.it', self::ORIGINE_APP] as $origine) {
+            $f = $t->firma(self::SFIDA, ['origine' => $origine]);
+            self::assertSame(0, $server->asserzione(
+                CurvaEc::b64uDecodifica($f['clientDataJSON']),
+                CurvaEc::b64uDecodifica($f['authenticatorData']),
+                CurvaEc::b64uDecodifica($f['signature']),
+                self::SFIDA,
+                $t->chiaveB64(),
+                0,
+            ), 'dal browser e dall\'app');
+        }
+    }
+
+    public function testUnAltraAppONessunaImprontaNonPassano(): void
+    {
+        $t = new TelefonoFinto();
+        $altra = 'android:apk-key-hash:' . CurvaEc::b64uCodifica(hash('sha256', 'un altro certificato', true));
+
+        self::fallisce(fn () => $this->registra($t, ['origine' => self::ORIGINE_APP]), 'Origine sbagliata'); // senza impronta nel .env
+        $server = WebAuthn::daIndirizzo('https://dibest2.unical.it/mydibest', self::IMPRONTA);
+        foreach ([$altra, 'https://altro.example.org', 'android:apk-key-hash:'] as $origine) {
+            $r = $t->registra(self::SFIDA, ['origine' => $origine]);
+            self::fallisce(fn () => $server->registrazione(CurvaEc::b64uDecodifica($r['clientDataJSON']), CurvaEc::b64uDecodifica($r['attestationObject']), self::SFIDA), 'Origine sbagliata');
+        }
+    }
+
     public function testLaRegistrazioneDaIdentificativoEChiavePubblica(): void
     {
         $t = new TelefonoFinto();

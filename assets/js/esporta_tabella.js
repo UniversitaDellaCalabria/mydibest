@@ -32,6 +32,7 @@
         e.preventDefault();
         var f = document.createElement('form');
         f.method = 'POST'; f.action = (b.dataset.azione || 'esporta_tabella.php'); f.style.display = 'none';
+        f.setAttribute('data-risponde-file', '');   // nell'app: si invia una volta sola e la risposta si salva
         [['csrf_token', token()], ['formato', b.dataset.esporta], ['titolo', b.dataset.titolo || ''], ['nome', b.dataset.nome || 'elenco'], ['dati', JSON.stringify(raccogli(tab))]].forEach(function (p) {
             var i = document.createElement('input'); i.type = 'hidden'; i.name = p[0]; i.value = p[1]; f.appendChild(i);
         });

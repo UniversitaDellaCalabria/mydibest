@@ -217,7 +217,7 @@ echo ui_tema_script();
                 <input type="hidden" name="azione" value="zip">
                 <div class="d-flex flex-wrap align-items-center gap-2 mb-2 d-print-none">
                     <label class="small fw-semibold mb-0"><input type="checkbox" class="form-check-input me-1" id="fi-tutti"> Seleziona tutti</label>
-                    <button type="submit" class="btn btn-sm btn-outline-danger fw-bold ms-auto" title="Un PDF per documento, da firmare sul tuo computer"><i class="fa fa-file-zipper me-1" aria-hidden="true"></i>Scarica i selezionati (ZIP)</button>
+                    <button type="submit" data-risponde-file class="btn btn-sm btn-outline-danger fw-bold ms-auto" title="Un PDF per documento, da firmare sul tuo computer"><i class="fa fa-file-zipper me-1" aria-hidden="true"></i>Scarica i selezionati (ZIP)</button>
                     <?php if ($qui_puo): ?>
                         <button type="submit" name="azione" value="usign_qui" class="btn btn-sm btn-danger fw-bold" title="Una sola firma con OTP per tutti i documenti selezionati, senza lasciare il portale"><i class="fa fa-signature me-1" aria-hidden="true"></i>Firma qui</button>
                         <button type="submit" name="azione" value="usign_avvia" class="btn btn-sm btn-outline-secondary">oppure firma sul sito di U-Sign</button>

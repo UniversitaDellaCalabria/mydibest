@@ -1,4 +1,4 @@
-/* assistenza-push.js - Iscrive questo browser alle notifiche a finestrella dell'assistenza (Web Push).
+/* assistenza-push.js - Iscrive questo browser alle notifiche a finestrella dell'assistenza (Web Push), o il telefono con l'app MyDiBEST (Firebase).
    Espone window.AssistenzaPush: dallApp(), supportato(), stato(), iscrivi(chiavePubblica), disiscrivi(togliDalServer) e persona(url, csrf), gli avvisi
    personali di chi è collegato. L'iscrizione la decide sempre la pagina.
    Con data-url e data-csrf sul tag (inc/push_dispositivo.php: chi è collegato) fa anche seguire il recapito alla persona: all'accesso toglie dal
@@ -23,13 +23,25 @@
         }).then(function () { return navigator.serviceWorker.ready; });
     }
 
+    // Nell'app Android (WebView) Web Push non c'è: il recapito è il token Firebase del telefono, che dà l'app (window.MyDiBESTApp, il suo
+    // ponte.js). Si presenta come un'iscrizione del browser («fcm:<token>»), così le pagine che usano AssistenzaPush restano uguali.
+    var APP = window.MyDiBESTApp, TOKEN = 'mydibest_fcm';
+    function ricordato() { try { return localStorage.getItem(TOKEN) || ''; } catch (e) { return ''; } }
+    function ricorda(t) { try { if (t) localStorage.setItem(TOKEN, t); else localStorage.removeItem(TOKEN); } catch (e) {} }
+    function iscrizioneApp(t) {
+        var e = 'fcm:' + t;
+        return { endpoint: e, toJSON: function () { return { endpoint: e }; }, unsubscribe: function () { ricorda(''); return Promise.resolve(true); } };
+    }
+
     window.AssistenzaPush = {
         /**
-         * La scheda è l'app Android? Lo dice l'indirizzo di avvio (?app=android) o, per i link e i QR aperti nell'app, la provenienza
-         * (android-app://…). Si vede solo sulla prima pagina, quindi la scheda se lo ricorda. È l'unico posto che lo decide.
+         * La pagina è nell'app Android? L'app con la WebView lo dice nello User-Agent, su ogni pagina. La TWA ancora installata lo dice con
+         * l'indirizzo di avvio (?app=android) o, per i link e i QR aperti nell'app, con la provenienza (android-app://…): si vedono solo sulla
+         * prima pagina, quindi la scheda se lo ricorda. È l'unico posto che lo decide.
          */
         dallApp: function () {
-            var si = /[?&]app=android(&|$)/.test(location.search) || (document.referrer || '').indexOf('android-app://it.unical.dibest.mydibest') === 0;
+            var si = /\bMyDiBESTApp\//.test(navigator.userAgent)
+                || /[?&]app=android(&|$)/.test(location.search) || (document.referrer || '').indexOf('android-app://it.unical.dibest.mydibest') === 0;
             try {
                 if (si) sessionStorage.setItem('app_android', '1');
                 else si = sessionStorage.getItem('app_android') === '1';
@@ -38,10 +50,16 @@
         },
 
         /** Il browser sa fare notifiche push? (non su vecchi browser, né su iPhone senza l'app installata) */
-        supportato: function () { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; },
+        supportato: function () { return !!APP || 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; },
 
         /** @returns Promise<{permesso: string, sottoscrizione: PushSubscription|null}> */
         stato: function () {
+            if (APP) {
+                return APP.permessoNotifiche().then(function (p) {
+                    var t = ricordato();
+                    return { permesso: p, sottoscrizione: p === 'granted' && t ? iscrizioneApp(t) : null };
+                });
+            }
             if (!this.supportato()) return Promise.resolve({ permesso: 'non_supportato', sottoscrizione: null });
             return registrazione().then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (s) {
                 return { permesso: Notification.permission, sottoscrizione: s };
@@ -50,6 +68,7 @@
 
         /** Chiede il permesso (se serve) e si iscrive. @returns Promise<PushSubscription> */
         iscrivi: function (chiavePubblica) {
+            if (APP) return APP.tokenNotifiche().then(function (t) { ricorda(t); return iscrizioneApp(t); });
             if (!this.supportato()) return Promise.reject(new Error('Questo browser non supporta le notifiche.'));
             var inizio = Date.now();
             return Notification.requestPermission().then(function (p) {
@@ -126,17 +145,37 @@
 
     // L'indirizzo del recapito che il browser ha già ('' se non ne ha): senza registrare il service worker e senza chiedere nulla
     function indirizzo() {
+        if (APP) return Promise.resolve(ricordato() ? 'fcm:' + ricordato() : '');
         return navigator.serviceWorker.getRegistration(SCOPE)
             .then(function (r) { return r ? r.pushManager.getSubscription() : null; })
             .then(function (s) { return s ? s.endpoint : ''; });
     }
 
-    function manda(azione, endpoint) {
-        var corpo = new URLSearchParams({ csrf_token: CSRF, azione: azione, endpoint: endpoint });
+    function manda(azione, endpoint, altro) {
+        var corpo = new URLSearchParams(Object.assign({ csrf_token: CSRF, azione: azione, endpoint: endpoint }, altro));
         return fetch(URL_PERSONA, { method: 'POST', body: corpo, credentials: 'same-origin', keepalive: true });
     }
 
-    if (io.dataset.allinea === '1') {
-        indirizzo().then(function (e) { if (e) return manda('entrato', e); }).catch(function () {});
+    // Il token del telefono può cambiare (lo rinnova Firebase): le iscrizioni passano a quello nuovo, una volta per apertura dell'app.
+    // Solo se era già stato dato e il permesso c'è: così non compare mai la richiesta di permesso senza un tocco.
+    function rinnova() {
+        var vecchio = APP ? ricordato() : '';
+        try { if (sessionStorage.getItem(TOKEN)) vecchio = ''; } catch (e) {}
+        if (!vecchio) return Promise.resolve();
+        return APP.permessoNotifiche().then(function (p) {
+            if (p !== 'granted') return;
+            return APP.tokenNotifiche().then(function (nuovo) {
+                var fatto = function () { try { sessionStorage.setItem(TOKEN, '1'); } catch (e) {} };
+                if (nuovo === vecchio) return fatto();
+                return manda('rinnova', 'fcm:' + nuovo, { vecchio: 'fcm:' + vecchio }).then(function (r) { return r.json(); }).then(function (j) {
+                    if (j.ok) { ricorda(nuovo); fatto(); }
+                });
+            });
+        });
     }
+
+    rinnova().catch(function () {}).then(function () {
+        if (io.dataset.allinea !== '1') return;
+        return indirizzo().then(function (e) { if (e) return manda('entrato', e); });
+    }).catch(function () {});
 })();

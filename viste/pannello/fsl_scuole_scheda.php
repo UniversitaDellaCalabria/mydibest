@@ -20,7 +20,7 @@ $comuni = [
             <p class="pn-aiuto"><?php echo $s->grezzo('codice') !== '' ? 'Codice meccanografico ' . $s->codice . '. ' : "Scuola scritta a mano nel modulo di prenotazione: non è nell'anagrafe. "; ?>Tutto quello che serve sapere di questa scuola è qui sotto, in una pagina sola.</p>
         </div>
         <div class="pn-testata-azioni">
-            <a class="btn btn-outline-secondary fw-bold" href="<?php echo $d->hrefPdf; ?>"><i class="fa fa-file-pdf me-1" aria-hidden="true"></i>Scarica la scheda</a>
+            <a class="btn btn-outline-secondary fw-bold" data-risponde-file href="<?php echo $d->hrefPdf; ?>"><i class="fa fa-file-pdf me-1" aria-hidden="true"></i>Scarica la scheda</a>
             <form method="GET" action="fsl_scuole.php" class="d-flex gap-2 align-items-center m-0">
                 <input type="hidden" name="k" value="<?php echo $s->chiave; ?>">
                 <label class="visually-hidden" for="scAnnoScheda">Anno scolastico degli eventi</label>

@@ -39,7 +39,9 @@ if (!empty($_SESSION['simula']) && is_array($_SESSION['simula'])) {
                     ? 'Stai vedendo il portale come ' . ($__sim['nome'] ?? 'un\'altra persona') . ': i suoi dati bancari e personali non si aprono in visione. Premi «Torna a te» per uscire.'
                     : 'Stai vedendo il portale come ' . ($__sim['nome'] ?? 'un\'altra persona') . ': è solo una visione, non si può modificare niente. Premi «Torna a te» in fondo alla pagina per uscire.';
                 http_response_code(403);
-                $__ajax = (($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') !== '') || stripos((string)($_SERVER['HTTP_ACCEPT'] ?? ''), 'json') !== false;
+                // «navigate» = apertura di una pagina: la WebView dell'app mette X-Requested-With anche lì
+                $__ajax = ($_SERVER['HTTP_SEC_FETCH_MODE'] ?? '') !== 'navigate'
+                    && ((($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') !== '') || stripos((string)($_SERVER['HTTP_ACCEPT'] ?? ''), 'json') !== false);
                 if ($__ajax) {
                     header('Content-Type: application/json; charset=utf-8');
                     echo json_encode(['ok' => false, 'errore' => $__msg], JSON_UNESCAPED_UNICODE);

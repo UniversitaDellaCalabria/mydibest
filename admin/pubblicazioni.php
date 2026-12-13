@@ -674,7 +674,7 @@ if ($id > 0 && !$p) {
                 <?php if ($filtri_attivi): ?><a class="btn btn-link btn-sm" href="<?php echo $h($url_lista('monitoraggio')); ?>">Azzera</a><?php endif; ?>
             </form>
             <a class="btn btn-primary btn-sm fw-bold" href="pubblicazioni.php?nuova=1"><i class="fa fa-plus me-1" aria-hidden="true"></i>Nuova riga a mano</a>
-            <?php echo $righe ? pn_scarica($url_mon, 'Scarica') : ''; ?>
+            <?php echo $righe ? pn_scarica($url_mon, 'Scarica', true) : ''; ?>
         </div>
         <?php if ($filtri_attivi && $righe): ?><p class="small text-secondary">Lo scaricamento rispetta i filtri scelti (<?php echo count($righe); ?> righe).</p><?php endif; ?>
 

@@ -82,7 +82,7 @@ $NOMI_STATO = ['confermata' => ['Confermata', 'success'], 'da_approvare' => ['Da
                     <span class="small text-secondary">questo mese: <?php echo (int)$reg['totali']['viaggi']; ?> viaggi · <?php echo (int)$reg['totali']['tratte']; ?> tratte · <?php echo (int)$reg['totali']['km']; ?> km · <?php echo number_format($reg['totali']['litri'], 1, ',', '.'); ?> litri</span>
                     <span class="ms-auto d-flex gap-2">
                         <a class="btn btn-sm btn-outline-primary" href="risorsa_gestisci.php?id=<?php echo $rid; ?>#registro"><i class="fa fa-table-list me-1" aria-hidden="true"></i>Apri il registro</a>
-                        <a class="btn btn-sm btn-outline-success" href="risorsa_gestisci.php?id=<?php echo $rid; ?>&amp;scarica=xlsx"><i class="fa fa-file-excel me-1" aria-hidden="true"></i>Excel</a>
+                        <a class="btn btn-sm btn-outline-success" data-risponde-file href="risorsa_gestisci.php?id=<?php echo $rid; ?>&amp;scarica=xlsx"><i class="fa fa-file-excel me-1" aria-hidden="true"></i>Excel</a>
                     </span>
                 </div>
                 <?php if ($manca): ?><div class="alert alert-warning small py-2 mb-0"><i class="fa fa-circle-exclamation me-1" aria-hidden="true"></i><strong><?php echo count($manca); ?> viaggi senza tratte:</strong>

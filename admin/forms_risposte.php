@@ -177,8 +177,8 @@ $page_cfg['titolo'] = 'MyForms';
     <?php
     $n_allegati = $ha_file ? count($risp->allegati($f, $righe)) : 0;
     $azioni = '<a class="btn btn-outline-secondary btn-sm" href="forms.php?id=' . (int)$f['id'] . '"><i class="fa fa-pen me-1" aria-hidden="true"></i>Scheda del form</a>';
-    if ($tot_form > 0) $azioni .= pn_scarica($qs(), 'Scarica');
-    if ($n_allegati > 0) $azioni .= '<a class="btn btn-outline-secondary btn-sm fw-bold" href="forms_allegato.php?' . $h(http_build_query(array_merge(['id' => (int)$f['id'], 'zip' => 1], array_filter($filtri, fn($v) => $v !== '')))) . '"><i class="fa fa-file-zipper me-1" aria-hidden="true"></i>Allegati in ZIP (' . $n_allegati . ')</a>';
+    if ($tot_form > 0) $azioni .= pn_scarica($qs(), 'Scarica', true);
+    if ($n_allegati > 0) $azioni .= '<a class="btn btn-outline-secondary btn-sm fw-bold" data-risponde-file href="forms_allegato.php?' . $h(http_build_query(array_merge(['id' => (int)$f['id'], 'zip' => 1], array_filter($filtri, fn($v) => $v !== '')))) . '"><i class="fa fa-file-zipper me-1" aria-hidden="true"></i>Allegati in ZIP (' . $n_allegati . ')</a>';
     echo pn_testata('Risposte: ' . $f['titolo'], 'fa-clipboard-list', 'Chi ha risposto e che cosa, con ricerca, riepilogo ed esportazione.', $azioni);
     ?>
     <?php if ($anonima): ?>

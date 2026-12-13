@@ -50,7 +50,7 @@ foreach ($mio_tutorato as $mt):
                 <?php $docs_t = array_filter($pag_sv->documenti($mt), fn($d) => $d['disponibile']);
                 foreach ($docs_t as $d): ?>
                     <div class="d-flex justify-content-between align-items-center gap-2 border-bottom py-1 small"><span><i class="fa fa-file-pdf text-danger me-1" aria-hidden="true"></i><?php echo htmlspecialchars($d['etichetta']); ?></span>
-                        <a class="btn btn-sm btn-outline-secondary py-0" href="documento_tutorato.php?i=<?php echo (int)$mt['id']; ?>&amp;f=<?php echo htmlspecialchars($d['chiave']); ?>" target="_blank" rel="noopener">Apri</a></div>
+                        <a class="btn btn-sm btn-outline-secondary py-0" <?php echo in_array($d['chiave'], ['dichiarazione', 'scafis'], true) ? 'data-risponde-file ' : ''; ?>href="documento_tutorato.php?i=<?php echo (int)$mt['id']; ?>&amp;f=<?php echo htmlspecialchars($d['chiave']); ?>" target="_blank" rel="noopener">Apri</a></div>
                 <?php endforeach; ?>
                 <?php if (!$docs_t): ?><div class="small text-secondary">I documenti compaiono qui man mano che la pratica avanza.</div><?php endif; ?>
                 <?php if ($firmata_t): ?><a class="btn btn-sm btn-outline-success fw-bold mt-2" href="registro_tutorato.php?id=<?php echo (int)$mt['id']; ?>"><i class="fa fa-clipboard-list me-1" aria-hidden="true"></i>Registro delle attività</a><?php endif; ?></div>

@@ -36,11 +36,11 @@ final class Istruzioni
         $allegatoPre = $codice !== '' && empty($cfg['conv_url_allegato']) && $this->modelli->haPrecompilabile('allegato');
         $linkVuoto = $perEmail ? " style='color:#B30000;'" : " target='_blank' rel='noopener'";
         $voceAll = $allegatoPre
-            ? "<a href='" . $h($url . '/convenzione_precompilata.php?doc=allegato&code=' . urlencode($codice)) . "'$a>Scarica l'Allegato A già compilato</a> <span style='font-weight:normal;'>(DOCX)</span>"
+            ? "<a data-risponde-file href='" . $h($url . '/convenzione_precompilata.php?doc=allegato&code=' . urlencode($codice)) . "'$a>Scarica l'Allegato A già compilato</a> <span style='font-weight:normal;'>(DOCX)</span>"
               . " · <a href='" . $h($c['allegato']) . "'" . $linkVuoto . '>modello vuoto</a>'
             : "<a href='" . $h($c['allegato']) . "'$a>Scarica l'Allegato A</a>" . $fmt($c['allegato']);
         $voceConv = $precompilata
-            ? "<a href='" . $h($url . '/convenzione_precompilata.php?code=' . urlencode($codice)) . "'$a>Scarica la Convenzione già compilata</a> <span style='font-weight:normal;'>(DOCX, con i dati della scuola e della prenotazione: completa i campi evidenziati in giallo)</span>"
+            ? "<a data-risponde-file href='" . $h($url . '/convenzione_precompilata.php?code=' . urlencode($codice)) . "'$a>Scarica la Convenzione già compilata</a> <span style='font-weight:normal;'>(DOCX, con i dati della scuola e della prenotazione: completa i campi evidenziati in giallo)</span>"
               . " · <a href='" . $h($c['modello']) . "'" . $linkVuoto . '>modello vuoto</a>'
             : "<a href='" . $h($c['modello']) . "'$a>Scarica il modello di Convenzione</a>" . $fmt($c['modello']);
         // Con il modello del Dipartimento la scuola compila Convenzione e Allegato A online (convenzione_online.php):

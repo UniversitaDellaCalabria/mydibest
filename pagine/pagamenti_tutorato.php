@@ -57,7 +57,7 @@ require_once 'header.php';
                     <?php foreach ($pag->documenti($i) as $d): ?>
                         <div class="d-flex justify-content-between align-items-center gap-2 border-top py-2 small">
                             <div><i class="fa fa-file-pdf text-danger me-1" aria-hidden="true"></i><strong><?php echo $h($d['etichetta']); ?></strong><?php echo $d['dettaglio'] !== '' ? '<div class="text-secondary">' . $h($d['dettaglio']) . '</div>' : ''; ?></div>
-                            <?php if ($d['disponibile']): ?><a class="btn btn-sm btn-outline-secondary py-0" href="documento_tutorato.php?i=<?php echo (int)$i['id']; ?>&amp;f=<?php echo $h($d['chiave']); ?>" target="_blank" rel="noopener">Apri</a>
+                            <?php if ($d['disponibile']): ?><a class="btn btn-sm btn-outline-secondary py-0" <?php echo in_array($d['chiave'], ['dichiarazione', 'scafis'], true) ? 'data-risponde-file ' : ''; ?>href="documento_tutorato.php?i=<?php echo (int)$i['id']; ?>&amp;f=<?php echo $h($d['chiave']); ?>" target="_blank" rel="noopener">Apri</a>
                             <?php else: ?><span class="badge bg-light text-secondary border">manca</span><?php endif; ?></div>
                     <?php endforeach; ?>
                 </div></div>
@@ -82,7 +82,7 @@ require_once 'header.php';
                         <dt class="col-4 text-secondary fw-normal">INAIL</dt><dd class="col-8"><?php echo $h(implode('; ', array_map(fn($k) => \App\Tutorato\DichiarazioneIndividuale::INAIL[$k] ?? $k, (array)($b3['inail'] ?? [])))); ?></dd>
                     </dl>
                     <p class="small text-secondary mb-1"><i class="fa fa-lock me-1" aria-hidden="true"></i>Ogni volta che si apre la scheda o si mostra l'IBAN resta registrato chi lo ha fatto.</p>
-                    <a class="btn btn-sm btn-outline-secondary" href="documento_tutorato.php?i=<?php echo (int)$i['id']; ?>&amp;f=dichiarazione&amp;scarica=1"><i class="fa fa-file-pdf me-1" aria-hidden="true"></i>Dichiarazione compilata (PDF)</a>
+                    <a class="btn btn-sm btn-outline-secondary" data-risponde-file href="documento_tutorato.php?i=<?php echo (int)$i['id']; ?>&amp;f=dichiarazione&amp;scarica=1"><i class="fa fa-file-pdf me-1" aria-hidden="true"></i>Dichiarazione compilata (PDF)</a>
                     <?php endif; ?>
                 </div></div>
                 <?php if (!$pagata): ?>

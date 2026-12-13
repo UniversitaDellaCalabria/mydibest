@@ -724,6 +724,8 @@ scrivi_env() {   # $1 = password db, $2 = email di prova
         echo "PUSH_VAPID_PUBLIC="
         echo "PUSH_VAPID_PRIVATE="
         echo "PUSH_VAPID_SUBJECT="
+        echo "# Firebase (notifiche all'app Android): vuoto, la copia non manda nulla ai telefoni"
+        echo "FCM_CREDENZIALI="
         echo
         echo "# Firma con U-Sign: spenta. Per provarla togli il ; e metti l'utenza di PRE-PRODUZIONE (la copia accetta solo *.pp.cineca.it)"
         echo ";USIGN_URL=https://unical.webfirma.pp.cineca.it/my-web-firma/"

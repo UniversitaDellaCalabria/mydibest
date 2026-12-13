@@ -21,7 +21,7 @@ if ((int) $d->aMano > 0) {
             <h1 class="pn-titolo">Scuole e convenzioni</h1>
             <p class="pn-aiuto">Una riga per ogni scuola: com'è la convenzione, quanti eventi e studenti, e la prossima cosa da fare. «Apri scheda» mostra tutto di quella scuola in una pagina sola.</p>
         </div>
-        <div class="pn-testata-azioni"><?php echo \App\Portale\Vista\Pannello::scarica($d->grezzo('hrefScarica')); ?><?php echo \App\Portale\Vista\Pannello::altro(\App\Portale\Vista\VociMenu::ordina($voci)); ?></div>
+        <div class="pn-testata-azioni"><?php echo \App\Portale\Vista\Pannello::scarica($d->grezzo('hrefScarica'), 'Scarica', true); ?><?php echo \App\Portale\Vista\Pannello::altro(\App\Portale\Vista\VociMenu::ordina($voci)); ?></div>
     </div>
 </div>
 

@@ -55,7 +55,7 @@ if (empty($_SESSION['simula'])) {
     </div>
 </div>
 <?php if ($__proponi): ?>
-<script src="assets/js/assistenza-push.js?v=6" nonce="<?php echo csp_nonce(); ?>"></script>
+<script src="assets/js/assistenza-push.js?v=8" nonce="<?php echo csp_nonce(); ?>"></script>
 <script src="assets/js/passkey.js?v=1" nonce="<?php echo csp_nonce(); ?>"></script>
 <?php endif;
     unset($__telefoni, $__elenco, $__questo_collegato, $__proponi, $__csrf, $__giorno, $__t, $__e);

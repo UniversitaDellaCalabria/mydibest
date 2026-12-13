@@ -26,7 +26,7 @@ if (empty($_SESSION['simula']) && !empty($_SESSION['utente_id'])) {
         </div>
     </div>
 </div>
-<script src="assets/js/assistenza-push.js?v=6" nonce="<?php echo csp_nonce(); ?>"></script>
+<script src="assets/js/assistenza-push.js?v=8" nonce="<?php echo csp_nonce(); ?>"></script>
 <script src="assets/js/passkey.js?v=1" nonce="<?php echo csp_nonce(); ?>"></script>
 <?php
     }

@@ -106,8 +106,8 @@ final class RegistroSosPannello
             'malate' => $n['malate'],
             'soglia' => Costanti::SOGLIA_AULA_MALATA,
             'minuti' => $this->minuti($f),
-            'scaricaElencoHtml' => Pannello::scarica($url . '&cosa=elenco', 'Scarica l\'elenco'),
-            'scaricaNumeriHtml' => Pannello::scarica($url . '&cosa=numeri', 'Scarica i numeri'),
+            'scaricaElencoHtml' => Pannello::scarica($url . '&cosa=elenco', 'Scarica l\'elenco', true),
+            'scaricaNumeriHtml' => Pannello::scarica($url . '&cosa=numeri', 'Scarica i numeri', true),
             'filtro' => $area,
         ];
     }

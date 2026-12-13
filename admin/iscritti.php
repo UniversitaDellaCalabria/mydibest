@@ -400,7 +400,7 @@ $col_area_i = htmlspecialchars($page_cfg['colore_primario'] ?? '#0056b3');
         <?php if ($is_archivio): // in archivio non c'è il menu «Altro»: la lista resta qui ?>
         <a href="<?php echo htmlspecialchars($url_stampa_lista); ?>" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary fw-bold ui-r-8"><i class="fa fa-print me-1"></i>Stampa</a>
         <?php endif; ?>
-        <form method="POST" class="d-flex gap-1">
+        <form data-risponde-file method="POST" class="d-flex gap-1">
             <?php csrf_field(); ?>
             <input type="hidden" name="p_id" value="<?php echo $filtro_p; ?>">
             <?php if ($is_archivio): ?><input type="hidden" name="archivio" value="1"><?php endif; ?>
@@ -696,7 +696,7 @@ echo '</nav>';
                                     <?php endif; ?>
                                     <?php if (!$is_archivio): ?>
                                         <?php if ($puo_fsl_convenzioni && $cv_attiva && $documenti_fsl->richiesti($pr)): ?>
-                                            <li><a class="dropdown-item" href="allegato_a.php?pr=<?php echo (int)$pr['id']; ?>&amp;doc=allegato_pdf" title="Con le prenotazioni della scuola. Il logo si aggiunge a mano"><i class="fa fa-file-pdf me-2" aria-hidden="true"></i>Allegato A già compilato (PDF)</a></li>
+                                            <li><a class="dropdown-item" data-risponde-file href="allegato_a.php?pr=<?php echo (int)$pr['id']; ?>&amp;doc=allegato_pdf" title="Con le prenotazioni della scuola. Il logo si aggiunge a mano"><i class="fa fa-file-pdf me-2" aria-hidden="true"></i>Allegato A già compilato (PDF)</a></li>
                                         <?php endif; ?>
                                         <?php if ($conv_no_riga && in_array($st_val, ['confermata', 'in_attesa', 'richiesta_conferma', 'da_approvare'], true)): ?>
                                             <?php if ($st_val !== 'da_approvare'): ?>

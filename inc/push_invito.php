@@ -20,11 +20,11 @@ if (empty($_SESSION['simula'])) {
         </div>
     </div>
 </div>
-<script src="assets/js/assistenza-push.js?v=6"></script>
+<script src="assets/js/assistenza-push.js?v=8"></script>
 <script nonce="<?php echo csp_nonce(); ?>">
 (function () {
     var box = document.getElementById('pushInvito'), P = window.AssistenzaPush;
-    if (!box || !P || !P.supportato() || Notification.permission === 'denied') return;
+    if (!box || !P || !P.supportato() || (window.Notification && Notification.permission === 'denied')) return;
     var app = P.dallApp();
     // due chiavi diverse: un «Non ora» dato dal browser non nasconde la striscia al primo accesso dall'app
     var chiave = app ? 'push_invito_no_app' : 'push_invito_no', giorni = app ? 7 : 30;

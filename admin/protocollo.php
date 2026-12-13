@@ -377,7 +377,7 @@ $opt = function (array $voci, $sel) use ($h): string {
                     <?php if ($x['esito'] === 'ok' && $x['num_prot'] === '' && $x['nrecord'] !== ''): ?>
                     <form method="POST"><?php csrf_field(); ?><button class="btn btn-sm btn-outline-secondary" type="submit" name="aggiorna_numero" value="<?php echo (int)$x['id']; ?>"><i class="fa fa-rotate me-1" aria-hidden="true"></i>Leggi il numero</button></form><?php endif; ?>
                     <?php if ($in_titulus): ?>
-                    <form method="POST"><?php csrf_field(); ?><button class="btn btn-sm btn-outline-secondary text-nowrap" type="submit" name="scarica_file_titulus" value="<?php echo (int)$x['id']; ?>" title="Scarica il file da Titulus (riprende da Titulus il file protocollato, in sola lettura)"><i class="fa fa-download me-1" aria-hidden="true"></i>Scarica da Titulus</button></form><?php endif; ?>
+                    <form data-risponde-file method="POST"><?php csrf_field(); ?><button class="btn btn-sm btn-outline-secondary text-nowrap" type="submit" name="scarica_file_titulus" value="<?php echo (int)$x['id']; ?>" title="Scarica il file da Titulus (riprende da Titulus il file protocollato, in sola lettura)"><i class="fa fa-download me-1" aria-hidden="true"></i>Scarica da Titulus</button></form><?php endif; ?>
                 </div></td>
             </tr>
         <?php endforeach; ?>

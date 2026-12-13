@@ -565,7 +565,7 @@ if ($mezzi_diario): [$pa_dal_f, $pa_al_f] = \App\Core\App::per($conn)->get(\App\
 <div class="card border-0 shadow-sm mb-4 ui-bsx-4-blu" id="parco-auto"><div class="card-body">
     <h2 class="h6 fw-bold mb-1"><i class="fa fa-car me-1 ui-c-informazione-forte" aria-hidden="true"></i>Registro di tutti i mezzi</h2>
     <p class="small text-secondary mb-3">In un solo file le tratte dei diari di bordo di tutti i mezzi con il diario acceso (<?php echo $h(implode(', ', array_column($mezzi_diario, 'nome'))); ?>): la colonna «Mezzo» per prima, poi le stesse colonne del registro di ogni mezzo, e in fondo i totali di ogni mezzo (viaggi, km, litri) e di tutti insieme. Di partenza il mese in corso; lascia vuote le date per avere tutto.</p>
-    <form method="GET" action="risorse.php#parco-auto" class="d-flex flex-wrap gap-2 align-items-end">
+    <form method="GET" action="risorse.php#parco-auto" data-risponde-file class="d-flex flex-wrap gap-2 align-items-end">
         <input type="hidden" name="p_id" value="<?php echo (int)$filtro_p; ?>"><input type="hidden" name="parco_auto" value="1">
         <div><label class="form-label small fw-bold mb-0" for="paDal">Dal</label><input type="date" class="form-control form-control-sm" id="paDal" name="rdal" value="<?php echo $h($pa_dal_f); ?>"></div>
         <div><label class="form-label small fw-bold mb-0" for="paAl">Al</label><input type="date" class="form-control form-control-sm" id="paAl" name="ral" value="<?php echo $h($pa_al_f); ?>"></div>

@@ -83,8 +83,8 @@ if (!function_exists('pn_altro')) {
 
 if (!function_exists('pn_scarica')) {
     // Menu «Scarica» (Excel, PDF, CSV): aggiunge scarica=xlsx|pdf|csv all'indirizzo
-    function pn_scarica(string $href, string $testo = 'Scarica'): string {
-        return \App\Portale\Vista\Pannello::scarica($href, $testo);
+    function pn_scarica(string $href, string $testo = 'Scarica', bool $registrato = false): string {
+        return \App\Portale\Vista\Pannello::scarica($href, $testo, $registrato);
     }
 }
 

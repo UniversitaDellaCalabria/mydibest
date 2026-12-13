@@ -11,6 +11,9 @@ use App\Assistenza\Push\CurvaEc;
  * del produttore viene creduta né controllata) e firma al rientro. Ogni controllo che non passa lancia PasskeyNonValida.
  *
  * origine = «https://host[:porta]» del portale e rpId = l'host: la passkey vale solo per quel sito, e una pagina di un altro sito non ne ottiene di valide.
+ * originiApp = le origini dell'app Android («android:apk-key-hash:<impronta del suo certificato>»): quando la WebView chiede la passkey per conto
+ * dell'app, il telefono scrive quella al posto dell'indirizzo del portale. Che l'app possa usare il dominio lo controlla Android (assetlinks.json);
+ * rpId resta l'host del portale.
  * Si richiedono sempre UP (la persona c'è) e UV (ha sbloccato il telefono: impronta, volto, PIN o sequenza).
  */
 final class WebAuthn
@@ -20,12 +23,13 @@ final class WebAuthn
     private const CON_CREDENZIALE = 0x40;
     private const MASSIMO_ID = 512;
 
-    public function __construct(private string $origine, private string $rpId)
+    /** @param list<string> $originiApp */
+    public function __construct(private string $origine, private string $rpId, private array $originiApp = [])
     {
     }
 
     /** Dall'indirizzo del portale («https://host[:porta]/cartella»): l'origine come la scrive il browser (senza la porta di sempre) e l'host. */
-    public static function daIndirizzo(string $indirizzo): self
+    public static function daIndirizzo(string $indirizzo, string $improntaApp = ''): self
     {
         $p = parse_url($indirizzo) ?: [];
         $schema = strtolower((string) ($p['scheme'] ?? 'https'));
@@ -33,7 +37,26 @@ final class WebAuthn
         $porta = (int) ($p['port'] ?? 0);
         $solita = $porta === 0 || ($schema === 'https' && $porta === 443) || ($schema === 'http' && $porta === 80);
 
-        return new self($schema . '://' . $host . ($solita ? '' : ':' . $porta), $host);
+        return new self($schema . '://' . $host . ($solita ? '' : ':' . $porta), $host, self::originiDaImpronte($improntaApp));
+    }
+
+    /**
+     * Dalle impronte SHA-256 del certificato come stanno in assetlinks.json («4D:55:…:3F», più d'una separate da virgola) alle origini dell'app.
+     * Quelle scritte male non contano.
+     *
+     * @return list<string>
+     */
+    public static function originiDaImpronte(string $impronte): array
+    {
+        $origini = [];
+        foreach (explode(',', $impronte) as $impronta) {
+            $esa = str_replace(':', '', trim($impronta));
+            if (strlen($esa) === 64 && ctype_xdigit($esa)) {
+                $origini[] = 'android:apk-key-hash:' . CurvaEc::b64uCodifica((string) hex2bin($esa));
+            }
+        }
+
+        return $origini;
     }
 
     /** L'host del portale (rp.id). */
@@ -127,7 +150,7 @@ final class WebAuthn
         if ($sfida === '' || !is_string($dati['challenge'] ?? null) || !hash_equals($sfida, $dati['challenge'])) {
             throw new PasskeyNonValida('Sfida diversa da quella data.');
         }
-        if (($dati['origin'] ?? null) !== $this->origine) {
+        if (!in_array($dati['origin'] ?? null, [$this->origine, ...$this->originiApp], true)) {
             throw new PasskeyNonValida('Origine sbagliata: ' . mb_substr((string) json_encode($dati['origin'] ?? null), 0, 100));
         }
         if (!empty($dati['crossOrigin'])) {

@@ -37,7 +37,7 @@
         <button type="submit" name="azione" value="continua" class="btn btn-link w-100 tenue">Continua senza accedere</button>
     </form>
 </main>
-<script src="assets/js/assistenza-push.js?v=6" nonce="<?php echo csp_nonce(); ?>"></script>
+<script src="assets/js/assistenza-push.js?v=8" nonce="<?php echo csp_nonce(); ?>"></script>
 <script src="assets/js/passkey.js?v=1" nonce="<?php echo csp_nonce(); ?>"></script>
 </body>
 </html>

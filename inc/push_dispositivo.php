@@ -10,7 +10,7 @@ if (!empty($_SESSION['utente_id']) && empty($_SESSION['simula'])) {
 }
 $__base = rtrim((string)parse_url(url_base_sito(), PHP_URL_PATH), '/');
 ?>
-<script src="<?php echo htmlspecialchars($__base, ENT_QUOTES, 'UTF-8'); ?>/assets/js/assistenza-push.js?v=6" nonce="<?php echo csp_nonce(); ?>"<?php if ($__push_attivo) { ?>
+<script src="<?php echo htmlspecialchars($__base, ENT_QUOTES, 'UTF-8'); ?>/assets/js/assistenza-push.js?v=8" nonce="<?php echo csp_nonce(); ?>"<?php if ($__push_attivo) { ?>
 
     data-url="<?php echo htmlspecialchars($__base, ENT_QUOTES, 'UTF-8'); ?>/push_persona_ajax.php" data-csrf="<?php echo htmlspecialchars((string)csrf_token(), ENT_QUOTES, 'UTF-8'); ?>"
     data-allinea="<?php echo (int)($_SESSION['push_allineato'] ?? 0) === (int)$_SESSION['utente_id'] ? '0' : '1'; ?>"<?php } ?>></script>

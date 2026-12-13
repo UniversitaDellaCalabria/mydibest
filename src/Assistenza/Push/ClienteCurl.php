@@ -22,6 +22,6 @@ final class ClienteCurl implements ClienteHttp
         $errore = curl_error($c);
         curl_close($c);
 
-        return ['codice' => $codice, 'corpo' => is_string($risposta) ? substr($risposta, 0, 500) : $errore];
+        return ['codice' => $codice, 'corpo' => is_string($risposta) ? substr($risposta, 0, 16384) : $errore];
     }
 }

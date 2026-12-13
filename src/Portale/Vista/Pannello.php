@@ -183,15 +183,18 @@ final class Pannello
             . '<ul class="dropdown-menu dropdown-menu-end">' . implode('', array_map(fn (string $v) => '<li>' . $v . '</li>', $voci)) . '</ul></div>';
     }
 
-    /** Menu «Scarica» con Excel, PDF e CSV: aggiunge il parametro scarica= all'indirizzo della pagina. */
-    public static function scarica(string $href, string $testo = 'Scarica'): string
+    /**
+     * Menu «Scarica» con Excel, PDF e CSV: aggiunge il parametro scarica= all'indirizzo della pagina. $registrato = la pagina conta,
+     * registra o limita lo scaricamento: le voci portano data-risponde-file, così l'app Android le chiede una volta sola.
+     */
+    public static function scarica(string $href, string $testo = 'Scarica', bool $registrato = false): string
     {
         $sep = str_contains($href, '?') ? '&' : '?';
         $voci = ['xlsx' => ['Excel', 'fa-file-excel'], 'pdf' => ['PDF', 'fa-file-pdf'], 'csv' => ['CSV', 'fa-file-csv']];
         $o = '<div class="dropdown pn-scarica"><button type="button" class="btn btn-outline-secondary dropdown-toggle fw-bold" data-bs-toggle="dropdown" aria-expanded="false">'
             . '<i class="fa fa-download me-1" aria-hidden="true"></i>' . self::h($testo) . '</button><ul class="dropdown-menu dropdown-menu-end">';
         foreach ($voci as $k => [$nome, $ico]) {
-            $o .= '<li><a class="dropdown-item" href="' . self::h($href . $sep . 'scarica=' . $k) . '"><i class="fa ' . $ico . ' me-2" aria-hidden="true"></i>' . $nome . '</a></li>';
+            $o .= '<li><a class="dropdown-item"' . ($registrato ? ' data-risponde-file' : '') . ' href="' . self::h($href . $sep . 'scarica=' . $k) . '"><i class="fa ' . $ico . ' me-2" aria-hidden="true"></i>' . $nome . '</a></li>';
         }
 
         return $o . '</ul></div>';

@@ -43,12 +43,17 @@ final class ServizioPush
     /**
      * Controlla i dati che il browser manda (l'oggetto «subscription» già in forma di array) e li riduce a quelli che servono.
      *
+     * L'app Android manda solo {endpoint: «fcm:<token>»}: niente chiavi.
+     *
      * @param array<string, mixed> $dati
      * @return array{endpoint: string, p256dh: string, auth: string}|null
      */
     public static function sottoscrizioneValida(array $dati): ?array
     {
         $endpoint = (string) ($dati['endpoint'] ?? '');
+        if (str_starts_with($endpoint, InvioFcm::PREFISSO)) {
+            return InvioFcm::recapitoValido($endpoint) ? ['endpoint' => $endpoint, 'p256dh' => '', 'auth' => ''] : null;
+        }
         $chiavi = (array) ($dati['keys'] ?? $dati);
         $p256dh = (string) ($chiavi['p256dh'] ?? '');
         $auth = (string) ($chiavi['auth'] ?? '');
@@ -60,21 +65,41 @@ final class ServizioPush
     }
 
     /**
+     * Il recapito da salvare, oppure perché non si può.
+     *
+     * @param array<string, mixed> $dati
+     * @return array{0: array{endpoint: string, p256dh: string, auth: string}|null, 1: string|null}
+     */
+    private function recapito(array $dati): array
+    {
+        if (!$this->attivo()) {
+            return [null, 'Le notifiche non sono ancora attive sul server.'];
+        }
+        $s = self::sottoscrizioneValida($dati);
+        if ($s === null) {
+            return [null, 'Il browser non ha dato un recapito valido: riprova.'];
+        }
+        if (str_starts_with($s['endpoint'], InvioFcm::PREFISSO) && !$this->invio->fcmAttivo()) {
+            return [null, 'Le notifiche sul telefono non sono ancora attive sul server.'];
+        }
+
+        return [$s, null];
+    }
+
+    /**
      * L'operatore accetta le notifiche su questo browser. Ritorna l'errore o null.
      *
      * @param array<string, mixed> $dati
      */
     public function iscriviOperatore(int $utenteId, array $dati, string $agente): ?string
     {
-        if (!$this->attivo()) {
-            return 'Le notifiche non sono ancora attive sul server.';
-        }
-        $s = self::sottoscrizioneValida($dati);
+        [$s, $errore] = $this->recapito($dati);
         if ($s === null) {
-            return 'Il browser non ha dato un recapito valido: riprova.';
+            return $errore;
         }
         $this->repo->eliminaPersonali($s['endpoint'], $utenteId); // il browser segue chi lo usa adesso
         $this->repo->salva($s, SottoscrizioniRepository::OPERATORE, $utenteId, null, $agente, $this->adesso());
+        $this->lasciaIlBrowserDelTelefono($s['endpoint'], $utenteId, SottoscrizioniRepository::OPERATORE);
 
         return null;
     }
@@ -87,14 +112,12 @@ final class ServizioPush
      */
     public function iscriviUtente(array $conv, array $dati, string $agente): ?string
     {
-        if (!$this->attivo()) {
-            return 'Le notifiche non sono ancora attive sul server.';
-        }
-        $s = self::sottoscrizioneValida($dati);
+        [$s, $errore] = $this->recapito($dati);
         if ($s === null) {
-            return 'Il browser non ha dato un recapito valido: riprova.';
+            return $errore;
         }
         $this->repo->salva($s, SottoscrizioniRepository::UTENTE, $conv['utente_id'] !== null ? (int) $conv['utente_id'] : null, (int) $conv['id'], $agente, $this->adesso());
+        $this->lasciaIlBrowserDelTelefono($s['endpoint'], (int) $conv['utente_id'], SottoscrizioniRepository::UTENTE);
 
         return null;
     }
@@ -106,15 +129,13 @@ final class ServizioPush
      */
     public function iscriviPersona(int $utenteId, array $dati, string $agente): ?string
     {
-        if (!$this->attivo()) {
-            return 'Le notifiche non sono ancora attive sul server.';
-        }
-        $s = self::sottoscrizioneValida($dati);
+        [$s, $errore] = $this->recapito($dati);
         if ($s === null) {
-            return 'Il browser non ha dato un recapito valido: riprova.';
+            return $errore;
         }
         $this->repo->eliminaPersonali($s['endpoint'], $utenteId); // il browser segue chi lo usa adesso
         $this->repo->salva($s, SottoscrizioniRepository::PERSONA, $utenteId, null, $agente, $this->adesso());
+        $this->lasciaIlBrowserDelTelefono($s['endpoint'], $utenteId, SottoscrizioniRepository::PERSONA);
 
         return null;
     }
@@ -125,6 +146,31 @@ final class ServizioPush
         $s = $this->repo->perEndpoint($endpoint, SottoscrizioniRepository::PERSONA);
 
         return $s !== null && (int) $s['utente_id'] === $utenteId;
+    }
+
+    /** Il token del telefono è cambiato: le iscrizioni della persona passano dal vecchio recapito «fcm:» al nuovo. */
+    public function rinnova(int $utenteId, string $vecchio, string $nuovo): void
+    {
+        if ($utenteId > 0 && $vecchio !== $nuovo && InvioFcm::recapitoValido($vecchio) && InvioFcm::recapitoValido($nuovo)) {
+            $this->repo->eliminaPersonali($nuovo, $utenteId); // il telefono segue chi lo usa adesso
+            $this->repo->cambiaRecapito($vecchio, $nuovo, $utenteId);
+            foreach ([SottoscrizioniRepository::PERSONA, SottoscrizioniRepository::OPERATORE, SottoscrizioniRepository::UTENTE] as $ruolo) {
+                if ((int) ($this->repo->perEndpoint($nuovo, $ruolo)['utente_id'] ?? 0) === $utenteId) {
+                    $this->lasciaIlBrowserDelTelefono($nuovo, $utenteId, $ruolo);
+                }
+            }
+        }
+    }
+
+    /** Iscritto con l'app: il Web Push che la stessa persona aveva su Android per quel ruolo si toglie (vedi il repository). */
+    private function lasciaIlBrowserDelTelefono(string $endpoint, int $utenteId, string $ruolo): void
+    {
+        if ($utenteId > 0 && str_starts_with($endpoint, InvioFcm::PREFISSO)) {
+            if ($ruolo === SottoscrizioniRepository::OPERATORE) {
+                $this->repo->passaSceltePerOperatoreDaAndroid($utenteId, $endpoint);
+            }
+            $this->repo->eliminaWebDiAndroid($utenteId, $ruolo);
+        }
     }
 
     /** Persone con almeno un dispositivo iscritto agli avvisi dei compiti, con l'ultimo invio ('' se mai). @return array<int, string> id utente => ultimo invio */
@@ -153,7 +199,7 @@ final class ServizioPush
             return 0;
         }
 
-        return $this->manda($this->repo->perUtente($utenteId, SottoscrizioniRepository::PERSONA), ['titolo' => $titolo, 'corpo' => $corpo, 'url' => $link, 'tag' => $tag], $urgenza, $ttl);
+        return $this->manda($this->repo->perUtente($utenteId, SottoscrizioniRepository::PERSONA), ['titolo' => $titolo, 'corpo' => $corpo, 'url' => $link, 'tag' => $tag], $categoria, $urgenza, $ttl);
     }
 
     /** La persona ha almeno un dispositivo iscritto per quel ruolo? */
@@ -263,16 +309,17 @@ final class ServizioPush
      *
      * @param list<array<string, string|null>> $recapiti
      * @param array<string, mixed> $messaggio titolo, corpo, url, tag
+     * @param string $categoria una di CategorieAvvisi (il canale dell'app Android)
      */
-    private function manda(array $recapiti, array $messaggio, string $urgenza = 'normal', int $ttl = 3600): int
+    private function manda(array $recapiti, array $messaggio, string $categoria, string $urgenza = 'normal', int $ttl = 3600): int
     {
         $json = (string) json_encode($messaggio, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         $n = 0;
         foreach ($recapiti as $r) {
-            $e = $this->invio->invia(['endpoint' => (string) $r['endpoint'], 'p256dh' => (string) $r['p256dh'], 'auth' => (string) $r['auth']], $json, $ttl, $urgenza);
+            $e = $this->invio->invia(['endpoint' => (string) $r['endpoint'], 'p256dh' => (string) $r['p256dh'], 'auth' => (string) $r['auth']], $json, $ttl, $urgenza, $categoria);
             if ($e['scaduta']) {
                 $this->repo->eliminaPerEndpoint((string) $r['endpoint']);
-            } else {
+            } elseif (empty($e['nostro'])) { // un guasto del portale non fa perdere il recapito dopo cinque avvisi
                 $this->repo->esito((int) $r['id'], $e['ok'], $this->adesso());
             }
             $n += $e['ok'] ? 1 : 0;
@@ -307,7 +354,7 @@ final class ServizioPush
         return $this->manda(array_values($recapiti), [
             'titolo' => $nuova ? 'Nuova richiesta di assistenza' : 'Nuovo messaggio da prendere', 'corpo' => $conv['nome'] . ' · ' . Costanti::nomeArgomento((string) $conv['argomento']) . ': ' . self::anteprima($testo),
             'url' => $link, 'tag' => 'assistenza-' . $conv['id'],
-        ], 'high');
+        ], CategorieAvvisi::ASSISTENZA, 'high');
     }
 
     /**
@@ -321,7 +368,7 @@ final class ServizioPush
 
         return $this->manda(array_values($recapiti), [
             'titolo' => 'Messaggio da ' . $conv['nome'], 'corpo' => self::anteprima($testo), 'url' => $link, 'tag' => 'assistenza-' . $conv['id'],
-        ], 'high');
+        ], CategorieAvvisi::ASSISTENZA, 'high');
     }
 
     /**
@@ -333,7 +380,7 @@ final class ServizioPush
     {
         return $this->manda($this->repo->perConversazione((int) $conv['id'], $conv['utente_id'] !== null ? (int) $conv['utente_id'] : null), [
             'titolo' => 'Assistenza MyDiBEST', 'corpo' => 'Hai una risposta dall\'assistenza. Tocca per leggerla.', 'url' => $link, 'tag' => 'assistenza-risposta',
-        ]);
+        ], CategorieAvvisi::ASSISTENZA);
     }
 
     /** Notifica di prova per l'operatore (pulsante «Prova»). Ritorna quante sono partite. */
@@ -341,6 +388,6 @@ final class ServizioPush
     {
         return $this->manda($this->repo->perUtente($utenteId, SottoscrizioniRepository::OPERATORE), [
             'titolo' => 'Notifiche attive', 'corpo' => 'Funziona: così vedrai le nuove richieste di assistenza.', 'url' => $link, 'tag' => 'assistenza-prova',
-        ]);
+        ], CategorieAvvisi::PROVA);
     }
 }
