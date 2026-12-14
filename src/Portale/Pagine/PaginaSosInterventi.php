@@ -18,10 +18,10 @@ use App\Http\Richiesta;
 use App\Http\Risposta;
 use App\Http\Vista;
 use App\Portale\Instradamento\SincronizzaAccesso;
+use App\SosAule\AzioniIntervento;
 use App\SosAule\CodaInterventi;
 use App\SosAule\Costanti;
 use App\SosAule\ImpostazioniSos;
-use App\SosAule\NotificheSos;
 use App\SosAule\PersoneSos;
 use App\SosAule\RegoleSos;
 use App\SosAule\SegnalazioniRepository;
@@ -35,7 +35,8 @@ use App\SosAule\TipiRepository;
  * Non collegato = login SSO e ritorno qui (con ?id=, il link delle email). Chi non interviene = negato. Il token CSRF di ogni POST lo controlla il Nucleo.
  *  - sos_interventi.php[?scheda=da_fare|in_corso|chiuse]: le schede (CodaInterventi); &frammento=1 è la parte che si aggiorna da sola;
  *  - sos_interventi.php?id=<id>: la scheda di quella segnalazione, con la sua cronologia. La vede (e ci agisce) solo chi per ServizioSos::ruoli è referente
- *    o studente di quella segnalazione: vale per la pagina, il frammento e i POST.
+ *    o studente di quella segnalazione, o studente in servizio finché nessuno l'ha presa: vale per la pagina, il frammento e i POST. Fa eccezione il POST di
+ *    uno studente in servizio arrivato tardi (un altro l'ha appena presa): passa, ServizioSos risponde chi l'ha presa e si torna all'elenco.
  * Le regole dei passaggi stanno in ServizioSos e Costanti::TRANSIZIONI (i pulsanti si mostrano da lì); gli avvisi (NotificheSos) partono dopo l'esito.
  * La foto è quella di sos.php?segnalazione=<id>&foto=1, con i suoi controlli.
  */
@@ -51,7 +52,7 @@ final class PaginaSosInterventi implements Pagina
         private readonly PersoneSos $persone,
         private readonly TipiRepository $tipi,
         private readonly ImpostazioniSos $impostazioni,
-        private readonly NotificheSos $notifiche,
+        private readonly AzioniIntervento $azioni,
         private readonly ServizioPush $push,
         private readonly UtenteRepository $utenti,
         private readonly Orologio $orologio,
@@ -81,7 +82,11 @@ final class PaginaSosInterventi implements Pagina
             if ($selezionata === null) {
                 return Risposta::nonTrovata('La segnalazione non esiste.');
             }
-            if ($this->ruoli($utente, $selezionata) === []) {
+            if ($this->ruoli($utente, $selezionata) === [] && !($r->eUnPost() && $this->persone->studenteDi($utente) !== null)) {
+                if ($this->persone->studenteDi($utente) !== null && !$this->persone->eReferente($utente)) {
+                    return $this->negata('Questa segnalazione l\'ha già presa qualcun altro, oppure non è più affidata a te: non serve che tu vada.');
+                }
+
                 return $this->negata('Non puoi vedere questa segnalazione: non è di un\'aula che segui e non è affidata a te (forse è stata ripresa o passata a un altro).');
             }
         }
@@ -107,7 +112,7 @@ final class PaginaSosInterventi implements Pagina
         $push = $this->push->attivo() && $this->sessione->leggi('simula') === null;
 
         return $this->pagina('elenco', [
-            'sottotitolo' => $aule === null ? 'Le segnalazioni di tutte le aule.' : ($aule !== [] ? 'Le segnalazioni delle tue aule.' : 'Gli interventi affidati a te.'),
+            'sottotitolo' => $aule === null ? 'Le segnalazioni di tutte le aule.' : ($aule !== [] ? 'Le segnalazioni delle tue aule.' : 'Le richieste che nessuno ha ancora preso e gli interventi affidati a te.'),
             'spento' => !$aperto,
             'elencoHtml' => Vista::rendi('pubblico/_sos_interventi_elenco', $elenco),
             'urlFrammento' => self::url($id, $elenco['scheda']) . ($id > 0 || $elenco['scheda'] !== 'da_fare' ? '&' : '?') . 'frammento=1',
@@ -131,9 +136,9 @@ final class PaginaSosInterventi implements Pagina
     }
 
     /** I ruoli che danno accesso a questa pagina: referente o studente (chi l'ha solo inviata la vede in sos.php). @param array<string, mixed> $utente @param array<string, mixed> $s @return list<string> */
-    private function ruoli(array $utente, array $s): array
+    public function ruoli(array $utente, array $s): array
     {
-        return array_values(array_intersect($this->servizio->ruoli($utente, $s), [Costanti::REFERENTE, Costanti::STUDENTE]));
+        return array_values(array_intersect($this->servizio->ruoli($utente, $s), [Costanti::REFERENTE, Costanti::STUDENTE, Costanti::IN_SERVIZIO]));
     }
 
     // ───────────────────────────── I pulsanti ─────────────────────────────
@@ -147,35 +152,13 @@ final class PaginaSosInterventi implements Pagina
     private function azione(Richiesta $r, array $utente, array $prima): Risposta
     {
         $id = (int) $prima['id'];
-        $dati = $r->datiModulo();
-        $azione = RegoleSos::testo($dati, 'azione');
-        $minuti = RegoleSos::testo($dati, 'minuti');
-        $minuti = $minuti === '' ? null : (ctype_digit($minuti) && strlen($minuti) < 6 ? (int) $minuti : -1);
-
-        $esito = match ($azione) {
-            'prendi' => $this->servizio->prendi($id, $utente),
-            'riprendi' => $this->servizio->riprendi($id, $utente),
-            'affida' => $this->servizio->affida($id, $utente, (int) RegoleSos::testo($dati, 'studente')),
-            'sto_andando' => $this->servizio->staAndando($id, $utente),
-            'risolta' => $this->servizio->risolta($id, $utente, $minuti),
-            'non_risolta' => $this->servizio->nonRisolta($id, $utente, (int) RegoleSos::testo($dati, 'esito'), RegoleSos::testo($dati, 'nota'), $minuti),
-            'inoltra' => $this->servizio->inoltra($id, $utente, RegoleSos::testo($dati, 'a_chi')),
-            'chiudi' => $this->servizio->chiudiNonRisolta($id, $utente, RegoleSos::testo($dati, 'nota')),
-            default => Esito::errore('Pulsante non riconosciuto: riprova.'),
-        };
+        // il passaggio di stato e gli avvisi: App\SosAule\AzioniIntervento (gli stessi dell'app)
+        $esito = $this->azioni->esegui($utente, $prima, $r->datiModulo());
         $this->flash->imposta($esito->messaggio, $esito->riuscito ? 'success' : 'warning');
-        if ($esito->riuscito) {
-            match ($azione) {
-                'prendi', 'riprendi', 'sto_andando' => $this->notifiche->staArrivando($id, $utente),
-                'affida' => $this->notifiche->affidata($id, $utente),
-                'non_risolta' => $this->notifiche->nonRisolta($id, $utente),
-                'risolta', 'inoltra', 'chiudi' => $this->notifiche->chiusa($id, $utente),
-                default => null,
-            };
-            $this->notifiche->tolta($prima, $utente);
-        }
+        $dopo = $this->segnalazioni->perId($id);
 
-        return Risposta::vai(self::url($id));
+        // chi non può più vederla (lo studente arrivato dopo un altro) torna al suo elenco, dove legge il messaggio
+        return Risposta::vai($dopo !== null && $this->ruoli($utente, $dopo) !== [] ? self::url($id) : self::url());
     }
 
     // ───────────────────────────── L'elenco ─────────────────────────────
@@ -230,13 +213,14 @@ final class PaginaSosInterventi implements Pagina
      * @param list<array<string, mixed>> $esiti
      * @return array<string, mixed>
      */
-    private function card(array $utente, array $s, bool $aperta, array $studenti, array $esiti): array
+    public function card(array $utente, array $s, bool $aperta, array $studenti, array $esiti): array
     {
         $id = (int) $s['id'];
         $stato = (string) $s['stato'];
         $ruoli = $this->ruoli($utente, $s);
         $referente = in_array(Costanti::REFERENTE, $ruoli, true);
         $studente = in_array(Costanti::STUDENTE, $ruoli, true);
+        $inServizio = in_array(Costanti::IN_SERVIZIO, $ruoli, true);
         $puo = static fn (string $a): bool => $referente && Costanti::ammessa($stato, $a, Costanti::REFERENTE);
         $cronologia = $this->segnalazioni->cronologia($id);
         $ultimo = [];
@@ -335,6 +319,7 @@ final class PaginaSosInterventi implements Pagina
             'inoltra' => $puo('inoltrata'),
             'chiudi' => $puo('chiusa_non_risolta'),
             // studente
+            'ciPensoIo' => $inServizio && !$referente && Costanti::ammessa($stato, 'in_corso', Costanti::IN_SERVIZIO),
             'staAndando' => $studente && Costanti::ammessa($stato, 'in_corso', Costanti::STUDENTE),
             'risoltoStudente' => $studente && !$referente && Costanti::ammessa($stato, 'risolta', Costanti::STUDENTE),
             'nonRisolto' => $studente && Costanti::ammessa($stato, 'non_risolta', Costanti::STUDENTE),

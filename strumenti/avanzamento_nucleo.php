@@ -124,6 +124,9 @@ $rotte = \App\Portale\Instradamento\Rotte::elenco();
 $fileDelleRotte = array_map(static fn (\App\Http\Rotta $r): string => $r->file, $rotte);
 $anomalie = [];
 foreach ($rotte as $r) {
+    if (str_starts_with($r->percorso, 'api/')) {
+        continue;   // le API dell'app non hanno un file di prima né un guscio: le serve nucleo.php
+    }
     if (!is_file($SITO . '/' . $r->file)) {
         $anomalie[] = "la rotta «{$r->percorso}» punta a {$r->file}, che non esiste (l'indirizzo vecchio è morto)";
     } elseif (!in_array($r->file, $gusci, true)) {

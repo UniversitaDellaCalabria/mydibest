@@ -21,45 +21,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['prenota_risorsa'])) {
     $r = risorsa($conn, (int)($_POST['risorsa_id'] ?? 0));
     $torna = $pagina_url . '?risorsa=' . (int)($r['id'] ?? 0) . '&dal=' . urlencode((string)($_POST['settimana'] ?? ''));
     if (!$utente) { flash_set("Accedi per prenotare.", 'warning'); }
-    elseif (!$r || (int)$r['pagina_id'] !== $p_id) { flash_set("Risorsa non trovata.", 'danger'); }
-    elseif ((int)$r['chiede_motivo'] && trim((string)($_POST['motivo'] ?? '')) === '') { flash_set(($r['tipo'] ?? '') === 'laboratorio' ? "Indica il titolo della prenotazione." : "Indica il motivo della prenotazione.", 'danger'); }
-    elseif (!check_rate_limit($conn, 'prenota_risorsa', 30, 600)) { flash_set("Troppe richieste: riprova tra qualche minuto.", 'danger'); }
     else {
-        // Campi personalizzati della risorsa e quantità dei contatori (vedi admin: Risorse → «Campi della prenotazione» e «Contatori»)
-        $svc_campi = \App\Core\App::per($conn)->get(\App\Risorse\ServizioCampiRisorsa::class);
-        [$risposte_json, $err_campi] = $svc_campi->leggi($svc_campi->campi($r), $_POST);
-        // Servizi e analisi del laboratorio e numero di campioni (R8): letti e controllati contro l'elenco della risorsa, non contro quello che dice il browser
-        $letto_servizi = ($r['modalita'] ?? 'orario') === 'orario' ? \App\Core\App::per($conn)->get(\App\Risorse\ServizioServiziRisorsa::class)->leggi($r, $_POST) : null;
-        if ($letto_servizi !== null) $err_campi = array_merge($err_campi, $letto_servizi['errori']);
-        // Descrizione e file allegati (R12, solo laboratori a orario): i file si controllano prima di prenotare (se uno non va non si prenota niente), si salvano dopo
-        $svc_messaggi = \App\Core\App::per($conn)->get(\App\Risorse\ServizioMessaggiPrenotazione::class);
-        $file_pren = \App\Risorse\AllegatiRichieste::elenco($_FILES['allegati'] ?? null);
-        $err_campi = array_merge($err_campi, $svc_messaggi->erroriAllegatiCreazione($r, $file_pren));
-        $conducenti_json = (int)$r['diario_attivo'] ? \App\Core\App::per($conn)->get(\App\Risorse\ServizioDiarioBordo::class)->coConducentiDaForm($_POST) : null;
-        $esito = $err_campi ? ['errore' => implode(' ', $err_campi), 'codici' => [], 'saltate' => [], 'stato' => '', 'serie' => null]
-            : (($r['modalita'] ?? 'orario') === 'periodo'
-                // un mezzo si prenota «dal… al…» su più giorni (anche con un POST fatto a mano): il servizio rifà tutti i controlli, la sovrapposizione dentro la transazione
-                ? \App\Core\App::per($conn)->get(\App\Risorse\ServizioRisorse::class)->prenotaPeriodo($r, $utente, (string)($_POST['inizio'] ?? ''), (string)($_POST['fine'] ?? ''), (string)($_POST['motivo'] ?? ''),
-                    ['risposte_json' => $risposte_json, 'co_conducenti_json' => $conducenti_json])
-            : prenota_risorsa($conn, $r, $utente, (string)($_POST['inizio'] ?? ''), (int)($_POST['n_slot'] ?? 1), (string)($_POST['motivo'] ?? ''),
-                              !empty($_POST['ripeti']) ? (string)($_POST['ripeti_fino'] ?? '') : null, ['quantita' => array_map('intval', (array)($_POST['qta'] ?? [])), 'risposte_json' => $risposte_json,
-                               'co_conducenti_json' => $conducenti_json, 'descrizione' => (string)($_POST['descrizione'] ?? '')] + ($letto_servizi !== null ? ['servizi' => $letto_servizi] : []), (string)($_POST['frequenza'] ?? 'settimana')));
-        if ($esito['errore']) flash_set($esito['errore'], 'danger');
-        else {
-            $pren = array_values(array_filter(array_map(fn($c) => prenotazione_risorsa($conn, $c), $esito['codici'])));
-            $err_file = $svc_messaggi->allegaAllaCreazione($r, $utente, $esito['codici'], $file_pren);
-            if ($pren) {
-                email_prenotazione_risorsa($conn, $pren[0], 'registrata', array_slice($pren, 1), $esito['saltate']);
-                notifica_gestori_risorsa($conn, $pren[0], 'nuova', count($pren));
-            }
-            $msg = ($esito['stato'] === 'da_approvare' ? "Richiesta inviata: riceverai un'email quando sarà approvata." : "Prenotazione confermata.")
-                 . ((int)($r['ritiro_riconsegna'] ?? 0) === 1 ? " Quando prendi il mezzo e quando lo riporti segnalo dalla prenotazione (qui sotto): «Ritiro e riconsegna»." : '')
-                 . (count($pren) > 1 ? " Date prenotate: " . count($pren) . "." : '')
-                 . ($esito['saltate'] ? " Non disponibili e quindi saltate: " . $h(implode(', ', array_map(fn($d) => date('d/m', strtotime($d)), array_keys($esito['saltate'])))) . "." : '')
-                 . " Ti abbiamo inviato un'email di riepilogo."
-                 . ($err_file !== null ? " Ma i file allegati non si sono salvati (" . $h($err_file) . "): puoi mandarli dai messaggi della prenotazione." : '');
-            flash_set($msg, ($esito['saltate'] || $err_file !== null) ? 'warning' : 'success');
-        }
+        // controlli, prenotazione, email e avvisi ai gestori: App\Risorse\ServizioPrenotaDaModulo (la stessa sequenza dell'app)
+        $inviata = \App\Core\App::per($conn)->get(\App\Risorse\ServizioPrenotaDaModulo::class)->invia($utente, $r, $p_id, $_POST, $_FILES);
+        flash_set(htmlspecialchars($inviata['messaggio'], ENT_NOQUOTES, 'UTF-8'), $inviata['tono']);
     }
     header('Location: ' . $torna); exit;
 }
@@ -84,9 +49,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (isset($_POST['attesa_risorsa']) ||
 // ── Annullamento da parte di chi ha prenotato ──
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['annulla_pren_risorsa'])) {
     csrf_verify($_POST['csrf_token'] ?? '');
-    $p = prenotazione_risorsa($conn, (int)$_POST['annulla_pren_risorsa']);
-    if ($utente && $p && (int)$p['utente_id'] === (int)$utente['id'] && strtotime($p['inizio']) > time()
-        && cambia_stato_prenotazione_risorsa($conn, (int)$p['id'], 'annullata', false)) flash_set("Prenotazione annullata.");
+    if ($utente && \App\Core\App::per($conn)->get(\App\Risorse\ServizioRisorse::class)->annullaDallUtente((int)$_POST['annulla_pren_risorsa'], (int)$utente['id'])) flash_set("Prenotazione annullata.");
     else flash_set("Non è stato possibile annullare la prenotazione.", 'warning');
     header('Location: ' . $pagina_url . (isset($_POST['risorsa_id']) ? '?risorsa=' . (int)$_POST['risorsa_id'] : '')); exit;
 }

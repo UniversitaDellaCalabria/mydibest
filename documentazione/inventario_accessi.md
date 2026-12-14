@@ -264,6 +264,20 @@ Le pagine servite da `App\Http\Nucleo` (tabella `App\Portale\Instradamento\Rotte
 | `diario_bordo` | `diario_bordo`, `pagine/diario_bordo.php`, `pagine/diario_bordo` | `App\Portale\Pagine\PaginaDiarioBordo` | `pagine/diario_bordo.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
 | `richiesta_allegato` | `richiesta_allegato`, `pagine/richiesta_allegato.php`, `pagine/richiesta_allegato` | `App\Portale\Pagine\PaginaAllegatoRichiestaRisorsa` | `pagine/richiesta_allegato.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
 | `prenotazione_risorsa_allegato` | `prenotazione_risorsa_allegato`, `pagine/prenotazione_risorsa_allegato.php`, `pagine/prenotazione_risorsa_allegato` | `App\Portale\Pagine\PaginaAllegatoPrenotazioneRisorsa` | `pagine/prenotazione_risorsa_allegato.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
+| `api/app/v1/chi-sono` | `api/app/v1/chi-sono`, `api/app/v1/chi-sono.php` | `App\Portale\Pagine\PaginaAppChiSono` | `api/app/v1/chi-sono.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
+| `api/app/v1/home` | `api/app/v1/home`, `api/app/v1/home.php` | `App\Portale\Pagine\PaginaAppHome` | `api/app/v1/home.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
+| `api/app/v1/azioni` | `api/app/v1/azioni`, `api/app/v1/azioni.php` | `App\Portale\Pagine\PaginaAppAzioni` | `api/app/v1/azioni.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
+| `api/app/v1/notifiche` | `api/app/v1/notifiche`, `api/app/v1/notifiche.php` | `App\Portale\Pagine\PaginaAppNotifiche` | `api/app/v1/notifiche.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
+| `api/app/v1/eventi` | `api/app/v1/eventi`, `api/app/v1/eventi.php` | `App\Portale\Pagine\PaginaAppEventi` | `api/app/v1/eventi.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
+| `api/app/v1/risorse` | `api/app/v1/risorse`, `api/app/v1/risorse.php` | `App\Portale\Pagine\PaginaAppRisorse` | `api/app/v1/risorse.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
+| `api/app/v1/risorse/disponibilita` | `api/app/v1/risorse/disponibilita`, `api/app/v1/risorse/disponibilita.php` | `App\Portale\Pagine\PaginaAppDisponibilita` | `api/app/v1/risorse/disponibilita.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
+| `api/app/v1/risorse/prenotazioni` | `api/app/v1/risorse/prenotazioni`, `api/app/v1/risorse/prenotazioni.php` | `App\Portale\Pagine\PaginaAppPrenotazioniRisorse` | `api/app/v1/risorse/prenotazioni.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
+| `api/app/v1/sos` | `api/app/v1/sos`, `api/app/v1/sos.php` | `App\Portale\Pagine\PaginaAppSos` | `api/app/v1/sos.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
+| `api/app/v1/sos/invia` | `api/app/v1/sos/invia`, `api/app/v1/sos/invia.php` | `App\Portale\Pagine\PaginaAppSosInvio` | `api/app/v1/sos/invia.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
+| `api/app/v1/sos/segnalazione` | `api/app/v1/sos/segnalazione`, `api/app/v1/sos/segnalazione.php` | `App\Portale\Pagine\PaginaAppSosSegnalazione` | `api/app/v1/sos/segnalazione.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
+| `api/app/v1/sos/interventi` | `api/app/v1/sos/interventi`, `api/app/v1/sos/interventi.php` | `App\Portale\Pagine\PaginaAppSosInterventi` | `api/app/v1/sos/interventi.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
+| `api/app/v1/pubblicazioni` | `api/app/v1/pubblicazioni`, `api/app/v1/pubblicazioni.php` | `App\Portale\Pagine\PaginaAppPubblicazioni` | `api/app/v1/pubblicazioni.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
+| `api/app/v1/profilo` | `api/app/v1/profilo`, `api/app/v1/profilo.php` | `App\Portale\Pagine\PaginaAppProfilo` | `api/app/v1/profilo.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
 
 ## 5. SOS aule: chi entra dove
 

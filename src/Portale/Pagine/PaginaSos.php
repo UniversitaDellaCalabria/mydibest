@@ -7,7 +7,6 @@ namespace App\Portale\Pagine;
 use App\Anagrafi\PersonaRepository;
 use App\Auth\Csrf;
 use App\Auth\Flash;
-use App\Auth\LimiteRichieste;
 use App\Auth\Sessione;
 use App\Auth\UtenteRepository;
 use App\Core\Esito;
@@ -23,6 +22,7 @@ use App\SosAule\AuleRepository;
 use App\SosAule\Costanti;
 use App\SosAule\FotoSos;
 use App\SosAule\ImpostazioniSos;
+use App\SosAule\InvioSos;
 use App\SosAule\NotificheSos;
 use App\SosAule\RegoleSos;
 use App\SosAule\SegnalazioniRepository;
@@ -39,10 +39,6 @@ use App\SosAule\ServizioSos;
  */
 final class PaginaSos implements Pagina
 {
-    private const MINUTI_DOPPIONI = 120;
-    private const MAX_INVII = 5;
-    private const FINESTRA_INVII = 600;
-    private const LIMITE = 'sos_invio';
     private const ICONE_URGENZA = ['ferma' => 'fa-circle-pause', 'aiuto' => 'fa-hand', 'prossime' => 'fa-calendar-day'];
     private const SOTTOTITOLO = 'Segnala un problema in aula: chi segue l\'aula viene avvisato subito.';
 
@@ -53,7 +49,7 @@ final class PaginaSos implements Pagina
         private readonly ImpostazioniSos $impostazioni,
         private readonly FotoSos $foto,
         private readonly NotificheSos $notifiche,
-        private readonly LimiteRichieste $limite,
+        private readonly InvioSos $invio,
         private readonly UtenteRepository $utenti,
         private readonly PersonaRepository $persone,
         private readonly Orologio $orologio,
@@ -119,35 +115,15 @@ final class PaginaSos implements Pagina
         if ($r->post('togli_avviso') !== null) {   // «Invia comunque»: toglie l'avviso e lascia compilare, non invia
             return $this->form($r, $utente, ['avvisato' => (string) $aulaId] + $dati);
         }
-        if ($this->doppione($aulaId) !== null && (int) RegoleSos::testo($dati, 'avvisato') !== $aulaId) {
-            return $this->form($r, $utente, $dati, [], 'Non ho ancora inviato niente: per quest\'aula c\'è già una segnalazione aperta. Se vuoi inviarne un\'altra premi di nuovo «Invia la richiesta di aiuto».');
-        }
-        $chiave = 'utente:' . (int) $utente['id'];
-        if ($this->limite->bloccato($chiave, self::LIMITE, self::MAX_INVII, self::FINESTRA_INVII)) {
-            $telefono = trim((string) $this->impostazioni->tutte()['telefono_riserva']);
-
-            return $this->form($r, $utente, $dati, [], 'Non ho inviato niente: hai già mandato ' . self::MAX_INVII . ' segnalazioni in 10 minuti.' . ($telefono !== '' ? ' Se è urgente chiama il ' . $telefono . '.' : ''), 429);
-        }
+        // doppione, limite di invii, salvataggio e avvisi: App\SosAule\InvioSos (gli stessi dell'app)
         $foto = $r->file('foto');
-        $esito = $this->servizio->invia($utente, $dati, $foto === null ? [] : ['foto' => $foto]);
-        if (!$esito->esito->riuscito) {
-            return $this->form($r, $utente, $dati, $esito->errori, $esito->errori === [] ? $esito->esito->messaggio : '');
-        }
-        $this->limite->registra($chiave, self::LIMITE);
-        $this->notifiche->nuova($esito->id);
-
-        return Risposta::vai(self::url('', $esito->id));
-    }
-
-    /** La segnalazione aperta da meno di due ore per quell'aula, la più recente. @return array<string, mixed>|null */
-    private function doppione(int $aulaId): ?array
-    {
-        if ($aulaId <= 0) {
-            return null;
-        }
-        $da = $this->orologio->adesso()->modify('-' . self::MINUTI_DOPPIONI . ' minutes')->format('Y-m-d H:i:s');
-
-        return $this->segnalazioni->aperteDellAula($aulaId, $da)[0] ?? null;
+        $esito = $this->invio->invia($utente, $dati, $foto === null ? [] : ['foto' => $foto]);
+        return match ($esito['stato']) {
+            'inviata' => Risposta::vai(self::url('', $esito['id'])),
+            'troppe' => $this->form($r, $utente, $dati, [], $esito['messaggio'], 429),
+            'doppione' => $this->form($r, $utente, $dati, [], $esito['messaggio']),
+            default => $this->form($r, $utente, $dati, $esito['errori'], $esito['errori'] === [] ? $esito['messaggio'] : ''),
+        };
     }
 
     /** «Aggiungi una nota a quella»: vale solo per una segnalazione aperta dell'aula scelta. @param array<string, mixed> $utente */
@@ -205,7 +181,7 @@ final class PaginaSos implements Pagina
         }
         $aula = $campi['aule'][$aulaId] ?? null;
 
-        $doppione = $aula === null ? null : $this->doppione($aulaId);
+        $doppione = $aula === null ? null : $this->invio->doppione($aulaId);
         $avvisoDoppione = $doppione !== null && (int) RegoleSos::testo($dati, 'avvisato') !== $aulaId;
 
         $etichette = [];
@@ -302,7 +278,7 @@ final class PaginaSos implements Pagina
     }
 
     /** Il cellulare che la persona ha scritto nel proprio profilo (scheda di Ateneo), se va bene per richiamarla. @param array<string, mixed> $utente */
-    private function telefonoDalProfilo(array $utente): string
+    public function telefonoDalProfilo(array $utente): string
     {
         $persona = trim((string) ($utente['persona_id'] ?? ''));
         $telefono = $persona === '' ? '' : trim((string) ($this->persone->modifiche($persona)['telefono'] ?? ''));
@@ -388,7 +364,7 @@ final class PaginaSos implements Pagina
     }
 
     /** Riquadro in cima, barra dello stato e cronologia: la parte che si aggiorna da sola. @param array<string, mixed> $s @return array<string, mixed> */
-    private function datiStato(array $s): array
+    public function datiStato(array $s): array
     {
         $stato = (string) $s['stato'];
         $cronologia = $this->segnalazioni->cronologia((int) $s['id']);
@@ -431,6 +407,20 @@ final class PaginaSos implements Pagina
      */
     private function passi(array $s, array $cronologia): string
     {
+        ['passi' => $passi, 'qui' => $qui] = $this->passiDati($s, $cronologia);
+
+        return ui_passi($passi, $qui, 'normale', 'A che punto è la segnalazione');
+    }
+
+    /**
+     * I passi della barra (anche per l'app); «qui» = quello raggiunto, -1 = tutti fatti.
+     *
+     * @param array<string, mixed> $s
+     * @param list<array<string, mixed>> $cronologia
+     * @return array{passi: list<array{titolo: string, nota: string, stato?: string}>, qui: int}
+     */
+    public function passiDati(array $s, array $cronologia): array
+    {
         $stato = (string) $s['stato'];
         $posti = ['inviata' => 0, 'presa' => 1, 'assegnata' => 1, 'in_corso' => 2, 'non_risolta' => 2, 'inoltrata' => 2];
         $ultimo = [];
@@ -449,7 +439,7 @@ final class PaginaSos implements Pagina
         if ($stato === 'risolta') {
             $passi[3]['nota'] = $quando($s['chiusa_il']);
 
-            return ui_passi($passi, -1, 'normale', 'A che punto è la segnalazione');
+            return ['passi' => $passi, 'qui' => -1];
         }
         $fermata = $stato === 'annullata' || $stato === 'chiusa_non_risolta';
         $qui = $posti[$fermata ? (string) ($ultimo[$stato]['da_stato'] ?? 'inviata') : $stato] ?? 0;
@@ -469,7 +459,7 @@ final class PaginaSos implements Pagina
             $passi[$i]['nota'] = '';
         }
 
-        return ui_passi($passi, $qui, 'normale', 'A che punto è la segnalazione');
+        return ['passi' => $passi, 'qui' => $qui];
     }
 
     /** Una riga di «Cosa è successo»: chi e che cosa (la usa anche PaginaSosInterventi). @param array<string, mixed> $c */
@@ -518,7 +508,7 @@ final class PaginaSos implements Pagina
     }
 
     /** Le ultime dieci segnalazioni inviate dalla persona. @param array<string, mixed> $utente @return list<array<string, string>> */
-    private function mie(array $utente): array
+    public function mie(array $utente): array
     {
         $out = [];
         foreach ($this->segnalazioni->delDocente((int) $utente['id']) as $s) {

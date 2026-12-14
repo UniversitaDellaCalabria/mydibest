@@ -6,6 +6,7 @@ namespace App\Assistenza\Push;
 
 use App\Assistenza\Costanti;
 use App\Core\Orologio;
+use App\Portale\AvvisiRicevuti;
 use App\Portale\CategorieAvvisi;
 
 /**
@@ -21,7 +22,7 @@ final class ServizioPush
     /** Quanti caratteri del messaggio si mostrano nella finestrella dell'operatore. */
     private const ANTEPRIMA = 90;
 
-    public function __construct(private InvioPush $invio, private SottoscrizioniRepository $repo, private ChiaviVapid $chiavi, private Orologio $orologio)
+    public function __construct(private InvioPush $invio, private SottoscrizioniRepository $repo, private ChiaviVapid $chiavi, private Orologio $orologio, private ?AvvisiRicevuti $ricevuti = null)
     {
     }
 
@@ -187,6 +188,7 @@ final class ServizioPush
 
     /**
      * Un avviso per la persona (tutti i suoi dispositivi iscritti). Ritorna quanti ne sono partiti; niente se ha spento quella categoria.
+     * L'avviso si scrive anche nel suo elenco (AvvisiRicevuti), che abbia o no dei dispositivi.
      *
      * @param string $tag con lo stesso tag la notifica nuova sostituisce la precedente sul dispositivo
      * @param string $urgenza very-low, low, normal o high
@@ -199,7 +201,20 @@ final class ServizioPush
             return 0;
         }
 
-        return $this->manda($this->repo->perUtente($utenteId, SottoscrizioniRepository::PERSONA), ['titolo' => $titolo, 'corpo' => $corpo, 'url' => $link, 'tag' => $tag], $categoria, $urgenza, $ttl);
+        return $this->manda($this->repo->perUtente($utenteId, SottoscrizioniRepository::PERSONA), $this->nellElenco($utenteId, $categoria, ['titolo' => $titolo, 'corpo' => $corpo, 'url' => $link, 'tag' => $tag]), $categoria, $urgenza, $ttl);
+    }
+
+    /**
+     * Scrive l'avviso nell'elenco della persona e aggiunge al messaggio il suo numero («avviso»): l'app, a notifica toccata, lo segna letto.
+     *
+     * @param array<string, string> $messaggio titolo, corpo, url, tag
+     * @return array<string, string>
+     */
+    private function nellElenco(int $utenteId, string $categoria, array $messaggio): array
+    {
+        $id = $this->ricevuti?->registra($utenteId, $categoria, $messaggio['titolo'], $messaggio['corpo'], $messaggio['url'], $messaggio['tag']) ?? 0;
+
+        return $id > 0 ? $messaggio + ['avviso' => (string) $id] : $messaggio;
     }
 
     /** La persona ha almeno un dispositivo iscritto per quel ruolo? */
@@ -295,6 +310,12 @@ final class ServizioPush
         return ['silenzia_fino' => $fino, 'solo_mie' => $soloMie];
     }
 
+    /** Cambia solo «solo le chat in carico a me»: il silenzio in corso resta com'è. */
+    public function soloMie(int $utenteId, bool $soloMie): void
+    {
+        $this->repo->preferenze($utenteId, $this->leggiPreferenze($utenteId)['silenzia_fino'], $soloMie);
+    }
+
     /** Le preferenze di un operatore (da uno dei suoi browser). @return array{silenzia_fino: ?string, solo_mie: bool} */
     public function leggiPreferenze(int $utenteId): array
     {
@@ -378,9 +399,12 @@ final class ServizioPush
      */
     public function avvisaUtente(array $conv, string $link): int
     {
-        return $this->manda($this->repo->perConversazione((int) $conv['id'], $conv['utente_id'] !== null ? (int) $conv['utente_id'] : null), [
-            'titolo' => 'Assistenza MyDiBEST', 'corpo' => 'Hai una risposta dall\'assistenza. Tocca per leggerla.', 'url' => $link, 'tag' => 'assistenza-risposta',
-        ], CategorieAvvisi::ASSISTENZA);
+        $messaggio = ['titolo' => 'Assistenza MyDiBEST', 'corpo' => 'Hai una risposta dall\'assistenza. Tocca per leggerla.', 'url' => $link, 'tag' => 'assistenza-risposta'];
+        if ($conv['utente_id'] !== null) { // a chi ha un account la risposta resta anche nell'elenco delle notifiche
+            $messaggio = $this->nellElenco((int) $conv['utente_id'], CategorieAvvisi::ASSISTENZA, $messaggio);
+        }
+
+        return $this->manda($this->repo->perConversazione((int) $conv['id'], $conv['utente_id'] !== null ? (int) $conv['utente_id'] : null), $messaggio, CategorieAvvisi::ASSISTENZA);
     }
 
     /** Notifica di prova per l'operatore (pulsante «Prova»). Ritorna quante sono partite. */

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Pubblicazioni;
 
 use App\Core\Database;
+use App\Core\Esito;
 use App\Core\IndirizzoClient;
 use App\Core\Orologio;
 use App\Infrastructure\Audit\AuditLog;
@@ -302,6 +303,32 @@ final class CorrezionePubblicazione
             error_log('[Pubblicazioni] correzione non salvata: ' . $x->getMessage());
 
             return self::no('Non è stato possibile salvare le correzioni: riprova tra qualche minuto.');
+        }
+    }
+
+    /**
+     * Approva il controllo senza cambiare niente (l'app: le correzioni si scrivono nella pagina del portale), con la garanzia di «Salva e approva»:
+     * se un altro ha corretto i testi dopo che la persona li ha letti, non si approva quello che non ha visto.
+     *
+     * @param array<string, mixed> $utente la riga di utenti di chi approva
+     * @param string $versione l'impronta di quello che la persona ha letto (versione())
+     */
+    public function approvaVisto(int $id, array $utente, string $versione): Esito
+    {
+        try {
+            return $this->db->transazione(function () use ($id, $utente, $versione): Esito {
+                $p = $this->repo->perIdPerModifica($id);
+                if ($p !== null && $this->puoCorreggere($utente, $p) && $versione !== $this->versione($p)) {
+                    return Esito::errore('I testi di questa richiesta sono stati corretti dopo che li hai letti: non è stato approvato niente. Rileggi e riprova.');
+                }
+
+                // tutto il resto (la richiesta che non c'è più, il passaggio cambiato, chi può) lo controlla l'approvazione
+                return $this->approvazione->approva($id, $utente, self::FASE);
+            });
+        } catch (Throwable $x) {
+            error_log('[Pubblicazioni] controllo non approvato: ' . $x->getMessage());
+
+            return Esito::errore('Non è stato possibile salvare la decisione: riprova tra qualche minuto.');
         }
     }
 

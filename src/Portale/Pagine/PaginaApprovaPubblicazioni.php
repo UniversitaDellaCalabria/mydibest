@@ -18,6 +18,7 @@ use App\Pubblicazioni\ConfigurazioneCampi;
 use App\Portale\Vista\Testi;
 use App\Pubblicazioni\Costanti;
 use App\Pubblicazioni\CorrezionePubblicazione;
+use App\Pubblicazioni\DecisionePubblicazione;
 use App\Pubblicazioni\ImpostazioniPubblicazioni;
 use App\Pubblicazioni\NotifichePubblicazioni;
 use App\Pubblicazioni\PubblicazioniRepository;
@@ -65,6 +66,7 @@ final class PaginaApprovaPubblicazioni implements Pagina
         private readonly CorrezionePubblicazione $correzione,
         private readonly RegistroModifiche $registro,
         private readonly ImpostazioniPubblicazioni $impostazioni,
+        private readonly DecisionePubblicazione $decisione,
     ) {
     }
 
@@ -97,10 +99,21 @@ final class PaginaApprovaPubblicazioni implements Pagina
     /** @param array<string, mixed> $utente */
     private function elenco(array $utente): Risposta
     {
+        return $this->pagina('elenco', $this->elencoDati($utente));
+    }
+
+    /**
+     * Quello che mostra l'elenco: da approvare e decise di recente. Lo usa anche l'app (PaginaAppPubblicazioni).
+     *
+     * @param array<string, mixed> $utente
+     * @return array{da: list<array<string, mixed>>, decise: list<array<string, mixed>>}
+     */
+    public function elencoDati(array $utente): array
+    {
         $da = [];
         foreach ($this->approvazione->daFare($utente) as $p) {
             $da[] = [
-                'titolo' => (string) $p['titolo'], 'richiedente' => (string) $p['richiedente'], 'dataEvento' => RiepilogoRichiesta::data((string) $p['data_evento']),
+                'id' => (int) $p['id'], 'titolo' => (string) $p['titolo'], 'richiedente' => (string) $p['richiedente'], 'dataEvento' => RiepilogoRichiesta::data((string) $p['data_evento']),
                 'inviata' => self::quando((string) $p['inviata_il']), 'href' => self::url((int) $p['id']),
                 'locandina' => $this->miniatura((int) $p['id']),
                 'passaggio' => Costanti::STATI[(string) $p['stato']] ?? (string) $p['stato'],
@@ -110,12 +123,12 @@ final class PaginaApprovaPubblicazioni implements Pagina
         $decise = [];
         foreach ($this->approvazione->decise($utente, self::DECISE_RECENTI) as $x) {
             $decise[] = [
-                'titolo' => $x['titolo'], 'richiedente' => $x['richiedente'], 'approvata' => $x['approvata'], 'chi' => $x['chi'], 'quando' => self::quando($x['quando']),
+                'id' => (int) $x['id'], 'titolo' => $x['titolo'], 'richiedente' => $x['richiedente'], 'approvata' => $x['approvata'], 'chi' => $x['chi'], 'quando' => self::quando($x['quando']),
                 'motivo' => $x['motivo'], 'href' => self::url($x['id']),
             ];
         }
 
-        return $this->pagina('elenco', ['da' => $da, 'decise' => $decise]);
+        return ['da' => $da, 'decise' => $decise];
     }
 
     /** L'indirizzo della locandina se è un'immagine (la miniatura nell'elenco), vuoto se è un PDF o non c'è: allegato_pubblicazione.php ricontrolla il permesso. */
@@ -148,11 +161,8 @@ final class PaginaApprovaPubblicazioni implements Pagina
         if (!$this->servizio->puoVedere($utente, $p)) {
             return $this->negata('Questa richiesta non è tra quelle che puoi vedere: è rivolta a persone di cui non sei il primo approvatore.');
         }
-        $stato = (string) $p['stato'];
-        $attesa = in_array($stato, Costanti::STATI_DI_ATTESA, true);
-        $puoDecidere = $attesa && $this->approvazione->puoDecidere($utente, $p);
-        $puoCorreggere = $puoDecidere && $this->correzione->puoCorreggere($utente, $p);
-        $decisione = $attesa ? null : $this->approvazione->decisione($id);
+        $situazione = $this->situazione($utente, $p);
+        $puoCorreggere = $situazione['puoCorreggere'];
 
         $campi = [];
         $chiaviModulo = [];
@@ -171,40 +181,15 @@ final class PaginaApprovaPubblicazioni implements Pagina
             $righe[] = ['etichetta' => $etichetta, 'valore' => $valore];   // il valore è HTML già escapato da VistaRichiesta: la vista lo stampa grezzo
         }
 
-        $prossimo = $attesa ? $this->approvazione->prossimoStato($stato) : '';
-        $dopo = match ($prossimo) {
-            'da_rivedere' => 'Dopo il tuo ok la richiesta passa a chi la controlla.',
-            'da_decidere' => $stato === 'da_rivedere' ? 'Dopo il controllo la richiesta passa al Direttore.' : 'Dopo il tuo ok la richiesta passa al Direttore.',
-            'ricevuta' => 'Approvandola entra nel file Excel, arriva all\'ufficio comunicazione e chi l\'ha inviata lo sa.',
-            default => '',
-        };
         $titolo = (string) $p['titolo'];
 
         return $this->pagina('richiesta', [
             'id' => $id, 'titolo' => $titolo, 'richiedente' => (string) $p['richiedente'], 'inviata' => self::quando((string) $p['inviata_il']),
-            'attesa' => $attesa, 'campoCsrf' => $this->csrf->campo(), 'righe' => $righe, 'hrefElenco' => self::url(),
+            'campoCsrf' => $this->csrf->campo(), 'righe' => $righe, 'hrefElenco' => self::url(),
             'passiHtml' => $this->passi($p),
-            // i pulsanti solo a chi può decidere il passaggio in cui sta la richiesta; fase = quello che la persona ha visto, lo rimanda il modulo
-            'puoDecidere' => $puoDecidere,
-            'fase' => $stato,
-            'confermaApprova' => match ($stato) {
-                'da_approvare' => 'Dare il primo ok alla richiesta «' . $titolo . '»? ' . $dopo,
-                'da_rivedere' => 'Approvare il controllo della richiesta «' . $titolo . '»? ' . ($puoCorreggere ? 'Le correzioni che hai scritto si salvano e la richiesta passa al Direttore.' : $dopo),
-                default => 'Approvare la richiesta «' . $titolo . '»? ' . $dopo,
-            },
-            'etichettaApprova' => $stato === 'da_decidere' ? 'Approva e manda all\'ufficio' : ($puoCorreggere ? 'Salva e approva' : 'Approva'),
-            'dopoApprova' => $dopo,
-            'decisa' => $decisione !== null,
-            'decisaApprovata' => $decisione !== null && $decisione['approvata'],
-            'decisaDaMe' => $decisione !== null && (int) ($p['decisa_da'] ?? 0) === $uid,   // chi ha deciso legge «L'hai approvata tu»
-            'decisaDa' => $decisione['chi'] ?? '',
-            'decisaIl' => $decisione !== null ? self::quando($decisione['quando']) : '',
-            'decisaMotivo' => $decisione['motivo'] ?? '',
-            'statoTesto' => Costanti::STATI[$stato] ?? $stato,
             'maxMotivo' => Costanti::MAX_MOTIVO,
             'apriRespingi' => $apriRespingi ? 1 : 0,
             // la correzione dei testi (solo chi controlla)
-            'puoCorreggere' => $puoCorreggere,
             'campi' => $campi,
             'versione' => $puoCorreggere ? $this->correzione->versione($p) : '',
             'erroreModulo' => $rimando['messaggio'] ?? '',
@@ -213,7 +198,53 @@ final class PaginaApprovaPubblicazioni implements Pagina
             'tinymceJs' => $puoCorreggere ? self::vendor('tinymce/8.10.2/tinymce.min.js') : '',
             // chi ha già corretto i testi: lo vede chiunque apra la richiesta
             'rivisti' => $this->testiRivisti($id),
-        ]);
+        ] + $situazione);
+    }
+
+    /**
+     * Dove sta la richiesta per la persona che la guarda: cosa può fare, i testi delle conferme e chi ha già deciso. La usa anche l'app.
+     *
+     * @param array<string, mixed> $utente
+     * @param array<string, mixed> $p la riga di pubblicazioni
+     * @param bool $conModulo se chi controlla ha davanti il modulo per correggere (la pagina) o no (l'app)
+     * @return array<string, mixed>
+     */
+    public function situazione(array $utente, array $p, bool $conModulo = true): array
+    {
+        $uid = (int) $utente['id'];
+        $stato = (string) $p['stato'];
+        $attesa = in_array($stato, Costanti::STATI_DI_ATTESA, true);
+        $puoDecidere = $attesa && $this->approvazione->puoDecidere($utente, $p);
+        $puoCorreggere = $puoDecidere && $this->correzione->puoCorreggere($utente, $p);
+        $decisione = $attesa ? null : $this->approvazione->decisione((int) $p['id']);
+        $prossimo = $attesa ? $this->approvazione->prossimoStato($stato) : '';
+        $dopo = match ($prossimo) {
+            'da_rivedere' => 'Dopo il tuo ok la richiesta passa a chi la controlla.',
+            'da_decidere' => $stato === 'da_rivedere' ? 'Dopo il controllo la richiesta passa al Direttore.' : 'Dopo il tuo ok la richiesta passa al Direttore.',
+            'ricevuta' => 'Approvandola entra nel file Excel, arriva all\'ufficio comunicazione e chi l\'ha inviata lo sa.',
+            default => '',
+        };
+        $titolo = (string) $p['titolo'];
+        $modulo = $puoCorreggere && $conModulo;
+
+        return [
+            // i pulsanti solo a chi può decidere il passaggio in cui sta la richiesta; fase = quello che la persona ha visto, lo rimanda il modulo
+            'attesa' => $attesa, 'puoDecidere' => $puoDecidere, 'puoCorreggere' => $puoCorreggere, 'fase' => $stato,
+            'confermaApprova' => match ($stato) {
+                'da_approvare' => 'Dare il primo ok alla richiesta «' . $titolo . '»? ' . $dopo,
+                'da_rivedere' => 'Approvare il controllo della richiesta «' . $titolo . '»? ' . ($modulo ? 'Le correzioni che hai scritto si salvano e la richiesta passa al Direttore.' : $dopo),
+                default => 'Approvare la richiesta «' . $titolo . '»? ' . $dopo,
+            },
+            'etichettaApprova' => $stato === 'da_decidere' ? 'Approva e manda all\'ufficio' : ($modulo ? 'Salva e approva' : 'Approva'),
+            'dopoApprova' => $dopo,
+            'decisa' => $decisione !== null,
+            'decisaApprovata' => $decisione !== null && $decisione['approvata'],
+            'decisaDaMe' => $decisione !== null && (int) ($p['decisa_da'] ?? 0) === $uid,   // chi ha deciso legge «L'hai approvata tu»
+            'decisaDa' => $decisione['chi'] ?? '',
+            'decisaIl' => $decisione !== null ? self::quando($decisione['quando']) : '',
+            'decisaMotivo' => $decisione['motivo'] ?? '',
+            'statoTesto' => Costanti::STATI[$stato] ?? $stato,
+        ];
     }
 
     /**
@@ -226,6 +257,17 @@ final class PaginaApprovaPubblicazioni implements Pagina
         if (!function_exists('ui_passi')) {
             require_once dirname(__DIR__, 3) . '/inc/ui.php';
         }
+        return ui_passi($this->passiDati($p), -1, 'normale', 'I passaggi dell\'approvazione');
+    }
+
+    /**
+     * Gli stessi tre passaggi, senza HTML (anche per l'app).
+     *
+     * @param array<string, mixed> $p
+     * @return list<array{titolo: string, stato: string, nota: string}>
+     */
+    public function passiDati(array $p): array
+    {
         $passi = [];
         foreach ($this->approvazione->storia($p) as $s) {
             [$stato, $nota] = match ($s['esito']) {
@@ -238,7 +280,7 @@ final class PaginaApprovaPubblicazioni implements Pagina
             $passi[] = ['titolo' => $s['titolo'], 'stato' => $stato, 'nota' => $nota];
         }
 
-        return ui_passi($passi, -1, 'normale', 'I passaggi dell\'approvazione');
+        return $passi;
     }
 
     /**
@@ -246,7 +288,7 @@ final class PaginaApprovaPubblicazioni implements Pagina
      *
      * @return array{chi: string, campi: string, dettagli: list<array{etichetta: string, prima: string}>}|array{}
      */
-    private function testiRivisti(int $id): array
+    public function testiRivisti(int $id): array
     {
         $riassunto = RegistroModifiche::riassuntoCorrezioni($this->registro->correzioni($id));
         if ($riassunto['campi'] === []) {
@@ -465,15 +507,10 @@ final class PaginaApprovaPubblicazioni implements Pagina
         }
         $respingi = $r->post('respingi') !== null;
         $fase = (string) $r->post('fase', ''); // il passaggio che la persona aveva davanti: il servizio non decide quello dopo per sbaglio
-        $esito = $respingi
-            ? $this->approvazione->respingi($id, $utente, (string) $r->post('motivo', ''), $fase)
-            : $this->approvazione->approva($id, $utente, $fase);
+        $esito = $this->decisione->esegui($id, $utente, $respingi, (string) $r->post('motivo', ''), $fase);
         // un motivo mancante, o una richiesta già decisa da un altro, non sono errori tecnici (ambra): si legge il messaggio e si prosegue; solo un salvataggio fallito è rosso
         $tono = $esito->riuscito ? 'success' : (str_contains($esito->messaggio, 'Non è stato possibile') ? 'danger' : 'warning');
         $this->flash->imposta($esito->messaggio, $tono);
-        if ($esito->riuscito) {
-            $this->notifiche->richiestaDecisa($id, $utente, $fase);
-        }
 
         // sia dopo una decisione sia dopo un errore («già approvata da X») si torna alla richiesta: mostra chi ha deciso e quando.
         // Un motivo mancante riapre il campo del motivo (?respingi=1) invece di chiuderlo.

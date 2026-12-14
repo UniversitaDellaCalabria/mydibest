@@ -187,6 +187,12 @@ echo \App\Core\App::get(\App\Portale\RiepilogoPersone::class)->cron();
 echo \App\Core\App::get(\App\Portale\AvvisiPush::class)->cron();
 
 // =========================================================================
+// TASK 1j-ter: ELENCO DELLE NOTIFICHE DELL'APP (avvisi_ricevuti): gli avvisi più vecchi di 90 giorni si cancellano
+// =========================================================================
+try { $tolti_av = \App\Core\App::get(\App\Portale\AvvisiRicevuti::class)->pulisci(); if ($tolti_av > 0) echo "- Notifiche vecchie cancellate dall'elenco: $tolti_av.\n"; }
+catch (\Throwable $e_av) { error_log('Cron, elenco notifiche: ' . $e_av->getMessage()); }
+
+// =========================================================================
 // TASK 1k: CONVENZIONI DI TESI CON ENTI E AZIENDE: promemoria alle aziende ferme (ogni 7 giorni, fino a 120 giorni dall'invito) e avviso di scadenza
 // (60 giorni prima) all'azienda e all'ufficio, una volta sola
 // =========================================================================

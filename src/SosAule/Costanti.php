@@ -43,6 +43,7 @@ final class Costanti
     public const DOCENTE = 'docente';       // chi l'ha inviata
     public const REFERENTE = 'referente';   // referente dell'aula o responsabile di riserva
     public const STUDENTE = 'studente';     // lo studente a cui è affidata
+    public const IN_SERVIZIO = 'in_servizio'; // uno studente in servizio oggi, davanti a una segnalazione che nessuno ha ancora preso: può dire «Ci penso io»
     public const COLLEGA = 'collega';       // un altro che può inviare, sulla stessa aula: aggiunge solo una nota, non è un ruolo di ServizioSos::ruoli()
 
     /** da_stato => a_stato => chi può fare il passaggio. Quello che non è scritto qui non si può fare. */
@@ -50,6 +51,7 @@ final class Costanti
         'inviata' => [
             'presa' => [self::REFERENTE],
             'assegnata' => [self::REFERENTE],
+            'in_corso' => [self::IN_SERVIZIO],  // «Ci penso io» dello studente: diventa sua e ci sta andando
             'annullata' => [self::DOCENTE],
         ],
         'presa' => [

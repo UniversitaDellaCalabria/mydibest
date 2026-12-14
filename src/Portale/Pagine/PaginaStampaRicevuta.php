@@ -19,6 +19,7 @@ use App\Http\Risposta;
 use App\Http\Vista;
 use App\Iscrizioni\AccessoPrenotazione;
 use App\Iscrizioni\PrenotazioneRepository;
+use App\Iscrizioni\ServizioCheckin;
 use App\Portale\Colori;
 use App\Portale\Instradamento\SincronizzaAccesso;
 
@@ -99,7 +100,7 @@ final class PaginaStampaRicevuta implements Pagina
 
         // Il link per il QR code
         $base = $this->sito->urlBase();
-        $checkin = $base . '/checkin.php?code=' . urlencode($p['codice_prenotazione']);
+        $checkin = ServizioCheckin::linkBiglietto($base, (string) $p['codice_prenotazione']);
 
         return Risposta::html(Vista::rendi('stampe/ricevuta', [
             // La prenotazione, con i valori di ripiego già applicati: il modello mostra, non decide

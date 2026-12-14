@@ -309,6 +309,12 @@ final class Definizioni
         'push_preferenze' => "CREATE TABLE IF NOT EXISTS push_preferenze (
             utente_id INT NOT NULL, categoria VARCHAR(30) NOT NULL, attiva TINYINT(1) NOT NULL DEFAULT 1, PRIMARY KEY (utente_id, categoria)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        // v176: gli avvisi mandati a una persona (App\Portale\AvvisiRicevuti): l'elenco «Notifiche» dell'app. Si tengono 90 giorni
+        'avvisi_ricevuti' => "CREATE TABLE IF NOT EXISTS avvisi_ricevuti (
+            id INT AUTO_INCREMENT PRIMARY KEY, utente_id INT NOT NULL, categoria VARCHAR(30) NOT NULL DEFAULT '', titolo VARCHAR(255) NOT NULL, testo VARCHAR(500) NOT NULL DEFAULT '',
+            link VARCHAR(1000) NOT NULL DEFAULT '', tag VARCHAR(150) NOT NULL DEFAULT '', creato_il DATETIME NOT NULL, letto_il DATETIME DEFAULT NULL,
+            INDEX idx_utente (utente_id, creato_il), INDEX idx_tag (utente_id, tag), INDEX idx_creato (creato_il)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         // v174: «Resta collegato su questo telefono» (App\Auth\Passkey). La passkey che il telefono ha creato: qui resta solo la chiave PUBBLICA (punto P-256
         // di 65 byte, in base64url); credential_id (base64url) distingue maiuscole e minuscole. contatore = quello dell'autenticatore, non deve scendere
         'passkey' => "CREATE TABLE IF NOT EXISTS passkey (
@@ -782,6 +788,7 @@ final class Definizioni
             decisa_da INT DEFAULT NULL, decisa_il DATETIME DEFAULT NULL, respinta_motivo VARCHAR(1000) NOT NULL DEFAULT '',
             inoltrata_da INT DEFAULT NULL, inoltrata_il DATETIME DEFAULT NULL, inoltro_nota VARCHAR(1000) NOT NULL DEFAULT '',
             primo_da INT DEFAULT NULL, primo_il DATETIME DEFAULT NULL, rivista_da INT DEFAULT NULL, rivista_il DATETIME DEFAULT NULL,
+            respinta_fase VARCHAR(12) NOT NULL DEFAULT '',
             INDEX idx_stato (stato), INDEX idx_monitoraggio (nel_monitoraggio), INDEX idx_data_evento (data_evento), INDEX idx_utente (utente_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         // v146: l'approvazione. Una sola coppia di colonne per chi ha deciso, che ha approvato O respinto (lo dice lo stato: «da_approvare» → «ricevuta», che si legge «Approvata»,
@@ -1545,6 +1552,8 @@ final class Definizioni
                 "UPDATE impostazioni_sistema SET pubblicazioni_note_operative = REPLACE(pubblicazioni_note_operative, '" . str_replace("'", "''", \App\Pubblicazioni\ImpostazioniPubblicazioni::NOTA_COMPILAZIONE_PRIMA) . "', '"
                     . str_replace("'", "''", \App\Pubblicazioni\ImpostazioniPubblicazioni::NOTA_COMPILAZIONE) . "') WHERE pubblicazioni_note_operative LIKE '%Le informazioni inviate non saranno modificate%'"],
             'rivista_il'         => 'ADD COLUMN rivista_il DATETIME DEFAULT NULL',
+            // v177: a quale passaggio è stata respinta la richiesta (chiave di Costanti::PASSAGGI), per dirlo a chi l'ha inviata
+            'respinta_fase'      => "ADD COLUMN respinta_fase VARCHAR(12) NOT NULL DEFAULT ''",
         ],
         // v171: le voci di «A chi è rivolto» (chiavi di Costanti::DESTINATARI separate da virgola) di ogni primo approvatore; vuoto per gli altri ruoli. Una volta sola, quando si aggiunge la colonna,
         // i ruoli di prima diventano quelli nuovi in UN solo UPDATE: «approvatore» (chi decideva) → «direttore», «inoltro» (chi inoltrava) → «revisore». Così chi approvava continua ad approvare e nessuna

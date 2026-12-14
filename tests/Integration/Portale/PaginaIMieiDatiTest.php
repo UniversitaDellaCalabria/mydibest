@@ -47,7 +47,7 @@ final class PaginaIMieiDatiTest extends DatabaseDiProva
         $vere = [];
         foreach (['partecipanti_prenotazione', 'pratiche', 'pratiche_eventi', 'didattica_moduli', 'forms', 'forms_risposte', 'pubblicazioni', 'pubblicazioni_allegati', 'pubblicazioni_campi',
             'assistenza_conversazioni', 'assistenza_messaggi', 'sos_aule', 'sos_tipi', 'sos_segnalazioni', 'sos_cronologia', 'tutorato_bandi', 'tutorato_incarichi', 'tutorato_registro',
-            'tutorato_dichiarazioni', 'log_accessi', 'rate_limit_attempts'] as $nome) {
+            'tutorato_dichiarazioni', 'log_accessi', 'rate_limit_attempts', 'avvisi_ricevuti'] as $nome) {
             // senza chiavi esterne: le tabelle si ricreano in un ordine qualunque
             $vere[$nome] = preg_replace('/,\s*CONSTRAINT [^\n]+/', '', $t[$nome]);
         }
@@ -152,6 +152,7 @@ final class PaginaIMieiDatiTest extends DatabaseDiProva
             (2, 1, 'TUT-2', 'inviata', 'SEGRETO', 'SEGRETO', 'ALTRO', '" . self::EMAIL . "', '', '', NULL)");
         $q("INSERT INTO tutorato_registro (incarico_id, data, ore, attivita, nota_docente) VALUES (1, '2026-10-03', 2, 'Esercitazione', 'SEGRETO nota')");
 
+        $q("INSERT INTO avvisi_ricevuti (utente_id, titolo, testo, creato_il) VALUES (7, 'Novità su un tuo evento', 'tocca per aprire', '2026-10-03 09:00:00'), (8, 'SEGRETO', 'SEGRETO', '2026-10-03 09:00:00')");
         $q("INSERT INTO log_accessi (utente_id, ip, user_agent, created_at) VALUES (7, '10.0.0.7', 'Firefox', '2026-10-04 08:00:00'), (7, '10.9.9.9', 'SEGRETO vecchio', '2024-01-01 08:00:00'), (8, '10.0.0.8', 'SEGRETO', '2026-10-04 08:00:00')");
     }
 
@@ -233,8 +234,8 @@ final class PaginaIMieiDatiTest extends DatabaseDiProva
         self::assertStringNotContainsString('SEGRETO', $r->corpo());
         self::assertStringNotContainsString('uploads/', $r->corpo());
         $json = json_decode($r->corpo(), true, 32, JSON_THROW_ON_ERROR);
-        self::assertSame(['profilo', 'prenotazioni', 'presenze', 'pratiche', 'moduli', 'pubblicazioni', 'assistenza', 'sos', 'tutorato', 'accessi'], array_keys($json['sezioni']));
-        foreach (['prenotazioni', 'presenze', 'pratiche', 'moduli', 'pubblicazioni', 'assistenza', 'sos', 'tutorato', 'accessi'] as $sezione) {
+        self::assertSame(['profilo', 'prenotazioni', 'presenze', 'pratiche', 'moduli', 'pubblicazioni', 'assistenza', 'sos', 'tutorato', 'notifiche', 'accessi'], array_keys($json['sezioni']));
+        foreach (['prenotazioni', 'presenze', 'pratiche', 'moduli', 'pubblicazioni', 'assistenza', 'sos', 'tutorato', 'notifiche', 'accessi'] as $sezione) {
             self::assertSame(1, $json['sezioni'][$sezione]['quanti'], $sezione);
         }
         $chiavi = [];

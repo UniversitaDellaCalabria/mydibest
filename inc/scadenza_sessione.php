@@ -13,7 +13,9 @@ if (empty($_SESSION['utente_id']) && empty($_SESSION['scadenza_da_chiudere'])) {
 } else {
     require_once dirname(__DIR__) . '/src/bootstrap.php';
     $__ora = time();
-    $__esito = \App\Auth\ScadenzaSessione::valuta($_SESSION, $__ora, (string)($_SERVER['SCRIPT_NAME'] ?? ''), (string)($_SERVER['REQUEST_METHOD'] ?? 'GET'), $_GET);
+    $__script = (string)($_SERVER['SCRIPT_NAME'] ?? '');
+    if (basename($__script) === 'nucleo.php') { $__script = (string)parse_url((string)($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH); } // le API dell'app: chi è lo dice l'indirizzo
+    $__esito = \App\Auth\ScadenzaSessione::valuta($_SESSION, $__ora, $__script, (string)($_SERVER['REQUEST_METHOD'] ?? 'GET'), $_GET);
     if ($__esito === \App\Auth\ScadenzaSessione::ATTIVITA) {
         $_SESSION[\App\Auth\ScadenzaSessione::CHIAVE] = $__ora;
     } elseif ($__esito === \App\Auth\ScadenzaSessione::SCADUTA) {
@@ -23,7 +25,8 @@ if (empty($_SESSION['utente_id']) && empty($_SESSION['scadenza_da_chiudere'])) {
             (new \App\Auth\CookieUscito())->imposta(true);
             $_SESSION[\App\Auth\ScadenzaSessione::DA_CHIUDERE] = true;
         }
-        if (!\App\Auth\Passkey\RimandoConferma::eLaPagina((string)($_SERVER['SCRIPT_NAME'] ?? ''))) {
+        if (!\App\Auth\Passkey\RimandoConferma::eLaPagina((string)($_SERVER['SCRIPT_NAME'] ?? ''))
+            && !\App\Auth\ScadenzaSessione::pubblicaAncheScaduta($__script, (string)($_SERVER['REQUEST_METHOD'] ?? 'GET'))) {
             if (\App\Auth\ScadenzaSessione::chiedeDati($_SERVER)) {
                 http_response_code(401);
                 header('Content-Type: application/json; charset=utf-8');
@@ -35,5 +38,5 @@ if (empty($_SESSION['utente_id']) && empty($_SESSION['scadenza_da_chiudere'])) {
             exit;
         }
     }
-    unset($__ora, $__esito, $__k);
+    unset($__ora, $__script, $__esito, $__k);
 }

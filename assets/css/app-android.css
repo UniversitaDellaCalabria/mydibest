@@ -1,0 +1,20 @@
+/* Solo nell'app Android (App\Portale\AppAndroid): in basso c'è la barra nativa (Home, Da fare, Notifiche, Profilo, Altro), quindi qui si
+   nascondono la testata, il menu e la barra del telefono del sito. Il menu laterale (#mobileNav) resta: lo apre la voce «Altro» dell'app. */
+html.app-android .top-bar-istituzionale,
+html.app-android .it-header-wrapper,
+html.app-android .ui-z-999,   /* la riga bianca con «Menu di Navigazione» (header.php). ATTENZIONE: .ui-z-999 è una classe generica (z-index),
+                                  oggi usata solo da quella riga: chi la riusa altrove sappia che nell'app l'elemento sparisce */
+html.app-android .ui-barra-tel { display: none !important; }
+
+/* Il tema nell'app si sceglie dalla schermata «Profilo»: il pulsante del sito farebbe una seconda scelta diversa */
+html.app-android .ui-tema-btn { display: none !important; }
+
+/* La voce «Notifiche» salta al suo riquadro di profilo.php: un po' d'aria, perché la pagina sopra si assesta dopo il salto e ne taglia il titolo */
+html.app-android #avvisi-dispositivo { scroll-margin-top: 2rem; }
+
+/* lo spazio che la pagina lasciava in fondo per la barra del sito non serve più (assets/js/assistenza-widget.js ne aggiunge sotto i 575 px) */
+html.app-android body.ui-barra-tel-si { padding-bottom: 0; }
+html.app-android body.ui-barra-tel-si #assistenza-widget { bottom: 16px !important; }
+@media (max-width: 575px) {
+    html.app-android body.ui-barra-tel-si { padding-bottom: 92px; }
+}

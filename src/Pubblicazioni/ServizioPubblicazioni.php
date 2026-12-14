@@ -111,6 +111,61 @@ final class ServizioPubblicazioni
     }
 
     /**
+     * Come chi ha inviato vede la sua richiesta (tessera dell'area personale e app): lo stato in parole, i tre passaggi dell'approvazione (senza i nomi
+     * di chi la controlla e di chi la approva), l'indirizzo solo se è pubblicata, il motivo solo se è respinta.
+     *
+     * @param array<string, mixed> $p la riga di pubblicazioni
+     * @return array{stato: string, url: string, motivo: string, passi: list<array{titolo: string, stato: string, nota: string}>}
+     */
+    public static function perChiHaInviato(array $p): array
+    {
+        $stato = (string) ($p['stato'] ?? '');
+        $url = trim((string) ($p['d_url_pubblicazione'] ?? ''));
+
+        return [
+            'stato' => in_array($stato, Costanti::STATI_DI_ATTESA, true) ? 'In attesa di approvazione' : (Costanti::STATI[$stato] ?? $stato),
+            'url' => $stato === 'pubblicata' && RegolePubblicazione::url($url) ? $url : '',
+            'motivo' => $stato === 'respinta' ? trim((string) ($p['respinta_motivo'] ?? '')) : '',
+            'passi' => self::passiPerChiHaInviato($p),
+        ];
+    }
+
+    /**
+     * I tre passaggi per ui_passi() e per l'app; nessuno se la richiesta non è passata per l'approvazione (righe dell'ufficio, richieste di prima,
+     * approvazione spenta, rifiuto segnato dal pannello).
+     *
+     * @param array<string, mixed> $p
+     * @return list<array{titolo: string, stato: string, nota: string}>
+     */
+    private static function passiPerChiHaInviato(array $p): array
+    {
+        $esiti = ApprovazionePubblicazioni::esiti($p);
+        $rifiuto = ApprovazionePubblicazioni::passaggioDelRifiuto($p);
+        if ($rifiuto === '' && !in_array((string) ($p['stato'] ?? ''), Costanti::STATI_DI_ATTESA, true) && !in_array('fatto', array_column($esiti, 'esito'), true)) {
+            return [];
+        }
+        $giorno = static fn (string $quando): string => date('d/m/Y', (int) strtotime($quando));
+        $passi = [];
+        $dopoIlRifiuto = false;
+        foreach ($esiti as $e) {
+            if ($e['passo'] === $rifiuto) {
+                $passo = ['fermo', 'respinta il ' . $giorno((string) $p['decisa_il'])];
+                $dopoIlRifiuto = true;
+            } else {
+                $passo = match ($e['esito']) {
+                    'fatto' => ['fatto', 'fatto il ' . $giorno($e['quando'])],
+                    'attesa' => ['corrente', 'in corso'],
+                    'da_fare' => ['da_fare', 'da fare'],
+                    default => ['da_fare', $dopoIlRifiuto ? 'non serve più' : 'non c\'è stato'],
+                };
+            }
+            $passi[] = ['titolo' => $e['titolo'], 'stato' => $passo[0], 'nota' => $passo[1]];
+        }
+
+        return $passi;
+    }
+
+    /**
      * La richiesta di chi la invia (docente o personale): riga e file salvati insieme (o niente). Rifiutata se la procedura è chiusa (per tutti). Stato «ricevuta», NON nel monitoraggio, colonne degli operatori vuote.
      * Il richiedente («Cognome Nome») si prende dall'account. Ritorna l'id della richiesta (0 se non salvata) e gli errori campo per campo
      * (chiave «_» per quelli generali).

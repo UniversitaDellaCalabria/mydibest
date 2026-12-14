@@ -201,7 +201,10 @@ final class ServizioSos
      *
      * @param array<string, mixed> $utente
      * @param array<string, mixed> $s riga di sos_segnalazioni
-     * @return list<string> in ordine: referente, studente, docente
+     * Uno studente in servizio oggi è «in servizio» su ogni segnalazione che nessuno ha ancora preso (stato «inviata», di qualsiasi aula): la vede e può dire
+     * «Ci penso io».
+     *
+     * @return list<string> in ordine: referente, studente, in servizio, docente
      */
     public function ruoli(array $utente, array $s): array
     {
@@ -212,6 +215,9 @@ final class ServizioSos
         $studente = $this->persone->studenteDi($utente);
         if ($studente !== null && (int) $s['assegnata_a_studente'] === (int) $studente['id']) {
             $ruoli[] = Costanti::STUDENTE;
+        }
+        if ($studente !== null && (string) $s['stato'] === 'inviata') {
+            $ruoli[] = Costanti::IN_SERVIZIO;
         }
         if (!empty($utente['id']) && (int) $s['utente_id'] === (int) $utente['id']) {
             $ruoli[] = Costanti::DOCENTE;
@@ -234,7 +240,8 @@ final class ServizioSos
         if ($s === null) {
             return Esito::errore('La segnalazione non esiste.');
         }
-        $ruoli = $this->ruoli($chi, $s);
+        // lo studente in servizio non scrive su una segnalazione che non è sua: prima dice «Ci penso io»
+        $ruoli = array_values(array_diff($this->ruoli($chi, $s), [Costanti::IN_SERVIZIO]));
         if ($ruoli === [] && ($aulaScelta !== (int) $s['aula_id'] || !$this->puoInviare($chi))) {
             return Esito::errore('Non puoi scrivere su questa segnalazione.');
         }
@@ -264,6 +271,36 @@ final class ServizioSos
     public function prendi(int $id, array $referente): Esito
     {
         return $this->passaggio($id, $referente, 'presa', ['inviata'], [Costanti::REFERENTE], fn (array $s): array => $this->inMano($s, $referente), '', 'Segnalazione presa in carico.');
+    }
+
+    /**
+     * «Ci penso io» di uno studente in servizio: da «In attesa» la segnalazione diventa sua e subito «Intervento in corso» (sta andando). Se due premono
+     * insieme vince il primo; chi arriva dopo legge chi l'ha già presa.
+     *
+     * @param array<string, mixed> $utente la riga di utenti dello studente
+     */
+    public function ciPensoIoStudente(int $id, array $utente): Esito
+    {
+        $studente = $this->persone->studenteDi($utente);
+        if ($studente === null) {
+            return Esito::errore('Oggi non risulti tra gli studenti in servizio.');
+        }
+        $s = $this->segnalazioni->perId($id);
+        if ($s !== null && (string) $s['stato'] !== 'inviata') {
+            return Esito::errore($this->motivoRifiuto($id, 'in_corso'));
+        }
+        $studenteId = (int) $studente['id'];
+
+        return $this->passaggio(
+            $id,
+            $utente,
+            'in_corso',
+            ['inviata'],
+            [Costanti::IN_SERVIZIO],
+            fn (): array => ['assegnata_a_studente' => $studenteId, 'assegnata_il' => $this->adesso()],
+            'Ci penso io',
+            'Ci pensi tu: chi ha segnalato sa che stai arrivando.'
+        );
     }
 
     /** «La riprendo io»: da non risolta, inoltrata, o togliendola allo studente. @param array<string, mixed> $referente */
@@ -467,7 +504,11 @@ final class ServizioSos
             $condizioni[] = ['utente_id = ?', (int) $utente['id']];
         }
 
-        $studenteId = $ruolo === Costanti::STUDENTE ? (int) $s['assegnata_a_studente'] : null;
+        $studenteId = match ($ruolo) {
+            Costanti::STUDENTE => (int) $s['assegnata_a_studente'],
+            Costanti::IN_SERVIZIO => (int) ($this->persone->studenteDi($utente)['id'] ?? 0) ?: null,
+            default => null,
+        };
 
         $prima = '';
         try {
@@ -478,7 +519,7 @@ final class ServizioSos
                 }
                 $prima = (string) $riga['stato'];
                 $n = $this->segnalazioni->passa($id, $daAmmessi, ['stato' => $a] + $cambi($riga), $condizioni);
-                if ($n === 1 && !$this->segnalazioni->aggiungiCronologia($id, $this->adesso(), (int) $utente['id'], self::chi($utente, $ruolo), $prima, $a, $nota, $studenteId, $minuti)) {
+                if ($n === 1 && !$this->segnalazioni->aggiungiCronologia($id, $this->adesso(), (int) $utente['id'], self::chi($utente, $ruolo === Costanti::IN_SERVIZIO ? Costanti::STUDENTE : $ruolo), $prima, $a, $nota, $studenteId, $minuti)) {
                     throw new RuntimeException('Cronologia non scritta: ' . $this->db->ultimoErrore());
                 }
 

@@ -56,6 +56,7 @@ final class ScadenzaSessioneTest extends TestCase
             'SOS, parte che si aggiorna' => ['/mydibest/sos.php', 'GET', ['frammento' => '1'], true],
             'SOS, pagina' => ['/mydibest/sos.php', 'GET', [], false],
             'coda SOS che si aggiorna' => ['/mydibest/sos_interventi.php', 'GET', ['frammento' => '1'], true],
+            'app Android, numeri sulla barra' => ['/mydibest/api/app/v1/chi-sono', 'GET', [], true],
         ];
     }
 

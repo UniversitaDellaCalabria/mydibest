@@ -20,9 +20,7 @@ if ($modale_richiesta !== '') ob_start();
 // =======================================================================
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['annulla_pren_risorsa'])) {
     csrf_verify($_POST['csrf_token'] ?? '');
-    $p_ris = prenotazione_risorsa($conn, (int)$_POST['annulla_pren_risorsa']);
-    $ok_ris = $p_ris && (int)$p_ris['utente_id'] === (int)$u_id && strtotime($p_ris['inizio']) > time()
-              && cambia_stato_prenotazione_risorsa($conn, (int)$p_ris['id'], 'annullata', false);
+    $ok_ris = \App\Core\App::per($conn)->get(\App\Risorse\ServizioRisorse::class)->annullaDallUtente((int)$_POST['annulla_pren_risorsa'], (int)$u_id);
     if ($ok_ris) flash_set('Prenotazione annullata: lo slot è di nuovo libero.', 'success');
     else flash_set('Non è stato possibile annullare la prenotazione.', 'warning');
     header("Location: miei_eventi.php"); exit;
@@ -112,9 +110,7 @@ if (isset($_GET['conferma_posto'])) {
 // + attestati della classe (dopo l'invio). Eventi: attestato dopo il check-in. Progetti generici: a progetto concluso.
 function pulsanti_attestato_pr($conn, array $pr): string {
     $st = $pr['stato'] ?? 'confermata';
-    $confermata = in_array($st, ['confermata', 'confermato', 'confirmed'], true);
     $code = urlencode($pr['codice_prenotazione']);
-    $btn_att = fn($label) => '<a href="stampa_attestato.php?code=' . $code . '" target="_blank" class="btn btn-success btn-sm fw-bold ui-bg-successo-solido ui-bd-none"><i class="fa fa-graduation-cap me-1"></i>' . $label . '</a>';
     // Attività FSL: elenco degli studenti e autorizzazione della scuola da consegnare prima dell'inizio (anche in attesa della convenzione)
     $docs = \App\Core\App::get(\App\Fsl\ServizioDocumentiClasse::class);
     if ($docs->consegnaAperta($pr)) {
@@ -123,23 +119,19 @@ function pulsanti_attestato_pr($conn, array $pr): string {
         $out = '<a href="elenco_studenti.php?code=' . $code . '" class="btn btn-sm fw-bold ' . ($s['completi'] ? 'btn-outline-success' : 'btn-warning') . '"><i class="fa fa-paperclip me-1"></i>'
              . ($s['completi'] ? 'Elenco studenti (' . $s['studenti'] . ') e autorizzazione' : 'Carica ' . implode(' e ', $mancano)) . '</a>';
         if (!$s['completi'] && $s['scadenza'] !== null) $out .= ' <span class="small fw-semibold ' . ($s['scaduti'] ? 'text-danger' : 'text-secondary') . '">entro il ' . date('d/m/Y', strtotime($s['scadenza'])) . '</span>';
-        if ((int)($pr['attestati'] ?? 0) === 1 && !empty($pr['attestato_inviato'])) $out .= ' <a href="attestati_gruppo.php?code=' . $code . '" target="_blank" class="btn btn-success btn-sm fw-bold ui-bg-successo-solido ui-bd-none"><i class="fa fa-graduation-cap me-1"></i>Attestati degli studenti</a>';
+        $att = \App\Core\App::get(\App\Iscrizioni\AttestatoPrenotazione::class)->disponibile($pr);
+        if ($att) $out .= ' <a href="' . $att['link'] . '" target="_blank" class="btn btn-success btn-sm fw-bold ui-bg-successo-solido ui-bd-none"><i class="fa fa-graduation-cap me-1"></i>Attestati degli studenti</a>';
         return $out;
     }
+    $att = \App\Core\App::get(\App\Iscrizioni\AttestatoPrenotazione::class)->disponibile($pr);
     $di_classe = attestati_di_classe($pr);
-    if (($pr['evento_tipo'] ?? '') !== 'progetto' && !$di_classe) {
-        // Evento che non rilascia attestati (interruttore spento sull'evento): nessun pulsante
-        return ((int)$pr['presente'] === 1 && $confermata && (int)($pr['rilascia_attestato'] ?? 1) === 1) ? $btn_att('Attestato') : '';
-    }
-    if ((int)($pr['attestati'] ?? 0) !== 1 || !$confermata) return '';
-    if ($di_classe) {
+    $gruppo_btn = '<a href="' . ($att['link'] ?? '') . '" target="_blank" class="btn btn-success btn-sm fw-bold ui-bg-successo-solido ui-bd-none"><i class="fa fa-graduation-cap me-1"></i>Attestati degli studenti</a>';
+    if ($di_classe && (int)($pr['attestati'] ?? 0) === 1 && in_array($st, \App\Iscrizioni\AttestatoPrenotazione::CONFERMATE, true)) {
         $n = \App\Core\App::get(\App\Eventi\ProgettoRepository::class)->contaStudenti((int)$pr['id']);
-        $out = '<a href="elenco_studenti.php?code=' . $code . '" class="btn btn-outline-success btn-sm fw-bold"><i class="fa fa-list-ol me-1"></i>Elenco studenti (' . $n . ')</a>';
-        if (!empty($pr['attestato_inviato'])) $out .= ' <a href="attestati_gruppo.php?code=' . $code . '" target="_blank" class="btn btn-success btn-sm fw-bold ui-bg-successo-solido ui-bd-none"><i class="fa fa-graduation-cap me-1"></i>Attestati degli studenti</a>';
-        return $out;
+        return '<a href="elenco_studenti.php?code=' . $code . '" class="btn btn-outline-success btn-sm fw-bold"><i class="fa fa-list-ol me-1"></i>Elenco studenti (' . $n . ')</a>'
+             . ($att ? ' ' . $gruppo_btn : '');
     }
-    $concluso = empty($pr['progetto_fine']) || $pr['progetto_fine'] < date('Y-m-d');
-    return ((int)$pr['presente'] === 1 && $concluso) ? $btn_att('Attestato') : '';
+    return $att ? '<a href="' . $att['link'] . '" target="_blank" class="btn btn-success btn-sm fw-bold ui-bg-successo-solido ui-bd-none"><i class="fa fa-graduation-cap me-1"></i>Attestato</a>' : '';
 }
 // Prenotazioni attive (con i turni alternativi a cui passare) e passate: tre query in tutto, qualunque sia lo storico
 // (src/Iscrizioni/ServizioAreaPersonale)
@@ -305,7 +297,7 @@ echo ui_tema_script();
                             }
                             $href_annulla = '?cancella_prenotazione=' . $pr['id'] . '&csrf=' . urlencode(csrf_token());
                         ?>
-                        <div class="card card-evento-attivo shadow-sm mb-1" style="border-left-color:<?php echo $col_p; ?>;">
+                        <div id="prenotazione-<?php echo (int)$pr['id']; ?>" class="card card-evento-attivo shadow-sm mb-1" style="border-left-color:<?php echo $col_p; ?>;">
                             <div class="card-body p-3 p-md-4">
                                 <!-- TOP ROW: titolo + countdown -->
                                 <div class="d-flex align-items-start justify-content-between gap-2 mb-2 flex-wrap">
@@ -336,7 +328,7 @@ echo ui_tema_script();
                                     <?php else: ?>
                                     <span><i class="fa fa-hashtag text-secondary me-1"></i>Ticket: <strong class="text-dark font-monospace"><?php echo $pr['codice_prenotazione']; ?></strong></span>
                                     <?php endif; ?>
-                                    <?php $bloccata_pr = annullamento_scaduto($pr) && $st !== 'in_attesa';
+                                    <?php $bloccata_pr = !\App\Iscrizioni\ServizioAreaPersonale::annullabile($pr);
                                           if (!empty($pr['annullabile_fino']) && !in_array($st, ['annullata', 'rifiutata'], true)): ?>
                                         <span class="<?php echo $bloccata_pr ? 'text-danger' : ''; ?>"><i class="fa <?php echo $bloccata_pr ? 'fa-lock' : 'fa-rotate-left'; ?> me-1"></i><?php echo $bloccata_pr ? 'Non più annullabile' : 'Annullabile fino al ' . date('d/m/Y H:i', strtotime($pr['annullabile_fino'])); ?></span>
                                     <?php endif; ?>
@@ -346,21 +338,15 @@ echo ui_tema_script();
                                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
                                     <div>
                                         <?php
-                                        if ($st === 'in_attesa') {
-                                            echo ui_stato('attesa', 'Lista d\'Attesa', 'fa-clock');
-                                            if (isset($pos_attesa[(int)$pr['id']])) {
-                                                $pa = $pos_attesa[(int)$pr['id']];
-                                                echo ' <span class="badge bg-light text-dark border px-3 py-2" title="Persone in lista d\'attesa per questo turno: ' . $pa['totale'] . '">'
-                                                   . ($pa['posizione'] === 1 ? 'Sei il prossimo in lista!' : 'Sei ' . $pa['posizione'] . '° in lista')
-                                                   . ' <span class="fw-normal text-muted">su ' . $pa['totale'] . '</span></span>';
-                                            }
+                                        $sti = \App\Iscrizioni\StatoIscrizione::di($pr);
+                                        echo ui_stato($sti['tono'], $sti['testo'], $sti['icona']);
+                                        if ($st === 'in_attesa' && isset($pos_attesa[(int)$pr['id']])) {
+                                            $pa = $pos_attesa[(int)$pr['id']];
+                                            echo ' <span class="badge bg-light text-dark border px-3 py-2" title="Persone in lista d\'attesa per questo turno: ' . $pa['totale'] . '">'
+                                               . ($pa['posizione'] === 1 ? 'Sei il prossimo in lista!' : 'Sei ' . $pa['posizione'] . '° in lista')
+                                               . ' <span class="fw-normal text-muted">su ' . $pa['totale'] . '</span></span>';
                                         }
-                                        elseif ($st === 'richiesta_conferma') echo ui_stato('azione', 'Posto disponibile', 'fa-bell') . ' <a href="miei_eventi.php?conferma_posto=' . (int)$pr['id'] . '" class="btn btn-success btn-sm fw-bold ms-1"><i class="fa fa-check me-1"></i>Conferma ora</a>';
-                                        elseif ($st === 'da_approvare' && ($pr['convenzione'] ?? '') === 'no') echo ui_stato('attesa', 'In attesa della convenzione', 'fa-file-signature');
-                                        elseif ($st === 'da_approvare') echo ui_stato('attesa', 'In Valutazione', 'fa-hourglass-half');
-                                        elseif ($st === 'rifiutata')  echo ui_stato('neutro', 'Rifiutata', 'fa-times');
-                                        elseif ($st === 'annullata')  echo ui_stato('neutro', 'Annullata', 'fa-ban');
-                                        else                          echo ui_stato('ok', 'Confermata', 'fa-check-circle');
+                                        if ($st === 'richiesta_conferma') echo ' <a href="miei_eventi.php?conferma_posto=' . (int)$pr['id'] . '" class="btn btn-success btn-sm fw-bold ms-1"><i class="fa fa-check me-1"></i>Conferma ora</a>';
                                         ?>
                                     </div>
                                     <div class="azioni-desktop">

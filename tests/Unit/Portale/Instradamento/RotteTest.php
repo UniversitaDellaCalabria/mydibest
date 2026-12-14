@@ -36,6 +36,25 @@ final class RotteTest extends TestCase
         return Rotte::elenco();
     }
 
+    /** Le rotte di una pagina (con il suo file): le API dell'app (api/…) non ne hanno, le serve nucleo.php. @return list<Rotta> */
+    private static function rottePagine(): array
+    {
+        return array_values(array_filter(self::rotte(), static fn (Rotta $r): bool => !str_starts_with($r->percorso, 'api/')));
+    }
+
+    /** Un'API non ha un file: se ne avesse uno, Apache lo servirebbe senza passare da nucleo.php. La versione sta nell'indirizzo. */
+    public function testLeApiDellAppNonHannoUnFileEHannoLaVersioneNellIndirizzo(): void
+    {
+        $api = array_diff(array_map(static fn (Rotta $r): string => $r->percorso, self::rotte()), array_map(static fn (Rotta $r): string => $r->percorso, self::rottePagine()));
+
+        self::assertContains('api/app/v1/chi-sono', $api);
+        foreach ($api as $percorso) {
+            self::assertMatchesRegularExpression('#^api/app/v\d+/[a-z0-9-]+(/[a-z0-9-]+)*$#', $percorso);
+            self::assertFileDoesNotExist(RADICE_SITO . '/' . $percorso . '.php');
+        }
+        self::assertDirectoryDoesNotExist(RADICE_SITO . '/api', 'il .htaccess manda a nucleo.php solo ciò che non è né un file né una cartella');
+    }
+
     public function testLaTabellaNonEVuotaEIPercorsiSonoDiversi(): void
     {
         $percorsi = array_map(static fn (Rotta $r): string => $r->percorso, self::rotte());
@@ -63,7 +82,7 @@ final class RotteTest extends TestCase
 
     public function testOgniRottaHaUnFileVeroEUnGuscioCheChiamaIlNucleo(): void
     {
-        foreach (self::rotte() as $r) {
+        foreach (self::rottePagine() as $r) {
             self::assertFileExists(RADICE_SITO . '/' . $r->file, "{$r->percorso}: il file di oggi non c'è più, e il suo indirizzo è morto");
             $src = (string) file_get_contents(RADICE_SITO . '/' . $r->file);
 
@@ -88,7 +107,7 @@ final class RotteTest extends TestCase
      */
     public function testIlPercorsoDiUnaRottaStaAllaStessaProfonditaDelSuoFile(): void
     {
-        foreach (self::rotte() as $r) {
+        foreach (self::rottePagine() as $r) {
             $indirizzo = str_starts_with($r->file, 'pagine/') ? substr($r->file, strlen('pagine/')) : $r->file;
             self::assertSame(dirname($indirizzo), dirname($r->percorso . '.php'), "{$r->percorso}: profondità diversa dal file {$r->file}");
         }
@@ -97,7 +116,7 @@ final class RotteTest extends TestCase
     /** I gusci della radice stanno in pagine/ (riordino della radice): nessuna rotta pubblica punta a un file della radice. */
     public function testIGusciPubbliciStannoInPagine(): void
     {
-        foreach (self::rotte() as $r) {
+        foreach (self::rottePagine() as $r) {
             if (!AccessoPortale::eDelPannello($r)) {
                 self::assertStringStartsWith('pagine/', $r->file, "{$r->percorso}: il guscio va in pagine/ (l'indirizzo resta /{$r->percorso}.php)");
             }

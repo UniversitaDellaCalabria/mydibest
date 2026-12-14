@@ -41,12 +41,16 @@ final class InvioFcm
             return ['ok' => false, 'scaduta' => false, 'codice' => 0, 'errore' => 'Firebase non configurato', 'nostro' => true];
         }
         $m = (array) json_decode($messaggio, true);
+        $dati = [
+            'titolo' => (string) ($m['titolo'] ?? ''), 'testo' => (string) ($m['corpo'] ?? ''), 'link' => (string) ($m['url'] ?? ''),
+            'tag' => (string) ($m['tag'] ?? ''), 'categoria' => $categoria,
+        ];
+        if (!empty($m['avviso'])) { // il numero nell'elenco «Notifiche» dell'app
+            $dati['avviso'] = (string) $m['avviso'];
+        }
         $corpo = (string) json_encode(['message' => [
             'token' => substr($endpoint, strlen(self::PREFISSO)),
-            'data' => [
-                'titolo' => (string) ($m['titolo'] ?? ''), 'testo' => (string) ($m['corpo'] ?? ''), 'link' => (string) ($m['url'] ?? ''),
-                'tag' => (string) ($m['tag'] ?? ''), 'categoria' => $categoria,
-            ],
+            'data' => $dati,
             'android' => ['priority' => $urgenza === 'high' || in_array($categoria, ['sos', 'assistenza'], true) ? 'HIGH' : 'NORMAL', 'ttl' => max(0, $ttl) . 's'],
         ]], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
 

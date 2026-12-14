@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Portale\MieiDati;
 
+use App\Portale\AvvisiRicevuti;
 use App\Assistenza\Costanti as Assistenza;
 use App\Auth\UtenteRepository;
 use App\Core\Orologio;
@@ -72,6 +73,9 @@ final class RaccoltaMieiDati
                     ? "{$c->mesiIncarichi} mesi dopo il protocollo restano solo nome, ore, compenso e numeri di protocollo; dati personali, PDF e registro vengono cancellati."
                     : 'Per il tempo necessario agli adempimenti amministrativi e contabili dell\'incarico; gli originali firmati sono conservati nel protocollo di Ateneo.',
                 'il_mio_tutorato.php', 'Il mio tutorato', $this->tutorato(strtoupper(trim((string) ($utente['codice_fiscale'] ?? ''))), $email)),
+            'notifiche' => self::sezione('Notifiche ricevute', AvvisiRicevuti::GIORNI . ' giorni, poi cancellate automaticamente.', '', '', array_map(
+                static fn (array $a): array => self::pieni(['Quando' => self::quando($a['creato_il']), 'Titolo' => $a['titolo'], 'Testo' => $a['testo'], 'Letta il' => self::quando($a['letto_il'])]),
+                $this->dati->avvisi($uid))),
             'accessi' => self::sezione('Accessi degli ultimi ' . self::MESI_ACCESSI . ' mesi', "{$c->mesiLog} mesi, poi cancellati automaticamente.", '', '', $this->accessi($uid)),
         ];
     }

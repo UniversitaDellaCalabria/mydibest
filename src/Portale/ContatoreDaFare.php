@@ -42,6 +42,12 @@ final class ContatoreDaFare
         return $n;
     }
 
+    /** Un numero appena contato altrove (la Home dell'app legge già tutti i gruppi): la barra mostra lo stesso, senza rifare il conto. */
+    public function ricorda(int $utenteId, int $n, int $ora): void
+    {
+        $this->sessione->scrivi(self::CHIAVE, ['utente' => $utenteId, 'ora' => $ora, 'n' => $n]);
+    }
+
     /** Da chiamare quando una persona chiude un compito: il prossimo numero si ricalcola subito. */
     public function azzera(): void
     {

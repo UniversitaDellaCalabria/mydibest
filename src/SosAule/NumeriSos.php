@@ -50,7 +50,7 @@ final class NumeriSos
             $tornata = false;
             foreach ($cronologie[(int) $s['id']] ?? [] as $c) {
                 $a = (string) $c['a_stato'];
-                if ($presaIl === null && ($a === 'presa' || $a === 'assegnata')) {
+                if ($presaIl === null && ($a === 'presa' || $a === 'assegnata' || $a === 'in_corso')) {
                     $presaIl = (int) strtotime((string) $c['quando']);
                 }
                 if (($stato === 'risolta' || $stato === 'chiusa_non_risolta') && $a === $stato) {

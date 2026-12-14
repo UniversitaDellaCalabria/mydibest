@@ -9,6 +9,9 @@ use App\Core\Database;
 /** Utenti del portale (tabella utenti). */
 final class UtenteRepository
 {
+    /** Il nome dei ruoli di base (ruolo_id e ruoli_secondari), per il profilo. */
+    public const NOMI_RUOLI = [1 => 'Amministratore', 2 => 'Gestore', 3 => 'Studente', 4 => 'Dipendente', 5 => 'Esterno'];
+
     public function __construct(private Database $db)
     {
     }

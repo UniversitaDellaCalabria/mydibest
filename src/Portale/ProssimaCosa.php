@@ -38,20 +38,37 @@ final class ProssimaCosa
     public static function scegli(array $gruppi, string $pagina): ?array
     {
         $tutte = [];
-        foreach ($gruppi as $g) {
-            foreach ($g['righe'] as $r) {
-                if (!self::stessaPagina((string) $r['link'], $pagina)) {
-                    $tutte[] = $r + ['_gruppo' => (string) $g['titolo']];
-                }
+        foreach (self::inOrdine($gruppi) as $r) {
+            if (!self::stessaPagina((string) $r['link'], $pagina)) {
+                $tutte[] = $r;
             }
         }
         if (!$tutte) {
             return null;
         }
-        usort($tutte, static fn (array $a, array $b): int => [($a['scadenza'] ?? '9999-12-31'), -(int) $a['giorni']] <=> [($b['scadenza'] ?? '9999-12-31'), -(int) $b['giorni']]);
         $r = $tutte[0];
 
         return ['testo' => (string) $r['testo'], 'dettaglio' => (string) $r['dettaglio'], 'link' => (string) $r['link'], 'gruppo' => $r['_gruppo'], 'altre' => count($tutte) - 1, 'scadenza' => (string) ($r['scadenza'] ?? '')];
+    }
+
+    /**
+     * Le righe di tutti i gruppi in un solo elenco, dalla più urgente: la scadenza più vicina, a parità quella che aspetta da più giorni.
+     * Ogni riga porta in `_gruppo` il titolo del suo gruppo.
+     *
+     * @param list<array{titolo: string, righe: list<array<string, mixed>>}> $gruppi risultato di DaFarePersona::gruppi()
+     * @return list<array<string, mixed>>
+     */
+    public static function inOrdine(array $gruppi): array
+    {
+        $tutte = [];
+        foreach ($gruppi as $g) {
+            foreach ($g['righe'] as $r) {
+                $tutte[] = $r + ['_gruppo' => (string) $g['titolo']];
+            }
+        }
+        usort($tutte, static fn (array $a, array $b): int => [($a['scadenza'] ?? '9999-12-31'), -(int) $a['giorni']] <=> [($b['scadenza'] ?? '9999-12-31'), -(int) $b['giorni']]);
+
+        return $tutte;
     }
 
     /**

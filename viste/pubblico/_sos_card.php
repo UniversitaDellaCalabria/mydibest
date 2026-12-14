@@ -54,6 +54,12 @@ $chiudibile = (int) $d->grezzo('risolta') === 1;
     <div class="ui-sos-in-mano"><?php echo $d->inMano; ?></div>
 
     <div class="ui-sos-comandi">
+        <?php if ((int) $d->grezzo('ciPensoIo') === 1): ?>
+            <?php echo $modulo('ci_penso_io', 'intero'); ?>
+                <button type="submit" class="btn fw-bold btn-primary"><i class="fa fa-hand" aria-hidden="true"></i>Ci penso io</button>
+            </form>
+        <?php endif; ?>
+
         <?php if ((int) $d->grezzo('staAndando') === 1): ?>
             <?php echo $modulo('sto_andando', 'intero'); ?>
                 <button type="submit" class="btn fw-bold btn-primary"><i class="fa fa-person-walking" aria-hidden="true"></i>Sto andando</button>

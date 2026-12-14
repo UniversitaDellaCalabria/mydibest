@@ -153,27 +153,21 @@ final class ApprovazionePubblicazioni
     }
 
     /**
-     * Chi ha fatto ogni passaggio e quando, per la pagina di chi approva, la scheda del pannello e le email. Sempre tre voci, nell'ordine del flusso:
-     * esito «fatto» (chi, quando), «attesa» (è il passaggio in cui sta ora), «da_fare» (verrà dopo, se non si salta), «saltato» (la richiesta lo ha passato senza che nessuno lo facesse:
-     * non c'era nessuno con un account, oppure è di prima dell'approvazione) e «non_fatto» (la richiesta è stata respinta in quel passaggio o prima di arrivarci: chi ha respinto lo dice decisione()).
+     * Come sta ogni passaggio, senza nomi: sempre tre voci, nell'ordine del flusso. È l'unica regola, per storia() e per chi ha inviato la richiesta
+     * (ServizioPubblicazioni::perChiHaInviato): esito «fatto» (quando), «attesa» (è il passaggio in cui sta ora), «da_fare» (verrà dopo, se non si salta),
+     * «saltato» (la richiesta lo ha passato senza che nessuno lo facesse: non c'era nessuno con un account, oppure è di prima dell'approvazione) e
+     * «non_fatto» (la richiesta è stata respinta in quel passaggio o prima di arrivarci).
      *
      * @param array<string, mixed> $p la riga di pubblicazioni
-     * @return list<array{passo: string, titolo: string, esito: string, chi: string, quando: string}>
+     * @return list<array{passo: string, titolo: string, esito: string, quando: string}>
      */
-    public function storia(array $p): array
+    public static function esiti(array $p): array
     {
         $stato = (string) ($p['stato'] ?? '');
         $posizione = array_search($stato, array_keys(Costanti::PASSAGGI), true); // false se non è in attesa
-        $ids = [];
-        foreach (Costanti::PASSAGGI as [, , $colonnaDa]) {
-            if (!empty($p[$colonnaDa])) {
-                $ids[] = (int) $p[$colonnaDa];
-            }
-        }
-        $nomi = $this->nomi($ids);
         $out = [];
         foreach (array_keys(Costanti::PASSAGGI) as $i => $fase) {
-            [$titolo, , $colonnaDa, $colonnaIl] = Costanti::PASSAGGI[$fase];
+            [$titolo, , , $colonnaIl] = Costanti::PASSAGGI[$fase];
             // decisa_* di una richiesta respinta è il rifiuto, non un'approvazione del Direttore
             $fatto = !empty($p[$colonnaIl]) && !($fase === 'da_decidere' && $stato === 'respinta');
             if ($fatto) {
@@ -183,9 +177,52 @@ final class ApprovazionePubblicazioni
             } else {
                 $esito = $stato === 'respinta' ? 'non_fatto' : 'saltato';
             }
+            $out[] = ['passo' => $fase, 'titolo' => $titolo, 'esito' => $esito, 'quando' => $fatto ? (string) $p[$colonnaIl] : ''];
+        }
+
+        return $out;
+    }
+
+    /**
+     * A quale passaggio è stata respinta; '' se non è respinta o se non l'ha respinta chi approva (dal pannello, senza data della decisione).
+     * I rifiuti di prima della colonna respinta_fase si ricavano dai passaggi già fatti.
+     *
+     * @param array<string, mixed> $p
+     */
+    public static function passaggioDelRifiuto(array $p): string
+    {
+        if ((string) ($p['stato'] ?? '') !== 'respinta' || empty($p['decisa_il'])) {
+            return '';
+        }
+        $fase = (string) ($p['respinta_fase'] ?? '');
+        if (isset(Costanti::PASSAGGI[$fase])) {
+            return $fase;
+        }
+
+        return !empty($p['rivista_il']) ? 'da_decidere' : (!empty($p['primo_il']) ? 'da_rivedere' : 'da_approvare');
+    }
+
+    /**
+     * Gli esiti con CHI ha fatto ogni passaggio, per la pagina di chi approva, la scheda del pannello e le email (chi ha respinto lo dice decisione()).
+     *
+     * @param array<string, mixed> $p la riga di pubblicazioni
+     * @return list<array{passo: string, titolo: string, esito: string, chi: string, quando: string}>
+     */
+    public function storia(array $p): array
+    {
+        $ids = [];
+        foreach (Costanti::PASSAGGI as [, , $colonnaDa]) {
+            if (!empty($p[$colonnaDa])) {
+                $ids[] = (int) $p[$colonnaDa];
+            }
+        }
+        $nomi = $this->nomi($ids);
+        $out = [];
+        foreach (self::esiti($p) as $e) {
+            $colonnaDa = Costanti::PASSAGGI[$e['passo']][2];
             $out[] = [
-                'passo' => $fase, 'titolo' => $titolo, 'esito' => $esito,
-                'chi' => $fatto ? ($nomi[(int) ($p[$colonnaDa] ?? 0)] ?? 'un approvatore') : '', 'quando' => $fatto ? (string) $p[$colonnaIl] : '',
+                'passo' => $e['passo'], 'titolo' => $e['titolo'], 'esito' => $e['esito'],
+                'chi' => $e['esito'] === 'fatto' ? ($nomi[(int) ($p[$colonnaDa] ?? 0)] ?? 'un approvatore') : '', 'quando' => $e['quando'],
             ];
         }
 
@@ -324,8 +361,8 @@ final class ApprovazionePubblicazioni
             if (!$approva) {
                 // il rifiuto sta in decisa_*, di qualunque passaggio
                 $n = $this->db->esegui(
-                    "UPDATE pubblicazioni SET stato = 'respinta', decisa_da = ?, decisa_il = ?, respinta_motivo = ? WHERE id = ? AND stato = ?",
-                    [$uid, $adesso, $motivo, $id, $fase]
+                    "UPDATE pubblicazioni SET stato = 'respinta', decisa_da = ?, decisa_il = ?, respinta_motivo = ?, respinta_fase = ? WHERE id = ? AND stato = ?",
+                    [$uid, $adesso, $motivo, $fase, $id, $fase]
                 );
                 $dopo = 'respinta';
             } elseif ($fase === 'da_decidere') {

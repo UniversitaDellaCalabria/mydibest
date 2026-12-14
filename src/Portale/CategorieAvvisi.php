@@ -67,8 +67,25 @@ final class CategorieAvvisi
      */
     private const CON_NOMI = [
         'pratica_', 'tutorato_', 'verbale_', 'sistema_', 'risorsa_diario_gestori', 'risorsa_msg_prenotante', 'evento_messaggio_segreteria',
-        'pubblicazioni_decisa_altro', 'assistenza_operatori_messaggio',
+        'pubblicazioni_decisa_altro', 'assistenza_operatori_messaggio', 'sos_presa',
     ];
+
+    /**
+     * Le categorie che una persona può accendere e spegnere dal profilo (sito e app); «Sistema» si propone solo agli amministratori.
+     *
+     * @return array<string, string> chiave => etichetta
+     */
+    public static function daScegliere(bool $amministratore): array
+    {
+        $out = [];
+        foreach (self::CATEGORIE as $chiave => $c) {
+            if ($c['spegnibile'] && ($chiave !== self::SISTEMA || $amministratore)) {
+                $out[$chiave] = $c['etichetta'];
+            }
+        }
+
+        return $out;
+    }
 
     /** Il titolo della notifica di un'email: l'oggetto, oppure «MyDiBEST · <categoria>» se l'oggetto ha dei nomi. */
     public static function titolo(string $chiave, string $categoria, string $oggetto): string

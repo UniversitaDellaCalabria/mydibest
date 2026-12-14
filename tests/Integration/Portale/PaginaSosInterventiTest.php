@@ -65,17 +65,32 @@ final class PaginaSosInterventiTest extends PaginaSosBase
         return (string) $this->db->valore('SELECT stato FROM sos_segnalazioni WHERE id = ?', [$this->id[$aula]]);
     }
 
-    public function testLoStudenteNonApreUnaSegnalazioneNonSua(): void
+    public function testLoStudenteVedeLeNuoveDiOgniAulaEDiceCiPensoIoMaNonApreQuelleDiAltri(): void
     {
         $this->entra(4);
-        self::assertStringContainsString('Guasto in aula A', $this->chiama('GET')->corpo(), 'quella affidata a lui c\'è');
+        $elenco = $this->chiama('GET')->corpo();
+        self::assertStringContainsString('Guasto in aula A', $elenco, 'quella affidata a lui c\'è');
+        self::assertStringContainsString('Guasto in aula B', $elenco, 'quella che nessuno ha preso c\'è, anche se non è affidata a lui');
         $altra = ['id' => (string) $this->id['B']];
+        self::assertStringContainsString('Ci penso io', $this->chiama('GET', $altra)->corpo());
 
-        foreach ([$this->chiama('GET', $altra), $this->chiama('GET', $altra + ['frammento' => '1']), $this->chiama('POST', $altra, ['azione' => 'sto_andando'])] as $r) {
+        // «Sto andando» su una che non è sua non vale: prima si dice «Ci penso io»
+        self::assertSame(303, $this->chiama('POST', $altra, ['azione' => 'sto_andando'])->codice());
+        self::assertSame('inviata', $this->stato('B'));
+        $r = $this->chiama('POST', $altra, ['azione' => 'ci_penso_io']);
+        self::assertSame('sos_interventi.php?id=' . $this->id['B'], $r->intestazione('Location'));
+        self::assertSame('in_corso', $this->stato('B'));
+
+        // presa da un referente: non è più sua né «In attesa», non la apre
+        $this->db->esegui("UPDATE sos_segnalazioni SET stato = 'presa', assegnata_a_studente = NULL WHERE id = ?", [$this->id['B']]);
+        foreach ([$this->chiama('GET', $altra), $this->chiama('GET', $altra + ['frammento' => '1'])] as $r) {
             self::assertSame(403, $r->codice());
             self::assertStringNotContainsString('Guasto in aula B', $r->corpo());
         }
-        self::assertSame('inviata', $this->stato('B'));
+        // un «Ci penso io» arrivato tardi torna all'elenco, senza cambiare niente
+        $r = $this->chiama('POST', $altra, ['azione' => 'ci_penso_io']);
+        self::assertSame('sos_interventi.php', $r->intestazione('Location'));
+        self::assertSame('presa', $this->stato('B'));
     }
 
     public function testIlReferenteNonVedeLeSegnalazioniDiUnAltraAula(): void

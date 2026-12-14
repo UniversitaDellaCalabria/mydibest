@@ -39,6 +39,9 @@ use Throwable;
  */
 final class NotifichePubblicazioni
 {
+    /** Dove porta l'avviso a chi ha inviato: le sue richieste (nell'app è la schermata «Le mie richieste»). */
+    private const LE_MIE = '/area_personale.php?vista=pubblicazioni';
+
     /**
      * Chi sta in più liste riceve l'email del primo di questi gruppi in cui compare: prima quella che chiede di lavorare (con il collegamento alla scheda o alla pagina di chi approva),
      * poi l'esito della propria richiesta, poi l'avviso agli altri dello stesso passaggio, per ultima la sola conoscenza.
@@ -162,7 +165,7 @@ final class NotifichePubblicazioni
                         $approvata ? 'pubblicazioni_approvata' : 'pubblicazioni_respinta',
                         ['nome' => $d['nome'], 'titolo' => $titolo, 'email_ufficio' => Costanti::EMAIL_PREDEFINITA]
                             + ($approvata ? ['approvata_da' => $chi, 'approvata_il' => $quando, 'testi_rivisti_testo' => $rivisti] : ['respinta_il' => $quando, 'motivo' => $motivo]),
-                        $base . '/area_personale.php',
+                        $base . self::LE_MIE,
                     ],
                     'altri' => [
                         'pubblicazioni_decisa_altro',
@@ -465,7 +468,7 @@ final class NotifichePubblicazioni
             'riepilogo' => $riepilogo,
             'email_ufficio' => Costanti::EMAIL_PREDEFINITA,
         ];
-        $this->manda($a, $chiave, $dati, $this->sito->urlBase() . '/area_personale.php', 'ricevuta a chi ha inviato la richiesta');
+        $this->manda($a, $chiave, $dati, $this->sito->urlBase() . self::LE_MIE, 'ricevuta a chi ha inviato la richiesta');
     }
 
     /** Un'email: un errore (di invio o di eccezione) resta solo nel log. @param array<string, scalar|null> $dati */

@@ -23,7 +23,7 @@ final class NotificaDopoEmail implements DopoEmail
     public function dopo(string $a, string $chiave, string $oggetto, string $link): void
     {
         $categoria = CategorieAvvisi::gestitaDaSe($chiave) ? null : CategorieAvvisi::di($chiave);
-        if ($categoria === null || !$this->push->attivo()) {
+        if ($categoria === null) {
             return;
         }
         $account = $this->utenti->conEmail($a);

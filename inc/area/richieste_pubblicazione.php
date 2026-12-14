@@ -27,19 +27,18 @@ if (!$mie_rp) {
     }
 } else {
     foreach (array_slice($mie_rp, 0, 5) as $r_rp) {
-        // per chi l'ha inviata i tre passaggi dell'approvazione sono uno solo: «In attesa di approvazione» (chi la controlla e chi la approva è un fatto interno)
-        $in_attesa_rp = in_array($r_rp['stato'], \App\Pubblicazioni\Costanti::STATI_DI_ATTESA, true);
-        $stato_rp = $in_attesa_rp ? 'In attesa di approvazione' : (\App\Pubblicazioni\Costanti::STATI[$r_rp['stato']] ?? (string)$r_rp['stato']);
-        $url_rp = trim((string)($r_rp['d_url_pubblicazione'] ?? ''));
-        $parola_rp = ($r_rp['stato'] === 'pubblicata' && \App\Pubblicazioni\RegolePubblicazione::url($url_rp))
-            ? '<a href="' . $h_rp($url_rp) . '" target="_blank" rel="noopener noreferrer" class="fw-bold">' . $h_rp($stato_rp) . ' <i class="fa fa-arrow-up-right-from-square" aria-hidden="true"></i></a>'
-            : '<strong>' . $h_rp($stato_rp) . '</strong>';
+        $v_rp = \App\Pubblicazioni\ServizioPubblicazioni::perChiHaInviato($r_rp);
+        $parola_rp = $v_rp['url'] !== ''
+            ? '<a href="' . $h_rp($v_rp['url']) . '" target="_blank" rel="noopener noreferrer" class="fw-bold">' . $h_rp($v_rp['stato']) . ' <i class="fa fa-arrow-up-right-from-square" aria-hidden="true"></i></a>'
+            : '<strong>' . $h_rp($v_rp['stato']) . '</strong>';
         echo '<div class="mb-1">• ' . $h_rp($corto_rp(trim((string)$r_rp['titolo']) !== '' ? (string)$r_rp['titolo'] : 'Senza titolo', 50))
             . ' — evento del ' . $h_rp(\App\Pubblicazioni\RiepilogoRichiesta::data((string)$r_rp['data_evento'])) . ' — ' . $parola_rp;
         // respinta da chi approva: il motivo (chi la segna «Respinta» dalla scheda del pannello non ne scrive uno)
-        $motivo_rp = trim((string)($r_rp['respinta_motivo'] ?? ''));
-        if ($r_rp['stato'] === 'respinta' && $motivo_rp !== '') {
-            echo '<div class="small text-secondary ps-3">Motivo: ' . nl2br($h_rp($motivo_rp), false) . '</div>';
+        if ($v_rp['motivo'] !== '') {
+            echo '<div class="small text-secondary ps-3">Motivo: ' . nl2br($h_rp($v_rp['motivo']), false) . '</div>';
+        }
+        if ($v_rp['passi']) {
+            echo ui_passi($v_rp['passi'], -1, 'piccolo', 'Passaggi dell\'approvazione');
         }
         echo '</div>';
     }

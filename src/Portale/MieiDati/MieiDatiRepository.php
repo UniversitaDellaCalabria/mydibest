@@ -174,6 +174,12 @@ final class MieiDatiRepository
     }
 
     /** @return list<array<string, mixed>> */
+    public function avvisi(int $utenteId): array
+    {
+        return $this->db->righe('SELECT titolo, testo, creato_il, letto_il FROM avvisi_ricevuti WHERE utente_id = ? ORDER BY creato_il DESC, id DESC', [$utenteId]);
+    }
+
+    /** @return list<array<string, mixed>> */
     public function accessi(int $utenteId, string $dal): array
     {
         return $this->db->righe('SELECT created_at, tipo, ip, user_agent FROM log_accessi WHERE utente_id = ? AND created_at >= ? ORDER BY created_at DESC, id DESC', [$utenteId, $dal]);

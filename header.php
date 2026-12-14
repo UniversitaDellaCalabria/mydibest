@@ -91,7 +91,7 @@ if ($u_logged_header) {
 }
 ?>
 <!DOCTYPE html>
-<html lang="it">
+<html lang="it"<?php echo \App\Portale\AppAndroid::classeHtml($_SERVER['HTTP_USER_AGENT'] ?? ''); ?>>
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
@@ -351,7 +351,7 @@ if ($u_logged_header) {
         .ui-z-1050 { z-index: 1050; }
         .ui-z-999 { z-index: 999; }
     </style>
-</head>
+<?php echo \App\Portale\AppAndroid::stile($_SERVER['HTTP_USER_AGENT'] ?? '', __DIR__); ?></head>
 <body>
 
 <a href="#main-content" class="skip-link">Vai al contenuto</a>

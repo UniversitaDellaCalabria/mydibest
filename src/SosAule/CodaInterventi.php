@@ -10,7 +10,8 @@ use App\Core\Orologio;
  * Quello che aspetta chi interviene, diviso nelle schede di sos_interventi.php: lo usano la pagina e il numero della tessera in «Il mio lavoro».
  *
  * - Chi è ammesso: referente di almeno un'aula, responsabile di riserva o studente in servizio oggi (PersoneSos).
- * - Il referente vede le segnalazioni delle sue aule (la riserva tutte); lo studente solo quelle affidate a lui.
+ * - Il referente vede le segnalazioni delle sue aule (la riserva tutte); lo studente quelle affidate a lui e, in «Da fare», quelle di tutte le aule che
+ *   nessuno ha ancora preso (le riceve anche lui e può dire «Ci penso io»).
  * - In ogni scheda prima «La lezione è ferma», poi la più vecchia.
  */
 final class CodaInterventi
@@ -46,6 +47,9 @@ final class CodaInterventi
                 $righe = $ruolo === Costanti::REFERENTE
                     ? $this->segnalazioni->perReferente($aule, $stati, $dal)
                     : $this->segnalazioni->perStudente((int) $studente['id'], $stati, $dal);
+                if ($ruolo === Costanti::STUDENTE && $scheda === 'da_fare') {
+                    $righe = array_merge($righe, $this->segnalazioni->perReferente(null, ['inviata']));
+                }
                 foreach ($righe as $r) {
                     if (!isset($viste[(int) $r['id']])) {
                         $viste[(int) $r['id']] = true;

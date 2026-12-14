@@ -75,7 +75,7 @@ echo ui_tema_script();
 
     <?php echo flash_html() . ui_prossima_cosa(); ?>
 
-            <?php $ruoli_label = [1=>'Amministratore',2=>'Gestore',3=>'Studente',4=>'Dipendente',5=>'Esterno']; ?>
+            <?php $ruoli_label = \App\Auth\UtenteRepository::NOMI_RUOLI; ?>
 
             <!-- Dati anagrafici -->
             <div class="card shadow-sm border-0 mb-4">
@@ -206,11 +206,10 @@ echo ui_tema_script();
 
                     <h2 class="h6 fw-bold mt-4 mb-2">Quali notifiche ricevere</h2>
                     <ul class="list-unstyled mb-2" id="pushCategorie">
-                        <?php foreach (\App\Portale\CategorieAvvisi::CATEGORIE as $k_pr => $c_pr):
-                            if (!$c_pr['spegnibile'] || ($k_pr === \App\Portale\CategorieAvvisi::SISTEMA && empty($is_full_admin))) continue; ?>
+                        <?php foreach (\App\Portale\CategorieAvvisi::daScegliere(!empty($is_full_admin)) as $k_pr => $etichetta_pr): ?>
                         <li class="form-check form-switch py-1">
                             <input class="form-check-input" type="checkbox" role="switch" id="notif_<?php echo $k_pr; ?>" data-categoria="<?php echo $k_pr; ?>"<?php echo in_array($k_pr, $spente_pr, true) ? '' : ' checked'; ?>>
-                            <label class="form-check-label" for="notif_<?php echo $k_pr; ?>"><?php echo htmlspecialchars($c_pr['etichetta']); ?></label>
+                            <label class="form-check-label" for="notif_<?php echo $k_pr; ?>"><?php echo htmlspecialchars($etichetta_pr); ?></label>
                         </li>
                         <?php endforeach; ?>
                         <?php if ($sos_pr): ?>

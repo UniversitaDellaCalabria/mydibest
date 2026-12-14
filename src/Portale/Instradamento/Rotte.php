@@ -6,7 +6,21 @@ namespace App\Portale\Instradamento;
 
 use App\Http\Rotta;
 use App\Portale\Pagine\PaginaAllegatoPrenotazione;
+use App\Portale\Pagine\PaginaAppChiSono;
+use App\Portale\Pagine\PaginaAppAzioni;
+use App\Portale\Pagine\PaginaAppDisponibilita;
+use App\Portale\Pagine\PaginaAppEventi;
+use App\Portale\Pagine\PaginaAppHome;
+use App\Portale\Pagine\PaginaAppNotifiche;
+use App\Portale\Pagine\PaginaAppPrenotazioniRisorse;
+use App\Portale\Pagine\PaginaAppProfilo;
+use App\Portale\Pagine\PaginaAppRisorse;
+use App\Portale\Pagine\PaginaAppSos;
+use App\Portale\Pagine\PaginaAppSosInterventi;
+use App\Portale\Pagine\PaginaAppSosInvio;
+use App\Portale\Pagine\PaginaAppSosSegnalazione;
 use App\Portale\Pagine\PaginaApprovaPubblicazioni;
+use App\Portale\Pagine\PaginaAppPubblicazioni;
 use App\Portale\Pagine\PaginaConfermaIdentita;
 use App\Portale\Pagine\PaginaContatti;
 use App\Portale\Pagine\PaginaContattiPannello;
@@ -62,6 +76,21 @@ final class Rotte
             new Rotta('diario_bordo', \App\Portale\Pagine\PaginaDiarioBordo::class, 'Diario di bordo', 'pagine/diario_bordo.php'),
             new Rotta('richiesta_allegato', \App\Portale\Pagine\PaginaAllegatoRichiestaRisorsa::class, 'Allegato di una richiesta', 'pagine/richiesta_allegato.php'),
             new Rotta('prenotazione_risorsa_allegato', \App\Portale\Pagine\PaginaAllegatoPrenotazioneRisorsa::class, 'Allegato di un messaggio di una prenotazione', 'pagine/prenotazione_risorsa_allegato.php'),
+            // API dell'app Android: JSON, senza pagina di prima e senza guscio (il .htaccess le manda a nucleo.php); la versione sta nell'indirizzo
+            new Rotta('api/app/v1/chi-sono', PaginaAppChiSono::class, 'App: chi sono', 'api/app/v1/chi-sono.php'),
+            new Rotta('api/app/v1/home', PaginaAppHome::class, 'App: home', 'api/app/v1/home.php'),
+            new Rotta('api/app/v1/azioni', PaginaAppAzioni::class, 'App: azioni della Home', 'api/app/v1/azioni.php'),
+            new Rotta('api/app/v1/notifiche', PaginaAppNotifiche::class, 'App: notifiche', 'api/app/v1/notifiche.php'),
+            new Rotta('api/app/v1/eventi', PaginaAppEventi::class, 'App: i miei eventi', 'api/app/v1/eventi.php'),
+            new Rotta('api/app/v1/risorse', PaginaAppRisorse::class, 'App: risorse prenotabili', 'api/app/v1/risorse.php'),
+            new Rotta('api/app/v1/risorse/disponibilita', PaginaAppDisponibilita::class, 'App: orari di una risorsa', 'api/app/v1/risorse/disponibilita.php'),
+            new Rotta('api/app/v1/risorse/prenotazioni', PaginaAppPrenotazioniRisorse::class, 'App: prenotazioni di risorse', 'api/app/v1/risorse/prenotazioni.php'),
+            new Rotta('api/app/v1/sos', PaginaAppSos::class, 'App: SOS aula', 'api/app/v1/sos.php'),
+            new Rotta('api/app/v1/sos/invia', PaginaAppSosInvio::class, 'App: invio SOS', 'api/app/v1/sos/invia.php'),
+            new Rotta('api/app/v1/sos/segnalazione', PaginaAppSosSegnalazione::class, 'App: stato di un SOS', 'api/app/v1/sos/segnalazione.php'),
+            new Rotta('api/app/v1/sos/interventi', PaginaAppSosInterventi::class, 'App: interventi SOS', 'api/app/v1/sos/interventi.php'),
+            new Rotta('api/app/v1/pubblicazioni', PaginaAppPubblicazioni::class, 'App: richieste di pubblicazione', 'api/app/v1/pubblicazioni.php'),
+            new Rotta('api/app/v1/profilo', PaginaAppProfilo::class, 'App: profilo', 'api/app/v1/profilo.php'),
         ];
     }
 }

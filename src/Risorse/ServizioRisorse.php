@@ -577,6 +577,15 @@ final class ServizioRisorse
         return $this->risorse->prenotazione($chiave);
     }
 
+    /** Chi ha prenotato annulla la sua prenotazione, finché non è cominciata. false se non è sua, è già iniziata o non si può più. */
+    public function annullaDallUtente(int $id, int $utenteId): bool
+    {
+        $p = $this->risorse->prenotazione($id);
+
+        return $p !== null && (int) $p['utente_id'] === $utenteId && (int) strtotime((string) $p['inizio']) > $this->orologio->adesso()->getTimestamp()
+            && $this->cambiaStato($id, 'annullata', false);
+    }
+
     /**
      * Approva / rifiuta / annulla (gestore) oppure annulla (utente). Ritorna true se lo stato è cambiato.
      * Le email: a chi ha prenotato se agisce il gestore, ai gestori se annulla l'utente.

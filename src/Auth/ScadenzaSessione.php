@@ -30,6 +30,11 @@ final class ScadenzaSessione
      */
     private const CONTROLLI_AUTOMATICI = [
         'api_unread.php'          => '',               // numero dei messaggi nel pannello, ogni 30 secondi
+        'chi-sono'                => 'lettura',        // API dell'app Android (numero sulla barra): passa da nucleo.php, conta l'indirizzo
+        'azioni'                  => 'lettura',        // API dell'app Android (pulsanti della Home): come sopra
+        'segnalazione'            => 'auto=1',         // app: lo stato di un SOS che si aggiorna da solo (api/app/v1/sos/segnalazione)
+        'interventi'              => 'auto=1',         // app: la coda degli interventi SOS che si aggiorna da sola
+        'notifiche'               => 'auto=1',         // app: l'elenco degli avvisi riletto perché è arrivata una notifica
         'csp_report.php'          => '',               // segnalazioni che il browser manda da solo
         'push_ajax.php'           => 'lettura',
         'push_persona_ajax.php'   => 'lettura',
@@ -38,6 +43,15 @@ final class ScadenzaSessione
         'sos.php'                 => 'frammento',      // stato della segnalazione, ogni 20 secondi
         'sos_interventi.php'      => 'frammento',      // coda degli interventi, ogni 30 secondi
     ];
+
+    /**
+     * Le richieste di soli dati PUBBLICI, che a sessione scaduta vanno avanti invece di ricevere 401: l'identità è già stata tolta, quindi
+     * rispondono come a chi non è entrato (il segno «da chiudere» resta: la prima pagina aperta passa comunque dall'uscita).
+     */
+    public static function pubblicaAncheScaduta(string $percorso, string $metodo): bool
+    {
+        return strtoupper($metodo) === 'GET' && str_ends_with($percorso, '/api/app/v1/azioni');
+    }
 
     /**
      * @param array<string, mixed> $sessione $_SESSION

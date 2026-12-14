@@ -400,7 +400,7 @@ final class GuidePerRuolo
                     ['titolo' => 'Prima di cominciare',
                      'passi' => ['Entra nel portale almeno una volta con le credenziali di Ateneo: gli avvisi arrivano anche prima, ma per agire serve il tuo account.', 'Nell’Area personale, «Il mio lavoro», apri la tessera <b>«SOS aule»</b> (o il pulsante «Apri» nell’email).', 'Dal telefono premi <b>«Attiva le notifiche su questo telefono»</b>. Su iPhone aggiungi prima il sito alla schermata Home.']],
                     ['titolo' => 'Prendere in mano una segnalazione',
-                     'passi' => ['Le schede sono «Da fare», «In corso» e «Chiuse»; le lezioni ferme stanno in cima.', '<b>«Ci penso io»</b> se intervieni tu; <b>«Mando uno studente»</b> per affidarla a uno studente part-time in servizio oggi.', 'Con <b>«Chiama»</b> telefoni al docente, se ha lasciato il numero.', 'Se un collega è arrivato prima, la pagina dice chi l’ha presa e a che ora.']],
+                     'passi' => ['Le schede sono «Da fare», «In corso» e «Chiuse»; le lezioni ferme stanno in cima.', '<b>«Ci penso io»</b> se intervieni tu; <b>«Mando uno studente»</b> per affidarla a uno studente part-time in servizio oggi.', 'Con <b>«Chiama»</b> telefoni al docente, se ha lasciato il numero.', 'Le segnalazioni nuove arrivano anche agli studenti in servizio: se uno di loro preme «Ci penso io» ricevi «ci pensa…» e la trovi in «In corso». Lo stesso avviso arriva agli altri quando la prendi tu.', 'Se un collega è arrivato prima, la pagina dice chi l’ha presa e a che ora.']],
                     ['titolo' => 'Chiuderla',
                      'passi' => ['<b>«Risolta»</b>: il docente riceve l’esito per email.', '<b>«La inoltro a…»</b>: scrivi a quale ufficio e quando lo hai avvisato; resta aperta finché non la chiudi.', '<b>«Chiudo senza soluzione»</b>: scrivi il perché.', 'Se lo studente segna «Non risolto», o il docente dice «Non è risolto», torna a te: riprendila, passala a un altro studente, inoltrala o chiudila.'],
                      'nota' => 'Se una segnalazione resta «In attesa» troppo a lungo parte un promemoria ai referenti dell’aula e ai responsabili di riserva.'],
@@ -409,13 +409,13 @@ final class GuidePerRuolo
             'sos_studente' => [
                 'titolo' => 'SOS aule: studente part-time', 'icona' => 'fa-person-walking', 'colore' => '#b91c1c',
                 'a_chi' => 'Per gli studenti con la collaborazione part-time che intervengono nelle aule.',
-                'in_breve' => 'Quando un referente ti affida un intervento ricevi email e notifica. Dici che stai andando, poi segni se hai risolto o no. Vedi solo le segnalazioni affidate a te.',
+                'in_breve' => 'Ogni nuova segnalazione arriva anche a te, con email e notifica: se ci vai tu premi «Ci penso io» e tutti gli altri vengono avvisati. Ricevi anche gli interventi che un referente ti affida. Poi segni se hai risolto o no.',
                 'sezioni' => [
                     ['titolo' => 'Entrare',
                      'passi' => ['Il Dipartimento ti inserisce con la tua email <code>@studenti.unical.it</code> e il periodo della collaborazione: accedi al portale con quella.', 'Nell’Area personale, «Il mio lavoro», apri la tessera <b>«SOS aule»</b>.', 'Premi <b>«Attiva le notifiche su questo telefono»</b>. Su iPhone aggiungi prima il sito alla schermata Home.']],
                     ['titolo' => 'L’intervento',
-                     'passi' => ['Leggi aula, problema e urgenza; con <b>«Chiama»</b> telefoni al docente, se ha lasciato il numero.', 'Premi <b>«Sto andando»</b>: il docente vede che stai arrivando.', 'A lavoro finito premi <b>«Risolto»</b> e conferma.', 'Se non ci sei riuscito premi <b>«Non risolto»</b>, scegli che cosa non ha funzionato e invia: la segnalazione torna al referente.', 'Puoi segnare i <b>minuti</b> dell’intervento (facoltativo).'],
-                     'nota' => 'Se ricevi «non serve più che tu vada», il referente l’ha ripresa, passata a un altro o risolta.'],
+                     'passi' => ['Leggi aula, problema e urgenza; con <b>«Chiama»</b> telefoni al docente, se ha lasciato il numero.', 'Una segnalazione nuova, che nessuno ha ancora preso: premi <b>«Ci penso io»</b>. Diventa tua, il docente vede che stai arrivando e il referente e gli altri studenti ricevono «ci pensa…»: non vanno.', 'Un intervento che ti ha affidato un referente: premi <b>«Sto andando»</b>: il docente vede che stai arrivando.', 'A lavoro finito premi <b>«Risolto»</b> e conferma.', 'Se non ci sei riuscito premi <b>«Non risolto»</b>, scegli che cosa non ha funzionato e invia: la segnalazione torna al referente.', 'Puoi segnare i <b>minuti</b> dell’intervento (facoltativo).'],
+                     'nota' => 'Se ricevi «ci pensa…» o «non serve più che tu vada», un altro l’ha presa prima di te, o il referente l’ha ripresa, passata a un altro o risolta.'],
                 ],
             ],
             'sos_gestione' => [

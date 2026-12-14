@@ -14,14 +14,16 @@ use Throwable;
  * Gli avvisi di SOS aule: email (testi in CatalogoSos, modificabili dalla pagina «Email» del pannello) e notifica sul telefono. Le chiama la pagina DOPO l'esito di
  * ServizioSos, quindi a transazione chiusa; non lanciano mai eccezioni (un avviso che non parte non cambia l'esito: resta nel log del server).
  *
- * - nuova(): a chi riceve le segnalazioni dell'aula (PersoneSos::destinatari), email e notifica;
+ * - nuova(): a chi riceve le segnalazioni dell'aula (PersoneSos::destinatari) e a tutti gli studenti in servizio oggi, email e notifica;
+ * - presa(): appena qualcuno la prende da «In attesa» («Ci penso io» del referente o dello studente, o «Mando uno studente»), a tutti quelli che hanno
+ *   ricevuto la nuova tranne chi ha agito e lo studente a cui è appena stata affidata: «ci pensa X», non serve andare;
  * - nota(): a chi ha in mano la segnalazione (chi l'ha presa e lo studente affidato) o, se non è di nessuno, a chi riceve quelle dell'aula;
  * - affidata(): allo studente a cui è appena stata affidata;
  * - tolta(): allo studente che la perde (ripresa, passata a un altro, risolta dal referente); al referente che perde la presa non va niente;
  * - promemoria(): la manda il cron (CronSos) a referenti dell'aula e riserva se nessuno l'ha presa;
  * - nonRisolta(): dopo il «Non risolto» dello studente a chi riceve le segnalazioni dell'aula; dopo il «Non è risolto» di chi l'ha inviata a chi l'ha in mano (o, se
  *   nessuno, a chi riceve quelle dell'aula);
- * - annullata(): a chi l'aveva in mano (o, se nessuno l'aveva presa, a chi riceve quelle dell'aula), perché non vada in aula per niente;
+ * - annullata(): a chi l'aveva in mano (o, se nessuno l'aveva presa, a chi riceve quelle dell'aula e agli studenti in servizio), perché non vada in aula per niente;
  * - staArrivando(): solo la notifica sul telefono a chi ha segnalato, se l'ha attivata;
  * - chiusa(): al docente, per «Risolta», «Chiusa senza soluzione» e «Inoltrata», solo all'email verificata copiata nella segnalazione.
  * Una persona riceve una sola email per evento (stesso indirizzo) e una sola notifica (stesso account), anche se compare due volte; chi ha agito non riceve niente.
@@ -56,11 +58,39 @@ final class NotificheSos
             if ($s === null) {
                 return;
             }
-            $this->avvisa($this->persone->destinatari((int) $s['aula_id']), 'sos_nuova', $this->comuni($s) + $this->richiesta($s) + [
+            $this->avvisa(array_merge($this->persone->destinatari((int) $s['aula_id']), $this->studentiInServizio()), 'sos_nuova', $this->comuni($s) + $this->richiesta($s) + [
                 'ora' => self::quando((string) $s['inviata_il']),
-            ], $id, 'Apri la segnalazione ' . $s['codice'] . '.');
+            ], $id, 'Apri la segnalazione ' . $s['codice'] . '. Se ci vai tu, premi «Ci penso io».');
         } catch (Throwable $e) {
             error_log('[SOS aule] avvisi della segnalazione ' . $id . ': ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Qualcuno ha preso la segnalazione che era «In attesa»: gli altri che l'hanno ricevuta non devono più andare. Ai referenti il link apre la segnalazione,
+     * agli studenti il loro elenco (la segnalazione non è più loro e non la possono aprire).
+     *
+     * @param array<string, mixed> $chi la riga di utenti di chi l'ha presa
+     */
+    public function presa(int $id, array $chi): void
+    {
+        try {
+            $s = $this->segnalazioni->perId($id);
+            if ($s === null || !in_array((string) $s['stato'], ['presa', 'assegnata', 'in_corso'], true)) {
+                return;
+            }
+            $chiNome = trim(($chi['nome'] ?? '') . ' ' . ($chi['cognome'] ?? ''));
+            $affidato = (int) $s['assegnata_a_studente'];
+            $studenti = array_values(array_filter(
+                $this->studentiInServizio(),
+                fn (array $d): bool => $affidato <= 0 || $d['studente_id'] !== $affidato
+            ));
+            $dati = $this->comuni($s) + ['chi' => $chiNome, 'ora' => self::quando((string) ($this->segnalazioni->ultimoPassaggio($id, (string) $s['stato'])['quando'] ?? ''))];
+            $testo = 'Ci pensa ' . $chiNome . ': non serve che tu vada.';
+            $this->avvisa(self::senza($this->persone->destinatari((int) $s['aula_id']), $chi), 'sos_presa', $dati, $id, $testo);
+            $this->avvisa(self::senza($studenti, $chi), 'sos_presa', $dati, $id, $testo, $this->sito->urlBase() . '/sos_interventi.php');
+        } catch (Throwable $e) {
+            error_log('[SOS aule] avviso «ci penso io» della segnalazione ' . $id . ': ' . $e->getMessage());
         }
     }
 
@@ -197,8 +227,10 @@ final class NotificheSos
             if ($s === null || $passo === null) {
                 return;
             }
-            // chi l'aveva in mano si legge con lo stato di PRIMA dell'annullamento: lo studente c'è solo se era affidata o in corso
-            $destinatari = $this->inMano($s, (string) $passo['da_stato']) ?: $this->persone->destinatari((int) $s['aula_id']);
+            // chi l'aveva in mano si legge con lo stato di PRIMA dell'annullamento: lo studente c'è solo se era affidata o in corso; se era ancora
+            // «In attesa» l'avevano ricevuta anche gli studenti in servizio
+            $destinatari = $this->inMano($s, (string) $passo['da_stato'])
+                ?: array_merge($this->persone->destinatari((int) $s['aula_id']), (string) $passo['da_stato'] === 'inviata' ? $this->studentiInServizio() : []);
             $dati = $this->comuni($s) + ['nome_aula' => (string) $s['aula_nome']];
             $this->avvisa(self::senza($destinatari, $chi), 'sos_annullata', $dati, $id,
                 'La segnalazione SOS ' . $s['aula_nome'] . ' è stata annullata da chi l\'ha inviata: non serve andare.');
@@ -303,6 +335,19 @@ final class NotificheSos
         }
 
         return $out;
+    }
+
+    /**
+     * Gli studenti in servizio oggi, come destinatari (con «studente_id», per riconoscere quello a cui è affidata).
+     *
+     * @return list<array{email: string, utenti: list<int>, studente_id: int}>
+     */
+    private function studentiInServizio(): array
+    {
+        return array_map(
+            fn (array $st): array => $this->recapitoStudente($st) + ['studente_id' => (int) $st['id']],
+            $this->persone->studentiAttiviOggi()
+        );
     }
 
     /**

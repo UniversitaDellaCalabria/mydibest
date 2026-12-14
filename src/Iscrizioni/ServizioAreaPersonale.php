@@ -461,6 +461,12 @@ final class ServizioAreaPersonale
      *
      * @param array<string, mixed>|null $turno
      */
+    /** La persona può ancora annullare questa prenotazione? Dalla lista d'attesa si esce sempre. @param array<string, mixed> $pr */
+    public static function annullabile(array $pr): bool
+    {
+        return ($pr['stato'] ?? '') === 'in_attesa' || !self::annullamentoScaduto($pr);
+    }
+
     public static function annullamentoScaduto(?array $turno): bool
     {
         return !empty($turno['annullabile_fino']) && date('Y-m-d H:i:s') > $turno['annullabile_fino'];

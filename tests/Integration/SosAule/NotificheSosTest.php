@@ -149,6 +149,69 @@ final class NotificheSosTest extends DatabaseDiProva
         self::assertStringContainsString('non è più affidata a te: non serve più che tu vada', html_entity_decode($mailer->inviate[0]['corpo'], ENT_QUOTES));
     }
 
+    public function testLaNuovaArrivaAncheAgliStudentiEIlCiPensoIoDiUnoStudenteAvvisaGliAltri(): void
+    {
+        $mailer = new MailerFinto();
+        $c = new Container();
+        $c->istanza(Container::class, $c);
+        $c->istanza(Database::class, $this->db);
+        $c->istanza(Orologio::class, new OrologioFisso('2026-11-28 10:14:00'));
+        $c->istanza(IndirizzoClient::class, new ClientFinto());
+        $c->istanza(Sito::class, new Sito(dirname(__DIR__, 3), 'https://portale.test/mydibest'));
+        $c->istanza(Mailer::class, $mailer);
+        \App\Assistenza\Registrazione::registra($c);
+
+        $persone = $c->get(PersoneSos::class);
+        $aula = $c->get(AuleRepository::class)->aggiungi(['nome' => '5C2'], 1);
+        $this->db->esegui("INSERT INTO personale_ateneo (id, nome, cognome, email, attivo) VALUES ('P-1', 'Anna', 'Rossi', 'referente@unical.it', 1)");
+        self::assertTrue($persone->aggiungiReferente('aula', $aula, 'P-1', 1)->riuscito);
+        $this->db->esegui("INSERT INTO utenti (id, nome, cognome, email, persona_id) VALUES (4, 'Anna', 'Rossi', 'referente@unical.it', 'P-1')");
+        foreach ([[20, 'Sara', 'Verdi', '123456'], [21, 'Luca', 'Neri', '654321']] as [$uid, $nome, $cognome, $matricola]) {
+            $email = strtolower($nome . '.' . $cognome) . '@studenti.unical.it';
+            $this->db->esegui('INSERT INTO utenti (id, nome, cognome, email, matricola_studente) VALUES (?, ?, ?, ?, ?)', [$uid, $nome, $cognome, $email, $matricola]);
+            self::assertTrue($persone->aggiungiStudente(['nome' => $nome, 'cognome' => $cognome, 'email' => $email, 'matricola' => $matricola], 1)->riuscito);
+        }
+        // uno studente spento non riceve niente
+        $this->db->esegui("INSERT INTO sos_studenti (nome, cognome, email, attivo, aggiunto_il) VALUES ('Spento', 'Bianchi', 'spento@studenti.unical.it', 0, '2026-10-01 09:00:00')");
+        $tipo = (int) $this->db->valore("SELECT id FROM sos_tipi WHERE nome = 'Proiettore o schermo'");
+        $docente = (array) $this->db->riga('SELECT * FROM utenti WHERE id = 3');
+        $sara = (array) $this->db->riga('SELECT * FROM utenti WHERE id = 20');
+        $luca = (array) $this->db->riga('SELECT * FROM utenti WHERE id = 21');
+        $servizio = $c->get(ServizioSos::class);
+        $id = $servizio->invia($docente, ['aula_id' => $aula, 'tipo_id' => $tipo, 'urgenza' => 'ferma', 'descrizione' => 'Non si accende'], [])->id;
+        $notifiche = $c->get(NotificheSos::class);
+        $a = static fn (array $mail): array => array_map(static fn (array $m): string => strtolower($m['a']), $mail);
+
+        $notifiche->nuova($id);
+        $nuove = $a($mailer->inviate);
+        sort($nuove);
+        self::assertSame(['luca.neri@studenti.unical.it', 'referente@unical.it', 'sara.verdi@studenti.unical.it'], $nuove);
+        self::assertStringContainsString('Ci penso io', html_entity_decode($mailer->inviate[0]['corpo'], ENT_QUOTES));
+        // lo studente la vede tra le cose da fare, anche se l'aula non è «sua»
+        self::assertContains($id, array_map('intval', array_column($c->get(\App\SosAule\CodaInterventi::class)->schede($sara)['da_fare'], 'id')));
+
+        $esito = $servizio->ciPensoIoStudente($id, $luca);
+        self::assertTrue($esito->riuscito, $esito->messaggio);
+        $riga = (array) $this->db->riga('SELECT * FROM sos_segnalazioni WHERE id = ?', [$id]);
+        self::assertSame('in_corso', $riga['stato']);
+        self::assertSame((int) $this->db->valore("SELECT id FROM sos_studenti WHERE matricola = '654321'"), (int) $riga['assegnata_a_studente']);
+        // Sara arriva dopo: le si dice chi ci sta già andando
+        $tardi = $servizio->ciPensoIoStudente($id, $sara);
+        self::assertFalse($tardi->riuscito);
+        self::assertStringContainsString('Luca Neri', $tardi->messaggio);
+        // da qui Luca è lo studente dell'intervento: può chiuderlo
+        self::assertSame(['studente'], $servizio->ruoli($luca, $riga));
+
+        $prima = count($mailer->inviate);
+        $notifiche->presa($id, $luca);
+        $presa = array_slice($mailer->inviate, $prima);
+        $destinatari = $a($presa);
+        sort($destinatari);
+        self::assertSame(['referente@unical.it', 'sara.verdi@studenti.unical.it'], $destinatari, 'tutti tranne chi l\'ha presa');
+        self::assertSame('SOS aula 5C2 — ci pensa Luca Neri (' . $riga['codice'] . ')', $presa[0]['oggetto']);
+        self::assertTrue($servizio->risolta($id, $luca)->riuscito);
+    }
+
     public function testStudenteSenzaEmailMaConLaMatricolaRiceveAllEmailDelSuoAccount(): void
     {
         $mailer = new MailerFinto();

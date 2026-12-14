@@ -830,10 +830,10 @@ final class VistaTest extends TestCase
             'cronologia' => [['ora' => '10:12', 'testo' => $cattivo]], 'url' => 'sos_interventi.php?id=5', 'campoCsrf' => '<input type="hidden" name="csrf_token" value="tok">',
             'prendi' => 'La riprendo io', 'prendiAzione' => 'riprendi', 'confermaPrendi' => $cattivo, 'affida' => 'La passo a un altro studente', 'confermaAffida' => $cattivo,
             'studenti' => [['id' => 2, 'nome' => $cattivo]], 'nessunoStudente' => $cattivo, 'risolta' => true, 'inoltra' => true, 'chiudi' => true,
-            'staAndando' => true, 'risoltoStudente' => true, 'nonRisolto' => true, 'esiti' => [['id' => 1, 'nome' => $cattivo, 'icona' => 'fa-lock']], 'maxNota' => 500, 'maxMinuti' => 1440,
+            'ciPensoIo' => true, 'staAndando' => true, 'risoltoStudente' => true, 'nonRisolto' => true, 'esiti' => [['id' => 1, 'nome' => $cattivo, 'icona' => 'fa-lock']], 'maxNota' => 500, 'maxMinuti' => 1440,
         ];
         $spoglia = ['id' => 6, 'aggiunti' => [], 'aperta' => false, 'classe' => 'aiuto', 'ferma' => false, 'daQuanto' => '', 'descrizione' => '', 'foto' => '', 'telefono' => '', 'nonRisoltaTitolo' => '',
-            'prendi' => '', 'affida' => '', 'studenti' => [], 'risolta' => false, 'inoltra' => false, 'chiudi' => false, 'staAndando' => false, 'risoltoStudente' => false, 'nonRisolto' => false] + $card;
+            'prendi' => '', 'affida' => '', 'studenti' => [], 'risolta' => false, 'inoltra' => false, 'chiudi' => false, 'ciPensoIo' => false, 'staAndando' => false, 'risoltoStudente' => false, 'nonRisolto' => false] + $card;
         $elenco = static fn (array $righe): string => Vista::rendi('pubblico/_sos_interventi_elenco', ['scheda' => 'da_fare', 'card' => $righe, 'vuoto' => 'Niente da fare.',
             'linguette' => [['testo' => 'Da fare', 'numero' => 2, 'attiva' => true, 'url' => 'sos_interventi.php'], ['testo' => 'In corso', 'numero' => 0, 'attiva' => false, 'url' => 'sos_interventi.php?scheda=in_corso']]]);
         $pagina = $base + ['quale' => 'elenco', 'sottotitolo' => 'Le segnalazioni delle tue aule.', 'spento' => true, 'elencoHtml' => $elenco([$card, ['affida' => 'Mando uno studente'] + $spoglia, $spoglia]),

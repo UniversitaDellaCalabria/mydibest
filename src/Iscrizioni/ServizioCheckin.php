@@ -15,6 +15,12 @@ use App\Sistema\ImpostazioniSistemaRepository;
  */
 final class ServizioCheckin
 {
+    /** Quello che sta nel QR di una prenotazione (ricevuta e app): l'indirizzo del check-in con il suo codice. È stampato sui biglietti: non si cambia. */
+    public static function linkBiglietto(string $urlBase, string $codice): string
+    {
+        return $urlBase . '/checkin.php?code=' . urlencode($codice);
+    }
+
     public function __construct(private PrenotazioneRepository $prenotazioni, private Orologio $orologio, private UtenteRepository $utenti, private ImpostazioniSistemaRepository $impostazioni)
     {
     }
