@@ -46,7 +46,7 @@ final class EventiIntegrazioneTest extends DatabaseDiProva
                 tipo_area VARCHAR(20) DEFAULT '', ambito VARCHAR(20) DEFAULT '', mostra_in_home TINYINT DEFAULT 1)",
             'sottocategorie' => 'CREATE TABLE sottocategorie (id INT AUTO_INCREMENT PRIMARY KEY, pagina_id INT, nome VARCHAR(100), ordine INT DEFAULT 0, affiancata_in_alto TINYINT DEFAULT 0)',
             'eventi' => "CREATE TABLE eventi (id INT AUTO_INCREMENT PRIMARY KEY, pagina_id INT, sottocategoria_id INT NULL, titolo VARCHAR(150) DEFAULT '', luogo VARCHAR(150) DEFAULT '', descrizione TEXT NULL,
-                descrizione_breve TEXT NULL, locandina_path VARCHAR(255) DEFAULT '', allegato_pdf VARCHAR(255) NULL, tipo VARCHAR(20) DEFAULT 'evento', archiviato TINYINT DEFAULT 0, ordine INT DEFAULT 0,
+                descrizione_breve TEXT NULL, locandina_path VARCHAR(255) DEFAULT '', allegato_pdf VARCHAR(255) NULL, resoconto_pdf VARCHAR(255) NULL, tipo VARCHAR(20) DEFAULT 'evento', archiviato TINYINT DEFAULT 0, ordine INT DEFAULT 0,
                 ruolo_accesso_id INT DEFAULT 0, richiede_prenotazione TINYINT DEFAULT 1, ambiti VARCHAR(100) DEFAULT '', relatore VARCHAR(255) DEFAULT '', relatore_ente VARCHAR(255) DEFAULT '',
                 relatore_persona_id VARCHAR(80) NULL, abstract TEXT NULL, link_streaming VARCHAR(500) DEFAULT '', link_registrazione VARCHAR(500) DEFAULT '', slide_pdf VARCHAR(255) NULL,
                 email_notifiche_extra VARCHAR(255) NULL, blocca_auto_archivio TINYINT DEFAULT 0, is_evidenza TINYINT DEFAULT 0, abilita_presenze TINYINT DEFAULT 0, gestori_utenti_ids VARCHAR(200) DEFAULT '')",
@@ -596,6 +596,11 @@ final class EventiIntegrazioneTest extends DatabaseDiProva
         self::assertCount(1, $a1);
         self::assertSame('Sez', $a1[0]['nome_sottocategoria']);
         self::assertSame(2024, (int) $a1[0]['anno_evento']);
+        self::assertNull($a1[0]['resoconto_pdf'], 'senza resoconto');
+        $this->eventi->impostaResoconto($arch, 'uploads/resoconto.pdf');
+        self::assertSame('uploads/resoconto.pdf', $this->eventi->archivio(1)[0]['resoconto_pdf'], 'l\'archivio pubblico legge il resoconto');
+        $this->eventi->impostaResoconto($arch, null);
+        self::assertNull($this->eventi->perId($arch)['resoconto_pdf'], 'rimosso');
         $adm = $this->eventi->archiviatiAdmin(1, '');
         self::assertSame('1', $adm[0]['tot_turni']);
         self::assertSame('0', $adm[0]['tot_iscritti']);

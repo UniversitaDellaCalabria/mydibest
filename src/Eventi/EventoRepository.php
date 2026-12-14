@@ -265,6 +265,12 @@ final class EventoRepository
         $this->db->esegui('UPDATE eventi SET allegato_pdf = NULL WHERE id = ?', [$id]);
     }
 
+    /** Resoconto dell'evento concluso (PDF in uploads/): null lo toglie. */
+    public function impostaResoconto(int $id, ?string $percorso): void
+    {
+        $this->db->esegui('UPDATE eventi SET resoconto_pdf = ? WHERE id = ?', [$percorso, $id]);
+    }
+
     /** Indirizzi aggiuntivi per le notifiche delle prenotazioni (csv, null = nessuno). */
     public function impostaNotificheExtra(int $id, ?string $csv): void
     {

@@ -1446,6 +1446,8 @@ final class Definizioni
             'descrizione_breve'     => "ADD COLUMN descrizione_breve TEXT DEFAULT NULL AFTER descrizione",
             // v135: l'evento rilascia l'attestato (1, come prima) oppure no (0: eventi di sola presenza per le statistiche)
             'rilascia_attestato'    => "ADD COLUMN rilascia_attestato TINYINT(1) NOT NULL DEFAULT 1",
+            // v175: resoconto dell'evento concluso (PDF), mostrato nell'archivio pubblico accanto al programma
+            'resoconto_pdf'         => "ADD COLUMN resoconto_pdf VARCHAR(255) DEFAULT NULL",
         ],
         'corsi_studio' => [
             // v24: ID del regolamento didattico, per il link alla pagina del corso sul portale di Ateneo

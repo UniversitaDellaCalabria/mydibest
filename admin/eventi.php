@@ -247,6 +247,12 @@ if (isset($_POST['edit_evento'])) {
 
     $repo_eventi->aggiornaEvento($ev_id, ['sub_id' => $sub_id, 'titolo' => $titolo, 'luogo' => $luogo, 'desc' => $desc, 'ord' => $ord, 'evid' => $evid, 'req_pren' => $req_pren,
         'abilita_pres' => $abilita_pres, 'rilascia_att' => $rilascia_att, 'ruolo_acc' => $ruolo_acc], $new_locandina, $new_pdf);
+    // Resoconto dell'evento concluso: si vede nell'archivio pubblico accanto al programma
+    if (($_POST['elimina_resoconto'] ?? '') === '1') $repo_eventi->impostaResoconto($ev_id, null);
+    if (isset($_FILES['resoconto_pdf'])) {
+        $fn = secure_upload($_FILES['resoconto_pdf'], $upload_dir, ['pdf'], ['application/pdf']);
+        if ($fn) $repo_eventi->impostaResoconto($ev_id, "uploads/$fn");
+    }
     // Indirizzi aggiuntivi per le notifiche delle prenotazioni (validati, max 10)
     $notif_extra = normalizza_lista_email($_POST['email_notifiche_extra'] ?? '', 10, $notif_scartati);
     $notif_csv = $notif_extra ? implode(',', $notif_extra) : null;
@@ -645,6 +651,17 @@ echo ui_passi($passi_ev['passi'], $passi_ev['corrente'], 'normale', 'Passi per p
                         <a href="../<?php echo h($ev['allegato_pdf']); ?>" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary py-0"><i class="fa fa-eye me-1" aria-hidden="true"></i>Vedi</a>
                         <div class="form-check m-0"><input class="form-check-input" type="checkbox" name="elimina_pdf" id="evDelPdf" value="1"><label class="form-check-label small text-danger fw-bold" for="evDelPdf">Rimuovi</label></div>
                     </div>
+                <?php endif; ?>
+                <?php if ($id_modifica > 0): ?>
+                <label for="evResoconto" class="form-label small fw-bold mt-3">Resoconto (PDF)</label>
+                <div class="form-text mt-0 mb-1">Per l'evento concluso: compare nell'archivio pubblico accanto al programma.</div>
+                <input type="file" name="resoconto_pdf" id="evResoconto" class="form-control form-control-sm" accept="application/pdf">
+                <?php if (!empty($ev['resoconto_pdf'])): ?>
+                    <div class="d-flex align-items-center gap-2 mt-2 mb-2">
+                        <a href="../<?php echo h($ev['resoconto_pdf']); ?>" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary py-0"><i class="fa fa-eye me-1" aria-hidden="true"></i>Vedi</a>
+                        <div class="form-check m-0"><input class="form-check-input" type="checkbox" name="elimina_resoconto" id="evDelResoconto" value="1"><label class="form-check-label small text-danger fw-bold" for="evDelResoconto">Rimuovi</label></div>
+                    </div>
+                <?php endif; ?>
                 <?php endif; ?>
             </section>
 

@@ -85,7 +85,12 @@ require_once 'header.php';
                                         <?php echo strip_tags($ev['descrizione']); ?>
                                     </div>
                                     
-                                    <div class="d-flex justify-content-end align-items-center mt-auto border-top pt-3">
+                                    <div class="d-flex justify-content-end align-items-center flex-wrap gap-2 mt-auto border-top pt-3">
+                                        <?php if (!empty($ev['resoconto_pdf'])): ?>
+                                            <a href="<?php echo htmlspecialchars($ev['resoconto_pdf']); ?>" target="_blank" class="btn btn-outline-danger btn-sm fw-bold">
+                                                <i class="fa fa-file-pdf me-1"></i> Scarica Resoconto
+                                            </a>
+                                        <?php endif; ?>
                                         <?php if (!empty($ev['allegato_pdf'])): ?>
                                             <a href="<?php echo htmlspecialchars($ev['allegato_pdf']); ?>" target="_blank" class="btn btn-outline-secondary btn-sm fw-bold">
                                                 <i class="fa fa-file-pdf me-1"></i> Scarica Programma
