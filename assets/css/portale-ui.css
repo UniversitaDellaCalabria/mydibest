@@ -878,6 +878,15 @@ html[data-tema="scuro"] body.ui-scuro-ok:not(.high-contrast) .ui-modulo :is(.for
 .ui-home-tel .scad { display: inline-block; margin-top: 6px; padding: 1px 8px; border: 1px solid var(--ui-bordo); border-radius: 8px; font-size: .8rem; font-weight: 600; }
 .ui-home-tel-tutte { margin: 8px 0 0; text-align: center; }
 .ui-home-tel-tutte a { display: inline-block; padding: 10px 20px; font-weight: 700; color: var(--ui-rosso-testo); }
+/* gli stessi pulsanti nella Home da computer (viste/pubblico/cosa_vuoi_fare.php) */
+@media (min-width: 768px) {
+    .ui-home-pc { padding: 0 12px; }
+    .ui-home-pc .ui-home-tel-sono span { flex: 0 0 auto; }
+    .ui-home-pc .ui-home-tel-azioni { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; }
+    .ui-home-pc .ui-home-tel-azioni a { min-height: 124px; transition: border-color .15s, box-shadow .15s; }
+    .ui-home-pc .ui-home-tel-azioni a:is(:hover, :focus-visible) { border-color: var(--ui-rosso); box-shadow: 0 6px 16px var(--ui-ombra); }
+    .ui-home-pc .ui-home-tel-azioni .fa { font-size: 1.9rem; }
+}
 
 /* L'invito alle notifiche per chi interviene in SOS aule (inc/push_invito.php) */
 .ui-invito-sos { background: color-mix(in srgb, var(--ui-rosso) 8%, var(--ui-card)); border-color: var(--ui-rosso) !important; }

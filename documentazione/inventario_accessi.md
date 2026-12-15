@@ -120,7 +120,7 @@ Nessuna voce fissa: le sue pagine seguono le aree del modulo.
 | Voce | Indirizzo | Chi la vede | Pagine che la accendono |
 |---|---|---|---|
 | Testata e home | `testata.php` | menu, testata e home | `testata.php` |
-| Pulsanti da telefono | `pulsanti_telefono.php` | menu, testata e home | `pulsanti_telefono.php` |
+| Pulsanti «Cosa vuoi fare?» | `pulsanti_telefono.php` | menu, testata e home | `pulsanti_telefono.php` |
 | Menu | `menu.php` | menu, testata e home | `menu.php` |
 | Notizie e pagine | `comunicazioni.php` | notizie del sito | `comunicazioni.php` |
 | Contatti per gli studenti | `contatti.php` | contatti del sito | `contatti.php` |
@@ -209,7 +209,7 @@ L'indirizzo è quello del file (si apre anche senza «.php»); la colonna «Nucl
 | `progetti.php` | `admin/progetti.php` | pagina | chi gestisce attività dell'area | segue l'area aperta | — | — |
 | `protocollo.php` | `admin/protocollo.php` | pagina | amministratori | Sistema | Protocollo (Titulus) | — |
 | `pubblicazioni.php` | `admin/pubblicazioni.php` | pagina | richieste di pubblicazione | Amministrazione | Richieste di pubblicazione | — |
-| `pulsanti_telefono.php` | `admin/pulsanti_telefono.php` | pagina | menu, testata e home | Sito pubblico | Pulsanti da telefono | `admin/pulsanti_telefono` |
+| `pulsanti_telefono.php` | `admin/pulsanti_telefono.php` | pagina | menu, testata e home | Sito pubblico | Pulsanti «Cosa vuoi fare?» | `admin/pulsanti_telefono` |
 | `push_ajax.php` | `admin/push_ajax.php` | fuori | controllo proprio (sessione, chiave del cron o ruolo) | — | — | — |
 | `rapporto_annuale.php` | `admin/rapporto_annuale.php` | pagina | amministratori | Sistema | Sistema e registri | `admin/rapporto_annuale` |
 | `report_ambiti.php` | `admin/report_ambiti.php` | pagina | modulo Eventi e seminari | Eventi e seminari | Report per ambito | — |

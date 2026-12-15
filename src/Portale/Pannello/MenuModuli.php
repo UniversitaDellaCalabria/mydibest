@@ -115,8 +115,8 @@ final class MenuModuli
         'sito' => [
             ['id' => 'testata', 'href' => 'testata.php', 'icona' => 'fa-image', 'testo' => 'Testata e home', 'permessi' => ['puo_sito_menu'], 'pagine' => ['testata.php'],
                 'descr' => 'Logo, testata, carosello e widget della home'],
-            ['id' => 'pulsanti_telefono', 'href' => 'pulsanti_telefono.php', 'icona' => 'fa-mobile-screen', 'testo' => 'Pulsanti da telefono', 'permessi' => ['puo_sito_menu'], 'pagine' => ['pulsanti_telefono.php'],
-                'descr' => 'I pulsanti «Cosa vuoi fare?» dell\'app e del sito sul telefono: quali, in che ordine e per chi'],
+            ['id' => 'pulsanti_telefono', 'href' => 'pulsanti_telefono.php', 'icona' => 'fa-mobile-screen', 'testo' => 'Pulsanti «Cosa vuoi fare?»', 'permessi' => ['puo_sito_menu'], 'pagine' => ['pulsanti_telefono.php'],
+                'descr' => 'I pulsanti «Cosa vuoi fare?» dell\'app e della home, da telefono e da computer: quali, in che ordine e per chi'],
             ['id' => 'menu', 'href' => 'menu.php', 'icona' => 'fa-link', 'testo' => 'Menu', 'permessi' => ['puo_sito_menu'], 'pagine' => ['menu.php'],
                 'descr' => 'Voci del menu di navigazione del sito pubblico'],
             ['id' => 'comunicazioni', 'href' => 'comunicazioni.php', 'icona' => 'fa-bullhorn', 'testo' => 'Notizie e pagine', 'permessi' => ['puo_sito_notizie'], 'pagine' => ['comunicazioni.php'],

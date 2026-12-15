@@ -1,6 +1,6 @@
 <?php if (!($d ?? null) instanceof \App\Http\DatiVista) { exit; } // Dati: campoCsrf (HTML), voci e nuovo (righe di PaginaPulsantiTelefono::riga), prova (nome del gruppo + titoli che vede) ?>
-<h1 class="pn-titolo"><i class="fa fa-mobile-screen me-2" aria-hidden="true"></i>Pulsanti da telefono</h1>
-<p class="pn-aiuto">I pulsanti «Cosa vuoi fare?» dell'app Android e della Home del sito aperta dal telefono. Accendi quelli che vuoi, mettili in ordine, cambia il nome e scegli chi li vede. L'app li prende da qui: non va aggiornata.</p>
+<h1 class="pn-titolo"><i class="fa fa-mobile-screen me-2" aria-hidden="true"></i>Pulsanti «Cosa vuoi fare?»</h1>
+<p class="pn-aiuto">I pulsanti dell'app Android e della home del sito, da telefono e da computer. Accendi quelli che vuoi, mettili in ordine, cambia il nome e scegli chi li vede. L'app li prende da qui: non va aggiornata. Per farli comparire nella home del sito accendi «Cosa vuoi fare?» (computer) e «Home da telefono» in <a href="testata.php?sezione=widgets">Testata e home</a>.</p>
 
 <div class="row g-4">
 <div class="col-lg-8">

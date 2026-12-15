@@ -8,7 +8,7 @@ use App\Auth\Pubblico;
 
 /**
  * I pulsanti «Cosa vuoi fare?» scelti dal pannello (admin/pulsanti_telefono.php): ordine, acceso o spento, nome, chi li vede, e i pulsanti aggiunti a mano.
- * Valgono per la Home dell'app Android e per quella del sito sul telefono (App\Portale\AzioniRapide li applica). Stanno in
+ * Valgono per la Home dell'app Android e per quella del sito, da telefono e da computer (App\Portale\AzioniRapide li applica). Stanno in
  * configurazione_portale.pulsanti_telefono (JSON); vuoto = i pulsanti di partenza.
  *
  * Qui si decide solo che cosa si vede: un pulsante non dà mai un permesso, e quello di un servizio spento non compare comunque.

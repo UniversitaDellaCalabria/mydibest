@@ -7,18 +7,8 @@
     <?php if ((int) $d->grezzo('entrato') === 0): ?>
         <a class="ui-home-tel-accedi" href="area_personale.php">Accedi</a>
         <p class="ui-home-tel-nota">Entra per vedere le tue cose da fare, i tuoi eventi e le prenotazioni.</p>
-        <div class="ui-home-tel-sono" role="group" aria-label="Sono">
-            <span>Sono:</span>
-            <?php foreach ($d->elenco('scelte') as $s): $attiva = (int) $s->grezzo('attiva') === 1; ?>
-                <a href="<?php echo $s->url; ?>"<?php echo $attiva ? ' aria-current="true"' : ''; ?>><?php echo $s->nome; ?></a>
-            <?php endforeach; ?>
-        </div>
     <?php endif; ?>
-    <ul class="ui-home-tel-azioni">
-        <?php foreach ($d->elenco('azioni') as $a): ?>
-            <li><a href="<?php echo $a->link; ?>"><i class="fa <?php echo $a->icona; ?>" aria-hidden="true"></i><span><?php echo $a->titolo; ?></span><?php if ((int) $a->grezzo('accesso') === 1): ?><small>serve l'accesso</small><?php endif; ?></a></li>
-        <?php endforeach; ?>
-    </ul>
+    <?php echo $d->parziale('pubblico/_cosa_vuoi_fare', ['scelte' => $d->grezzo('scelte'), 'azioni' => $d->grezzo('azioni')]); ?>
     <?php if ($d->grezzo('passo') !== null): $p = $d->passo; ?>
         <a class="ui-home-tel-passo" href="<?php echo $p->link; ?>">
             <span class="et">Il prossimo passo · <?php echo $p->gruppo; ?></span>

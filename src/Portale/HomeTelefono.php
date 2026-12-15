@@ -10,6 +10,7 @@ use App\Uffici\Direzione;
 /**
  * La Home del sito sul telefono, come quella dell'app Android: «Cosa vuoi fare?» con i pulsanti (App\Portale\AzioniRapide, gli stessi dell'app) e, per chi è
  * entrato, il prossimo passo e le prime cose da fare. La stampa index.php (widget «telefono», spento finché non lo si accende in Testata › Widget).
+ * Gli stessi pulsanti, da soli, stanno anche nella Home da computer (widget «percorsi», pulsanti()).
  * Si prepara solo per un telefono e fuori dall'app, che ha già la sua Home: da computer non si legge niente in più e la pagina resta com'era.
  */
 final class HomeTelefono
@@ -33,18 +34,17 @@ final class HomeTelefono
     }
 
     /**
-     * I dati del modello viste/pubblico/home_telefono.php.
+     * «Sono:» e i pulsanti, i dati del modello viste/pubblico/cosa_vuoi_fare.php.
      *
      * @param array<string, mixed>|null $utente la riga di utenti, null = non entrato
      * @param string $sono la scelta «Sono:» di chi non è entrato (cambia solo l'elenco dei pulsanti, non dà permessi)
-     * @return array<string, mixed>
+     * @return array{scelte: list<array<string, mixed>>, azioni: list<array<string, mixed>>}
      */
-    public function dati(?array $utente, string $sono = ''): array
+    public function pulsanti(?array $utente, string $sono = ''): array
     {
         $sono = $utente === null && AzioniRapide::sceltaValida($sono) ? $sono : '';
-        $dati = [
-            'entrato' => (int) ($utente !== null),
-            'nome' => trim((string) ($utente['nome'] ?? '')),
+
+        return [
             'scelte' => $utente !== null ? [] : array_map(static fn (array $s): array => [
                 'nome' => $s['nome'],
                 'attiva' => (int) ($s['chiave'] === $sono),
@@ -54,8 +54,19 @@ final class HomeTelefono
             'azioni' => array_map(static fn (array $a): array => [
                 'titolo' => $a['titolo'], 'link' => $a['link'], 'accesso' => (int) $a['accesso'], 'icona' => PulsantiTelefono::ICONE[$a['icona']][1] ?? 'fa-arrow-right',
             ], $this->azioni->per($utente, $sono)),
-            'passo' => null, 'cose' => [], 'totale' => 0,
         ];
+    }
+
+    /**
+     * I dati del modello viste/pubblico/home_telefono.php.
+     *
+     * @param array<string, mixed>|null $utente la riga di utenti, null = non entrato
+     * @param string $sono vedi pulsanti()
+     * @return array<string, mixed>
+     */
+    public function dati(?array $utente, string $sono = ''): array
+    {
+        $dati = ['entrato' => (int) ($utente !== null), 'nome' => trim((string) ($utente['nome'] ?? '')), 'passo' => null, 'cose' => [], 'totale' => 0] + $this->pulsanti($utente, $sono);
         if ($utente === null) {
             return $dati;
         }

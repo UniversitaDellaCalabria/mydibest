@@ -414,6 +414,10 @@ final class VistaTest extends TestCase
                     ['entrato' => 0, 'nome' => '', 'scelte' => [['nome' => $cattivo, 'attiva' => 1, 'url' => 'index.php#cosa-vuoi-fare'], ['nome' => 'Scuola', 'attiva' => 0, 'url' => 'index.php?sono=scuola']], 'azioni' => [['accesso' => 0] + $azione],
                         'passo' => null, 'cose' => [], 'totale' => 0]];
             })(),
+            'pubblico/cosa_vuoi_fare' => [
+                ['scelte' => [['nome' => $cattivo, 'attiva' => 1, 'url' => 'index.php#cosa-vuoi-fare']], 'azioni' => [['titolo' => $cattivo, 'link' => $cattivo, 'accesso' => 1, 'icona' => 'fa-flask']]],
+                ['scelte' => [], 'azioni' => [['titolo' => 'Uno', 'link' => 'agenda.php', 'accesso' => 0, 'icona' => 'fa-flask']]],
+            ],
             'pubblico/notifiche' => [['csrfToken' => 'tok', 'nonLette' => 1, 'avvisi' => [['id' => 3, 'titolo' => $cattivo, 'testo' => $cattivo, 'letta' => 0, 'categoria' => $cattivo, 'quando' => 'oggi 10:00'],
                 ['id' => 2, 'titolo' => 'Due', 'testo' => '', 'letta' => 1, 'categoria' => 'Eventi', 'quando' => '01/12/2026 10:00']]], ['csrfToken' => 'tok', 'nonLette' => 0, 'avvisi' => []]],
             'pubblico/i_miei_dati' => (static function () use ($cattivo): array {

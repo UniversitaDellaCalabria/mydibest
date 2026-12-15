@@ -6,7 +6,7 @@ namespace App\Portale;
 
 /**
  * Organizzazione proposta del sito pubblico, per pubblico invece che per area:
- * - home: carosello, «Cosa cerchi?», agenda con gli ambiti, scadenze della modulistica, card delle aree;
+ * - home: carosello, «Cosa vuoi fare?», agenda con gli ambiti, scadenze della modulistica, card delle aree;
  * - menu: Home · Orientamento · Studenti · Eventi e seminari · Area riservata; le altre voci già presenti (es. Link utili) restano in fondo.
  * Si applica da Testata e home › Widget (admin/testata.php) con una copia di sicurezza (copie_configurazione) che si ripristina;
  * il menu si può anche creare nascosto e mostrare dopo.

@@ -515,35 +515,16 @@ ob_start(); ?>
 <?php $blocchi['statistiche'] = ob_get_clean();
 endif;
 
-// ── COSA CERCHI? (percorsi per pubblico) ─────────────────────────────────────
-if (!empty($widgets['percorsi'])):
-$percorsi = [
-    ['Futuri studenti e scuole', 'Welcome Week, laboratori, open day e percorsi di Formazione Scuola Lavoro', 'fa-compass', '#0056B3', 'orientamento.php'],
-    ['Studenti', 'Modulistica e pratiche online, ricevimento e sportelli, tutorato', 'fa-graduation-cap', '#047857', 'modulistica.php'],
-    ['Eventi e seminari', 'Agenda di orientamento, seminari di ricerca e public engagement', 'fa-calendar-days', '#7c3aed', 'agenda.php'],
-    ['Area riservata', 'Le tue prenotazioni, attestati e pratiche; docenti e personale', 'fa-user-lock', '#334155', 'area_personale.php'],
-];
-ob_start(); ?>
-<style>
-.hp-percorso { display: flex; gap: 14px; align-items: flex-start; height: 100%; padding: 18px; border-radius: 14px; background: #fff; border: 1px solid #e2e8f0; text-decoration: none; transition: transform .2s, box-shadow .2s; border-top: 4px solid var(--c); }
-.hp-percorso:hover, .hp-percorso:focus { transform: translateY(-3px); box-shadow: 0 10px 22px rgba(0,0,0,.09); }
-.hp-percorso .ico { width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; flex-shrink: 0; font-size: 1.25rem; background: color-mix(in srgb, var(--c) 12%, white); color: var(--c); }
-.hp-percorso .tit { font-weight: 800; color: #0f172a; font-size: 1.05rem; }
-.hp-percorso .descr { color: #475569; font-size: .85rem; }
-</style>
-<div class="container my-4 ui-maxw-1200">
-    <h2 class="h4 fw-bold mb-3">Cosa cerchi?</h2>
-    <div class="row g-3">
-        <?php foreach ($percorsi as [$tit_p, $descr_p, $ico_p, $col_p, $url_p]): ?>
-        <div class="col-sm-6 col-lg-3"><a class="hp-percorso" href="<?php echo $url_p; ?>" style="--c:<?php echo $col_p; ?>;">
-            <span class="ico"><i class="fa <?php echo $ico_p; ?>" aria-hidden="true"></i></span>
-            <span><span class="tit d-block"><?php echo htmlspecialchars($tit_p); ?></span><span class="descr d-block"><?php echo htmlspecialchars($descr_p); ?></span></span>
-        </a></div>
-        <?php endforeach; ?>
-    </div>
-</div>
-<?php $blocchi['percorsi'] = ob_get_clean();
-endif;
+// ── COSA VUOI FARE? (widget «percorsi»: gli stessi pulsanti dell'app, scelti da Pannello › Sito pubblico › Pulsanti «Cosa vuoi fare?») ──
+if (!empty($widgets['percorsi'])) {
+    try {
+        $utente_cvf = !empty($_SESSION['utente_id']) ? \App\Core\App::get(\App\Auth\UtenteRepository::class)->perId((int)$_SESSION['utente_id']) : null;
+        $dati_cvf = \App\Core\App::get(\App\Portale\HomeTelefono::class)->pulsanti($utente_cvf, is_string($_GET['sono'] ?? null) ? $_GET['sono'] : '');
+        if ($dati_cvf['azioni']) $blocchi['percorsi'] = \App\Http\Vista::rendi('pubblico/cosa_vuoi_fare', $dati_cvf);
+    } catch (\Throwable $e) {
+        error_log('[index.php] Cosa vuoi fare: ' . $e->getMessage()); // il resto della home resta
+    }
+}
 
 // ── AGENDA (prossimi appuntamenti con gli ambiti) ────────────────────────────
 if (!empty($widgets['agenda']) && function_exists('eventi_agenda')):

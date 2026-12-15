@@ -18,7 +18,7 @@ use App\Portale\Pannello\ContestoPannello;
 use App\Portale\PulsantiTelefono;
 
 /**
- * Sito pubblico › Pulsanti da telefono (admin/pulsanti_telefono.php): i pulsanti «Cosa vuoi fare?» dell'app Android e della Home del sito sul telefono.
+ * Sito pubblico › Pulsanti «Cosa vuoi fare?» (admin/pulsanti_telefono.php): quelli dell'app Android e della Home del sito, da telefono e da computer.
  * Regole in App\Portale\PulsantiTelefono; l'accesso e il token CSRF li ha già controllati il Nucleo. Il disegno è in viste/pannello/pulsanti_telefono.php.
  */
 final class PaginaPulsantiTelefono implements Pagina
@@ -46,7 +46,7 @@ final class PaginaPulsantiTelefono implements Pagina
 
         $nuovo = ['chiave' => 'mio_nuovo', 'acceso' => true, 'titolo' => '', 'chi' => array_keys(PulsantiTelefono::GRUPPI), 'link' => '', 'icona' => 'altro'];
 
-        return Risposta::html(Vista::pannello('Pulsanti da telefono', Vista::rendi('pannello/pulsanti_telefono', [
+        return Risposta::html(Vista::pannello('Pulsanti «Cosa vuoi fare?»', Vista::rendi('pannello/pulsanti_telefono', [
             'campoCsrf' => $this->csrf->campo(),
             'voci' => array_map(self::riga(...), $this->pulsanti->elenco()),
             'nuovo' => self::riga($nuovo),
@@ -116,7 +116,7 @@ final class PaginaPulsantiTelefono implements Pagina
         }
         $this->pulsanti->salva($voci);
         $this->registra('Pulsanti da telefono modificati');
-        $this->flash->imposta('Pulsanti salvati: valgono subito per il sito da telefono e per l\'app.');
+        $this->flash->imposta('Pulsanti salvati: valgono subito per il sito e per l\'app.');
     }
 
     private function registra(string $azione): void

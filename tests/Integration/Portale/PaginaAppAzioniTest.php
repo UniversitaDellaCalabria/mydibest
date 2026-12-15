@@ -319,6 +319,7 @@ final class PaginaAppAzioniTest extends DatabaseDiProva
         self::assertSame(0, $d['entrato']);
         self::assertSame(array_column($this->chiedi(null, 'studente')['azioni'], 'titolo'), array_column($d['azioni'], 'titolo'));
         self::assertSame([1, 0, 0, 0], array_column($d['scelte'], 'attiva'));
+        self::assertSame(['scelte' => $d['scelte'], 'azioni' => $d['azioni']], $home->pulsanti(null, 'studente'), 'da computer gli stessi pulsanti');
         self::assertSame('index.php#cosa-vuoi-fare', $d['scelte'][0]['url'], 'un altro tocco toglie la scelta');
         self::assertSame('index.php?sono=scuola#cosa-vuoi-fare', $d['scelte'][2]['url']);
         self::assertNotContains('fa-arrow-right', array_column($d['azioni'], 'icona'), 'ogni pulsante ha la sua icona');
