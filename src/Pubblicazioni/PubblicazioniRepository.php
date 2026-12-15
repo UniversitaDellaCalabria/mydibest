@@ -150,7 +150,7 @@ final class PubblicazioniRepository
     }
 
     /**
-     * Se la richiesta è tra quelle degli operatori: approvata dal Direttore (o arrivata senza approvazione). Non lo sono quelle in uno dei tre passaggi dell'approvazione
+     * Se la richiesta è tra quelle degli operatori: approvata dal Direttore (o arrivata senza approvazione). Non lo sono quelle in uno dei due passaggi dell'approvazione
      * e quelle respinte da chi approva, che si riconoscono dal motivo: è obbligatorio per respingere, mentre chi segna «Respinta»
      * dalla scheda del pannello non ne scrive uno. Finché non lo è, lo stato non si cambia dalla scheda.
      *

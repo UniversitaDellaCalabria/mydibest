@@ -37,8 +37,8 @@ use Tests\Doppi\OrologioFisso;
 use Tests\Integration\DatabaseDiProva;
 
 /**
- * API dell'app per le richieste di pubblicazione (api/app/v1/pubblicazioni), con MariaDB. Flusso: Floriana primo approvatore della Cittadinanza,
- * Piero primo approvatore dei Docenti, Rita controlla e corregge, Dario è il Direttore. Maria e Nino sono docenti che chiedono.
+ * API dell'app per le richieste di pubblicazione (api/app/v1/pubblicazioni), con MariaDB. Flusso: Floriana è informata all'invio della Cittadinanza,
+ * Piero dei Docenti, Rita controlla e corregge, Dario è il Direttore. Maria e Nino sono docenti che chiedono.
  */
 final class ApiAppPubblicazioniTest extends DatabaseDiProva
 {
@@ -170,21 +170,21 @@ final class ApiAppPubblicazioniTest extends DatabaseDiProva
     public function testChiNonECollegatoRiceve401(): void
     {
         $id = $this->inviata();
-        foreach ([['GET', [], []], ['GET', ['id' => (string) $id], []], ['POST', [], ['id' => (string) $id, 'azione' => 'approva', 'fase' => 'da_approvare']]] as [$metodo, $query, $post]) {
+        foreach ([['GET', [], []], ['GET', ['id' => (string) $id], []], ['POST', [], ['id' => (string) $id, 'azione' => 'approva', 'fase' => 'da_rivedere']]] as [$metodo, $query, $post]) {
             [$codice, $j] = $this->chiama(null, $metodo, $query, $post);
             self::assertSame(401, $codice);
             self::assertFalse($j['ok']);
         }
-        self::assertSame('da_approvare', $this->riga($id)['stato']);
+        self::assertSame('da_rivedere', $this->riga($id)['stato']);
     }
 
-    /** @return list<array{0: string, 1: string}> stato e nota dei tre passaggi della prima richiesta di Maria, come li riceve l'app */
+    /** @return list<array{0: string, 1: string}> stato e nota dei passaggi della prima richiesta di Maria, come li riceve l'app */
     private function passiDiMaria(): array
     {
         $mie = $this->chiama(self::DOCENTE, 'GET')[1]['mie'];
         // la stessa fonte della tessera dell'area personale
         self::assertSame(ServizioPubblicazioni::perChiHaInviato($this->riga($mie[0]['id']))['passi'], $mie[0]['passi']);
-        self::assertSame(['Primo approvatore', 'Controllo', 'Direttore'], array_column($mie[0]['passi'], 'titolo'));
+        self::assertSame(['Controllo', 'Direttore'], array_column($mie[0]['passi'], 'titolo'));
         $scritto = (string) json_encode($mie);
         foreach (['Floriana', 'Mantovano', 'Rita', 'Revisore\\b', 'Dario'] as $nome) {
             self::assertDoesNotMatchRegularExpression('/' . $nome . '/', $scritto, 'nessun nome di chi approva');
@@ -193,28 +193,25 @@ final class ApiAppPubblicazioniTest extends DatabaseDiProva
         return array_map(static fn (array $p): array => [$p['stato'], $p['nota']], $mie[0]['passi']);
     }
 
-    public function testChiChiedeVedeITrePassaggiSenzaNomi(): void
+    public function testChiChiedeVedeIPassaggiSenzaNomi(): void
     {
         $id = $this->inviata();
-        self::assertSame([['corrente', 'in corso'], ['da_fare', 'da fare'], ['da_fare', 'da fare']], $this->passiDiMaria());
-
-        self::assertTrue($this->decide(self::PRIMA, $id)['ok']);
-        self::assertSame([['fatto', 'fatto il 19/11/2026'], ['corrente', 'in corso'], ['da_fare', 'da fare']], $this->passiDiMaria());
+        self::assertSame([['corrente', 'in corso'], ['da_fare', 'da fare']], $this->passiDiMaria());
 
         self::assertTrue($this->decide(self::REVISORE, $id, 'respingi', 'Manca il programma.')['ok']);
         self::assertSame('da_rivedere', $this->riga($id)['respinta_fase']);
-        self::assertSame([['fatto', 'fatto il 19/11/2026'], ['fermo', 'respinta il 19/11/2026'], ['da_fare', 'non serve più']], $this->passiDiMaria());
+        self::assertSame([['fermo', 'respinta il 19/11/2026'], ['da_fare', 'non serve più']], $this->passiDiMaria());
         self::assertSame('Manca il programma.', $this->chiama(self::DOCENTE, 'GET')[1]['mie'][0]['motivo']);
     }
 
     public function testApprovataDalDirettoreIPassaggiSonoFattiELAvvisoApreLeMieRichieste(): void
     {
         $id = $this->inviata();
-        foreach ([self::PRIMA, self::REVISORE, self::DIRETTORE] as $chi) {
+        foreach ([self::REVISORE, self::DIRETTORE] as $chi) {
             self::assertTrue($this->decide($chi, $id)['ok']);
         }
 
-        self::assertSame(array_fill(0, 3, ['fatto', 'fatto il 19/11/2026']), $this->passiDiMaria());
+        self::assertSame(array_fill(0, 2, ['fatto', 'fatto il 19/11/2026']), $this->passiDiMaria());
         $aMaria = array_values(array_filter($this->posta->inviate, static fn (array $m): bool => $m['a'] === self::DOCENTE['email']));
         self::assertCount(2, $aMaria, 'la ricevuta dell\'invio e l\'approvazione finale');
         self::assertStringContainsString('area_personale.php?vista=pubblicazioni', end($aMaria)['corpo']);
@@ -243,7 +240,7 @@ final class ApiAppPubblicazioniTest extends DatabaseDiProva
 
         self::assertSame(200, $codice);
         self::assertSame([$mia], array_column($j['mie'], 'id'));
-        self::assertSame('In attesa di approvazione', $j['mie'][0]['stato'], 'lo stato in parole resta uno solo per i tre passaggi');
+        self::assertSame('In attesa di approvazione', $j['mie'][0]['stato'], 'lo stato in parole resta uno solo per tutti i passaggi');
         self::assertSame('05/12/2026', $j['mie'][0]['data_evento']);
         self::assertFalse($j['puo_approvare']);
         self::assertSame([], $j['da_approvare']);
@@ -252,39 +249,34 @@ final class ApiAppPubblicazioniTest extends DatabaseDiProva
         self::assertStringNotContainsString('botanica', (string) json_encode($j));
         foreach ([$mia, $altrui] as $id) {
             self::assertSame(403, $this->chiama(self::DOCENTE, 'GET', ['id' => (string) $id])[0], 'la scheda è di chi approva, come nel portale');
-            self::assertSame(403, $this->chiama(self::DOCENTE, 'POST', [], ['id' => (string) $id, 'azione' => 'approva', 'fase' => 'da_approvare'])[0]);
+            self::assertSame(403, $this->chiama(self::DOCENTE, 'POST', [], ['id' => (string) $id, 'azione' => 'approva', 'fase' => 'da_rivedere'])[0]);
         }
-        self::assertSame('da_approvare', $this->riga($mia)['stato']);
+        self::assertSame('da_rivedere', $this->riga($mia)['stato']);
     }
 
     public function testOgniApprovatoreDecideSoloAlSuoPassaggio(): void
     {
         $id = $this->inviata();
-        self::assertSame([$id], $this->daApprovare(self::PRIMA));
-        self::assertSame([], $this->daApprovare(self::REVISORE));
         self::assertSame([], $this->daApprovare(self::DIRETTORE));
-        foreach ([self::REVISORE, self::DIRETTORE] as $non) {
-            [, $s] = $this->chiama($non, 'GET', ['id' => (string) $id]);
-            self::assertFalse($s['puo_decidere']);
-            self::assertStringContainsString('Adesso non tocca a te', $s['messaggio']);
-            self::assertFalse($this->decide($non, $id)['ok']);
-        }
-        self::assertSame('da_approvare', $this->riga($id)['stato']);
+        [, $s] = $this->chiama(self::DIRETTORE, 'GET', ['id' => (string) $id]);
+        self::assertFalse($s['puo_decidere']);
+        self::assertStringContainsString('Adesso non tocca a te', $s['messaggio']);
+        self::assertFalse($this->decide(self::DIRETTORE, $id)['ok']);
 
+        // chi è informato all'invio apre la scheda e legge, ma non decide
+        self::assertFalse($this->chiama(self::PRIMA, 'GET')[1]['puo_approvare']);
+        self::assertSame([], $this->daApprovare(self::PRIMA));
         [, $s] = $this->chiama(self::PRIMA, 'GET', ['id' => (string) $id]);
-        self::assertTrue($s['puo_decidere']);
+        self::assertFalse($s['puo_decidere']);
         self::assertFalse($s['puo_correggere']);
-        self::assertSame('Approva', $s['approva']);
-        self::assertSame(['corrente', 'da_fare', 'da_fare'], array_column($s['passi'], 'stato'));
+        self::assertStringContainsString('La ricevi per conoscenza', $s['messaggio']);
+        self::assertSame(['corrente', 'da_fare'], array_column($s['passi'], 'stato'));
         self::assertSame('Locandina', $s['file'][0]['etichetta']);
         self::assertTrue($s['file'][0]['immagine']);
         self::assertStringStartsWith('allegato_pubblicazione.php?p=' . $id . '&a=', $s['file'][0]['url']);
         self::assertStringContainsString('Il testo completo.', (string) json_encode($s['righe'], JSON_UNESCAPED_UNICODE));
-        self::assertTrue($this->decide(self::PRIMA, $id)['ok']);
-        self::assertSame('da_rivedere', $this->riga($id)['stato']);
-        self::assertSame([], $this->daApprovare(self::PRIMA));
         self::assertFalse($this->decide(self::PRIMA, $id)['ok'], 'il controllo non è suo');
-        self::assertFalse($this->decide(self::DIRETTORE, $id)['ok']);
+        self::assertSame('da_rivedere', $this->riga($id)['stato']);
 
         self::assertSame([$id], $this->daApprovare(self::REVISORE));
         [, $s] = $this->chiama(self::REVISORE, 'GET', ['id' => (string) $id]);
@@ -316,13 +308,13 @@ final class ApiAppPubblicazioniTest extends DatabaseDiProva
         $id = $this->inviata();
 
         foreach (['', '   '] as $vuoto) {
-            $j = $this->decide(self::PRIMA, $id, 'respingi', $vuoto);
+            $j = $this->decide(self::REVISORE, $id, 'respingi', $vuoto);
             self::assertFalse($j['ok']);
             self::assertStringContainsString('Scrivi il motivo', $j['errore']);
         }
-        self::assertSame('da_approvare', $this->riga($id)['stato']);
+        self::assertSame('da_rivedere', $this->riga($id)['stato']);
 
-        self::assertTrue($this->decide(self::PRIMA, $id, 'respingi', 'Manca la data')['ok']);
+        self::assertTrue($this->decide(self::REVISORE, $id, 'respingi', 'Manca la data')['ok']);
 
         self::assertSame('respinta', $this->riga($id)['stato']);
         $mia = $this->chiama(self::DOCENTE, 'GET')[1]['mie'][0];
@@ -335,20 +327,19 @@ final class ApiAppPubblicazioniTest extends DatabaseDiProva
         foreach ([self::OPERATORE, self::ALTRA_VOCE] as $non) {
             self::assertSame(403, $this->chiama($non, 'GET', ['id' => (string) $id])[0]);
             foreach (['approva', 'respingi'] as $azione) {
-                self::assertSame(403, $this->chiama($non, 'POST', [], ['id' => (string) $id, 'azione' => $azione, 'motivo' => 'no', 'fase' => 'da_approvare'])[0]);
+                self::assertSame(403, $this->chiama($non, 'POST', [], ['id' => (string) $id, 'azione' => $azione, 'motivo' => 'no', 'fase' => 'da_rivedere'])[0]);
             }
             self::assertSame([], $this->daApprovare($non));
         }
-        self::assertSame('da_approvare', $this->riga($id)['stato']);
+        self::assertSame('da_rivedere', $this->riga($id)['stato']);
         self::assertSame(404, $this->chiama(self::PRIMA, 'GET', ['id' => '999'])[0]);
-        self::assertSame(422, $this->chiama(self::PRIMA, 'POST', [], ['id' => (string) $id, 'azione' => 'cancella'])[0]);
+        self::assertSame(422, $this->chiama(self::REVISORE, 'POST', [], ['id' => (string) $id, 'azione' => 'cancella'])[0]);
         self::assertSame(405, $this->chiama(self::PRIMA, 'PUT')[0]);
     }
 
     public function testSeIlTestoECambiatoDopoLaLetturaIlControlloNonSiApprova(): void
     {
         $id = $this->inviata();
-        $this->decide(self::PRIMA, $id);
         [, $s] = $this->chiama(self::REVISORE, 'GET', ['id' => (string) $id]);
         $this->db->esegui("UPDATE pubblicazioni SET titolo = 'Titolo corretto da un altro' WHERE id = ?", [$id]);
 
@@ -379,7 +370,7 @@ final class ApiAppPubblicazioniTest extends DatabaseDiProva
     public function testSenzaTokenIlNucleoRifiuta(): void
     {
         $id = $this->inviata();
-        $this->sessione->dati = ['utente_id' => self::PRIMA['id']];
+        $this->sessione->dati = ['utente_id' => self::REVISORE['id']];
         $passa = new class () implements ControlloAccesso {
             public function verifica(Rotta $rotta, Richiesta $richiesta): bool|Risposta
             {
@@ -389,12 +380,12 @@ final class ApiAppPubblicazioniTest extends DatabaseDiProva
         $csrf = $this->c->get(Csrf::class);
         $nucleo = new Nucleo($this->c, Rotte::elenco(), $passa, $csrf, $this->c->get(\App\Auth\Flash::class), RADICE_SITO);
         $manda = static fn (array $p): Risposta => $nucleo->servi(Richiesta::finta('POST', '/mydibest/api/app/v1/pubblicazioni', [], $p, '/mydibest'));
-        $post = ['id' => (string) $id, 'azione' => 'approva', 'fase' => 'da_approvare'];
+        $post = ['id' => (string) $id, 'azione' => 'approva', 'fase' => 'da_rivedere', 'versione' => $this->c->get(\App\Pubblicazioni\CorrezionePubblicazione::class)->versione($this->riga($id))];
 
         self::assertSame(403, $manda($post)->codice());
         self::assertSame(403, $manda($post + ['csrf_token' => 'sbagliato'])->codice());
-        self::assertSame('da_approvare', $this->riga($id)['stato']);
-        self::assertSame(200, $manda($post + ['csrf_token' => (string) $csrf->token()])->codice());
         self::assertSame('da_rivedere', $this->riga($id)['stato']);
+        self::assertSame(200, $manda($post + ['csrf_token' => (string) $csrf->token()])->codice());
+        self::assertSame('da_decidere', $this->riga($id)['stato']);
     }
 }

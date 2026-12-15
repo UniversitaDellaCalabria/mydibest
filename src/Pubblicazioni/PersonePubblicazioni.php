@@ -11,9 +11,10 @@ use Throwable;
 
 /**
  * Le cinque liste di persone dell'approvazione delle richieste di pubblicazione (tabella pubblicazioni_persone, ruoli di Costanti::RUOLI_PERSONE), nell'ordine del flusso:
- * - approvatore: i PRIMI approvatori. Ognuno è collegato a una o più voci di «A chi è rivolto» (colonna destinatari, chiavi di Costanti::DESTINATARI separate da virgola) e riceve
- *   le richieste che hanno almeno una di quelle voci; ne basta uno in tutto. Un primo approvatore ha SEMPRE almeno una voce (aggiungi e collega lo impongono);
- * - revisore: chi controlla la richiesta, può correggere testi e dati (non i file) e poi approva;
+ * - revisore: chi controlla la richiesta appena arriva, può correggere testi e dati (non i file) e poi approva;
+ * - approvatore: gli INFORMATI ALL'INVIO (fino alla v178 davano il primo ok: la chiave è rimasta quella). Ognuno è collegato a una o più voci di «A chi è rivolto» (colonna destinatari,
+ *   chiavi di Costanti::DESTINATARI separate da virgola) e riceve per conoscenza, all'invio, le richieste che hanno almeno una di quelle voci: le legge, non decide niente.
+ *   Ha SEMPRE almeno una voce (aggiungi e collega lo impongono);
  * - direttore: l'approvazione finale. Senza almeno un direttore con un account collegato l'approvazione non vale;
  * - ufficio: chi riceve la richiesta approvata, con il link alla scheda (i permessi nel pannello restano quelli della sua abilitazione);
  * - conoscenza: chi riceve la richiesta approvata in sola lettura, senza link.
@@ -21,7 +22,7 @@ use Throwable;
  *
  * - L'email non si copia: si legge ogni volta da personale_ateneo (la tiene aggiornata la sincronizzazione). Una persona uscita dall'anagrafe o senza
  *   email non riceve niente: elenco() la segna con un avviso, che la pagina delle impostazioni mostra in rosso.
- * - I permessi (eDirettore, eRevisore, eApprovatoreDi, eInFlusso) valgono per l'ACCOUNT il cui utenti.persona_id è quello della lista (lo imposta il login con l'email dell'SSO o con
+ * - I permessi (eDirettore, eRevisore, eInformatoDi, eInFlusso) valgono per l'ACCOUNT il cui utenti.persona_id è quello della lista (lo imposta il login con l'email dell'SSO o con
  *   quella verificata: CollegamentoUtente). Mai per un indirizzo scritto a mano o non verificato. Chi non è ancora entrato nel portale riceve l'email, ma non può decidere: elenco() lo segnala.
  * - togli e collega non lasciano mai una richiesta in attesa senza nessuno con un account che possa deciderla (ostacolo()).
  * - Una lista non dà permessi nel pannello: chi lavora le richieste ha bisogno della sua abilitazione «Richieste di pubblicazione» (elenco() avvisa se manca).
@@ -37,7 +38,7 @@ final class PersonePubblicazioni
      * Si guarda solo persona_id, mai l'email.
      *
      * @param array<string, mixed>|null $utente
-     * @param list<string> $idsPersona le persone dell'anagrafe della lista degli approvatori
+     * @param list<string> $idsPersona le persone dell'anagrafe della lista
      */
     public static function collegata(?array $utente, array $idsPersona): bool
     {
@@ -62,67 +63,67 @@ final class PersonePubblicazioni
     }
 
     /**
-     * Se l'utente è un primo approvatore di QUESTA richiesta: collegato a una persona che ha almeno una delle voci della richiesta (collegati). Un primo approvatore
-     * di altre voci non può decidere questa.
+     * Se l'utente è tra gli informati all'invio di QUESTA richiesta: collegato a una persona che ha almeno una delle voci della richiesta (collegati). Chi è informato
+     * di altre voci non la legge.
      *
      * @param array<string, mixed>|null $utente la riga di utenti
      * @param array<string, mixed> $richiesta la riga di pubblicazioni (campi per_*)
      */
-    public function eApprovatoreDi(?array $utente, array $richiesta): bool
+    public function eInformatoDi(?array $utente, array $richiesta): bool
     {
         if ($utente === null || empty($utente['id'])) {
             return false;
         }
-        $miei = array_map(static fn (array $p): string => (string) $p['persona_id'], self::collegati($this->primi(), $richiesta));
+        $miei = array_map(static fn (array $p): string => (string) $p['persona_id'], self::collegati($this->informati(), $richiesta));
 
         return self::collegata($utente, $miei);
     }
 
-    /** Se l'utente ha un ruolo in uno dei tre passaggi (primo approvatore di qualunque voce, chi controlla, Direttore): chi può leggere le richieste per decidere. @param array<string, mixed>|null $utente */
+    /** Se l'utente ha un ruolo in uno dei due passaggi (chi controlla, Direttore): chi può decidere. @param array<string, mixed>|null $utente */
     public function eInFlusso(?array $utente): bool
     {
-        return self::collegata($utente, array_merge($this->ids('approvatore'), $this->ids('revisore'), $this->ids('direttore')));
+        return self::collegata($utente, array_merge($this->ids('revisore'), $this->ids('direttore')));
     }
 
     /**
-     * I ruoli dell'utente nei tre passaggi, letti UNA volta sola (quattro query): chi deve guardare molte richieste (l'elenco di chi approva, il numero sulla tessera dell'area
+     * I ruoli dell'utente (nei due passaggi e tra gli informati all'invio), letti UNA volta sola (tre query): chi deve guardare molte richieste (l'elenco di chi approva, il numero sulla tessera dell'area
      * personale) non rilegge le liste di persone per ogni riga ma passa questo risultato alle regole statiche (puoDecidereCon, leggibileCon). Niente memoria che duri oltre la chiamata:
      * chi la chiama la tiene finché serve e poi la butta.
      *
      * @param array<string, mixed>|null $utente la riga di utenti
-     * @return array{primo: bool, revisore: bool, direttore: bool, voci: list<string>} voci = le voci di «A chi è rivolto» di cui è primo approvatore (chiavi di Costanti::DESTINATARI)
+     * @return array{informato: bool, revisore: bool, direttore: bool, voci: list<string>} voci = le voci di «A chi è rivolto» di cui è informato (chiavi di Costanti::DESTINATARI)
      */
     public function ruoliDi(?array $utente): array
     {
-        $nessuno = ['primo' => false, 'revisore' => false, 'direttore' => false, 'voci' => []];
+        $nessuno = ['informato' => false, 'revisore' => false, 'direttore' => false, 'voci' => []];
         if ($utente === null || empty($utente['id'])) {
             return $nessuno;
         }
         $voci = [];
-        $primo = false;
-        foreach ($this->primi() as $p) {
+        $informato = false;
+        foreach ($this->informati() as $p) {
             if (self::collegata($utente, [$p['persona_id']])) {
-                $primo = true;
+                $informato = true;
                 $voci = array_merge($voci, $p['destinatari']);
             }
         }
 
-        return ['primo' => $primo, 'revisore' => $this->eRevisore($utente), 'direttore' => $this->eDirettore($utente), 'voci' => array_values(array_unique($voci))];
+        return ['informato' => $informato, 'revisore' => $this->eRevisore($utente), 'direttore' => $this->eDirettore($utente), 'voci' => array_values(array_unique($voci))];
     }
 
-    /** Se i ruoli (ruoliDi) hanno una parte in uno dei tre passaggi. @param array{primo: bool, revisore: bool, direttore: bool, voci: list<string>} $ruoli */
+    /** Se i ruoli (ruoliDi) hanno una parte in uno dei due passaggi, cioè possono decidere. @param array{informato: bool, revisore: bool, direttore: bool, voci: list<string>} $ruoli */
     public static function inFlussoCon(array $ruoli): bool
     {
-        return $ruoli['primo'] || $ruoli['revisore'] || $ruoli['direttore'];
+        return $ruoli['revisore'] || $ruoli['direttore'];
     }
 
     /**
-     * Se questi ruoli (ruoliDi) sono quelli di un primo approvatore di QUESTA richiesta: ha almeno una delle voci della richiesta (i campi per_* a 1). Stessa regola di eApprovatoreDi, senza database.
+     * Se questi ruoli (ruoliDi) sono quelli di un informato all'invio di QUESTA richiesta: ha almeno una delle voci della richiesta (i campi per_* a 1). Stessa regola di eInformatoDi, senza database.
      *
-     * @param array{primo: bool, revisore: bool, direttore: bool, voci: list<string>} $ruoli
+     * @param array{informato: bool, revisore: bool, direttore: bool, voci: list<string>} $ruoli
      * @param array<string, mixed> $richiesta la riga di pubblicazioni
      */
-    public static function primoDiCon(array $ruoli, array $richiesta): bool
+    public static function informatoDiCon(array $ruoli, array $richiesta): bool
     {
         foreach ($ruoli['voci'] as $voce) {
             if ((int) ($richiesta[$voce] ?? 0) === 1) {
@@ -136,7 +137,7 @@ final class PersonePubblicazioni
     /**
      * Se questi ruoli (ruoliDi) possono leggere la richiesta: stessa regola di nelFlusso, senza database. Le righe a mano dell'ufficio non passano dall'approvazione.
      *
-     * @param array{primo: bool, revisore: bool, direttore: bool, voci: list<string>} $ruoli
+     * @param array{informato: bool, revisore: bool, direttore: bool, voci: list<string>} $ruoli
      * @param array<string, mixed> $richiesta
      */
     public static function leggibileCon(array $ruoli, array $richiesta): bool
@@ -145,13 +146,12 @@ final class PersonePubblicazioni
             return false;
         }
 
-        return $ruoli['direttore'] || $ruoli['revisore'] || self::primoDiCon($ruoli, $richiesta);
+        return $ruoli['direttore'] || $ruoli['revisore'] || self::informatoDiCon($ruoli, $richiesta);
     }
 
     /**
-     * La regola dei primi approvatori, senza database: tra queste persone, chi ha almeno una voce in comune con quelle della richiesta (i campi per_* a 1).
-     * La usano i permessi, le email e i conteggi. Le persone sono righe con «destinatari» (le chiavi di Costanti::DESTINATARI, come lista o separate da virgola);
-     * se vuoi solo chi ha un account, passa prima solo quelle con 'account' vero.
+     * La regola degli informati all'invio, senza database: tra queste persone, chi ha almeno una voce in comune con quelle della richiesta (i campi per_* a 1).
+     * La usano i permessi e le email. Le persone sono righe con «destinatari» (le chiavi di Costanti::DESTINATARI, come lista o separate da virgola).
      *
      * @param list<array<string, mixed>> $persone
      * @param array<string, mixed> $richiesta la riga di pubblicazioni
@@ -173,8 +173,8 @@ final class PersonePubblicazioni
     }
 
     /**
-     * Se l'utente può leggere la richiesta (e scaricarne i file) per decidere: una richiesta del form e un ruolo in uno dei tre passaggi. Il Direttore e chi controlla
-     * leggono tutte le richieste del form; un primo approvatore solo quelle con almeno una delle sue voci. Le righe a mano dell'ufficio non passano dall'approvazione.
+     * Se l'utente può leggere la richiesta (e scaricarne i file): una richiesta del form e un ruolo nel flusso. Il Direttore e chi controlla
+     * leggono tutte le richieste del form; chi è informato all'invio solo quelle con almeno una delle sue voci. Le righe a mano dell'ufficio non passano dall'approvazione.
      *
      * @param array<string, mixed>|null $utente la riga di utenti
      * @param array<string, mixed> $richiesta la riga di pubblicazioni
@@ -185,17 +185,11 @@ final class PersonePubblicazioni
             return false;
         }
 
-        return $this->eDirettore($utente) || $this->eRevisore($utente) || $this->eApprovatoreDi($utente, $richiesta);
-    }
-
-    /** Se almeno un primo approvatore con un account è collegato a una voce della richiesta: altrimenti il primo passaggio si salta. @param array<string, mixed> $richiesta */
-    public function haPrimiApprovatori(array $richiesta): bool
-    {
-        return self::collegati(array_values(array_filter($this->primi(), static fn (array $p): bool => $p['account'])), $richiesta) !== [];
+        return $this->eDirettore($utente) || $this->eRevisore($utente) || $this->eInformatoDi($utente, $richiesta);
     }
 
     /**
-     * Le voci senza nessun primo approvatore tra queste persone (quelle con un account, se le hai già scelte tu): le richieste rivolte solo a queste voci saltano il primo passaggio.
+     * Le voci che nessuna di queste persone ha: delle richieste rivolte solo a queste voci non è informato nessuno all'invio.
      *
      * @param list<array<string, mixed>> $persone
      * @return list<string> chiavi di Costanti::DESTINATARI, nel loro ordine
@@ -230,30 +224,30 @@ final class PersonePubblicazioni
         return array_map(static fn (string $k): string => Costanti::DESTINATARI[$k][0], array_values(array_filter($chiavi, static fn (string $k): bool => isset(Costanti::DESTINATARI[$k]))));
     }
 
-    /** Le voci di «A chi è rivolto» che nessun primo approvatore con un account copre (il pannello le segnala). @return list<string> chiavi di Costanti::DESTINATARI */
+    /** Le voci di «A chi è rivolto» di cui non è informato nessuno all'invio (il pannello le segnala). @return list<string> chiavi di Costanti::DESTINATARI */
     public function vociScoperte(): array
     {
-        return self::scoperte(array_values(array_filter($this->primi(), static fn (array $p): bool => $p['account'])));
+        return self::scoperte($this->informati());
     }
 
     /**
-     * I primi approvatori con le voci e se hanno un account collegato.
+     * Gli informati all'invio con le loro voci.
      *
-     * @return list<array{persona_id: string, destinatari: list<string>, account: bool}>
+     * @return list<array{persona_id: string, destinatari: list<string>}>
      */
-    private function primi(): array
+    private function informati(): array
     {
         try {
             $righe = $this->db->righe(
-                "SELECT p.persona_id, p.destinatari, EXISTS (SELECT 1 FROM utenti u WHERE u.persona_id = p.persona_id) AS account FROM pubblicazioni_persone p WHERE p.ruolo = 'approvatore' ORDER BY p.id"
+                "SELECT persona_id, destinatari FROM pubblicazioni_persone WHERE ruolo = 'approvatore' ORDER BY id"
             );
         } catch (Throwable $e) {
-            error_log('[Pubblicazioni] primi approvatori non letti: ' . $e->getMessage());
+            error_log('[Pubblicazioni] informati all\'invio non letti: ' . $e->getMessage());
 
             return [];
         }
 
-        return array_map(static fn (array $r): array => ['persona_id' => (string) $r['persona_id'], 'destinatari' => self::voci((string) $r['destinatari']), 'account' => (int) $r['account'] === 1], $righe);
+        return array_map(static fn (array $r): array => ['persona_id' => (string) $r['persona_id'], 'destinatari' => self::voci((string) $r['destinatari'])], $righe);
     }
 
     /** @return list<string> gli id dell'anagrafe delle persone della lista (vuoto se la tabella non c'è ancora: caricamento a metà) */
@@ -266,12 +260,6 @@ final class PersonePubblicazioni
 
             return [];
         }
-    }
-
-    /** Quanti primi approvatori hanno già un account collegato. */
-    public function approvatoriConAccount(): int
-    {
-        return self::contaConAccount($this->db, 'approvatore');
     }
 
     /** Quante persone di «Chi controlla e corregge» hanno già un account collegato: senza, il passaggio si salta. */
@@ -334,7 +322,7 @@ final class PersonePubblicazioni
             }
             $mieiAccount = $account[$pid] ?? [];
             if (in_array($ruolo, ['approvatore', 'revisore', 'direttore'], true) && $mieiAccount === []) {
-                $avvisi[] = 'Non ha ancora un account collegato: riceve l\'email, ma può ' . ($ruolo === 'revisore' ? 'controllare' : 'approvare') . ' solo dopo il primo accesso al portale.';
+                $avvisi[] = 'Non ha ancora un account collegato: riceve l\'email, ma può ' . (['approvatore' => 'aprire la richiesta', 'revisore' => 'controllare', 'direttore' => 'approvare'][$ruolo]) . ' solo dopo il primo accesso al portale.';
             }
             if ($ruolo === 'ufficio' && !array_filter($mieiAccount, fn (array $u): bool => $this->permessi->puoPubblicazioni($u))) {
                 $avvisi[] = 'Non ha l\'abilitazione «Amministrazione · Richieste di pubblicazione»: riceve l\'email, ma il link darebbe «accesso negato».';
@@ -399,7 +387,7 @@ final class PersonePubblicazioni
     }
 
     /**
-     * Aggiunge una persona dell'anagrafe a una lista. Per i primi approvatori servono le voci di «A chi è rivolto» (almeno una, tutte valide): senza, non riceverebbe mai
+     * Aggiunge una persona dell'anagrafe a una lista. Per gli informati all'invio servono le voci di «A chi è rivolto» (almeno una, tutte valide): senza, non riceverebbe mai
      * niente. Per gli altri ruoli le voci non servono e non si salvano.
      *
      * @param int $da l'utente che la aggiunge
@@ -438,8 +426,7 @@ final class PersonePubblicazioni
     }
 
     /**
-     * Cambia le voci di un primo approvatore che c'è già. Le voci vecchie non si tengono: valgono solo quelle indicate (almeno una, tutte valide).
-     * Rifiutato se una richiesta in attesa del primo approvatore resterebbe senza nessuno con un account che possa deciderla.
+     * Cambia le voci di un informato all'invio che c'è già. Le voci vecchie non si tengono: valgono solo quelle indicate (almeno una, tutte valide).
      *
      * @param list<string> $voci chiavi di Costanti::DESTINATARI
      */
@@ -452,12 +439,9 @@ final class PersonePubblicazioni
         }
         $riga = $this->db->riga("SELECT nominativo FROM pubblicazioni_persone WHERE ruolo = 'approvatore' AND persona_id = ?", [$personaId]);
         if ($riga === null) {
-            return Esito::errore('La persona non è più tra i primi approvatori.');
+            return Esito::errore('La persona non è più tra gli informati all\'invio.');
         }
         $nuove = self::voci($voci);
-        if (($ostacolo = $this->ostacolo('approvatore', $personaId, $nuove)) !== null) {
-            return Esito::errore($ostacolo);
-        }
         $n = $this->db->esegui("UPDATE pubblicazioni_persone SET destinatari = ? WHERE ruolo = 'approvatore' AND persona_id = ?", [implode(',', $nuove), $personaId]);
         if ($n < 0) {
             return Esito::errore('Non è stato possibile salvare le voci: riprova tra qualche minuto.');
@@ -474,7 +458,7 @@ final class PersonePubblicazioni
         if ($riga === null) {
             return Esito::errore('La persona non è più in questa lista.');
         }
-        if (($ostacolo = $this->ostacolo($ruolo, $personaId, null)) !== null) {
+        if (($ostacolo = $this->ostacolo($ruolo, $personaId)) !== null) {
             return Esito::errore($ostacolo);
         }
         $this->db->esegui('DELETE FROM pubblicazioni_persone WHERE ruolo = ? AND persona_id = ?', [$ruolo, $personaId]);
@@ -483,7 +467,7 @@ final class PersonePubblicazioni
     }
 
     /**
-     * Le voci scelte per un primo approvatore: almeno una e tutte tra quelle di Costanti::DESTINATARI (una voce sconosciuta è un errore, non si scarta in silenzio).
+     * Le voci scelte per un informato all'invio: almeno una e tutte tra quelle di Costanti::DESTINATARI (una voce sconosciuta è un errore, non si scarta in silenzio).
      * Ritorna il messaggio d'errore, null se vanno bene.
      *
      * @param list<mixed> $voci
@@ -492,7 +476,7 @@ final class PersonePubblicazioni
     {
         $voci = array_map(static fn ($v): string => trim((string) $v), $voci);
         if ($voci === []) {
-            return 'Scegli almeno una voce di «A chi è rivolto»: un primo approvatore senza voci non riceverebbe mai niente.';
+            return 'Scegli almeno una voce di «A chi è rivolto»: senza voci questa persona non riceverebbe mai niente.';
         }
         foreach ($voci as $v) {
             if (!isset(Costanti::DESTINATARI[$v])) {
@@ -504,37 +488,14 @@ final class PersonePubblicazioni
     }
 
     /**
-     * Se togliere la persona (o, per un primo approvatore, cambiarne le voci) lascerebbe una richiesta in attesa senza nessuno con un account che possa deciderla.
+     * Se togliere la persona lascerebbe una richiesta in attesa senza nessuno con un account che possa deciderla.
      * Conta solo quello che il cambiamento PEGGIORA: una richiesta che nessuno poteva già decidere non blocca niente. Ritorna il messaggio d'errore, null se si può.
-     * - primo approvatore: le richieste «da_approvare» che dopo non avrebbero nessun primo approvatore con account collegato a una loro voce;
      * - chi controlla: le richieste «da_rivedere», se è l'ultimo con un account;
+     * - gli informati e chi lavora non decidono: si tolgono sempre;
      * - Direttore: il Direttore non si salta mai, quindi tutte le richieste in attesa (di qualunque passaggio) devono poter arrivare a lui: non si toglie l'ultimo con un account.
-     *
-     * @param list<string>|null $nuoveVoci null = si toglie la persona; una lista = le sue nuove voci (solo «approvatore»)
      */
-    private function ostacolo(string $ruolo, string $personaId, ?array $nuoveVoci): ?string
+    private function ostacolo(string $ruolo, string $personaId): ?string
     {
-        $chi = $nuoveVoci === null ? 'togliere questa persona' : 'cambiare queste voci';
-        if ($ruolo === 'approvatore') {
-            $prima = array_values(array_filter($this->primi(), static fn (array $p): bool => $p['account']));
-            $dopo = [];
-            foreach ($prima as $p) {
-                if ($p['persona_id'] !== $personaId) {
-                    $dopo[] = $p;
-                } elseif ($nuoveVoci !== null) {
-                    $dopo[] = ['destinatari' => $nuoveVoci] + $p;
-                }
-            }
-            $scoperte = 0;
-            foreach ($this->db->righe("SELECT per_cittadinanza, per_studenti, per_docenti, per_pta FROM pubblicazioni WHERE stato = 'da_approvare'") as $r) {
-                if (self::collegati($prima, $r) !== [] && self::collegati($dopo, $r) === []) {
-                    $scoperte++;
-                }
-            }
-
-            return $scoperte === 0 ? null : 'Non puoi ' . $chi . ': ' . ($scoperte === 1 ? 'c\'è 1 richiesta' : "ci sono {$scoperte} richieste") . ' in attesa del primo approvatore che resterebbe' . ($scoperte === 1 ? '' : 'ro') . ' senza nessuno con un account che possa '
-                . ($scoperte === 1 ? 'deciderla' : 'deciderle') . '. Collega prima un altro primo approvatore alle stesse voci, oppure fai decidere quelle in attesa.';
-        }
         $stati = match ($ruolo) {
             'revisore' => ['da_rivedere'],
             'direttore' => Costanti::STATI_DI_ATTESA,

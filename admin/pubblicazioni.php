@@ -14,7 +14,7 @@
 // «Chi compila cosa» (ColonneDiChi, si imposta in Amministrazione › Campi e colonne): chi non ha tutto il modulo, quando ci sono assegnazioni salvate, vede e
 // compila nella scheda, in «Da compilare», nel registro e nello scaricamento solo le sue colonne (più quelle di chi invia); il rifiuto sta in ServizioPubblicazioni.
 // La scheda scelta resta nell'indirizzo (?vista=arrivate | monitoraggio | da_compilare), così dopo un salvataggio si torna al punto giusto.
-// L'approvazione (a tre passaggi dalla v171): le richieste in attesa (primo approvatore, controllo, Direttore) stanno in «In attesa di approvazione», in sola lettura, con il passaggio
+// L'approvazione (a due passaggi dalla v179): le richieste in attesa (controllo, Direttore) stanno in «In attesa di approvazione», in sola lettura, con il passaggio
 // in cui sono; nella scheda si legge chi ha fatto ogni passaggio (ApprovazionePubblicazioni::storia). Quando il Direttore approva la richiesta entra da sola nel file Excel: la scheda
 // «Richieste arrivate» ha solo quelle approvate senza approvazione (o che qualcuno ha tolto dal file), da inviare con «Invia al file Excel».
 // Permesso controllato a OGNI richiesta, anche GET e scaricamenti (ServizioPubblicazioni::puoGestire = PermessiAmministrazione::puoPubblicazioni: amministratori,
@@ -422,7 +422,7 @@ if ($id > 0 && !$p) {
     ?>
 
     <?php
-    // I tre passaggi dell'approvazione: chi ha fatto cosa e quando (ApprovazionePubblicazioni::storia). Le richieste di prima dell'approvazione e le righe a mano non hanno niente da dire.
+    // I passaggi dell'approvazione: chi ha fatto cosa e quando (ApprovazionePubblicazioni::storia). Le richieste di prima dell'approvazione e le righe a mano non hanno niente da dire.
     $motivo_s = trim((string)($p['respinta_motivo'] ?? ''));
     $respinta_s = $p['stato'] === 'respinta' && $motivo_s !== ''; // respinta da chi approva (PubblicazioniRepository::approvata)
     $appr_s = $app_pb->get(ApprovazionePubblicazioni::class);
@@ -521,7 +521,7 @@ if ($id > 0 && !$p) {
             <div class="col-sm-5 col-md-4">
                 <label class="form-label fw-bold small mb-1" for="pbStato">Stato della richiesta</label>
                 <select class="form-select" id="pbStato" name="stato" data-nel-excel="<?php echo $dentro ? '1' : '0'; ?>" data-stato-attuale="<?php echo $h($p['stato']); ?>">
-                    <?php $decide_chi_approva = !PubblicazioniRepository::approvata($p); // in uno dei tre passaggi o respinta da chi approva: lo stato resta quello
+                    <?php $decide_chi_approva = !PubblicazioniRepository::approvata($p); // in uno dei due passaggi o respinta da chi approva: lo stato resta quello
                     foreach (Costanti::STATI as $k_s => $l_s): if ((in_array($k_s, Costanti::STATI_DI_ATTESA, true) || $decide_chi_approva) && $k_s !== $p['stato']) continue; ?><option value="<?php echo $h($k_s); ?>"<?php echo $statoScelto === $k_s ? ' selected' : ''; ?>><?php echo $h($l_s); ?></option><?php endforeach; ?>
                 </select>
             </div>
@@ -626,7 +626,7 @@ if ($id > 0 && !$p) {
     <?php
     // ═════ Elenco: richieste arrivate / tabella di monitoraggio ═════
     $tutte = $repo->elenco();
-    // «Richieste arrivate»: le approvate (o arrivate senza approvazione) non ancora nel file Excel; quelle in uno dei tre passaggi dell'approvazione stanno sopra, in sola lettura, dalla più vecchia
+    // «Richieste arrivate»: le approvate (o arrivate senza approvazione) non ancora nel file Excel; quelle in uno dei due passaggi dell'approvazione stanno sopra, in sola lettura, dalla più vecchia
     $arrivate = array_values(array_filter($tutte, fn($r) => (int)$r['nel_monitoraggio'] === 0 && PubblicazioniRepository::approvata($r)));
     $in_attesa = $app_pb->get(ApprovazionePubblicazioni::class)->inAttesa();
     $nel_file = array_values(array_filter($tutte, fn($r) => (int)$r['nel_monitoraggio'] === 1));
@@ -887,7 +887,7 @@ if ($id > 0 && !$p) {
         <?php if ($in_attesa): ?>
             <details class="pb-box pb-attesa mb-3">
                 <summary class="fw-bold"><i class="fa fa-hourglass-half me-1" aria-hidden="true"></i>In attesa di approvazione (<?php echo count($in_attesa); ?>)</summary>
-                <p class="small text-secondary mt-2 mb-2">Richieste in sola lettura: passano in tre passaggi (primo approvatore, controllo, Direttore). Quando il Direttore le approva entrano da sole nel file Excel.</p>
+                <p class="small text-secondary mt-2 mb-2">Richieste in sola lettura: passano in due passaggi (controllo, Direttore). Quando il Direttore le approva entrano da sole nel file Excel.</p>
                 <div class="table-responsive"><table class="table table-sm align-middle mb-0 small">
                     <thead><tr><th>Inviata il</th><th><?php echo $h($cfg_pb->titoloElenco('data_evento', 'Data evento')); ?></th><th><?php echo $h($cfg_pb->titoloElenco('titolo', 'Titolo')); ?></th><th><?php echo $h($cfg_pb->titoloElenco('richiedente', 'Richiedente')); ?></th><th>Passaggio</th></tr></thead>
                     <tbody>

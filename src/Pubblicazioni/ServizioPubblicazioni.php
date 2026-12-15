@@ -31,11 +31,11 @@ use Throwable;
  * Ogni operazione degli operatori lascia una riga nel registro (log_attivita, AuditLog).
  * Quali colonne un operatore può compilare lo dice ColonneDiChi («Chi compila cosa»): ogni salvataggio che ne contiene una non sua è rifiutato per intero.
  *
- * L'approvazione (v146, a tre passaggi dalla v171): se è accesa nelle impostazioni E c'è almeno un Direttore con un account collegato, la richiesta del form nasce in attesa
- * (statoIniziale): «da_approvare» (il primo approvatore collegato a una sua voce), «da_rivedere» (chi controlla) o «da_decidere» (il Direttore), saltando i passaggi in cui nessuno ha un account.
- * In attesa la leggono solo chi l'ha inviata, chi gestisce e chi ha un ruolo nei passaggi (un primo approvatore solo se ha una delle sue voci: PersonePubblicazioni::nelFlusso), e non si
+ * L'approvazione (v146, a due passaggi dalla v179): se è accesa nelle impostazioni E c'è almeno un Direttore con un account collegato, la richiesta del form nasce in attesa
+ * (statoIniziale): «da_rivedere» (chi controlla) o, se nessuno che controlla ha un account, «da_decidere» (il Direttore).
+ * In attesa la leggono solo chi l'ha inviata, chi gestisce e chi ha un ruolo nei passaggi o la riceve all'invio per conoscenza (solo se ha una delle sue voci: PersonePubblicazioni::nelFlusso), e non si
  * può mandare al file Excel finché il Direttore non l'ha approvata (ApprovazionePubblicazioni); altrimenti nasce «ricevuta» come sempre, così non resta mai in attesa di nessuno, e non
- * entra da sola nel file Excel. Le righe a mano dell'ufficio nascono sempre approvate. I tre stati di attesa non si impostano né si tolgono dalla scheda: li decide solo chi approva.
+ * entra da sola nel file Excel. Le righe a mano dell'ufficio nascono sempre approvate. I due stati di attesa non si impostano né si tolgono dalla scheda: li decide solo chi approva.
  */
 final class ServizioPubblicazioni
 {
@@ -111,7 +111,7 @@ final class ServizioPubblicazioni
     }
 
     /**
-     * Come chi ha inviato vede la sua richiesta (tessera dell'area personale e app): lo stato in parole, i tre passaggi dell'approvazione (senza i nomi
+     * Come chi ha inviato vede la sua richiesta (tessera dell'area personale e app): lo stato in parole, i passaggi dell'approvazione (senza i nomi
      * di chi la controlla e di chi la approva), l'indirizzo solo se è pubblicata, il motivo solo se è respinta.
      *
      * @param array<string, mixed> $p la riga di pubblicazioni
@@ -131,7 +131,7 @@ final class ServizioPubblicazioni
     }
 
     /**
-     * I tre passaggi per ui_passi() e per l'app; nessuno se la richiesta non è passata per l'approvazione (righe dell'ufficio, richieste di prima,
+     * I passaggi per ui_passi() e per l'app; nessuno se la richiesta non è passata per l'approvazione (righe dell'ufficio, richieste di prima,
      * approvazione spenta, rifiuto segnato dal pannello).
      *
      * @param array<string, mixed> $p
@@ -200,7 +200,7 @@ final class ServizioPubblicazioni
             'utente_id' => (int) $utente['id'],
             'richiedente' => self::nomeCognome($utente),
             'origine' => 'form',
-            'stato' => $this->statoIniziale($normali),
+            'stato' => $this->statoIniziale(),
             'inviata_il' => $this->adesso(),
             'nel_monitoraggio' => 0,
         ];
@@ -231,16 +231,13 @@ final class ServizioPubblicazioni
     /**
      * Lo stato con cui nasce una richiesta del form: in attesa solo se l'approvazione è accesa e c'è almeno un Direttore con account collegato
      * (senza, nessuno potrebbe approvare); altrimenti «ricevuta», cioè approvata, come prima dell'approvazione. In attesa, il primo passaggio che qualcuno con un account può fare:
-     * quello dei primi approvatori se uno di loro ha una voce della richiesta, poi chi controlla, poi il Direttore.
-     *
-     * @param array<string, mixed> $richiesta i dati della richiesta con le voci «A chi è rivolto» (per_*)
+     * chi controlla, altrimenti il Direttore.
      */
-    public function statoIniziale(array $richiesta): string
+    public function statoIniziale(): string
     {
         return self::statoPer(
             $this->impostazioni->approvazioneAttiva(),
             $this->persone->direttoriConAccount(),
-            $this->persone->haPrimiApprovatori($richiesta),
             $this->persone->revisoriConAccount() > 0
         );
     }
@@ -249,9 +246,9 @@ final class ServizioPubblicazioni
      * La regola dello stato iniziale, senza database: serve l'approvazione accesa E almeno un Direttore con un account collegato; poi il primo passaggio non vuoto
      * (ApprovazionePubblicazioni::statoDopo).
      */
-    public static function statoPer(bool $approvazioneAttiva, int $direttoriConAccount, bool $haPrimi = false, bool $haRevisori = false): string
+    public static function statoPer(bool $approvazioneAttiva, int $direttoriConAccount, bool $haRevisori = false): string
     {
-        return $approvazioneAttiva && $direttoriConAccount > 0 ? ApprovazionePubblicazioni::statoDopo(null, $haPrimi, $haRevisori) : 'ricevuta';
+        return $approvazioneAttiva && $direttoriConAccount > 0 ? ApprovazionePubblicazioni::statoDopo(null, $haRevisori) : 'ricevuta';
     }
 
     /**
@@ -267,8 +264,8 @@ final class ServizioPubblicazioni
     }
 
     /**
-     * Chi può vedere la richiesta e scaricarne i file: chi l'ha inviata, chi gestisce le richieste (puoGestire) e chi la deve decidere (PersonePubblicazioni::nelFlusso:
-     * il Direttore e chi controlla le leggono tutte; un primo approvatore solo quelle con una delle sue voci).
+     * Chi può vedere la richiesta e scaricarne i file: chi l'ha inviata, chi gestisce le richieste (puoGestire), chi la deve decidere e chi ne è informato all'invio (PersonePubblicazioni::nelFlusso:
+     * il Direttore e chi controlla le leggono tutte; un informato solo quelle con una delle sue voci).
      *
      * @param array<string, mixed>|null $utente la riga di utenti
      * @param array<string, mixed> $p la riga di pubblicazioni

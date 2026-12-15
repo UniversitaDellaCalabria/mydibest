@@ -51,6 +51,7 @@ final class RevisionePermessiTest extends DatabaseDiProva
     protected function setUp(): void
     {
         parent::setUp();
+        self::$conn->query('DELETE FROM pubblicazioni'); // righe lasciate da altri test nello stesso database: una richiesta in attesa blocca la rimozione del Direttore
         $this->allineaColonne();
         $this->mailer = new MailerFinto();
         $this->radice = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'revisione_' . bin2hex(random_bytes(4));
@@ -169,7 +170,7 @@ final class RevisionePermessiTest extends DatabaseDiProva
         }
         $this->assertArrayNotHasKey('consiglio|7', $righe, 'un componente del consiglio non ha permessi in più');
         $this->assertSame(4, $righe['sosstud|4']['utente_id'], 'lo studente è riconosciuto dalla matricola');
-        $this->assertStringContainsString('Docenti, Personale tecnico amministrativo', $righe['pubbl|approvatore|p-4']['permesso'], 'un primo approvatore lo è solo per alcune voci: la revisione le mostra');
+        $this->assertStringContainsString('Docenti, Personale tecnico amministrativo', $righe['pubbl|approvatore|p-4']['permesso'], 'un informato all\'invio lo è solo per alcune voci: la revisione le mostra');
         $this->assertArrayNotHasKey('pubbl|ufficio|p-4', $righe, 'chi lavora e chi è informato ricevono solo email: nessun permesso');
 
         $rimozione = $this->contenitore()->get(RimozionePermessi::class);

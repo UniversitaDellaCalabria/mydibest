@@ -13,19 +13,18 @@ use RuntimeException;
 use Throwable;
 
 /**
- * Approvare o respingere una richiesta di pubblicazione nei tre passaggi (stati di Costanti::STATI_DI_ATTESA):
+ * Approvare o respingere una richiesta di pubblicazione nei due passaggi (stati di Costanti::STATI_DI_ATTESA):
  *
- *   da_approvare (primo approvatore) → da_rivedere (chi controlla) → da_decidere (Direttore) → ricevuta («Approvata»), con respinta in ogni passaggio.
+ *   da_rivedere (chi controlla) → da_decidere (Direttore) → ricevuta («Approvata»), con respinta in ogni passaggio.
  *
  * Niente HTML, niente email (le manda NotifichePubblicazioni, chiamata dalla pagina dopo che la decisione è salvata).
  *
- * - Chi può fare un passaggio: il primo, chi è collegato (persona_id, mai l'email) a un primo approvatore con almeno una voce di «A chi è rivolto» della richiesta; il secondo, chi sta in
- *   «Chi controlla e corregge»; il terzo, il Direttore. Il controllo sta qui, non nell'elenco: chi non può decidere non decide anche se conosce l'indirizzo. Si può approvare anche una richiesta propria.
+ * - Chi può fare un passaggio: il primo, chi sta in «Chi controlla e corregge»; il secondo, il Direttore (account collegato per persona_id, mai per email).
+ *   Gli «Informati all'invio» leggono le richieste con una delle loro voci di «A chi è rivolto», ma non decidono niente. Il controllo sta qui, non nell'elenco: chi non può decidere non decide anche se conosce l'indirizzo. Si può approvare anche una richiesta propria.
  * - Ne basta UNO per passaggio. Ogni decisione è un solo UPDATE ... WHERE id = ? AND stato = <passaggio che la persona ha visto>: se due decidono insieme vince il primo, il secondo non
  *   cambia niente e legge chi ha deciso e quando. Il modulo manda sempre la fase vista (lo stato di partenza): chi sta in due ruoli e preme due volte non approva anche il passaggio dopo.
- * - I passaggi senza nessuno con un account si saltano (statoDopo): il primo se nessun primo approvatore con un account ha una voce della richiesta, il secondo se nessuno controlla.
- *   Il Direttore non si salta mai.
- * - Ogni passaggio scrive chi e quando (primo_da/il, rivista_da/il, decisa_da/il). decisa_* è anche il rifiuto, di qualunque passaggio, con il motivo (obbligatorio, al massimo 1000 caratteri).
+ * - Il controllo si salta se nessuno che controlla ha un account (statoDopo). Il Direttore non si salta mai.
+ * - Ogni passaggio scrive chi e quando (rivista_da/il, decisa_da/il; primo_da/il è la storia delle richieste di quando c'era il primo approvatore). decisa_* è anche il rifiuto, di qualunque passaggio, con il motivo (obbligatorio, al massimo 1000 caratteri).
  * - L'approvazione finale è nella stessa transazione: stato «ricevuta», nel_monitoraggio = 1 e le colonne precompilate (la regola è una sola, ServizioPubblicazioni::daPrecompilare):
  *   o tutto o niente. Le colonne già compilate non si toccano.
  * - Ogni decisione lascia una riga nel registro (log_attivita, AuditLog) con id, titolo e passaggio.
@@ -34,7 +33,7 @@ use Throwable;
 final class ApprovazionePubblicazioni
 {
     /** Gli stati di attesa per le query. */
-    private const ATTESA = "'da_approvare', 'da_rivedere', 'da_decidere'";
+    private const ATTESA = "'da_rivedere', 'da_decidere'";
 
     public function __construct(
         private Database $db,
@@ -51,20 +50,16 @@ final class ApprovazionePubblicazioni
     /**
      * Il prossimo stato dopo un passaggio, saltando quelli vuoti, senza database.
      *
-     * @param string|null $fatto null = la richiesta è appena nata; altrimenti il passaggio appena fatto, come stato di attesa («da_approvare», «da_rivedere», «da_decidere»)
-     * @param bool $haPrimi se qualche primo approvatore CON UN ACCOUNT ha una voce della richiesta (solo per la richiesta appena nata)
+     * @param string|null $fatto null = la richiesta è appena nata; altrimenti il passaggio appena fatto, come stato di attesa («da_rivedere», «da_decidere»)
      * @param bool $haRevisori se qualcuno di «Chi controlla e corregge» ha un account
      */
-    public static function statoDopo(?string $fatto, bool $haPrimi, bool $haRevisori): string
+    public static function statoDopo(?string $fatto, bool $haRevisori): string
     {
         if ($fatto === 'da_decidere') {
             return 'ricevuta';
         }
         if ($fatto === 'da_rivedere') {
             return 'da_decidere';
-        }
-        if ($fatto === null && $haPrimi) {
-            return 'da_approvare';
         }
 
         return $haRevisori ? 'da_rivedere' : 'da_decidere';
@@ -73,21 +68,29 @@ final class ApprovazionePubblicazioni
     /**
      * Dove va la richiesta quando si approva il passaggio in cui sta adesso (lo stato dopo), per dirlo a chi approva prima di premere: «da_decidere», «ricevuta»…
      *
-     * @param string $fase il passaggio in attesa: «da_approvare», «da_rivedere» o «da_decidere»
+     * @param string $fase il passaggio in attesa: «da_rivedere» o «da_decidere»
      */
     public function prossimoStato(string $fase): string
     {
-        return self::statoDopo($fase, false, $this->persone->revisoriConAccount() > 0);
+        return self::statoDopo($fase, $this->persone->revisoriConAccount() > 0);
     }
 
-    /** Se l'utente ha un ruolo in uno dei tre passaggi: può aprire la pagina di chi approva. @param array<string, mixed>|null $utente la riga di utenti */
+    /** Se l'utente ha un ruolo in uno dei due passaggi: controlla o è il Direttore. @param array<string, mixed>|null $utente la riga di utenti */
     public function puoApprovare(?array $utente): bool
     {
         return $this->persone->eInFlusso($utente);
     }
 
+    /** Se l'utente può aprire la pagina delle richieste: chi decide e chi le riceve all'invio per conoscenza (che legge e basta). @param array<string, mixed>|null $utente la riga di utenti */
+    public function puoLeggere(?array $utente): bool
+    {
+        $ruoli = $this->persone->ruoliDi($utente);
+
+        return PersonePubblicazioni::inFlussoCon($ruoli) || $ruoli['informato'];
+    }
+
     /**
-     * Se l'utente può decidere ADESSO questa richiesta, nel passaggio in cui si trova: il primo approvatore solo se è collegato a una voce di QUESTA richiesta, chi controlla
+     * Se l'utente può decidere ADESSO questa richiesta, nel passaggio in cui si trova: chi controlla
      * quando è da controllare, il Direttore quando aspetta lui. Una richiesta che non è in attesa non si decide.
      *
      * @param array<string, mixed>|null $utente la riga di utenti
@@ -96,7 +99,6 @@ final class ApprovazionePubblicazioni
     public function puoDecidere(?array $utente, array $p): bool
     {
         return match ((string) ($p['stato'] ?? '')) {
-            'da_approvare' => $this->persone->eApprovatoreDi($utente, $p),
             'da_rivedere' => $this->persone->eRevisore($utente),
             'da_decidere' => $this->persone->eDirettore($utente),
             default => false,
@@ -106,13 +108,12 @@ final class ApprovazionePubblicazioni
     /**
      * La stessa regola di puoDecidere, senza database: per chi guarda molte richieste con i ruoli già letti (PersonePubblicazioni::ruoliDi).
      *
-     * @param array{primo: bool, revisore: bool, direttore: bool, voci: list<string>} $ruoli
+     * @param array{informato: bool, revisore: bool, direttore: bool, voci: list<string>} $ruoli
      * @param array<string, mixed> $p la riga di pubblicazioni
      */
     public static function puoDecidereCon(array $ruoli, array $p): bool
     {
         return match ((string) ($p['stato'] ?? '')) {
-            'da_approvare' => PersonePubblicazioni::primoDiCon($ruoli, $p),
             'da_rivedere' => $ruoli['revisore'],
             'da_decidere' => $ruoli['direttore'],
             default => false,
@@ -146,6 +147,23 @@ final class ApprovazionePubblicazioni
         return array_values(array_filter($this->inAttesa(), static fn (array $p): bool => self::puoDecidereCon($ruoli, $p)));
     }
 
+    /**
+     * Le richieste in attesa che quella persona legge solo per conoscenza (una sua voce di «A chi è rivolto»), dalla più vecchia. Chi controlla e il Direttore non ne hanno:
+     * le loro arrivano quando tocca a loro.
+     *
+     * @param array<string, mixed>|null $utente la riga di utenti
+     * @return list<array<string, mixed>>
+     */
+    public function perConoscenza(?array $utente): array
+    {
+        $ruoli = $this->persone->ruoliDi($utente);
+        if (!$ruoli['informato'] || PersonePubblicazioni::inFlussoCon($ruoli)) {
+            return [];
+        }
+
+        return array_values(array_filter($this->inAttesa(), static fn (array $p): bool => PersonePubblicazioni::leggibileCon($ruoli, $p)));
+    }
+
     /** Quante richieste quella persona può decidere adesso (il numero sulla tessera dell'area personale e su «Il mio lavoro»). @param array<string, mixed>|null $utente */
     public function contaDaFare(?array $utente): int
     {
@@ -153,7 +171,7 @@ final class ApprovazionePubblicazioni
     }
 
     /**
-     * Come sta ogni passaggio, senza nomi: sempre tre voci, nell'ordine del flusso. È l'unica regola, per storia() e per chi ha inviato la richiesta
+     * Come sta ogni passaggio, senza nomi: i due passaggi nell'ordine del flusso e, davanti, il primo approvatore solo per le richieste che l'hanno fatto quando c'era. È l'unica regola, per storia() e per chi ha inviato la richiesta
      * (ServizioPubblicazioni::perChiHaInviato): esito «fatto» (quando), «attesa» (è il passaggio in cui sta ora), «da_fare» (verrà dopo, se non si salta),
      * «saltato» (la richiesta lo ha passato senza che nessuno lo facesse: non c'era nessuno con un account, oppure è di prima dell'approvazione) e
      * «non_fatto» (la richiesta è stata respinta in quel passaggio o prima di arrivarci).
@@ -166,6 +184,10 @@ final class ApprovazionePubblicazioni
         $stato = (string) ($p['stato'] ?? '');
         $posizione = array_search($stato, array_keys(Costanti::PASSAGGI), true); // false se non è in attesa
         $out = [];
+        $primoIl = (string) ($p[Costanti::PRIMO_OK[3]] ?? '');
+        if ($primoIl !== '' || self::passaggioDelRifiuto($p) === Costanti::FASE_PRIMO_OK) {
+            $out[] = ['passo' => Costanti::FASE_PRIMO_OK, 'titolo' => Costanti::PRIMO_OK[0], 'esito' => $primoIl !== '' ? 'fatto' : 'non_fatto', 'quando' => $primoIl];
+        }
         foreach (array_keys(Costanti::PASSAGGI) as $i => $fase) {
             [$titolo, , , $colonnaIl] = Costanti::PASSAGGI[$fase];
             // decisa_* di una richiesta respinta è il rifiuto, non un'approvazione del Direttore
@@ -195,7 +217,7 @@ final class ApprovazionePubblicazioni
             return '';
         }
         $fase = (string) ($p['respinta_fase'] ?? '');
-        if (isset(Costanti::PASSAGGI[$fase])) {
+        if (isset(Costanti::PASSAGGI[$fase]) || $fase === Costanti::FASE_PRIMO_OK) {
             return $fase;
         }
 
@@ -210,8 +232,9 @@ final class ApprovazionePubblicazioni
      */
     public function storia(array $p): array
     {
+        $passaggi = [Costanti::FASE_PRIMO_OK => Costanti::PRIMO_OK] + Costanti::PASSAGGI;
         $ids = [];
-        foreach (Costanti::PASSAGGI as [, , $colonnaDa]) {
+        foreach ($passaggi as [, , $colonnaDa]) {
             if (!empty($p[$colonnaDa])) {
                 $ids[] = (int) $p[$colonnaDa];
             }
@@ -219,7 +242,7 @@ final class ApprovazionePubblicazioni
         $nomi = $this->nomi($ids);
         $out = [];
         foreach (self::esiti($p) as $e) {
-            $colonnaDa = Costanti::PASSAGGI[$e['passo']][2];
+            $colonnaDa = $passaggi[$e['passo']][2];
             $out[] = [
                 'passo' => $e['passo'], 'titolo' => $e['titolo'], 'esito' => $e['esito'],
                 'chi' => $e['esito'] === 'fatto' ? ($nomi[(int) ($p[$colonnaDa] ?? 0)] ?? 'un approvatore') : '', 'quando' => $e['quando'],
@@ -231,7 +254,7 @@ final class ApprovazionePubblicazioni
 
     /**
      * Le ultime richieste decise (approvate dal Direttore o respinte), dalla più recente, con CHI ha deciso e QUANDO: è così che chi arriva dopo vede cosa è già stato fatto.
-     * Solo quelle che la persona può leggere (PersonePubblicazioni::nelFlusso): un primo approvatore non vede le decisioni sulle voci degli altri.
+     * Solo quelle che la persona può leggere (PersonePubblicazioni::nelFlusso): chi è informato all'invio non vede le decisioni sulle voci degli altri.
      * Le richieste di prima dell'approvazione (nessuna decisione registrata) non ci sono.
      *
      * @param array<string, mixed>|null $utente la riga di utenti
@@ -351,7 +374,7 @@ final class ApprovazionePubblicazioni
             return Esito::errore($this->giaDecisa($id, $fase));
         }
         if (!$this->puoDecidere($utente, $p)) {
-            return Esito::errore('Non sei tra le persone che decidono ' . ($fase === 'da_approvare' ? 'questa richiesta come primo approvatore' : ($fase === 'da_rivedere' ? 'questo controllo' : 'questa approvazione finale')) . '.');
+            return Esito::errore('Non sei tra le persone che decidono ' . ($fase === 'da_rivedere' ? 'questo controllo' : 'questa approvazione finale') . '.');
         }
         $uid = (int) $utente['id'];
         $adesso = $this->orologio->adesso()->format('Y-m-d H:i:s');
@@ -369,7 +392,7 @@ final class ApprovazionePubblicazioni
                 $n = $this->approvaIlDirettore($id, $uid, $adesso, $p);
                 $dopo = 'ricevuta';
             } else {
-                $dopo = self::statoDopo($fase, false, $this->persone->revisoriConAccount() > 0);
+                $dopo = $this->prossimoStato($fase);
                 $n = $this->db->esegui(
                     "UPDATE pubblicazioni SET stato = ?, {$colonnaDa} = ?, {$colonnaIl} = ? WHERE id = ? AND stato = ?",
                     [$dopo, $uid, $adesso, $id, $fase]
@@ -393,8 +416,7 @@ final class ApprovazionePubblicazioni
         );
 
         return Esito::ok($approva ? match ($dopo) {
-            'da_rivedere' => 'Primo ok registrato: la richiesta passa a chi la controlla.',
-            'da_decidere' => $fase === 'da_approvare' ? 'Primo ok registrato: la richiesta passa al Direttore.' : 'Controllo fatto: la richiesta passa al Direttore.',
+            'da_decidere' => 'Controllo fatto: la richiesta passa al Direttore.',
             default => 'Richiesta approvata: è nel file Excel e passa all\'ufficio comunicazione.',
         } : 'Richiesta respinta: il motivo arriverà a chi l\'ha inviata.');
     }

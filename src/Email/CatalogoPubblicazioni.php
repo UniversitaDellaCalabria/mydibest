@@ -6,8 +6,8 @@ namespace App\Email;
 
 /**
  * Le email delle richieste di pubblicazione di docenti e personale: l'avviso all'ufficio comunicazione (con tutta la richiesta, da copiare e incollare) e la
- * ricevuta a chi l'ha inviata (con la copia di quanto ha inviato; si spegne dalle impostazioni). Con l'approvazione accesa, a tre passaggi: la richiesta da approvare ai primi
- * approvatori collegati alle sue voci, da controllare a chi controlla, da decidere al Direttore (ognuno la riceve quando tocca a lui), l'avviso agli altri dello stesso passaggio
+ * ricevuta a chi l'ha inviata (con la copia di quanto ha inviato; si spegne dalle impostazioni). Con l'approvazione accesa, a due passaggi: la richiesta da controllare a
+ * chi controlla e, nello stesso momento, per conoscenza agli informati all'invio collegati alle sue voci; poi da decidere al Direttore; inoltre l'avviso agli altri dello stesso passaggio
  * quando uno ha deciso e la ricevuta «in attesa di approvazione»; alla fine (approvata dal Direttore o respinta in un passaggio qualunque) l'esito a chi ha inviato la richiesta e,
  * se approvata, l'avviso all'ufficio comunicazione e l'email «per conoscenza». Formato dei testi: vedi ModelliEmail.
  * La chiave «pubblicazioni_docente_ricevuta» resta quella di prima: i testi già cambiati dal pannello sono salvati con quel nome.
@@ -19,7 +19,7 @@ final class CatalogoPubblicazioni
     {
         $U = 'Richieste di pubblicazione · All\'ufficio comunicazione';
         $D = 'Richieste di pubblicazione · A chi invia la richiesta';
-        $A = 'Richieste di pubblicazione · Ai primi approvatori';
+        $A = 'Richieste di pubblicazione · A chi approva';
         $R = 'Richieste di pubblicazione · A chi controlla';
         $G = 'Richieste di pubblicazione · Al Direttore';
         $C = 'Richieste di pubblicazione · Per conoscenza';
@@ -38,7 +38,7 @@ final class CatalogoPubblicazioni
                 ['titolo' => $titolo, 'richiedente' => ['d' => 'Cognome e nome di chi ha inviato la richiesta', 'esempio' => 'Rossi Maria'],
                     'email_testo' => ['d' => 'Email di chi ha inviato la richiesta tra parentesi, con lo spazio davanti (vuota se non c\'è)', 'esempio' => ' (maria.rossi@unical.it)'],
                     'inviata_il' => $inviata,
-                    'approvazione_testo' => ['d' => '« È stata approvata da … il … ed è già nel file Excel.» seguito da chi ha dato il primo ok e da chi l\'ha controllata, se ci sono stati questi passaggi, con lo spazio davanti (vuoto se l\'approvazione è spenta)', 'esempio' => ' È stata approvata da Dario Direttore il 26/11/2026 alle 10:30 ed è già nel file Excel. Il primo ok è di Maria Bianchi il 25/11/2026 alle 09:00.'],
+                    'approvazione_testo' => ['d' => '« È stata approvata da … il … ed è già nel file Excel.» seguito da chi l\'ha controllata, se c\'è stato il controllo, con lo spazio davanti (vuoto se l\'approvazione è spenta)', 'esempio' => ' È stata approvata da Dario Direttore il 26/11/2026 alle 10:30 ed è già nel file Excel. L\'ha controllata Luigi Verdi il 25/11/2026 alle 11:00.'],
                     'approvata_da' => ['d' => 'Nome e cognome di chi ha approvato (vuoto se l\'approvazione è spenta)', 'esempio' => $approvataDa['esempio']],
                     'approvata_il' => ['d' => 'Quando è stata approvata (vuoto se l\'approvazione è spenta)', 'esempio' => $approvataIl['esempio']],
                     '!riepilogo' => $raw('Tutti i campi della richiesta in ordine, con l\'elenco dei file (la prepara il portale)', $tabella)],
@@ -60,33 +60,36 @@ final class CatalogoPubblicazioni
                 'Abbiamo ricevuto la tua richiesta di pubblicazione: {{titolo}}',
                 "Gentile **{{nome}}**,\n\nabbiamo ricevuto la tua richiesta di pubblicazione **{{titolo}}**, inviata il {{inviata_il}}. È in attesa di approvazione: appena viene approvata passa all'ufficio comunicazione; se viene respinta ne vedrai il motivo.\n\nQui sotto trovi la copia di quanto hai inviato.\n\n{{!riepilogo}}\n\nUna richiesta già inviata non si può modificare dal portale: per correzioni scrivi a {{@email_ufficio}}.",
                 'Le mie richieste'),
-            'pubblicazioni_da_approvare' => CatalogoEmail::m($A, 'Richiesta da approvare (primo passaggio)', 'Appena un docente o una persona del personale invia la richiesta, quando l\'approvazione è accesa nelle impostazioni (ognuno la riceve una volta sola).', 'I primi approvatori collegati ad almeno una delle voci «A chi è rivolto» della richiesta (scelti dall\'anagrafe: devono avere un indirizzo email). Se nessuno è collegato il passaggio si salta',
-                ['nome' => ['d' => 'Nome di chi approva', 'esempio' => 'Dario'], 'titolo' => $titolo, 'richiedente' => ['d' => 'Cognome e nome di chi ha inviato la richiesta', 'esempio' => 'Rossi Maria'],
+            // v179: gli informati all'invio leggono e basta. Il collegamento apre la stessa pagina di chi approva, senza pulsanti
+            'pubblicazioni_conoscenza_invio' => CatalogoEmail::m($C, 'Richiesta appena inviata, per conoscenza', 'Appena un docente o una persona del personale invia la richiesta, quando l\'approvazione è accesa nelle impostazioni: nello stesso momento la riceve chi la controlla.', 'Le persone della lista «Informati all\'invio» collegate ad almeno una delle voci «A chi è rivolto» della richiesta (non chi la riceve già per controllarla o approvarla, né chi l\'ha inviata)',
+                ['nome' => ['d' => 'Nome di chi riceve l\'email', 'esempio' => 'Anna'], 'titolo' => $titolo, 'richiedente' => ['d' => 'Cognome e nome di chi ha inviato la richiesta', 'esempio' => 'Rossi Maria'],
                     'email_testo' => ['d' => 'Email di chi ha inviato la richiesta tra parentesi, con lo spazio davanti (vuota se non c\'è)', 'esempio' => ' (maria.rossi@unical.it)'],
-                    'inviata_il' => $inviata, '!riepilogo' => $raw('Tutti i campi della richiesta in ordine, con l\'elenco dei file (la prepara il portale)', $tabella)],
-                'Da approvare: {{titolo}}',
-                "Gentile **{{nome}}**,\n\n**{{richiedente}}**{{email_testo}} ha inviato il {{inviata_il}} una richiesta di pubblicazione che aspetta il tuo primo ok.\n\n{{!riepilogo}}\n\nBasta che ne decida una sola delle persone collegate a questa richiesta: appena l'ha fatto, le altre ricevono un avviso. Dalla pagina puoi approvare, oppure respingere scrivendo il motivo (lo leggerà chi ha inviato la richiesta). Dopo il tuo ok la richiesta passa a chi la controlla e poi al Direttore.",
-                'Apri e approva'),
-            'pubblicazioni_da_controllare' => CatalogoEmail::m($R, 'Richiesta da controllare (secondo passaggio)', 'Quando la richiesta ha avuto il primo ok (o subito all\'invio, se nessun primo approvatore con un account è collegato alle sue voci).', 'Le persone della lista «Chi controlla e corregge» (ognuno la riceve una volta sola)',
+                    'inviata_il' => $inviata,
+                    'passa_a' => ['d' => 'A chi va adesso la richiesta', 'esempio' => 'a chi la controlla e poi al Direttore'],
+                    '!riepilogo' => $raw('Tutti i campi della richiesta in ordine, con l\'elenco dei file (la prepara il portale)', $tabella)],
+                'Per conoscenza, nuova richiesta: {{titolo}}',
+                "Gentile **{{nome}}**,\n\n**{{richiedente}}**{{email_testo}} ha inviato il {{inviata_il}} una richiesta di pubblicazione. Ora passa {{passa_a}}.\n\n{{!riepilogo}}\n\nQuesta email è solo per conoscenza: non devi fare niente. Per aprire la richiesta e i suoi file serve l'accesso con le credenziali di Ateneo.",
+                'Leggi la richiesta'),
+            'pubblicazioni_da_controllare' => CatalogoEmail::m($R, 'Richiesta da controllare (primo passaggio)', 'Appena un docente o una persona del personale invia la richiesta, quando l\'approvazione è accesa nelle impostazioni.', 'Le persone della lista «Chi controlla e corregge» (ognuno la riceve una volta sola)',
                 ['nome' => ['d' => 'Nome di chi controlla', 'esempio' => 'Luigi'], 'titolo' => $titolo, 'richiedente' => ['d' => 'Cognome e nome di chi ha inviato la richiesta', 'esempio' => 'Rossi Maria'],
                     'email_testo' => ['d' => 'Email di chi ha inviato la richiesta tra parentesi, con lo spazio davanti (vuota se non c\'è)', 'esempio' => ' (maria.rossi@unical.it)'],
                     'inviata_il' => $inviata,
-                    'passaggi_testo' => ['d' => '« Il primo ok è di … il ….» con lo spazio davanti (vuoto se nessuno ha dato il primo ok)', 'esempio' => ' Il primo ok è di Maria Bianchi il 25/11/2026 alle 09:00.'],
+                    'passaggi_testo' => ['d' => 'Chi ha già fatto un passaggio prima: oggi è sempre vuoto, perché il controllo è il primo', 'esempio' => ''],
                     '!riepilogo' => $raw('Tutti i campi della richiesta in ordine, con l\'elenco dei file (la prepara il portale)', $tabella)],
                 'Da controllare: {{titolo}}',
                 "Gentile **{{nome}}**,\n\n**{{richiedente}}**{{email_testo}} ha inviato il {{inviata_il}} una richiesta di pubblicazione che aspetta il tuo controllo.{{passaggi_testo}}\n\n{{!riepilogo}}\n\nBasta che la controlli una sola delle persone che lo fanno: appena l'ha fatto, le altre ricevono un avviso. Dalla pagina puoi approvare, oppure respingere scrivendo il motivo (lo leggerà chi ha inviato la richiesta). Dopo il tuo ok la richiesta passa al Direttore.",
                 'Apri e controlla'),
-            'pubblicazioni_da_decidere' => CatalogoEmail::m($G, 'Richiesta da approvare (approvazione finale)', 'Quando la richiesta ha avuto il controllo (o subito all\'invio, se nessuno con un account deve fare i passaggi prima).', 'Le persone della lista «Approvazione finale (Direttore)» (ognuno la riceve una volta sola)',
+            'pubblicazioni_da_decidere' => CatalogoEmail::m($G, 'Richiesta da approvare (approvazione finale)', 'Quando la richiesta ha avuto il controllo (o subito all\'invio, se nessuno con un account la controlla).', 'Le persone della lista «Approvazione finale (Direttore)» (ognuno la riceve una volta sola)',
                 ['nome' => ['d' => 'Nome del Direttore', 'esempio' => 'Dario'], 'titolo' => $titolo, 'richiedente' => ['d' => 'Cognome e nome di chi ha inviato la richiesta', 'esempio' => 'Rossi Maria'],
                     'email_testo' => ['d' => 'Email di chi ha inviato la richiesta tra parentesi, con lo spazio davanti (vuota se non c\'è)', 'esempio' => ' (maria.rossi@unical.it)'],
                     'inviata_il' => $inviata,
-                    'passaggi_testo' => ['d' => '« Il primo ok è di … il …. L\'ha controllata … il ….» con lo spazio davanti (vuoto se nessuno ha fatto i passaggi prima)', 'esempio' => ' Il primo ok è di Maria Bianchi il 25/11/2026 alle 09:00. L\'ha controllata Luigi Verdi il 25/11/2026 alle 11:00.'],
+                    'passaggi_testo' => ['d' => '« L\'ha controllata … il ….» con lo spazio davanti (vuoto se nessuno l\'ha controllata)', 'esempio' => ' L\'ha controllata Luigi Verdi il 25/11/2026 alle 11:00.'],
                     'testi_rivisti_testo' => ['d' => '« I testi sono stati rivisti da ….» con lo spazio davanti (vuoto se chi controlla non ha corretto niente)', 'esempio' => ' I testi sono stati rivisti da Luigi Verdi.'],
                     '!riepilogo' => $raw('Tutti i campi della richiesta in ordine, con l\'elenco dei file (la prepara il portale)', $tabella)],
                 'Da approvare: {{titolo}}',
                 "Gentile **{{nome}}**,\n\n**{{richiedente}}**{{email_testo}} ha inviato il {{inviata_il}} una richiesta di pubblicazione che aspetta la tua approvazione finale.{{passaggi_testo}}{{testi_rivisti_testo}}\n\n{{!riepilogo}}\n\nBasta che ne decida uno solo dei Direttori. Se approvi, la richiesta entra nel file Excel e arriva all'ufficio comunicazione; se respingi, scrivi il motivo: lo leggerà chi ha inviato la richiesta.",
                 'Apri e approva'),
-            'pubblicazioni_decisa_altro' => CatalogoEmail::m($A, 'Passaggio già fatto da un altro', 'Dopo che una persona ha approvato o respinto un passaggio (primo ok, controllo o approvazione finale): avvisa le altre dello stesso passaggio, che non devono fare niente.', 'Le altre persone dello stesso passaggio che avevano ricevuto la richiesta (non chi ha deciso)',
+            'pubblicazioni_decisa_altro' => CatalogoEmail::m($A, 'Passaggio già fatto da un altro', 'Dopo che una persona ha approvato o respinto un passaggio (controllo o approvazione finale): avvisa le altre dello stesso passaggio, che non devono fare niente.', 'Le altre persone dello stesso passaggio che avevano ricevuto la richiesta (non chi ha deciso)',
                 ['nome' => ['d' => 'Nome di chi riceve l\'avviso', 'esempio' => 'Floriana'], 'chi' => ['d' => 'Nome e cognome di chi ha deciso', 'esempio' => 'Dario Direttore'],
                     'esito' => ['d' => '«approvato» oppure «respinto»', 'esempio' => 'approvato'], 'titolo' => $titolo, 'quando' => ['d' => 'Quando è stata presa la decisione', 'esempio' => '26/11/2026 alle 10:30'],
                     'motivo_testo' => ['d' => 'Se la richiesta è stata respinta: « Motivo: …» con lo spazio davanti (vuoto se è stata approvata)', 'esempio' => ' Motivo: manca la locandina definitiva.']],
@@ -101,7 +104,7 @@ final class CatalogoPubblicazioni
                 'La tua richiesta di pubblicazione è stata approvata: {{titolo}}',
                 "Gentile **{{nome}}**,\n\nla tua richiesta di pubblicazione **{{titolo}}** è stata approvata il {{approvata_il}} e passa ora all'ufficio comunicazione.{{testi_rivisti_testo}}\n\nPer correzioni scrivi a {{@email_ufficio}}.",
                 'Le mie richieste'),
-            'pubblicazioni_respinta' => CatalogoEmail::m($D, 'La richiesta è stata respinta', 'Quando una persona respinge la richiesta, in uno qualunque dei tre passaggi (approvazione accesa).', 'Chi ha inviato la richiesta (docente o personale), se ha un indirizzo email nel portale',
+            'pubblicazioni_respinta' => CatalogoEmail::m($D, 'La richiesta è stata respinta', 'Quando una persona respinge la richiesta, in uno qualunque dei due passaggi (approvazione accesa).', 'Chi ha inviato la richiesta (docente o personale), se ha un indirizzo email nel portale',
                 ['nome' => ['d' => 'Nome di chi ha inviato la richiesta', 'esempio' => 'Maria'], 'titolo' => $titolo,
                     'respinta_il' => ['d' => 'Quando è stata respinta', 'esempio' => '26/11/2026 alle 10:30'],
                     'motivo' => ['d' => 'Il motivo scritto da chi ha respinto la richiesta', 'esempio' => 'Manca la locandina definitiva.'],

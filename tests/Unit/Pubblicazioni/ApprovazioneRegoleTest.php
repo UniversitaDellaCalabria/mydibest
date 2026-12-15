@@ -11,8 +11,8 @@ use App\Pubblicazioni\ServizioPubblicazioni;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Chi può approvare (solo l'account collegato alla persona), lo stato con cui nasce la richiesta, il motivo obbligatorio, gli stati e le liste del flusso a tre passaggi (v171),
- * le voci dei primi approvatori (collegati, scoperte, erroreVoci). Senza database.
+ * Chi può approvare (solo l'account collegato alla persona), lo stato con cui nasce la richiesta, il motivo obbligatorio, gli stati e le liste del flusso a due passaggi (v179),
+ * le voci degli informati all'invio (collegati, scoperte, erroreVoci). Senza database.
  */
 final class ApprovazioneRegoleTest extends TestCase
 {
@@ -40,21 +40,19 @@ final class ApprovazioneRegoleTest extends TestCase
         $this->assertSame('ricevuta', ServizioPubblicazioni::statoPer(false, 3), 'approvazione spenta: come prima');
         $this->assertSame('ricevuta', ServizioPubblicazioni::statoPer(true, 0), 'accesa ma nessun Direttore con account: non resta in attesa di nessuno');
         $this->assertSame('ricevuta', ServizioPubblicazioni::statoPer(false, 0));
-        // accesa e con un Direttore: aspetta il passaggio giusto (primo approvatore, chi controlla, Direttore), saltando quelli senza nessuno con un account
-        $this->assertSame('da_decidere', ServizioPubblicazioni::statoPer(true, 1), 'nessun primo approvatore e nessuno che controlla: va dal Direttore');
-        $this->assertSame('da_rivedere', ServizioPubblicazioni::statoPer(true, 1, false, true), 'salta il primo passaggio');
-        $this->assertSame('da_approvare', ServizioPubblicazioni::statoPer(true, 1, true, true));
-        $this->assertSame('da_approvare', ServizioPubblicazioni::statoPer(true, 1, true, false));
-        $this->assertSame('ricevuta', ServizioPubblicazioni::statoPer(false, 1, true, true), 'approvazione spenta: i passaggi non contano');
-        $this->assertSame('ricevuta', ServizioPubblicazioni::statoPer(true, 0, true, true), 'il Direttore non si salta: senza Direttore con account niente flusso');
+        // accesa e con un Direttore: aspetta il passaggio giusto (chi controlla, poi il Direttore)
+        $this->assertSame('da_decidere', ServizioPubblicazioni::statoPer(true, 1), 'nessuno che controlla: va dal Direttore');
+        $this->assertSame('da_rivedere', ServizioPubblicazioni::statoPer(true, 1, true), 'subito a chi controlla');
+        $this->assertSame('ricevuta', ServizioPubblicazioni::statoPer(false, 1, true), 'approvazione spenta: i passaggi non contano');
+        $this->assertSame('ricevuta', ServizioPubblicazioni::statoPer(true, 0, true), 'il Direttore non si salta: senza Direttore con account niente flusso');
     }
 
     public function testDopoUnPassaggioSiVaAlProssimoCheHaQualcuno(): void
     {
-        $this->assertSame('da_rivedere', ApprovazionePubblicazioni::statoDopo('da_approvare', true, true));
-        $this->assertSame('da_decidere', ApprovazionePubblicazioni::statoDopo('da_approvare', true, false), 'nessuno controlla: al Direttore');
-        $this->assertSame('da_decidere', ApprovazionePubblicazioni::statoDopo('da_rivedere', false, true));
-        $this->assertSame('ricevuta', ApprovazionePubblicazioni::statoDopo('da_decidere', true, true), 'il Direttore è ultimo');
+        $this->assertSame('da_rivedere', ApprovazionePubblicazioni::statoDopo(null, true));
+        $this->assertSame('da_decidere', ApprovazionePubblicazioni::statoDopo(null, false), 'nessuno controlla: al Direttore');
+        $this->assertSame('da_decidere', ApprovazionePubblicazioni::statoDopo('da_rivedere', true));
+        $this->assertSame('ricevuta', ApprovazionePubblicazioni::statoDopo('da_decidere', true), 'il Direttore è ultimo');
     }
 
     public function testRespingereVuoleUnMotivoDiAlMassimoMilleCaratteri(): void
@@ -70,9 +68,9 @@ final class ApprovazioneRegoleTest extends TestCase
     public function testGliStatiNuoviEdIlNomeDiRicevuta(): void
     {
         $stati = array_keys(Costanti::STATI);
-        $this->assertSame(['da_approvare', 'da_rivedere', 'da_decidere'], array_slice($stati, 0, 3), 'i tre passaggi vengono prima di «Approvata»');
-        $this->assertSame(Costanti::STATI_DI_ATTESA, array_slice($stati, 0, 3));
-        $this->assertSame('In attesa del primo approvatore', Costanti::STATI['da_approvare']);
+        $this->assertSame(['da_rivedere', 'da_decidere'], array_slice($stati, 0, 2), 'i due passaggi vengono prima di «Approvata»');
+        $this->assertSame(Costanti::STATI_DI_ATTESA, array_slice($stati, 0, 2));
+        $this->assertArrayNotHasKey('da_approvare', Costanti::STATI, 'il primo approvatore non c\'è più');
         $this->assertSame('Da controllare', Costanti::STATI['da_rivedere']);
         $this->assertSame('In attesa del Direttore', Costanti::STATI['da_decidere']);
         $this->assertSame('Approvata', Costanti::STATI['ricevuta'], 'lo stato di sempre si legge «Approvata»: le richieste di prima valgono come approvate');
@@ -80,14 +78,14 @@ final class ApprovazioneRegoleTest extends TestCase
         foreach (Costanti::STATI_DI_ATTESA as $s) {
             $this->assertLessThanOrEqual(12, strlen($s), 'pubblicazioni.stato è VARCHAR(12): la colonna non si allarga');
         }
-        $this->assertSame(['approvatore', 'revisore', 'direttore', 'ufficio', 'conoscenza'], array_keys(Costanti::RUOLI_PERSONE), 'nell\'ordine del flusso');
-        $this->assertSame('Primi approvatori', Costanti::RUOLI_PERSONE['approvatore']);
+        $this->assertSame(['revisore', 'approvatore', 'direttore', 'ufficio', 'conoscenza'], array_keys(Costanti::RUOLI_PERSONE), 'nell\'ordine del flusso');
+        $this->assertSame('Informati all\'invio', Costanti::RUOLI_PERSONE['approvatore']);
         foreach (array_keys(Costanti::RUOLI_PERSONE) as $r) {
             $this->assertLessThanOrEqual(12, strlen($r), 'pubblicazioni_persone.ruolo è VARCHAR(12)');
         }
     }
 
-    public function testIPrimiApprovatoriVedonoSoloLeRichiesteConUnaLoroVoce(): void
+    public function testGliInformatiVedonoSoloLeRichiesteConUnaLoroVoce(): void
     {
         $persone = [
             ['persona_id' => 'P-CIT', 'destinatari' => 'per_cittadinanza'],
@@ -97,14 +95,14 @@ final class ApprovazioneRegoleTest extends TestCase
         ];
         $ids = static fn (array $r): array => array_column(PersonePubblicazioni::collegati($persone, $r), 'persona_id');
         $this->assertSame(['P-CIT', 'P-TUTTO'], $ids(['per_cittadinanza' => 1, 'per_studenti' => 0, 'per_docenti' => 0, 'per_pta' => 0]), 'solo Cittadinanza');
-        $this->assertSame(['P-CIT', 'P-DOC', 'P-TUTTO'], $ids(['per_cittadinanza' => '1', 'per_docenti' => '1']), 'due voci: basta una in comune (ne basta uno in tutto)');
+        $this->assertSame(['P-CIT', 'P-DOC', 'P-TUTTO'], $ids(['per_cittadinanza' => '1', 'per_docenti' => '1']), 'due voci: basta una in comune');
         $this->assertSame(['P-DOC', 'P-TUTTO'], $ids(['per_pta' => 1]));
         $this->assertSame(['P-TUTTO'], $ids(['per_studenti' => 1]));
         $this->assertSame([], $ids([]), 'una richiesta senza voci non ha nessun collegato');
         $this->assertSame([], PersonePubblicazioni::collegati([], ['per_pta' => 1]));
     }
 
-    public function testLeVociScopertePerLeQualiNonCeNessunPrimoApprovatore(): void
+    public function testLeVociScopertePerLeQualiNonCeNessunInformato(): void
     {
         $this->assertSame(['per_cittadinanza', 'per_studenti', 'per_docenti', 'per_pta'], PersonePubblicazioni::scoperte([]), 'senza nessuno sono tutte scoperte');
         $this->assertSame(['per_pta'], PersonePubblicazioni::scoperte([
@@ -120,22 +118,22 @@ final class ApprovazioneRegoleTest extends TestCase
         $this->assertSame(['Cittadinanza', 'Docenti'], PersonePubblicazioni::nomiVoci(['per_cittadinanza', 'per_docenti']));
         $this->assertNull(PersonePubblicazioni::erroreVoci(['per_pta']));
         $this->assertNull(PersonePubblicazioni::erroreVoci(['per_cittadinanza', 'per_pta']));
-        $this->assertStringContainsString('almeno una voce', (string) PersonePubblicazioni::erroreVoci([]), 'un primo approvatore ha sempre almeno una voce');
+        $this->assertStringContainsString('almeno una voce', (string) PersonePubblicazioni::erroreVoci([]), 'un informato ha sempre almeno una voce');
         $this->assertStringContainsString('non esiste', (string) PersonePubblicazioni::erroreVoci(['per_pta', 'per_marziani']), 'una voce sconosciuta si rifiuta, non si scarta in silenzio');
         $this->assertNotNull(PersonePubblicazioni::erroreVoci(['']), 'una voce vuota non è una voce');
     }
 
     public function testLeRegoleConIRuoliGiaLettiSonoQuelleDiSempre(): void
     {
-        $primoCittadinanza = ['primo' => true, 'revisore' => false, 'direttore' => false, 'voci' => ['per_cittadinanza']];
-        $revisore = ['primo' => false, 'revisore' => true, 'direttore' => false, 'voci' => []];
-        $direttore = ['primo' => false, 'revisore' => false, 'direttore' => true, 'voci' => []];
-        $nessuno = ['primo' => false, 'revisore' => false, 'direttore' => false, 'voci' => []];
+        $informato = ['informato' => true, 'revisore' => false, 'direttore' => false, 'voci' => ['per_cittadinanza']];
+        $revisore = ['informato' => false, 'revisore' => true, 'direttore' => false, 'voci' => []];
+        $direttore = ['informato' => false, 'revisore' => false, 'direttore' => true, 'voci' => []];
+        $nessuno = ['informato' => false, 'revisore' => false, 'direttore' => false, 'voci' => []];
         $richiesta = static fn (string $stato, array $voci = ['per_cittadinanza' => 1]): array => ['stato' => $stato, 'origine' => 'form'] + $voci;
 
-        $this->assertTrue(ApprovazionePubblicazioni::puoDecidereCon($primoCittadinanza, $richiesta('da_approvare')));
-        $this->assertFalse(ApprovazionePubblicazioni::puoDecidereCon($primoCittadinanza, $richiesta('da_approvare', ['per_docenti' => 1])), 'un primo approvatore di altre voci non decide');
-        $this->assertFalse(ApprovazionePubblicazioni::puoDecidereCon($primoCittadinanza, $richiesta('da_rivedere')), 'il primo non decide il controllo');
+        foreach (['da_approvare', 'da_rivedere', 'da_decidere'] as $stato) {
+            $this->assertFalse(ApprovazionePubblicazioni::puoDecidereCon($informato, $richiesta($stato)), 'chi è informato non decide mai');
+        }
         $this->assertTrue(ApprovazionePubblicazioni::puoDecidereCon($revisore, $richiesta('da_rivedere')));
         $this->assertFalse(ApprovazionePubblicazioni::puoDecidereCon($revisore, $richiesta('da_decidere')));
         $this->assertTrue(ApprovazionePubblicazioni::puoDecidereCon($direttore, $richiesta('da_decidere')));
@@ -144,9 +142,20 @@ final class ApprovazioneRegoleTest extends TestCase
 
         $this->assertTrue(PersonePubblicazioni::inFlussoCon($revisore));
         $this->assertFalse(PersonePubblicazioni::inFlussoCon($nessuno));
+        $this->assertFalse(PersonePubblicazioni::inFlussoCon($informato), 'legge, ma non è nel flusso');
         $this->assertTrue(PersonePubblicazioni::leggibileCon($direttore, $richiesta('ricevuta')), 'il Direttore legge anche le decise');
-        $this->assertTrue(PersonePubblicazioni::leggibileCon($primoCittadinanza, $richiesta('ricevuta')));
-        $this->assertFalse(PersonePubblicazioni::leggibileCon($primoCittadinanza, $richiesta('ricevuta', ['per_pta' => 1])), 'non le voci degli altri');
+        $this->assertTrue(PersonePubblicazioni::leggibileCon($informato, $richiesta('ricevuta')));
+        $this->assertFalse(PersonePubblicazioni::leggibileCon($informato, $richiesta('ricevuta', ['per_pta' => 1])), 'non le voci degli altri');
         $this->assertFalse(PersonePubblicazioni::leggibileCon($direttore, ['stato' => 'ricevuta', 'origine' => 'manuale']), 'le righe a mano non passano dall\'approvazione');
+    }
+
+    public function testIlPrimoOkSiLeggeSoloNelleRichiesteCheLHannoAvuto(): void
+    {
+        $passi = static fn (array $p): array => array_column(ApprovazionePubblicazioni::esiti($p), 'esito', 'passo');
+        $this->assertSame(['da_rivedere' => 'attesa', 'da_decidere' => 'da_fare'], $passi(['stato' => 'da_rivedere']), 'una richiesta di adesso: due passaggi');
+        $this->assertSame(['da_approvare' => 'fatto', 'da_rivedere' => 'attesa', 'da_decidere' => 'da_fare'], $passi(['stato' => 'da_rivedere', 'primo_il' => '2026-12-01 09:00:00']));
+        $respinta = ['stato' => 'respinta', 'decisa_il' => '2026-12-01 09:00:00', 'respinta_fase' => 'da_approvare'];
+        $this->assertSame(['da_approvare' => 'non_fatto', 'da_rivedere' => 'non_fatto', 'da_decidere' => 'non_fatto'], $passi($respinta), 'respinta dal primo approvatore di allora');
+        $this->assertSame('da_approvare', ApprovazionePubblicazioni::passaggioDelRifiuto($respinta));
     }
 }

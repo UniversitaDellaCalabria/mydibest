@@ -281,9 +281,9 @@ final class RaccoltaPermessi
 
     private function pubblicazioni(): void
     {
-        // solo le liste che danno la possibilità di fare qualcosa: chi lavora e chi è informato ricevono soltanto email
+        // solo le liste che danno la possibilità di fare qualcosa: chi lavora e chi è informato alla fine ricevono soltanto email (gli informati all'invio possono aprire le richieste)
         $liste = [
-            'approvatore' => 'Primo approvatore delle richieste di pubblicazione',
+            'approvatore' => 'Legge per conoscenza le richieste di pubblicazione',
             'revisore' => 'Controlla e corregge le richieste di pubblicazione',
             'direttore' => 'Approvazione finale (Direttore) delle richieste di pubblicazione',
         ];
@@ -292,7 +292,7 @@ final class RaccoltaPermessi
             $ruolo = (string) $r['ruolo'];
             $descrizione = $liste[$ruolo];
             if ($ruolo === 'approvatore' && ($voci = PersonePubblicazioni::nomiVoci(PersonePubblicazioni::voci((string) $r['destinatari']))) !== []) {
-                $descrizione .= ' (' . implode(', ', $voci) . ')'; // chi è un primo approvatore lo è solo per alcune voci: la revisione le mostra
+                $descrizione .= ' (' . implode(', ', $voci) . ')'; // chi è informato all'invio lo è solo per alcune voci: la revisione le mostra
             }
             $this->aggiungi("pubbl|$ruolo|$pid", $this->accountDi($pid), $descrizione, (string) $r['aggiunta_il'], (string) $r['nominativo']);
         }

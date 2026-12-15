@@ -34,7 +34,7 @@ use Tests\Integration\DatabaseDiProva;
 
 /**
  * La pagina di chi approva (App\Portale\Pagine\PaginaApprovaPubblicazioni) provata senza browser: una Richiesta::finta() entra, si legge la Risposta.
- * Le regole dei tre passaggi (una sola decisione, il motivo obbligatorio, la fase vista…) le prova già ApprovazionePubblicazioniTest: qui si prova solo la pagina.
+ * Le regole dei passaggi (una sola decisione, il motivo obbligatorio, la fase vista…) le prova già ApprovazionePubblicazioniTest: qui si prova solo la pagina.
  * Modello come PaginaContattiTest: database di prova, modello VERO in una radice temporanea con testate finte.
  */
 final class PaginaApprovaPubblicazioniTest extends DatabaseDiProva
@@ -103,7 +103,7 @@ final class PaginaApprovaPubblicazioniTest extends DatabaseDiProva
         $c->istanza(ClientApiAteneo::class, new AnagrafiClientApiFinto());
         $c->set(AllegatiPubblicazioni::class, fn (Container $c): AllegatiPubblicazioni => new AllegatiPubblicazioni($c->get(Upload::class), $c->get(Sito::class), $this->cartella, false));
         $this->c = $c;
-        // Floriana è primo approvatore della Cittadinanza E chi controlla, Piero primo approvatore dei Docenti, Dario il Direttore
+        // Floriana è informata della Cittadinanza E controlla, Piero è informato dei Docenti, Dario il Direttore
         $persone = $c->get(PersonePubblicazioni::class);
         $persone->aggiungi('approvatore', 'P-FLO', 1, ['per_cittadinanza']);
         $persone->aggiungi('approvatore', 'P-PR2', 1, ['per_docenti']);
@@ -181,60 +181,75 @@ final class PaginaApprovaPubblicazioniTest extends DatabaseDiProva
         self::assertStringContainsString('riservata a chi approva', $r->corpo());
         self::assertStringNotContainsString('Notte dei ricercatori', $r->corpo(), 'niente titoli a chi non approva');
 
-        $r = $this->decide(self::OPERATORE, $id, 'da_approvare');
+        $r = $this->decide(self::OPERATORE, $id, 'da_rivedere');
         self::assertSame(403, $r->codice(), 'neanche con un POST');
-        self::assertSame('da_approvare', $this->stato($id), 'e la richiesta resta com\'era');
+        self::assertSame('da_rivedere', $this->stato($id), 'e la richiesta resta com\'era');
     }
 
-    public function testUnPrimoApprovatoreDiUnaltraVoceNonVedeLaRichiestaNeLaDecide(): void
+    public function testChiEInformatoDiUnaltraVoceNonVedeLaRichiesta(): void
     {
-        $id = $this->inviata();   // Cittadinanza: Piero è primo approvatore dei Docenti
+        $id = $this->inviata();   // Cittadinanza: Piero è informato dei Docenti
 
-        self::assertStringNotContainsString('Notte dei ricercatori', $this->come(self::ALTRA_VOCE, 'GET')->corpo(), 'non è nel suo elenco');
+        $elenco = $this->come(self::ALTRA_VOCE, 'GET')->corpo();
+        self::assertStringContainsString('per conoscenza', $elenco);
+        self::assertStringNotContainsString('Notte dei ricercatori', $elenco, 'non è nel suo elenco');
         $r = $this->come(self::ALTRA_VOCE, 'GET', ['id' => $id]);
         self::assertSame(403, $r->codice(), 'e non la apre scrivendo l\'indirizzo');
         self::assertStringNotContainsString('Notte dei ricercatori', $r->corpo());
-        self::assertSame(303, $this->decide(self::ALTRA_VOCE, $id, 'da_approvare')->codice(), 'il servizio rifiuta e la pagina torna indietro con un avviso');
-        self::assertSame('da_approvare', $this->stato($id));
     }
 
-    public function testIlPrimoApprovatoreDecideESiTornaAllaRichiesta(): void
+    public function testChiEInformatoLeggeLaRichiestaMaNonHaPulsantiENonDecide(): void
+    {
+        $this->c->get(PersonePubblicazioni::class)->collega('P-PR2', ['per_cittadinanza']);
+        $id = $this->inviata();
+
+        $elenco = $this->come(self::ALTRA_VOCE, 'GET')->corpo();
+        self::assertStringContainsString('Notte dei ricercatori', $elenco);
+        $corpo = $this->come(self::ALTRA_VOCE, 'GET', ['id' => $id])->corpo();
+        self::assertStringContainsString('La ricevi per conoscenza', $corpo);
+        self::assertStringContainsString('Il testo completo.', $corpo);
+        self::assertStringNotContainsString('<form', $corpo, 'nessun modulo e nessun pulsante');
+        foreach ([[], ['respingi' => '1', 'motivo' => 'No']] as $altro) {
+            $this->decide(self::ALTRA_VOCE, $id, 'da_rivedere', $altro);
+        }
+        $this->come(self::ALTRA_VOCE, 'POST', ['id' => $id], $this->modulo($id, ['titolo' => 'Cambiato']));
+        $p = $this->c->get(PubblicazioniRepository::class)->perId($id);
+        self::assertSame(['da_rivedere', 'Notte dei ricercatori'], [$p['stato'], $p['titolo']], 'anche forzando il modulo non cambia niente');
+    }
+
+    public function testChiControllaDecideESiTornaAllaRichiesta(): void
     {
         $id = $this->inviata();
-        self::assertSame('da_approvare', $this->stato($id));
+        self::assertSame('da_rivedere', $this->stato($id), 'nasce subito da chi controlla');
         self::assertStringContainsString('Notte dei ricercatori', $this->come(self::FLORIANA, 'GET')->corpo(), 'sta nel suo elenco');
         self::assertStringNotContainsString('Notte dei ricercatori', $this->come(self::DIRETTORE, 'GET')->corpo(), 'il Direttore la vedrà quando toccherà a lui');
+        $corpo = $this->come(self::DIRETTORE, 'GET', ['id' => $id])->corpo();
+        self::assertStringContainsString('Notte dei ricercatori', $corpo, 'il Direttore la apre, anche se non tocca ancora a lui');
+        self::assertStringNotContainsString('name="approva"', $corpo, 'ma non ha i pulsanti');
 
-        $r = $this->decide(self::FLORIANA, $id, 'da_approvare');
+        $r = $this->decide(self::FLORIANA, $id, 'da_rivedere');
 
         self::assertSame(303, $r->codice());
         self::assertSame('approva_pubblicazioni.php?id=' . $id, $r->intestazione('Location'));
-        self::assertSame('da_rivedere', $this->stato($id), 'primo ok: ora tocca a chi controlla');
-        $corpo = $this->come(self::DIRETTORE, 'GET', ['id' => $id])->corpo();
-        self::assertStringContainsString('Notte dei ricercatori', $corpo, 'il Direttore la apre, anche se non tocca ancora a lui');
-        self::assertStringNotContainsString('name="approva"', $corpo, 'ma non ha i pulsanti: non è il suo passaggio');
+        self::assertSame('da_decidere', $this->stato($id));
     }
 
     public function testIlModuloVecchioNonApprovaAncheIlPassaggioDopo(): void
     {
         $id = $this->inviata();
-        $this->decide(self::FLORIANA, $id, 'da_approvare');
-
-        // Floriana è anche chi controlla: ripreme il pulsante del modulo di prima (fase «da_approvare»)
+        // una pagina rimasta aperta da quando c'era il primo approvatore
         $r = $this->decide(self::FLORIANA, $id, 'da_approvare');
 
         self::assertSame(303, $r->codice(), 'si torna alla richiesta, nessuna pagina d\'errore');
         self::assertSame('da_rivedere', $this->stato($id), 'il controllo non lo ha fatto lei per sbaglio');
-        self::assertNull($this->c->get(PubblicazioniRepository::class)->perId($id)['rivista_da']);
         // e senza fase non si decide niente
         $this->come(self::FLORIANA, 'POST', ['id' => $id], ['id' => $id]);
         self::assertSame('da_rivedere', $this->stato($id));
     }
 
-    public function testITrePassaggiDallaPaginaFinoAlFileExcel(): void
+    public function testIDuePassaggiDallaPaginaFinoAlFileExcel(): void
     {
         $id = $this->inviata();
-        $this->decide(self::FLORIANA, $id, 'da_approvare');
         self::assertStringContainsString('Notte dei ricercatori', $this->come(self::FLORIANA, 'GET')->corpo(), 'ora tocca a chi controlla: è nel suo elenco');
         $this->decide(self::FLORIANA, $id, 'da_rivedere');
         self::assertSame('da_decidere', $this->stato($id));
@@ -254,12 +269,12 @@ final class PaginaApprovaPubblicazioniTest extends DatabaseDiProva
     {
         $id = $this->inviata();
 
-        $r = $this->decide(self::FLORIANA, $id, 'da_approvare', ['respingi' => '1', 'motivo' => '  ']);
+        $r = $this->decide(self::FLORIANA, $id, 'da_rivedere', ['respingi' => '1', 'motivo' => '  ']);
         self::assertSame(303, $r->codice());
         self::assertStringContainsString('respingi=1', (string) $r->intestazione('Location'), 'senza motivo si riapre il campo del motivo');
-        self::assertSame('da_approvare', $this->stato($id));
+        self::assertSame('da_rivedere', $this->stato($id));
 
-        $this->decide(self::FLORIANA, $id, 'da_approvare', ['respingi' => '1', 'motivo' => 'Manca la data di fine']);
+        $this->decide(self::FLORIANA, $id, 'da_rivedere', ['respingi' => '1', 'motivo' => 'Manca la data di fine']);
         self::assertSame('respinta', $this->stato($id));
         $corpo = $this->come(self::DIRETTORE, 'GET', ['id' => $id])->corpo();
         self::assertStringContainsString('Manca la data di fine', $corpo);
@@ -268,7 +283,6 @@ final class PaginaApprovaPubblicazioniTest extends DatabaseDiProva
     public function testSeUnAltroHaGiaDecisoUnMessaggioChiaroENonUnErroreTecnico(): void
     {
         $id = $this->inviata();
-        $this->decide(self::FLORIANA, $id, 'da_approvare');
         $this->decide(self::FLORIANA, $id, 'da_rivedere');
         $this->decide(self::DIRETTORE, $id, 'da_decidere');
 
@@ -295,20 +309,19 @@ final class PaginaApprovaPubblicazioniTest extends DatabaseDiProva
     private function inControllo(): int
     {
         $id = $this->inviata();
-        $this->decide(self::FLORIANA, $id, 'da_approvare');
         self::assertSame('da_rivedere', $this->stato($id));
 
         return $id;
     }
 
-    public function testInAltoCisonoITrePassaggiEChiControllaTrovaIlModulo(): void
+    public function testInAltoCisonoIPassaggiEChiControllaTrovaIlModulo(): void
     {
         $id = $this->inControllo();
 
         $corpo = $this->come(self::FLORIANA, 'GET', ['id' => $id])->corpo();
 
-        self::assertStringContainsString('ui-percorso', $corpo, 'i tre passaggi in alto');
-        self::assertStringContainsString('Floriana Mantovano', $corpo, 'con chi ha fatto il primo');
+        self::assertStringContainsString('ui-percorso', $corpo, 'i passaggi in alto');
+        self::assertStringNotContainsString('Primo approvatore', $corpo, 'il primo approvatore non c\'è più');
         self::assertStringContainsString('name="correggi" value="salva"', $corpo);
         self::assertStringContainsString('name="correggi" value="approva"', $corpo);
         self::assertStringContainsString('Salva e approva', $corpo);
@@ -415,11 +428,11 @@ final class PaginaApprovaPubblicazioniTest extends DatabaseDiProva
     public function testUnaRichiestaRespintaHaIPassaggiFermiENonVerdi(): void
     {
         $id = $this->inviata();
-        $this->decide(self::FLORIANA, $id, 'da_approvare', ['respingi' => '1', 'motivo' => 'Manca la data']);
+        $this->decide(self::FLORIANA, $id, 'da_rivedere', ['respingi' => '1', 'motivo' => 'Manca la data']);
 
         $corpo = $this->come(self::DIRETTORE, 'GET', ['id' => $id])->corpo();
 
-        self::assertSame(3, substr_count($corpo, 'data-stato="fermo"'), 'nessun passaggio è andato in fondo: tutti e tre sono grigi');
+        self::assertSame(2, substr_count($corpo, 'data-stato="fermo"'), 'nessun passaggio è andato in fondo: tutti e due sono grigi');
         self::assertSame(0, substr_count($corpo, 'data-stato="fatto"'), 'e nessuno ha il segno verde di «fatto»');
         self::assertStringContainsString('non approvata', $corpo);
     }
@@ -446,13 +459,14 @@ final class PaginaApprovaPubblicazioniTest extends DatabaseDiProva
         $id = $this->inControllo();
         $this->decide(self::FLORIANA, $id, 'da_rivedere');
         $this->decide(self::DIRETTORE, $id, 'da_decidere');
-        // come una richiesta in cui il primo passaggio non è stato fatto da nessuno (non c'era nessuno con un account)
-        $this->db->esegui('UPDATE pubblicazioni SET primo_da = NULL, primo_il = NULL WHERE id = ?', [$id]);
+        // come una richiesta di quando c'era il primo approvatore, in cui nessuno ha controllato
+        $this->db->esegui("UPDATE pubblicazioni SET primo_da = 11, primo_il = '2026-11-18 09:00:00', rivista_da = NULL, rivista_il = NULL WHERE id = ?", [$id]);
 
         $corpo = $this->come(self::DIRETTORE, 'GET', ['id' => $id])->corpo();
 
-        self::assertSame(1, substr_count($corpo, 'data-stato="fermo"'), 'il primo passaggio che non c\'è stato è grigio');
+        self::assertSame(1, substr_count($corpo, 'data-stato="fermo"'), 'il controllo che non c\'è stato è grigio');
         self::assertSame(2, substr_count($corpo, 'data-stato="fatto"'), 'gli altri due, fatti davvero, restano verdi');
         self::assertStringContainsString('non c&#039;è stato', $corpo);
+        self::assertStringContainsString('Primo approvatore', $corpo, 'la storia di allora resta');
     }
 }

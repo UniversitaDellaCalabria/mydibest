@@ -24,7 +24,7 @@ use App\Pubblicazioni\VistaRichiesta;
  * API dell'app Android per le richieste di pubblicazione:
  *  - GET api/app/v1/pubblicazioni → {ok, puo_approvare, da_approvare, decise, mie, nuova, chiusa, email_ufficio}: le proprie richieste (come nella tessera
  *    dell'area personale) e, per chi approva, quelle che deve decidere adesso (come approva_pubblicazioni.php);
- *  - GET api/app/v1/pubblicazioni?id=N → {ok, …}: la scheda di chi approva, con i file da aprire e i tre passaggi;
+ *  - GET api/app/v1/pubblicazioni?id=N → {ok, …}: la scheda di chi approva (o di chi la riceve per conoscenza, senza pulsanti), con i file da aprire e i passaggi;
  *  - POST api/app/v1/pubblicazioni (id, azione = approva | respingi, fase, motivo, versione) → {ok, messaggio} o {ok: false, errore}: gli stessi
  *    passaggi, email e file Excel della pagina (DecisionePubblicazione). Il token CSRF lo controlla il Nucleo.
  * Scrivere una richiesta nuova e correggere i testi restano nelle pagine del portale.
@@ -64,8 +64,8 @@ final class PaginaAppPubblicazioni implements Pagina
             return $this->elenco($utente);
         }
 
-        // la scheda e la decisione sono di chi approva, con le regole di approva_pubblicazioni.php
-        if (!$this->approvazione->puoApprovare($utente)) {
+        // la scheda è di chi approva e di chi è informato all'invio, la decisione solo di chi approva, con le regole di approva_pubblicazioni.php
+        if (!($r->eUnPost() ? $this->approvazione->puoApprovare($utente) : $this->approvazione->puoLeggere($utente))) {
             return Risposta::json(['ok' => false, 'errore' => 'Questa parte è riservata a chi approva le richieste di pubblicazione.'], 403);
         }
         $p = $id > 0 ? $this->repo->perId($id) : null;
@@ -73,7 +73,7 @@ final class PaginaAppPubblicazioni implements Pagina
             return Risposta::json(['ok' => false, 'errore' => 'Questa richiesta non esiste più.'], 404);
         }
         if (!$this->servizio->puoVedere($utente, $p)) {
-            return Risposta::json(['ok' => false, 'errore' => 'Questa richiesta non è tra quelle che puoi vedere: è rivolta a persone di cui non sei il primo approvatore.'], 403);
+            return Risposta::json(['ok' => false, 'errore' => 'Questa richiesta non è tra quelle che puoi vedere: è rivolta a persone per cui non sei tra gli informati.'], 403);
         }
 
         return $r->eUnPost() ? $this->decidi($r, $utente, $id) : $this->scheda($utente, $p);
@@ -184,6 +184,9 @@ final class PaginaAppPubblicazioni implements Pagina
         }
         if (!$s['attesa']) {
             return 'Questa richiesta non è in attesa di approvazione (è «' . $s['statoTesto'] . '»). Non devi fare niente.';
+        }
+        if ($s['perConoscenza']) {
+            return 'La ricevi per conoscenza (la richiesta è «' . $s['statoTesto'] . '»). Non devi fare niente.';
         }
         if (!$s['puoDecidere']) {
             return 'Adesso non tocca a te (la richiesta è «' . $s['statoTesto'] . '»). Non devi fare niente.';

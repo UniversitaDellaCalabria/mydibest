@@ -35,7 +35,7 @@ if ($fase === 'azioni') {
         $imp_val = $dati_imp + $imp_pb->tutte();
     }
 
-    // le cinque liste di persone: aggiungi (scelta dall'anagrafe), togli e, per i primi approvatori, «Salva» delle voci di chi c'è già (funziona anche senza JavaScript);
+    // le cinque liste di persone: aggiungi (scelta dall'anagrafe), togli e, per gli informati all'invio, «Salva» delle voci di chi c'è già (funziona anche senza JavaScript);
     // ogni cambiamento nel registro delle modifiche, come le altre impostazioni
     if (isset($_POST['pb_persona_aggiungi']) || isset($_POST['pb_persona_togli']) || isset($_POST['pb_voci_salva'])) {
         $lista_pb = (string)($_POST['pb_lista'] ?? '');
@@ -53,7 +53,7 @@ if ($fase === 'azioni') {
             registra_log_audit($conn, 'Richiesta di pubblicazione: impostazioni modificate', [(CostantiPb::RUOLI_PERSONE[$lista_pb] ?? $lista_pb) => $esito_pb->messaggio]);
         }
         flash_set($esito_pb->messaggio, $esito_pb->riuscito ? 'success' : 'danger');
-        admin_redirect("$base&tab=impostazioni#impPbLista_" . (isset(CostantiPb::RUOLI_PERSONE[$lista_pb]) ? $lista_pb : 'approvatore'));
+        admin_redirect("$base&tab=impostazioni#impPbLista_" . (isset(CostantiPb::RUOLI_PERSONE[$lista_pb]) ? $lista_pb : 'revisore'));
     }
     // l'interruttore dell'approvazione: non si accende senza un approvatore con account (ImpostazioniPubblicazioni::aggiorna)
     if (isset($_POST['salva_approvazione_pubblicazioni'])) {
@@ -62,7 +62,7 @@ if ($fase === 'azioni') {
             flash_set((string)reset($esito_ap['errori']), 'danger');
         } elseif ($esito_ap['cambi']) {
             registra_log_audit($conn, 'Richiesta di pubblicazione: impostazioni modificate', ImpostazioniPubblicazioni::cambiInParole($esito_ap['cambi']));
-            flash_set(!empty($esito_ap['cambi']['approvazione_attiva']['a']) ? 'Approvazione accesa: le nuove richieste aspettano l\'approvazione del Direttore (e, se ci sono, dei primi approvatori e di chi controlla).' : 'Approvazione spenta: le nuove richieste nascono già approvate.', 'success');
+            flash_set(!empty($esito_ap['cambi']['approvazione_attiva']['a']) ? 'Approvazione accesa: le nuove richieste aspettano l\'approvazione del Direttore (e, se c\'è, di chi controlla).' : 'Approvazione spenta: le nuove richieste nascono già approvate.', 'success');
         } else {
             flash_set('Non c\'era nulla da cambiare.', 'info');
         }
@@ -185,27 +185,27 @@ $ap_account = $persone_pb->direttoriConAccount();
 $voci_scoperte = $persone_pb->vociScoperte();
 $voce_corta = static fn (string $k): string => $k === 'per_pta' ? 'PTA' : \App\Pubblicazioni\Costanti::DESTINATARI[$k][0]; // «PTA» e non «Personale tecnico amministrativo»: le caselle sono quattro e devono stare in fila
 $aiuti_pb = [
-    'approvatore' => ['fa-stamp', 'Sono i primi a vedere la richiesta, e ognuno solo per le voci di «A chi è rivolto» a cui lo colleghi: se il docente ne sceglie più di una, la ricevono tutti i primi approvatori collegati ad almeno una di quelle voci, e ne basta uno in tutto. Possono approvarla o respingerla (con un motivo) solo dopo il primo accesso al portale. Se per le voci della richiesta non c\'è nessuno con un account, il primo passaggio si salta e la richiesta va subito a chi controlla.'],
-    'revisore' => ['fa-pen-to-square', 'Controllano la richiesta, possono correggere testi e dati (non i file) e poi la approvano; se è sbagliata la locandina la respingono con il motivo. Lavorano nella pagina di approvazione, non nel pannello: non serve nessuna abilitazione. Se nessuno ha un account, il passaggio si salta e la richiesta va dal primo approvatore al Direttore.'],
+    'approvatore' => ['fa-envelope-open-text', 'Ricevono una email per conoscenza appena la richiesta arriva, e ognuno solo per le voci di «A chi è rivolto» a cui lo colleghi. Possono leggerla e aprirne i file (dopo il primo accesso al portale), ma non approvano, non respingono e non fermano niente.'],
+    'revisore' => ['fa-pen-to-square', 'Ricevono la richiesta appena arriva: la controllano, possono correggere testi e dati (non i file) e poi la approvano; se è sbagliata la locandina la respingono con il motivo. Lavorano nella pagina di approvazione, non nel pannello: non serve nessuna abilitazione. Se nessuno ha un account, il controllo si salta e la richiesta va subito al Direttore.'],
     'direttore' => ['fa-signature', 'Dà l\'approvazione finale: dopo di lui la richiesta entra da sola nel file Excel e parte l\'email a «Chi lavora» e a «Chi è informato». Il Direttore non si salta mai: senza almeno un Direttore con un account l\'approvazione non si può accendere e non vale.'],
     'ufficio' => ['fa-people-group', 'Ricevono la richiesta approvata dal Direttore, con il collegamento alla scheda (con l\'approvazione spenta: appena arriva). Per lavorarla nel pannello serve la loro abilitazione «Amministrazione · Richieste di pubblicazione».'],
     'conoscenza' => ['fa-eye', 'Ricevono la richiesta approvata dal Direttore in sola lettura, senza collegamenti: servono solo a tenerli informati.'],
 ];
-$numero_lista_pb = ['approvatore' => '1. ', 'revisore' => '2. ', 'direttore' => '3. '];
+$numero_lista_pb = ['revisore' => '1. ', 'direttore' => '2. ']; // solo i passaggi dell'approvazione hanno il numero
 ?>
 <section class="card border-0 shadow-sm mb-3" id="impPbApprovazione"><div class="card-body">
     <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
         <h2 class="h5 fw-bold mb-0"><i class="fa fa-user-check me-1" aria-hidden="true"></i>Chi approva, chi lavora, chi è informato</h2>
         <?php echo $ap_attiva ? pn_stato('Approvazione accesa', 'ok', 'fa-toggle-on') : pn_stato('Approvazione spenta', 'spento', 'fa-toggle-off'); ?>
     </div>
-    <p class="small text-secondary mb-3">La richiesta passa da tre persone, una dopo l'altra: <strong>1. un primo approvatore</strong> (collegato alle voci di «A chi è rivolto»), <strong>2. chi la controlla e corregge</strong>, <strong>3. il Direttore</strong>; poi arriva a chi lavora e a chi è informato. Le persone si scelgono dall'anagrafe di Ateneo: l'indirizzo email si legge da lì ogni volta, non si scrive qui. Il permesso di decidere vale per l'account collegato alla persona, mai per un indirizzo scritto a mano.</p>
+    <p class="small text-secondary mb-3">Appena arriva, la richiesta va a <strong>1. chi la controlla e corregge</strong> e, nello stesso momento, per conoscenza agli informati all'invio (collegati alle voci di «A chi è rivolto»). Poi l'approva <strong>2. il Direttore</strong> e arriva a chi lavora e a chi è informato. Le persone si scelgono dall'anagrafe di Ateneo: l'indirizzo email si legge da lì ogni volta, non si scrive qui. Il permesso di decidere vale per l'account collegato alla persona, mai per un indirizzo scritto a mano.</p>
 
     <form method="POST" action="<?php echo $h($base); ?>&amp;tab=impostazioni#impPbApprovazione" class="pb-gruppo mb-3">
         <?php csrf_field(); ?>
         <div class="form-check">
             <input class="form-check-input" type="checkbox" id="impPbApprAttiva" name="approvazione_attiva" value="1"<?php echo $ap_attiva ? ' checked' : ''; ?> aria-describedby="impPbApprAttivaAiuto">
             <label class="form-check-label fw-bold" for="impPbApprAttiva">Approvazione accesa</label>
-            <div class="form-text" id="impPbApprAttivaAiuto">Accesa: le nuove richieste aspettano i tre passaggi e solo dopo il Direttore si mandano al file Excel; i primi due passaggi si saltano se nessuno con un account può farli. Spenta (o senza nessun Direttore con un account): le richieste nascono già approvate, come prima. Quelle già arrivate non cambiano.</div>
+            <div class="form-text" id="impPbApprAttivaAiuto">Accesa: le nuove richieste aspettano il controllo e poi il Direttore, e solo dopo entrano nel file Excel; il controllo si salta se nessuno con un account può farlo. Spenta (o senza nessun Direttore con un account): le richieste nascono già approvate, come prima. Quelle già arrivate non cambiano.</div>
         </div>
         <?php if ($ap_account === 0): ?>
             <div class="text-danger small fw-bold mt-2" role="alert"><i class="fa fa-triangle-exclamation me-1" aria-hidden="true"></i>Nessun Direttore ha ancora un account collegato: l'approvazione non si può accendere<?php echo $ap_attiva ? ' e per ora le richieste nascono approvate' : ''; ?>.</div>
@@ -217,8 +217,8 @@ $numero_lista_pb = ['approvatore' => '1. ', 'revisore' => '2. ', 'direttore' => 
     <fieldset class="pb-gruppo mb-3" id="impPbLista_<?php echo $h($k_lista); ?>">
         <legend class="h6 fw-bold mb-2"><i class="fa <?php echo $h($ic_lista); ?> me-1" aria-hidden="true"></i><?php echo $h(($numero_lista_pb[$k_lista] ?? '') . $t_lista); ?> <span class="badge text-bg-secondary"><?php echo count($persone_lista); ?></span></legend>
         <p class="small text-secondary"><?php echo $h($aiuto_lista); ?></p>
-        <?php if ($e_primi && $voci_scoperte): // le voci che nessun primo approvatore con un account copre: le richieste rivolte solo a queste saltano il primo passaggio ?>
-            <div class="alert alert-warning small py-2 mb-2" role="alert" id="impPbVociScoperte"><i class="fa fa-triangle-exclamation me-1" aria-hidden="true"></i><strong>Nessun primo approvatore per: <?php echo $h(implode(', ', array_map($voce_corta, $voci_scoperte))); ?>.</strong> Le richieste rivolte solo a queste voci vanno subito a chi controlla.</div>
+        <?php if ($e_primi && $voci_scoperte): // le voci di cui non è informato nessuno: il flusso va avanti lo stesso ?>
+            <div class="alert alert-info small py-2 mb-2" role="status" id="impPbVociScoperte"><i class="fa fa-circle-info me-1" aria-hidden="true"></i><strong>Nessun informato per: <?php echo $h(implode(', ', array_map($voce_corta, $voci_scoperte))); ?>.</strong> Le richieste rivolte solo a queste voci arrivano comunque a chi controlla.</div>
         <?php endif; ?>
         <?php if ($k_lista === 'ufficio' && !$persone_pb->destinatari('ufficio')): // lista vuota, o nessuno con un'email in anagrafe ?>
             <div class="alert alert-warning small py-2 mb-2" role="alert" id="impPbNessuno"><i class="fa fa-triangle-exclamation me-1" aria-hidden="true"></i><strong>Nessuno riceverà le richieste.</strong> Aggiungi almeno una persona con un indirizzo email in anagrafe.</div>
@@ -296,7 +296,7 @@ $numero_lista_pb = ['approvatore' => '1. ', 'revisore' => '2. ', 'direttore' => 
 // «Aggiungi» delle liste di persone: la persona scelta nella ricerca dell'anagrafe parte subito con il suo modulo
 document.querySelectorAll('.pb-aggiungi').forEach(function (f) {
     f.addEventListener('persona-scelta', function (e) {
-        // i primi approvatori hanno sempre almeno una voce: senza caselle spuntate non parte, e lo dice (lo ricontrolla anche il server)
+        // gli informati all'invio hanno sempre almeno una voce: senza caselle spuntate non parte, e lo dice (lo ricontrolla anche il server)
         var errore = f.querySelector('[data-voci-errore]');
         if (f.dataset.conVoci && !f.querySelector('input[name="pb_voci[]"]:checked')) {
             if (errore) { errore.hidden = false; }

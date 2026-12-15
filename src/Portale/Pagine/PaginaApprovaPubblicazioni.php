@@ -28,18 +28,18 @@ use App\Pubblicazioni\ServizioPubblicazioni;
 use App\Pubblicazioni\VistaRichiesta;
 
 /**
- * La pagina di chi approva le richieste di pubblicazione (approva_pubblicazioni.php), per tutti e tre i passaggi: primo approvatore, chi controlla, Direttore. NON sta nel pannello:
- * il Direttore non ha il modulo Amministrazione, e l'accesso non è un permesso del pannello ma l'avere un ruolo in uno dei tre passaggi con un account collegato
- * (ApprovazionePubblicazioni::puoApprovare, per persona_id e mai per email).
+ * La pagina di chi approva le richieste di pubblicazione (approva_pubblicazioni.php), per tutti e due i passaggi: chi controlla, Direttore. La apre anche chi è informato all'invio, che legge e basta. NON sta nel pannello:
+ * il Direttore non ha il modulo Amministrazione, e l'accesso non è un permesso del pannello ma l'avere un ruolo in uno dei due passaggi, o tra gli informati all'invio, con un account collegato
+ * (ApprovazionePubblicazioni::puoLeggere, per persona_id e mai per email).
  *
  * L'accesso a una pagina pubblica non lo decide il Nucleo (vedi AccessoPortale), quindi lo decide questa classe, PRIMA di tutto: non collegato = login SSO e ritorno qui;
  * collegato ma senza ruolo = 403. Il token CSRF di ogni POST lo controlla il Nucleo prima di costruire la classe.
  *
  *  - elenco (nessun ?id): «Da approvare», le sole richieste che QUELLA persona può decidere adesso (titolo, passaggio, chi, data dell'evento, inviata il, miniatura della locandina) e
  *    «Decise di recente» con CHI ha deciso e QUANDO;
- *  - richiesta aperta (?id=N): in alto i tre passaggi (chi ha fatto cosa e quando), poi il riepilogo con i file scaricabili e i pulsanti grandi per il passaggio in cui sta la richiesta
- *    (Approva · Salva e approva · Approva e manda all'ufficio, e Respingi, che chiede il motivo). Un primo approvatore apre solo le richieste con una delle sue voci (ServizioPubblicazioni::puoVedere);
- *  - chi controlla (secondo passaggio, richiesta «da_rivedere» arrivata dal modulo) trova i testi in un modulo da correggere: «Salva le correzioni» e «Salva e approva» (CorrezionePubblicazione:
+ *  - richiesta aperta (?id=N): in alto i passaggi (chi ha fatto cosa e quando), poi il riepilogo con i file scaricabili e i pulsanti grandi per il passaggio in cui sta la richiesta
+ *    (Approva · Salva e approva · Approva e manda all'ufficio, e Respingi, che chiede il motivo). Chi è informato all'invio non ha pulsanti e apre solo le richieste con una delle sue voci (ServizioPubblicazioni::puoVedere);
+ *  - chi controlla (primo passaggio, richiesta «da_rivedere» arrivata dal modulo) trova i testi in un modulo da correggere: «Salva le correzioni» e «Salva e approva» (CorrezionePubblicazione:
  *    i file non si toccano). Se il salvataggio non riesce (un campo da sistemare, un'altra persona ha corretto prima) la pagina si ridisegna col testo scritto, senza redirect;
  *  - chi ha corretto lascia il registro: chiunque apra la richiesta legge «Testi rivisti da X: titolo, contenuto» e può aprire com'era prima;
  *  - POST: approva / respingi / correggi, con il passaggio che la persona ha visto (campo «fase»). Se un altro ha già fatto quel passaggio, o la richiesta è andata avanti, un messaggio chiaro e si
@@ -78,8 +78,8 @@ final class PaginaApprovaPubblicazioni implements Pagina
             return Risposta::vai('saml_login.php?redirect=' . urlencode(self::url((int) $r->query('id', 0))), 302);
         }
         $utente = $this->utenti->perId($uid);
-        if ($utente === null || !$this->approvazione->puoApprovare($utente)) {
-            return $this->negata('Questa pagina è riservata a chi approva le richieste di pubblicazione.');
+        if ($utente === null || !$this->approvazione->puoLeggere($utente)) {
+            return $this->negata('Questa pagina è riservata a chi approva le richieste di pubblicazione e a chi le riceve per conoscenza.');
         }
         $id = (int) $r->query('id', 0);
         if ($r->eUnPost()) {
@@ -103,23 +103,20 @@ final class PaginaApprovaPubblicazioni implements Pagina
     }
 
     /**
-     * Quello che mostra l'elenco: da approvare e decise di recente. Lo usa anche l'app (PaginaAppPubblicazioni).
+     * Quello che mostra l'elenco: da approvare (o, per chi è solo informato, da leggere) e decise di recente. Lo usa anche l'app (PaginaAppPubblicazioni).
      *
      * @param array<string, mixed> $utente
-     * @return array{da: list<array<string, mixed>>, decise: list<array<string, mixed>>}
+     * @return array{approva: bool, da: list<array<string, mixed>>, conoscenza: list<array<string, mixed>>, decise: list<array<string, mixed>>}
      */
     public function elencoDati(array $utente): array
     {
-        $da = [];
-        foreach ($this->approvazione->daFare($utente) as $p) {
-            $da[] = [
+        $voce = fn (array $p): array => [
                 'id' => (int) $p['id'], 'titolo' => (string) $p['titolo'], 'richiedente' => (string) $p['richiedente'], 'dataEvento' => RiepilogoRichiesta::data((string) $p['data_evento']),
                 'inviata' => self::quando((string) $p['inviata_il']), 'href' => self::url((int) $p['id']),
                 'locandina' => $this->miniatura((int) $p['id']),
                 'passaggio' => Costanti::STATI[(string) $p['stato']] ?? (string) $p['stato'],
                 'azione' => (string) $p['stato'] === 'da_rivedere' ? 'Apri e controlla' : 'Apri e approva',
             ];
-        }
         $decise = [];
         foreach ($this->approvazione->decise($utente, self::DECISE_RECENTI) as $x) {
             $decise[] = [
@@ -128,7 +125,12 @@ final class PaginaApprovaPubblicazioni implements Pagina
             ];
         }
 
-        return ['da' => $da, 'decise' => $decise];
+        return [
+            'approva' => $this->approvazione->puoApprovare($utente),
+            'da' => array_map($voce, $this->approvazione->daFare($utente)),
+            'conoscenza' => array_map(static fn (array $p): array => ['azione' => 'Leggi'] + $voce($p), $this->approvazione->perConoscenza($utente)),
+            'decise' => $decise,
+        ];
     }
 
     /** L'indirizzo della locandina se è un'immagine (la miniatura nell'elenco), vuoto se è un PDF o non c'è: allegato_pubblicazione.php ricontrolla il permesso. */
@@ -157,9 +159,9 @@ final class PaginaApprovaPubblicazioni implements Pagina
         if ($p === null) {
             return $this->pagina('mancante', [], 404);
         }
-        // un primo approvatore apre solo le richieste con una delle sue voci: il permesso è del servizio, qui si chiede soltanto
+        // chi è informato all'invio apre solo le richieste con una delle sue voci: il permesso è del servizio, qui si chiede soltanto
         if (!$this->servizio->puoVedere($utente, $p)) {
-            return $this->negata('Questa richiesta non è tra quelle che puoi vedere: è rivolta a persone di cui non sei il primo approvatore.');
+            return $this->negata('Questa richiesta non è tra quelle che puoi vedere: è rivolta a persone per cui non sei tra gli informati.');
         }
         $situazione = $this->situazione($utente, $p);
         $puoCorreggere = $situazione['puoCorreggere'];
@@ -219,8 +221,7 @@ final class PaginaApprovaPubblicazioni implements Pagina
         $decisione = $attesa ? null : $this->approvazione->decisione((int) $p['id']);
         $prossimo = $attesa ? $this->approvazione->prossimoStato($stato) : '';
         $dopo = match ($prossimo) {
-            'da_rivedere' => 'Dopo il tuo ok la richiesta passa a chi la controlla.',
-            'da_decidere' => $stato === 'da_rivedere' ? 'Dopo il controllo la richiesta passa al Direttore.' : 'Dopo il tuo ok la richiesta passa al Direttore.',
+            'da_decidere' => 'Dopo il controllo la richiesta passa al Direttore.',
             'ricevuta' => 'Approvandola entra nel file Excel, arriva all\'ufficio comunicazione e chi l\'ha inviata lo sa.',
             default => '',
         };
@@ -230,8 +231,8 @@ final class PaginaApprovaPubblicazioni implements Pagina
         return [
             // i pulsanti solo a chi può decidere il passaggio in cui sta la richiesta; fase = quello che la persona ha visto, lo rimanda il modulo
             'attesa' => $attesa, 'puoDecidere' => $puoDecidere, 'puoCorreggere' => $puoCorreggere, 'fase' => $stato,
+            'perConoscenza' => !$this->approvazione->puoApprovare($utente),   // legge e basta: non gli tocca mai
             'confermaApprova' => match ($stato) {
-                'da_approvare' => 'Dare il primo ok alla richiesta «' . $titolo . '»? ' . $dopo,
                 'da_rivedere' => 'Approvare il controllo della richiesta «' . $titolo . '»? ' . ($modulo ? 'Le correzioni che hai scritto si salvano e la richiesta passa al Direttore.' : $dopo),
                 default => 'Approvare la richiesta «' . $titolo . '»? ' . $dopo,
             },
@@ -248,7 +249,7 @@ final class PaginaApprovaPubblicazioni implements Pagina
     }
 
     /**
-     * I tre passaggi in alto (chi e quando), come ui_passi: fatto con nome e data, quello in corso, quelli che verranno.
+     * I passaggi in alto (chi e quando), come ui_passi: fatto con nome e data, quello in corso, quelli che verranno.
      *
      * @param array<string, mixed> $p
      */
@@ -261,7 +262,7 @@ final class PaginaApprovaPubblicazioni implements Pagina
     }
 
     /**
-     * Gli stessi tre passaggi, senza HTML (anche per l'app).
+     * Gli stessi passaggi, senza HTML (anche per l'app).
      *
      * @param array<string, mixed> $p
      * @return list<array{titolo: string, stato: string, nota: string}>

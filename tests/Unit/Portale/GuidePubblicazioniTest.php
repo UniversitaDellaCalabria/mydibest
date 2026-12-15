@@ -73,14 +73,14 @@ final class GuidePubblicazioniTest extends TestCase
     {
         $guide = GuidePerRuolo::tutte();
         $t = self::testo($guide['approvazione']);
-        // una parte per ognuno dei tre passaggi: primo approvatore, chi controlla, Direttore
-        foreach (['Primo approvatore', 'Chi controlla', 'Il Direttore', 'Approva', 'Respingi', 'motivo', 'Basta una persona sola', 'Decise di recente', 'Salva e approva', 'I file non si cambiano', 'Approva e manda all’ufficio'] as $parola) {
+        // una parte per ognuno dei due passaggi (chi controlla, Direttore) e una per chi la riceve per conoscenza
+        foreach (['Se la ricevi per conoscenza', 'Chi controlla', 'Il Direttore', 'Approva', 'Respingi', 'motivo', 'Basta una persona sola', 'Decise di recente', 'Salva e approva', 'I file non si cambiano', 'Approva e manda all’ufficio'] as $parola) {
             $this->assertStringContainsString($parola, $t, $parola);
         }
         // dell'inoltro agli operatori non c'è più niente, in nessuna guida
         foreach (['pubblicazione', 'pubblicazioni', 'approvazione', 'amministrazione'] as $k) {
             $testo = self::testo($guide[$k]);
-            foreach (['Chi inoltra', 'Inoltra agli operatori', 'da inoltrare', 'non saranno modificate'] as $vecchio) {
+            foreach (['rimo approvatore', 'rimi approvatori', 'Chi inoltra', 'Inoltra agli operatori', 'da inoltrare', 'non saranno modificate'] as $vecchio) {
                 $this->assertStringNotContainsString($vecchio, $testo, $k . ': ' . $vecchio);
             }
         }
@@ -89,7 +89,7 @@ final class GuidePubblicazioniTest extends TestCase
         $this->assertStringContainsString('anche se è un PDF', self::testo($guide['pubblicazione']));
         // le cinque liste, nell'ordine del giro
         $g5 = self::testo($guide['pubblicazioni']);
-        foreach (['Primi approvatori', 'Chi controlla e corregge', 'Approvazione finale (Direttore)', 'Chi lavora', 'Chi è informato', 'non i file'] as $parola) {
+        foreach (['Informati all’invio', 'Chi controlla e corregge', 'Approvazione finale (Direttore)', 'Chi lavora', 'Chi è informato', 'non i file'] as $parola) {
             $this->assertStringContainsString($parola, $g5, $parola);
         }
         $g = self::testo($guide['pubblicazioni']);

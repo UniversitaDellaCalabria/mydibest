@@ -36,7 +36,7 @@ if ($lav_perm['pubblicazioni']) $lav_conta('richieste di pubblicazione',function
     $pb = $lav_app->get(\App\Amministrazione\CoseDaFareAmministrazione::class)->pubblicazioni($user_info);
     $lav_num['pubblicazioni_da_guardare'] = $pb['ricevute']; $lav_num['pubblicazioni_giorni'] = $pb['giorni']; $lav_num['pubblicazioni_da_completare'] = $pb['da_completare'];
 });
-// le richieste che QUELLA persona può decidere adesso (primo approvatore: solo quelle con una sua voce; chi controlla; il Direttore)
+// le richieste che QUELLA persona può decidere adesso (chi controlla; il Direttore)
 if ($lav_perm['pubblicazioni_approva']) $lav_conta('richieste di pubblicazione da approvare', function () use (&$lav_num, $lav_app, $user_info) {
     $lav_num['pubblicazioni_da_approvare'] = $lav_app->get(\App\Pubblicazioni\ApprovazionePubblicazioni::class)->contaDaFare($user_info);
 });

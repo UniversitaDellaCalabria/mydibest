@@ -1,11 +1,17 @@
 <?php
 // Tessera «approvazioni_pubblicazioni» del cruscotto dell'area personale: la include area_personale.php, quindi usa le variabili della pagina ($conn, $user_info…).
-// Solo per chi ha un ruolo nell'approvazione delle richieste di pubblicazione (ApprovazionePubblicazioni::puoApprovare: primo approvatore, chi controlla o Direttore con un account
+// Per chi ha un ruolo nell'approvazione delle richieste di pubblicazione (ApprovazionePubblicazioni::puoApprovare: chi controlla o Direttore con un account
 // collegato, per persona_id e mai per email): mostra quante richieste QUELLA persona può decidere adesso (contaDaFare) e porta alla pagina approva_pubblicazioni.php.
-// Per tutti gli altri non stampa niente.
+// Chi le riceve solo per conoscenza all'invio (puoLeggere) ha la stessa tessera senza numero: niente da fare, solo da leggere. Per tutti gli altri non stampa niente.
 $app_ap = \App\Core\App::per($conn);
 $appr_ap = $app_ap->get(\App\Pubblicazioni\ApprovazionePubblicazioni::class);
+if (!$appr_ap->puoLeggere($user_info ?? null)) {
+    return;
+}
 if (!$appr_ap->puoApprovare($user_info ?? null)) {
+    area_tessera('fa-eye', '#be123c', 'Richieste di pubblicazione per conoscenza',
+        'Le richieste dei docenti che ti riguardano: le leggi e basta, non devi approvare niente.',
+        'approva_pubblicazioni.php', 0, '', [['Apri l\'elenco', 'approva_pubblicazioni.php', false, false]]);
     return;
 }
 $attesa_ap = 0;

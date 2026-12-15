@@ -15,6 +15,7 @@ use App\Infrastructure\Storage\Upload;
 use App\Pubblicazioni\AllegatiPubblicazioni;
 use App\Pubblicazioni\ApprovazionePubblicazioni;
 use App\Pubblicazioni\ImpostazioniPubblicazioni;
+use App\Pubblicazioni\MigrazionePrimiApprovatori;
 use App\Pubblicazioni\PersonePubblicazioni;
 use App\Pubblicazioni\PubblicazioniRepository;
 use App\Pubblicazioni\ServizioPubblicazioni;
@@ -25,7 +26,7 @@ use Tests\Doppi\OrologioFisso;
 use Tests\Integration\DatabaseDiProva;
 
 /**
- * Passo 3, con MariaDB: i tre passaggi (primo approvatore → chi controlla → Direttore), con respinta in ognuno, i passaggi senza nessuno con un account che si saltano,
+ * Con MariaDB: i due passaggi (chi controlla → Direttore), con respinta in ognuno, il controllo che si salta se nessuno ha un account, gli informati all'invio che leggono e non decidono,
  * due che decidono insieme (vince il primo), il doppio clic con la fase vista, l'ingresso nel file Excel con le colonne precompilate (nella stessa transazione) e il flusso spento.
  */
 final class ApprovazionePubblicazioniTest extends DatabaseDiProva
@@ -133,7 +134,7 @@ final class ApprovazionePubblicazioniTest extends DatabaseDiProva
         return $this->c->get(ApprovazionePubblicazioni::class);
     }
 
-    /** Imposta le persone dei tre passaggi: PRIMO è il primo approvatore della Cittadinanza, FLORIANA controlla, DIRETTORE decide. */
+    /** Imposta le persone del flusso: PRIMO è informato all'invio per la Cittadinanza, FLORIANA controlla, DIRETTORE decide. */
     private function squadra(bool $conRevisore = true): void
     {
         $this->assertTrue($this->persone()->aggiungi('approvatore', 'P-PRI', 1, ['per_cittadinanza'])->riuscito);
@@ -152,25 +153,17 @@ final class ApprovazionePubblicazioniTest extends DatabaseDiProva
 
     private function approvaTutto(int $id): void
     {
-        $this->assertTrue($this->approvazione()->approva($id, self::PRIMO, 'da_approvare')->riuscito);
         $this->assertTrue($this->approvazione()->approva($id, self::FLORIANA, 'da_rivedere')->riuscito);
         $this->assertTrue($this->approvazione()->approva($id, self::DIRETTORE, 'da_decidere')->riuscito);
     }
 
-    public function testITrePassaggiUnoDopoLAltroEPoiLaRigaEntraNelFileExcel(): void
+    public function testIDuePassaggiUnoDopoLAltroEPoiLaRigaEntraNelFileExcel(): void
     {
         $this->squadra();
         $id = $this->inviata();
-        $this->assertSame('da_approvare', $this->riga($id)['stato'], 'con una voce coperta nasce dal primo approvatore');
+        $this->assertSame('da_rivedere', $this->riga($id)['stato'], 'nasce subito da chi controlla');
         $this->assertSame(0, (int) $this->riga($id)['nel_monitoraggio']);
-        $this->assertCount(1, $this->approvazione()->daFare(self::PRIMO));
-        $this->assertSame([], $this->approvazione()->daFare(self::FLORIANA), 'tocca ancora al primo');
         $this->assertSame([], $this->approvazione()->daFare(self::DIRETTORE));
-
-        $uno = $this->approvazione()->approva($id, self::PRIMO, 'da_approvare');
-        $this->assertTrue($uno->riuscito, $uno->messaggio);
-        $p = $this->riga($id);
-        $this->assertSame(['da_rivedere', 13, '2026-11-19 10:00:00', 0], [$p['stato'], (int) $p['primo_da'], $p['primo_il'], (int) $p['nel_monitoraggio']]);
         $this->assertSame(1, $this->approvazione()->contaDaFare(self::FLORIANA));
 
         $due = $this->approvazione()->approva($id, self::FLORIANA, 'da_rivedere');
@@ -188,8 +181,8 @@ final class ApprovazionePubblicazioniTest extends DatabaseDiProva
         $this->assertSame(['https://www.unical.it/eventi/notte', 'SI'], [$p['d_url_pubblicazione'], $p['l_dest_cittadinanza']]);
         $this->assertSame([], $this->approvazione()->inAttesa());
         $storia = array_column($this->approvazione()->storia($p), 'esito', 'passo');
-        $this->assertSame(['da_approvare' => 'fatto', 'da_rivedere' => 'fatto', 'da_decidere' => 'fatto'], $storia);
-        $this->assertSame(3, (int) $this->db->valore("SELECT COUNT(*) FROM log_attivita WHERE azione = 'Richieste di pubblicazione: approvata'"), 'una voce nel registro per passaggio');
+        $this->assertSame(['da_rivedere' => 'fatto', 'da_decidere' => 'fatto'], $storia);
+        $this->assertSame(2, (int) $this->db->valore("SELECT COUNT(*) FROM log_attivita WHERE azione = 'Richieste di pubblicazione: approvata'"), 'una voce nel registro per passaggio');
     }
 
     public function testUnaColonnaGiaCompilataNonSiSovrascriveEntrandoNelFileExcel(): void
@@ -203,55 +196,71 @@ final class ApprovazionePubblicazioniTest extends DatabaseDiProva
         $this->assertSame('SI', $p['l_dest_cittadinanza'], 'le altre vuote si riempiono');
     }
 
-    public function testSoloIlPrimoApprovatoreCollegatoAUnaVoceDellaRichiestaLaVedeELaDecide(): void
+    public function testChiEInformatoAllInvioLeggeLeRichiesteDelleSueVociENonDecideNiente(): void
     {
-        $this->assertTrue($this->persone()->aggiungi('approvatore', 'P-PRI', 1, ['per_cittadinanza'])->riuscito);
+        $this->squadra();
         $this->assertTrue($this->persone()->aggiungi('approvatore', 'P-PR2', 1, ['per_docenti'])->riuscito);
-        $this->assertTrue($this->persone()->aggiungi('direttore', 'P-DIR', 1)->riuscito);
-        $this->accendi();
         $id = $this->inviata();   // solo Cittadinanza
         $sv = $this->c->get(ServizioPubblicazioni::class);
         $p = $this->riga($id);
 
-        $this->assertTrue($this->approvazione()->puoDecidere(self::PRIMO, $p));
-        $this->assertFalse($this->approvazione()->puoDecidere(self::PRIMO2, $p));
         $this->assertTrue($sv->puoVedere(self::PRIMO, $p));
-        $this->assertFalse($sv->puoVedere(self::PRIMO2, $p), 'un primo approvatore di un\'altra voce non la vede, né i suoi file');
-        $this->assertSame([], $this->approvazione()->daFare(self::PRIMO2));
-        $this->assertSame(0, $this->approvazione()->contaDaFare(self::PRIMO2));
-        $rifiuto = $this->approvazione()->approva($id, self::PRIMO2, 'da_approvare');
-        $this->assertFalse($rifiuto->riuscito);
-        $this->assertFalse($this->approvazione()->respingi($id, self::PRIMO2, 'Non mi riguarda', 'da_approvare')->riuscito);
-        $this->assertFalse($this->approvazione()->approva($id, self::DIRETTORE, 'da_approvare')->riuscito, 'il Direttore non fa il passaggio del primo approvatore');
-        $this->assertSame('da_approvare', $this->riga($id)['stato'], 'niente di quanto sopra ha cambiato la richiesta');
+        $this->assertFalse($sv->puoVedere(self::PRIMO2, $p), 'chi è informato di un\'altra voce non la vede, né i suoi file');
+        $this->assertSame([$id], array_map('intval', array_column($this->approvazione()->perConoscenza(self::PRIMO), 'id')));
+        $this->assertSame([], $this->approvazione()->perConoscenza(self::PRIMO2));
+        $this->assertSame([], $this->approvazione()->perConoscenza(self::FLORIANA), 'chi decide ha il suo elenco');
+        foreach ([self::PRIMO, self::PRIMO2] as $chi) {
+            $this->assertTrue($this->approvazione()->puoLeggere($chi));
+            $this->assertFalse($this->approvazione()->puoApprovare($chi));
+            $this->assertFalse($this->approvazione()->puoDecidere($chi, $p));
+            $this->assertSame(0, $this->approvazione()->contaDaFare($chi));
+            foreach (['da_approvare', 'da_rivedere', 'da_decidere'] as $fase) {
+                $this->assertFalse($this->approvazione()->approva($id, $chi, $fase)->riuscito);
+                $this->assertFalse($this->approvazione()->respingi($id, $chi, 'Non mi piace', $fase)->riuscito);
+            }
+        }
+        $this->assertFalse($this->approvazione()->puoLeggere(self::OPERATORE));
+        $this->assertSame('da_rivedere', $this->riga($id)['stato'], 'niente di quanto sopra ha cambiato la richiesta');
+        // si toglie sempre, anche con una richiesta in attesa: non la ferma
+        $this->assertTrue($this->persone()->togli('approvatore', 'P-PRI')->riuscito);
     }
 
-    public function testDueVociDueApprovatoriNeBastaUnoEIlSecondoLeggeChiHaFattoIlPassaggio(): void
+    public function testLeRichiesteFermeAlPrimoApprovatorePassanoAvantiConLaMigrazione(): void
     {
-        $this->assertTrue($this->persone()->aggiungi('approvatore', 'P-PRI', 1, ['per_cittadinanza'])->riuscito);
-        $this->assertTrue($this->persone()->aggiungi('approvatore', 'P-PR2', 1, ['per_studenti'])->riuscito);
-        $this->assertTrue($this->persone()->aggiungi('direttore', 'P-DIR', 1)->riuscito);
-        $this->accendi();
-        $esito = $this->c->get(ServizioPubblicazioni::class)->invia(self::DOCENTE, ['per_studenti' => '1'] + $this->dati(), ['locandina' => [FileDiProva::png('locandina.png')]]);
-        $id = $esito['id'];
-        $this->assertCount(1, $this->approvazione()->daFare(self::PRIMO));
+        $this->squadra();
+        $id = $this->inviata();
+        $altra = $this->inviata();
+        $this->db->esegui("UPDATE pubblicazioni SET stato = 'da_approvare' WHERE id = ?", [$id]);
+        $this->assertSame(1, MigrazionePrimiApprovatori::esegui($this->db));
+        $this->assertSame(['da_rivedere', 'da_rivedere'], [$this->riga($id)['stato'], $this->riga($altra)['stato']]);
+        // senza nessuno che controlla va al Direttore; le altre non si toccano
+        $this->db->esegui("DELETE FROM pubblicazioni_persone WHERE ruolo = 'revisore'");
+        $this->db->esegui("UPDATE pubblicazioni SET stato = 'da_approvare' WHERE id = ?", [$id]);
+        $this->assertSame(1, MigrazionePrimiApprovatori::esegui($this->db));
+        $this->assertSame(['da_decidere', 'da_rivedere'], [$this->riga($id)['stato'], $this->riga($altra)['stato']]);
+        $this->assertSame(0, MigrazionePrimiApprovatori::esegui($this->db), 'ripetuta non fa niente');
+    }
+
+    public function testDueCheControllanoNeBastaUnoEIlSecondoLeggeChiHaFattoIlPassaggio(): void
+    {
+        $this->squadra();
+        $this->assertTrue($this->persone()->aggiungi('revisore', 'P-PR2', 1)->riuscito);
+        $id = $this->inviata();
+        $this->assertCount(1, $this->approvazione()->daFare(self::FLORIANA));
         $this->assertCount(1, $this->approvazione()->daFare(self::PRIMO2));
 
-        $primo = $this->approvazione()->approva($id, self::PRIMO2, 'da_approvare');
-        $this->assertTrue($primo->riuscito, $primo->messaggio);
-        // senza nessuno che controlla va dritta al Direttore
+        $this->assertTrue($this->approvazione()->approva($id, self::PRIMO2, 'da_rivedere')->riuscito);
         $this->assertSame('da_decidere', $this->riga($id)['stato']);
-        $secondo = $this->approvazione()->approva($id, self::PRIMO, 'da_approvare');
+        $secondo = $this->approvazione()->approva($id, self::FLORIANA, 'da_rivedere');
         $this->assertFalse($secondo->riuscito);
         $this->assertStringContainsString('Questo passaggio l\'ha già fatto', $secondo->messaggio);
         $this->assertStringContainsString('Piero Secondo', $secondo->messaggio);
-        $this->assertSame(14, (int) $this->riga($id)['primo_da'], 'nel database resta il primo');
-        $this->assertSame(1, (int) $this->db->valore("SELECT COUNT(*) FROM log_attivita WHERE azione = 'Richieste di pubblicazione: approvata'"));
+        $this->assertSame(14, (int) $this->riga($id)['rivista_da'], 'nel database resta il primo');
     }
 
     public function testUnPassaggioSenzaNessunoConUnAccountSiSalta(): void
     {
-        // la voce «Docenti» non ha nessun primo approvatore, e nessuno controlla: va dritta al Direttore (che non si salta mai)
+        // nessuno controlla: va dritta al Direttore (che non si salta mai)
         $this->assertTrue($this->persone()->aggiungi('approvatore', 'P-PRI', 1, ['per_cittadinanza'])->riuscito);
         $this->assertTrue($this->persone()->aggiungi('approvatore', 'P-SENZA', 1, ['per_docenti'])->riuscito, 'ha le voci ma nessun account');
         $this->assertTrue($this->persone()->aggiungi('direttore', 'P-DIR', 1)->riuscito);
@@ -260,7 +269,7 @@ final class ApprovazionePubblicazioniTest extends DatabaseDiProva
         $id = $this->c->get(ServizioPubblicazioni::class)->invia(self::DOCENTE, $dati, ['locandina' => [FileDiProva::png('locandina.png')]])['id'];
         $this->assertSame('da_decidere', $this->riga($id)['stato']);
         $storia = array_column($this->approvazione()->storia($this->riga($id)), 'esito', 'passo');
-        $this->assertSame(['da_approvare' => 'saltato', 'da_rivedere' => 'saltato', 'da_decidere' => 'attesa'], $storia);
+        $this->assertSame(['da_rivedere' => 'saltato', 'da_decidere' => 'attesa'], $storia);
         $this->assertTrue($this->approvazione()->approva($id, self::DIRETTORE, 'da_decidere')->riuscito);
         $this->assertSame(1, (int) $this->riga($id)['nel_monitoraggio']);
 
@@ -274,35 +283,31 @@ final class ApprovazionePubblicazioniTest extends DatabaseDiProva
 
     public function testChiStaInDueRuoliEPremeDueVolteNonApprovaAncheIlPassaggioDopo(): void
     {
-        // Floriana è primo approvatore E chi controlla; Dario è primo approvatore E Direttore
-        $this->assertTrue($this->persone()->aggiungi('approvatore', 'P-FLO', 1, ['per_cittadinanza'])->riuscito);
-        $this->assertTrue($this->persone()->aggiungi('revisore', 'P-FLO', 1)->riuscito);
+        // Dario controlla ed è anche il Direttore
+        $this->assertTrue($this->persone()->aggiungi('revisore', 'P-DIR', 1)->riuscito);
         $this->assertTrue($this->persone()->aggiungi('direttore', 'P-DIR', 1)->riuscito);
         $this->accendi();
         $id = $this->inviata();
 
-        $this->assertTrue($this->approvazione()->approva($id, self::FLORIANA, 'da_approvare')->riuscito);
-        $secondaVolta = $this->approvazione()->approva($id, self::FLORIANA, 'da_approvare');
-        $this->assertFalse($secondaVolta->riuscito, 'il modulo di prima manda ancora la fase vista');
-        $this->assertSame('da_rivedere', $this->riga($id)['stato'], 'il doppio clic non ha fatto anche il controllo');
-        $this->assertNull($this->riga($id)['rivista_da']);
-        // il controllo lo fa quando lo vede e lo vuole
-        $this->assertTrue($this->approvazione()->approva($id, self::FLORIANA, 'da_rivedere')->riuscito);
+        $this->assertTrue($this->approvazione()->approva($id, self::DIRETTORE, 'da_rivedere')->riuscito);
+        $this->assertFalse($this->approvazione()->approva($id, self::DIRETTORE, 'da_rivedere')->riuscito, 'il modulo di prima manda ancora la fase vista');
+        $this->assertSame('da_decidere', $this->riga($id)['stato'], 'il doppio clic non ha fatto anche l\'approvazione finale');
+        // una fase sconosciuta, vuota o che non c'è più non decide niente
+        foreach (['', 'ricevuta', 'da_approvare'] as $fase) {
+            $this->assertFalse($this->approvazione()->approva($id, self::DIRETTORE, $fase)->riuscito);
+            $this->assertFalse($this->approvazione()->respingi($id, self::DIRETTORE, 'Motivo', $fase)->riuscito);
+        }
         $this->assertSame('da_decidere', $this->riga($id)['stato']);
-        // una fase sconosciuta o vuota non decide niente
-        $this->assertFalse($this->approvazione()->approva($id, self::DIRETTORE, '')->riuscito);
-        $this->assertFalse($this->approvazione()->approva($id, self::DIRETTORE, 'ricevuta')->riuscito);
-        $this->assertFalse($this->approvazione()->respingi($id, self::DIRETTORE, 'Motivo', '')->riuscito);
-        $this->assertSame('da_decidere', $this->riga($id)['stato']);
+        $this->assertTrue($this->approvazione()->approva($id, self::DIRETTORE, 'da_decidere')->riuscito);
     }
 
     public function testRespingereInOgniPassaggioVuoleUnMotivoEResta(): void
     {
         $this->squadra();
-        foreach ([['da_approvare', self::PRIMO, 0], ['da_rivedere', self::FLORIANA, 1], ['da_decidere', self::DIRETTORE, 2]] as [$fase, $chi, $quanti]) {
+        foreach ([['da_rivedere', self::FLORIANA, 0], ['da_decidere', self::DIRETTORE, 1]] as [$fase, $chi, $quanti]) {
             $id = $this->inviata();
             for ($i = 0; $i < $quanti; $i++) {
-                $this->assertTrue($this->approvazione()->approva($id, [self::PRIMO, self::FLORIANA][$i], ['da_approvare', 'da_rivedere'][$i])->riuscito);
+                $this->assertTrue($this->approvazione()->approva($id, self::FLORIANA, 'da_rivedere')->riuscito);
             }
             $this->assertFalse($this->approvazione()->respingi($id, $chi, '   ', $fase)->riuscito, 'il motivo è obbligatorio');
             $this->assertSame($fase, $this->riga($id)['stato'], 'un rifiuto senza motivo non cambia niente');
@@ -322,14 +327,13 @@ final class ApprovazionePubblicazioniTest extends DatabaseDiProva
 
     public function testDueDecidonoInsiemeVinceIlPrimoENelDatabaseRestaIlPrimo(): void
     {
-        $this->squadra(false);
-        $this->assertTrue($this->persone()->aggiungi('approvatore', 'P-FLO', 1, ['per_cittadinanza'])->riuscito);
+        $this->squadra();
+        $this->assertTrue($this->persone()->aggiungi('revisore', 'P-PR2', 1)->riuscito);
         $id = $this->inviata();
-        $this->assertTrue($this->approvazione()->approva($id, self::PRIMO, 'da_approvare')->riuscito);
-        $perso = $this->approvazione()->respingi($id, self::FLORIANA, 'Troppo tardi', 'da_approvare');
-        $this->assertFalse($perso->riuscito);
+        $this->assertTrue($this->approvazione()->approva($id, self::FLORIANA, 'da_rivedere')->riuscito);
+        $this->assertFalse($this->approvazione()->respingi($id, self::PRIMO2, 'Troppo tardi', 'da_rivedere')->riuscito);
         $p = $this->riga($id);
-        $this->assertSame(['da_decidere', 13, null], [$p['stato'], (int) $p['primo_da'], $p['decisa_da']], 'il rifiuto in ritardo non cambia niente');
+        $this->assertSame(['da_decidere', 11, null], [$p['stato'], (int) $p['rivista_da'], $p['decisa_da']], 'il rifiuto in ritardo non cambia niente');
         $this->assertSame(0, (int) $this->db->valore("SELECT COUNT(*) FROM log_attivita WHERE azione = 'Richieste di pubblicazione: respinta'"));
     }
 
@@ -358,7 +362,7 @@ final class ApprovazionePubblicazioniTest extends DatabaseDiProva
         // spenta (di partenza): come oggi
         $id = $this->inviata();
         $this->assertSame(['ricevuta', 0], [$this->riga($id)['stato'], (int) $this->riga($id)['nel_monitoraggio']]);
-        // accesa ma senza nessun Direttore (anche con un primo approvatore e chi controlla): non resta bloccata
+        // accesa ma senza nessun Direttore (anche con un informato e chi controlla): non resta bloccata
         $this->assertTrue($this->persone()->aggiungi('approvatore', 'P-PRI', 1, ['per_cittadinanza'])->riuscito);
         $this->assertTrue($this->persone()->aggiungi('revisore', 'P-FLO', 1)->riuscito);
         $this->accendi();
@@ -374,7 +378,7 @@ final class ApprovazionePubblicazioniTest extends DatabaseDiProva
         // con una richiesta in attesa l'ultimo Direttore con account non si toglie (resterebbe bloccata); senza account sì
         $this->costruisci();
         $inAttesa = $this->inviata();
-        $this->assertSame('da_approvare', $this->riga($inAttesa)['stato']);
+        $this->assertSame('da_rivedere', $this->riga($inAttesa)['stato']);
         $this->assertTrue($this->persone()->togli('direttore', 'P-SENZA')->riuscito);
         $this->assertFalse($this->persone()->togli('direttore', 'P-DIR')->riuscito);
         $this->approvaTutto($inAttesa);
@@ -390,8 +394,8 @@ final class ApprovazionePubblicazioniTest extends DatabaseDiProva
         $this->assertFalse($sv->inviaAlMonitoraggio($id, self::OPERATORE)->riuscito);
         $this->assertFalse($sv->aggiornaOperatori($id, ['stato' => 'ricevuta'], self::OPERATORE)->riuscito, 'l\'operatore non approva dalla scheda');
         $this->assertFalse($sv->elimina($id, self::OPERATORE)->riuscito, 'in attesa non si elimina');
-        $this->assertSame('da_approvare', $this->riga($id)['stato']);
-        // la vedono chi l'ha inviata, chi gestisce e chi sta in uno dei tre passaggi; non un altro docente
+        $this->assertSame('da_rivedere', $this->riga($id)['stato']);
+        // la vedono chi l'ha inviata, chi gestisce, chi sta nei passaggi e chi ne è informato; non un altro docente
         $p = $this->riga($id);
         $this->assertTrue($sv->puoVedere(self::DOCENTE, $p));
         $this->assertTrue($sv->puoVedere(self::PRIMO, $p));
@@ -403,18 +407,17 @@ final class ApprovazionePubblicazioniTest extends DatabaseDiProva
         $this->approvaTutto($id);
         $this->assertSame(1, (int) $this->riga($id)['nel_monitoraggio']);
         // la riga a mano dell'ufficio nasce sempre approvata
-        $m = $sv->creaManuale(['data_evento' => '2026-12-01', 'richiedente' => 'Ufficio', 'titolo' => 'A mano', 'stato' => 'da_approvare'], self::OPERATORE, ['locandina' => [FileDiProva::pdf()]]);
+        $m = $sv->creaManuale(['data_evento' => '2026-12-01', 'richiedente' => 'Ufficio', 'titolo' => 'A mano', 'stato' => 'da_rivedere'], self::OPERATORE, ['locandina' => [FileDiProva::pdf()]]);
         $this->assertSame('ricevuta', $this->riga($m['id'])['stato']);
     }
 
-    public function testUnPrimoApprovatoreNonVedeLeDecisioniSulleVociDegliAltri(): void
+    public function testUnInformatoNonVedeLeDecisioniSulleVociDegliAltri(): void
     {
         $this->assertTrue($this->persone()->aggiungi('approvatore', 'P-PRI', 1, ['per_cittadinanza'])->riuscito);
         $this->assertTrue($this->persone()->aggiungi('approvatore', 'P-PR2', 1, ['per_docenti'])->riuscito);
         $this->assertTrue($this->persone()->aggiungi('direttore', 'P-DIR', 1)->riuscito);
         $this->accendi();
         $id = $this->inviata();   // Cittadinanza
-        $this->assertTrue($this->approvazione()->approva($id, self::PRIMO, 'da_approvare')->riuscito);
         $this->assertTrue($this->approvazione()->approva($id, self::DIRETTORE, 'da_decidere')->riuscito);
         $this->assertCount(1, $this->approvazione()->decise(self::PRIMO));
         $this->assertSame([], $this->approvazione()->decise(self::PRIMO2), 'non è una sua voce');
@@ -429,8 +432,8 @@ final class ApprovazionePubblicazioniTest extends DatabaseDiProva
         $this->db->esegui("UPDATE pubblicazioni SET stato = 'ricevuta', decisa_da = 10, decisa_il = '2026-10-01 09:00:00', inoltrata_da = 11, inoltrata_il = '2026-10-02 11:30:00', inoltro_nota = 'Prima il sito' WHERE id = ?", [$id]);
         $this->assertSame(['chi' => 'Floriana Mantovano', 'quando' => '2026-10-02 11:30:00', 'nota' => 'Prima il sito'], $this->approvazione()->inoltro($id));
         $storia = $this->approvazione()->storia($this->riga($id));
-        $this->assertSame('Dario Direttore', $storia[2]['chi']);
-        $this->assertSame('fatto', $storia[2]['esito']);
+        $this->assertSame('Dario Direttore', $storia[1]['chi']);
+        $this->assertSame('fatto', $storia[1]['esito']);
         $this->assertSame('saltato', $storia[0]['esito'], 'i passaggi di allora non c\'erano');
     }
 
@@ -438,7 +441,6 @@ final class ApprovazionePubblicazioniTest extends DatabaseDiProva
     {
         $this->squadra();
         $id = $this->inviata();
-        $this->assertTrue($this->approvazione()->approva($id, self::PRIMO, 'da_approvare')->riuscito);
         $this->assertTrue($this->approvazione()->approva($id, self::FLORIANA, 'da_rivedere')->riuscito);
         $voci = (int) $this->db->valore("SELECT COUNT(*) FROM log_attivita WHERE azione = 'Richieste di pubblicazione: approvata'");
 
@@ -472,8 +474,8 @@ final class ApprovazionePubblicazioniTest extends DatabaseDiProva
         $this->inviata();
         $conta = function (): array {
             $prima = Database::numeroQuery();
-            $a = $this->approvazione()->daFare(self::PRIMO);
-            $b = $this->approvazione()->contaDaFare(self::PRIMO);
+            $a = $this->approvazione()->daFare(self::FLORIANA);
+            $b = $this->approvazione()->contaDaFare(self::FLORIANA);
             $c = $this->approvazione()->decise(self::DIRETTORE);
 
             return [Database::numeroQuery() - $prima, count($a), $b, count($c)];
@@ -493,7 +495,6 @@ final class ApprovazionePubblicazioniTest extends DatabaseDiProva
     {
         $this->squadra();
         $id = $this->inviata();
-        $this->assertTrue($this->approvazione()->approva($id, self::PRIMO, 'da_approvare')->riuscito);
         $esito = $this->persone()->togli('revisore', 'P-FLO');
         $this->assertFalse($esito->riuscito, 'resterebbe una richiesta in attesa di nessuno');
         $this->assertTrue($this->approvazione()->approva($id, self::FLORIANA, 'da_rivedere')->riuscito);

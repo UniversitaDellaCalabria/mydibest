@@ -8,13 +8,12 @@ namespace App\Pubblicazioni;
 final class Costanti
 {
     /**
-     * Stati di una richiesta, nell'ordine in cui si mostrano: In attesa del primo approvatore → Da controllare → In attesa del Direttore → Approvata → In lavorazione → Pubblicata (oppure Respinta).
+     * Stati di una richiesta, nell'ordine in cui si mostrano: Da controllare → In attesa del Direttore → Approvata → In lavorazione → Pubblicata (oppure Respinta).
      * «ricevuta» è lo stato di sempre e si legge «Approvata»: le richieste di prima dell'approvazione non si toccano e valgono come approvate.
-     * I tre stati di attesa (STATI_DI_ATTESA) sono i tre passaggi dell'approvazione (v171); i passaggi senza nessuno con un account si saltano. Ci stanno in VARCHAR(12): la colonna non si allarga.
-     * «da_inoltrare» (v159) non esiste più: la migrazione v171 lo ha trasformato in «ricevuta».
+     * I due stati di attesa (STATI_DI_ATTESA) sono i due passaggi dell'approvazione: chi controlla e il Direttore. Se nessuno che controlla ha un account il controllo si salta. Ci stanno in VARCHAR(12): la colonna non si allarga.
+     * «da_inoltrare» (v159) e «da_approvare» (il primo approvatore, v171-v178) non esistono più: le migrazioni v171 e v179 hanno spostato le richieste nello stato giusto.
      */
     public const STATI = [
-        'da_approvare' => 'In attesa del primo approvatore',
         'da_rivedere' => 'Da controllare',
         'da_decidere' => 'In attesa del Direttore',
         'ricevuta' => 'Approvata',
@@ -24,25 +23,32 @@ final class Costanti
     ];
 
     /** Gli stati in cui una richiesta aspetta una decisione: non va nel file Excel, non si crea a mano, non si imposta né si toglie dalla scheda. */
-    public const STATI_DI_ATTESA = ['da_approvare', 'da_rivedere', 'da_decidere'];
+    public const STATI_DI_ATTESA = ['da_rivedere', 'da_decidere'];
 
     /**
-     * I tre passaggi dell'approvazione, nell'ordine: stato di attesa => [nome del passaggio, chi lo fa, colonna di chi l'ha fatto, colonna di quando].
+     * I due passaggi dell'approvazione, nell'ordine: stato di attesa => [nome del passaggio, chi lo fa, colonna di chi l'ha fatto, colonna di quando].
      * «decisa_*» è anche dove sta ogni rifiuto, di qualunque passaggio.
      */
     public const PASSAGGI = [
-        'da_approvare' => ['Primo approvatore', 'il primo approvatore', 'primo_da', 'primo_il'],
         'da_rivedere' => ['Controllo', 'chi controlla', 'rivista_da', 'rivista_il'],
         'da_decidere' => ['Direttore', 'il Direttore', 'decisa_da', 'decisa_il'],
     ];
 
     /**
-     * Le cinque liste di persone dell'approvazione (tabella pubblicazioni_persone), nell'ordine del flusso: i primi approvatori (ognuno con le voci di «A chi è rivolto» a cui è collegato),
-     * chi controlla e corregge, il Direttore (approvazione finale), chi lavora e chi è informato.
+     * Il passaggio che non c'è più (primo approvatore, v171-v178), nella stessa forma di PASSAGGI: serve solo a raccontare la storia delle richieste che l'hanno fatto
+     * (colonne primo_*, o respinta_fase = questa chiave). Nessuna richiesta ci passa più.
+     */
+    public const FASE_PRIMO_OK = 'da_approvare';
+    public const PRIMO_OK = ['Primo approvatore', 'il primo approvatore', 'primo_da', 'primo_il'];
+
+    /**
+     * Le cinque liste di persone dell'approvazione (tabella pubblicazioni_persone), nell'ordine del flusso: chi controlla e corregge, chi è informato all'invio
+     * (ognuno con le voci di «A chi è rivolto» a cui è collegato: legge e basta), il Direttore (approvazione finale), chi lavora e chi è informato alla fine.
+     * La chiave «approvatore» è di quando quelle persone davano il primo ok (v171-v178): resta nel database perché le persone e le loro voci non si sono spostate, ma non dà nessuna decisione.
      */
     public const RUOLI_PERSONE = [
-        'approvatore' => 'Primi approvatori',
         'revisore' => 'Chi controlla e corregge',
+        'approvatore' => 'Informati all\'invio',
         'direttore' => 'Approvazione finale (Direttore)',
         'ufficio' => 'Chi lavora',
         'conoscenza' => 'Chi è informato',

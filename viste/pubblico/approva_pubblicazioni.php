@@ -3,16 +3,21 @@
 <div class="container my-4 ui-maxw-960" id="approva-pubblicazioni">
     <?php echo $d->grezzo('avvisoHtml'); ?>
 <?php if ((string) $d->grezzo('quale') === 'elenco'): ?>
-    <?php $da = $d->elenco('da'); $decise = $d->elenco('decise'); ?>
+    <?php $approva = (int) $d->grezzo('approva') === 1; $da = $approva ? $d->elenco('da') : $d->elenco('conoscenza'); $decise = $d->elenco('decise'); ?>
     <header class="ui-pagina-testa">
         <a href="area_personale.php" class="ui-indietro"><i class="fa fa-arrow-left me-1" aria-hidden="true"></i>Area personale</a>
+        <?php if ($approva): ?>
         <h1>Richieste di pubblicazione da approvare</h1>
-        <p>Le richieste passano in tre passaggi: primo approvatore, controllo, Direttore. Per ogni passaggio basta una persona sola: chi arriva dopo vede chi ha deciso e quando.</p>
+        <p>Le richieste passano in due passaggi: controllo e Direttore. Per ogni passaggio basta una persona sola: chi arriva dopo vede chi ha deciso e quando.</p>
+        <?php else: ?>
+        <h1>Richieste di pubblicazione per conoscenza</h1>
+        <p>Le ricevi solo per conoscenza: puoi leggerle e aprire i file, ma non devi fare niente. Le controlla l'incaricato, poi le approva il Direttore.</p>
+        <?php endif; ?>
     </header>
 
-    <h2 class="ui-sezione mb-2">Da approvare (<?php echo count($da); ?>)</h2>
+    <h2 class="ui-sezione mb-2"><?php echo $approva ? 'Da approvare' : 'In attesa di approvazione'; ?> (<?php echo count($da); ?>)</h2>
     <?php if (!$da): ?>
-        <div class="ap-vuoto"><i class="fa fa-circle-check" aria-hidden="true"></i><div><strong>Non c'è niente da approvare.</strong><br>Quando arriva una richiesta nuova ricevi una email.</div></div>
+        <div class="ap-vuoto"><i class="fa fa-circle-check" aria-hidden="true"></i><div><strong><?php echo $approva ? 'Non c\'è niente da approvare.' : 'Nessuna richiesta in attesa.'; ?></strong><br>Quando arriva una richiesta nuova ricevi una email.</div></div>
     <?php endif; ?>
     <div class="d-flex flex-column gap-3 mb-4">
     <?php foreach ($da as $p): ?>
@@ -27,7 +32,7 @@
                 <div class="ap-meta"><i class="fa fa-user" aria-hidden="true"></i> <?php echo $p->richiedente; ?> <span class="ap-sep">·</span> <i class="fa fa-stamp" aria-hidden="true"></i> <?php echo $p->passaggio; ?></div>
                 <div class="ap-meta"><i class="fa fa-calendar-day" aria-hidden="true"></i> Evento il <?php echo $p->dataEvento; ?> <span class="ap-sep">·</span> <i class="fa fa-paper-plane" aria-hidden="true"></i> inviata il <?php echo $p->inviata; ?></div>
             </div>
-            <a href="<?php echo $p->href; ?>" class="btn btn-danger fw-bold ap-apri"><?php echo $p->azione; ?></a>
+            <a href="<?php echo $p->href; ?>" class="btn <?php echo $approva ? 'btn-danger' : 'btn-outline-secondary'; ?> fw-bold ap-apri"><?php echo $p->azione; ?></a>
         </div>
     <?php endforeach; ?>
     </div>
@@ -67,6 +72,8 @@
         </div>
     <?php elseif (!$attesa): ?>
         <div class="ap-esito info" role="status"><i class="fa fa-circle-info" aria-hidden="true"></i><div><strong>Questa richiesta non è in attesa di approvazione</strong> (è «<?php echo $d->statoTesto; ?>»). Non devi fare niente.</div></div>
+    <?php elseif ((int) $d->grezzo('perConoscenza') === 1): ?>
+        <div class="ap-esito info" role="status"><i class="fa fa-eye" aria-hidden="true"></i><div><strong>La ricevi per conoscenza</strong> (la richiesta è «<?php echo $d->statoTesto; ?>»). Non devi fare niente.</div></div>
     <?php elseif (!$puoDecidere): ?>
         <div class="ap-esito info" role="status"><i class="fa fa-hourglass-half" aria-hidden="true"></i><div><strong>Adesso non tocca a te</strong> (la richiesta è «<?php echo $d->statoTesto; ?>»). Non devi fare niente.</div></div>
     <?php else: ?>

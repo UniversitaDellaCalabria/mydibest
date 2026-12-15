@@ -11,8 +11,8 @@ use App\Pubblicazioni\PersonePubblicazioni;
 use Tests\Integration\DatabaseDiProva;
 
 /**
- * Passo 2 (v171), con MariaDB: i primi approvatori con le voci di «A chi è rivolto» (aggiungi e collega vogliono almeno una voce, tutte valide), i permessi per persona_id
- * (mai per email), le voci scoperte (solo con un account) e i rifiuti di togli/collega quando una richiesta in attesa resterebbe senza nessuno che possa deciderla.
+ * Con MariaDB: gli informati all'invio (ruolo «approvatore») con le voci di «A chi è rivolto» (aggiungi e collega vogliono almeno una voce, tutte valide), i permessi per persona_id
+ * (mai per email), le voci scoperte e i rifiuti di togli quando una richiesta in attesa resterebbe senza nessuno che possa deciderla.
  */
 final class PersoneEVociTest extends DatabaseDiProva
 {
@@ -69,7 +69,7 @@ final class PersoneEVociTest extends DatabaseDiProva
         return $this->db->riga('SELECT * FROM utenti WHERE id = ?', [$id]) ?? [];
     }
 
-    public function testUnPrimoApprovatoreVuoleAlmenoUnaVoceValida(): void
+    public function testUnInformatoVuoleAlmenoUnaVoceValida(): void
     {
         $senza = $this->persone->aggiungi('approvatore', 'P-ANNA', 1);
         $this->assertFalse($senza->riuscito);
@@ -90,7 +90,7 @@ final class PersoneEVociTest extends DatabaseDiProva
             $esito = $this->persone->aggiungi($ruolo, 'P-DIR', 1, ['per_pta']);
             $this->assertTrue($esito->riuscito, "$ruolo: $esito->messaggio");
         }
-        $this->assertSame(0, (int) $this->db->valore("SELECT COUNT(*) FROM pubblicazioni_persone WHERE destinatari <> ''"), 'le voci contano solo per i primi approvatori');
+        $this->assertSame(0, (int) $this->db->valore("SELECT COUNT(*) FROM pubblicazioni_persone WHERE destinatari <> ''"), 'le voci contano solo per gli informati all\'invio');
         $this->assertFalse($this->persone->aggiungi('inoltro', 'P-DIR', 1)->riuscito, 'la lista «inoltro» non esiste più');
     }
 
@@ -103,16 +103,16 @@ final class PersoneEVociTest extends DatabaseDiProva
 
         $this->assertFalse($this->persone->collega('P-ANNA', [])->riuscito, 'senza voci no');
         $this->assertFalse($this->persone->collega('P-ANNA', ['per_pta', 'boh'])->riuscito, 'voce sconosciuta no');
-        $this->assertFalse($this->persone->collega('P-BRUNO', ['per_pta'])->riuscito, 'chi non è tra i primi approvatori no');
+        $this->assertFalse($this->persone->collega('P-BRUNO', ['per_pta'])->riuscito, 'chi non è tra gli informati no');
         $this->assertSame('per_studenti,per_pta', $this->db->valore("SELECT destinatari FROM pubblicazioni_persone WHERE persona_id = 'P-ANNA'"), 'i rifiuti non hanno cambiato niente');
     }
 
-    public function testLeVociScopertePartonoSoloDaChiHaUnAccount(): void
+    public function testLeVociScoperte(): void
     {
         $this->assertCount(4, $this->persone->vociScoperte(), 'nessuno: tutte scoperte');
         $this->persone->aggiungi('approvatore', 'P-ANNA', 1, ['per_cittadinanza', 'per_studenti']);
-        $this->persone->aggiungi('approvatore', 'P-SENZA', 1, ['per_docenti']); // senza account: non copre niente
-        $this->assertSame(['per_docenti', 'per_pta'], $this->persone->vociScoperte());
+        $this->persone->aggiungi('approvatore', 'P-SENZA', 1, ['per_docenti']); // senza account: l'email la riceve lo stesso
+        $this->assertSame(['per_pta'], $this->persone->vociScoperte());
         $this->persone->aggiungi('approvatore', 'P-BRUNO', 1, ['per_docenti', 'per_pta']);
         $this->assertSame([], $this->persone->vociScoperte());
     }
@@ -126,9 +126,9 @@ final class PersoneEVociTest extends DatabaseDiProva
         $docenti = ['per_cittadinanza' => 0, 'per_docenti' => 1];
 
         $anna = $this->utente(1);
-        $this->assertTrue($this->persone->eApprovatoreDi($anna, $cittadinanza));
-        $this->assertFalse($this->persone->eApprovatoreDi($anna, $docenti), 'un primo approvatore di altre voci non decide questa richiesta');
-        $this->assertTrue($this->persone->eInFlusso($anna));
+        $this->assertTrue($this->persone->eInformatoDi($anna, $cittadinanza));
+        $this->assertFalse($this->persone->eInformatoDi($anna, $docenti), 'chi è informato di altre voci non legge questa richiesta');
+        $this->assertFalse($this->persone->eInFlusso($anna), 'legge, non decide');
         $this->assertFalse($this->persone->eDirettore($anna));
         $this->assertFalse($this->persone->eRevisore($anna));
 
@@ -139,48 +139,17 @@ final class PersoneEVociTest extends DatabaseDiProva
 
         // l'account con l'email di Anna ma senza persona collegata non decide niente
         $finto = $this->utente(20);
-        $this->assertFalse($this->persone->eApprovatoreDi($finto, $cittadinanza));
+        $this->assertFalse($this->persone->eInformatoDi($finto, $cittadinanza));
         $this->assertFalse($this->persone->eInFlusso($finto));
-        $this->assertFalse($this->persone->eApprovatoreDi(null, $cittadinanza));
+        $this->assertFalse($this->persone->eInformatoDi(null, $cittadinanza));
     }
 
-    public function testNonSiToglieUnPrimoApprovanteSeUnaRichiestaResterebbeSenzaNessuno(): void
+    public function testUnInformatoSiTogliEsiCambiaAncheConRichiesteInAttesa(): void
     {
         $this->persone->aggiungi('approvatore', 'P-ANNA', 1, ['per_cittadinanza']);
-        $this->richiesta('da_approvare', ['per_cittadinanza']);
-
-        $rifiuto = $this->persone->togli('approvatore', 'P-ANNA');
-        $this->assertFalse($rifiuto->riuscito);
-        $this->assertStringContainsString('1 richiesta', $rifiuto->messaggio);
-        $this->assertSame(1, (int) $this->db->valore("SELECT COUNT(*) FROM pubblicazioni_persone WHERE persona_id = 'P-ANNA'"), 'non è stata tolta');
-
-        // con un altro primo approvatore collegato alla stessa voce si può
-        $this->persone->aggiungi('approvatore', 'P-BRUNO', 1, ['per_cittadinanza', 'per_pta']);
-        $this->assertTrue($this->persone->togli('approvatore', 'P-ANNA')->riuscito);
-    }
-
-    public function testNonSiTolgonoLeVociCheLasciereberoUnaRichiestaSenzaNessuno(): void
-    {
-        $this->persone->aggiungi('approvatore', 'P-ANNA', 1, ['per_cittadinanza', 'per_docenti']);
-        $this->richiesta('da_approvare', ['per_docenti']);
-        $this->richiesta('da_approvare', ['per_cittadinanza', 'per_docenti']); // due voci: ne resta una, ma nessuno è collegato a nessuna delle due dopo
-
-        $this->assertFalse($this->persone->collega('P-ANNA', ['per_pta'])->riuscito, 'via Cittadinanza e Docenti: due richieste scoperte');
-        $uno = $this->persone->collega('P-ANNA', ['per_cittadinanza']);
-        $this->assertFalse($uno->riuscito, 'via Docenti: la richiesta solo Docenti resta scoperta');
-        $this->assertStringContainsString('1 richiesta', $uno->messaggio);
-        $this->assertSame('per_cittadinanza,per_docenti', $this->db->valore("SELECT destinatari FROM pubblicazioni_persone WHERE persona_id = 'P-ANNA'"), 'le voci non sono cambiate');
-
-        // aggiungere voci, o toglierne di inutili, va bene
-        $this->assertTrue($this->persone->collega('P-ANNA', ['per_docenti', 'per_pta'])->riuscito, 'tolta la Cittadinanza e aggiunto PTA: entrambe le richieste hanno ancora Docenti');
-    }
-
-    public function testUnaRichiestaGiaScopertaNonBloccaIlCambio(): void
-    {
-        // la richiesta è in attesa di un primo approvatore che nessuno con un account può essere: togliere chi non poteva decidere non peggiora niente
-        $this->persone->aggiungi('approvatore', 'P-SENZA', 1, ['per_pta']);
-        $this->richiesta('da_approvare', ['per_pta']);
-        $this->assertTrue($this->persone->togli('approvatore', 'P-SENZA')->riuscito);
+        $this->richiesta('da_rivedere', ['per_cittadinanza']);
+        $this->assertTrue($this->persone->collega('P-ANNA', ['per_pta'])->riuscito);
+        $this->assertTrue($this->persone->togli('approvatore', 'P-ANNA')->riuscito, 'non decide niente: non blocca');
     }
 
     public function testNonSiTogliLUltimoRevisoreSeUnaRichiestaDaControllareAspetta(): void
@@ -198,7 +167,6 @@ final class PersoneEVociTest extends DatabaseDiProva
     public function testChiControllaSiTogliSeLaRichiestaNonAspettaLui(): void
     {
         $this->persone->aggiungi('revisore', 'P-REV', 1);
-        $this->richiesta('da_approvare', ['per_pta']); // è al primo passaggio: se non ci sarà più nessuno a controllare, il passaggio si salta
         $this->richiesta('da_decidere', ['per_pta']);
         $this->assertTrue($this->persone->togli('revisore', 'P-REV')->riuscito);
     }
@@ -206,7 +174,7 @@ final class PersoneEVociTest extends DatabaseDiProva
     public function testIlDirettoreNonSiTogliSeQualcosaAspetta(): void
     {
         $this->persone->aggiungi('direttore', 'P-DIR', 1);
-        $this->richiesta('da_approvare', ['per_pta']); // è al primo passaggio, ma dovrà arrivare a lui: il Direttore non si salta mai
+        $this->richiesta('da_rivedere', ['per_pta']); // è al primo passaggio, ma dovrà arrivare a lui: il Direttore non si salta mai
         $rifiuto = $this->persone->togli('direttore', 'P-DIR');
         $this->assertFalse($rifiuto->riuscito);
         $this->assertStringContainsString('Direttore', $rifiuto->messaggio);
@@ -234,7 +202,6 @@ final class PersoneEVociTest extends DatabaseDiProva
         $this->persone->aggiungi('approvatore', 'P-SENZA', 1, ['per_pta']);
         $this->persone->aggiungi('revisore', 'P-SENZA', 1);
         $this->persone->aggiungi('direttore', 'P-DIR', 1);
-        $this->assertSame(1, $this->persone->approvatoriConAccount());
         $this->assertSame(0, $this->persone->revisoriConAccount());
         $this->assertSame(1, $this->persone->direttoriConAccount());
         $this->assertSame(1, PersonePubblicazioni::contaDirettoriConAccount($this->db));

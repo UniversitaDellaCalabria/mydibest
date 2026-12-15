@@ -26,7 +26,7 @@ use Throwable;
  *   pubblicazioni_email_notifica di prima resta nel database col suo valore, ma non la legge più nessuno;
  * - approvazione_attiva: se le richieste nascono «in attesa di approvazione» (v146, SPENTA di partenza). Non si accende senza almeno un Direttore con account
  *   collegato (PersonePubblicazioni), e anche accesa vale solo finché ce n'è uno: ServizioPubblicazioni::invia ricontrolla ogni volta, così niente resta in attesa di nessuno.
- *   Le cinque liste di persone (primi approvatori, chi controlla, Direttore, ufficio, conoscenza) NON stanno qui: le gestisce PersonePubblicazioni.
+ *   Le cinque liste di persone (chi controlla, informati all'invio, Direttore, ufficio, conoscenza) NON stanno qui: le gestisce PersonePubblicazioni.
  *
  * Una colonna che non c'è ancora (caricamento a metà) o un valore fuori misura nel database valgono come il valore di partenza (INIZIALI) o il limite
  * più vicino: la pagina della richiesta non si rompe mai per le impostazioni. Costanti::MAX_* restano solo come valori di partenza.

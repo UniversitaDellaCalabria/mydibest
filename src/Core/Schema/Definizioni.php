@@ -802,7 +802,7 @@ final class Definizioni
             INDEX idx_pubblicazione (pubblicazione_id),
             CONSTRAINT fk_pubblicazioni_allegati FOREIGN KEY (pubblicazione_id) REFERENCES pubblicazioni (id) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
-        // v146: le liste di persone dell'approvazione, scelte dall'anagrafe di Ateneo (personale_ateneo): ruolo = approvatore | revisore | direttore | ufficio | conoscenza (v171: i primi approvatori
+        // v146: le liste di persone dell'approvazione, scelte dall'anagrafe di Ateneo (personale_ateneo): ruolo = approvatore | revisore | direttore | ufficio | conoscenza (v171: approvatore = i primi approvatori, dalla v179 informati all'invio,
         // con le voci di «A chi è rivolto» in destinatari, chi controlla, il Direttore; prima c'erano approvatore = chi decideva e inoltro = chi inoltrava, che la migrazione ha trasformato in direttore e
         // revisore). L'email NON si copia: si legge ogni volta dall'anagrafe. Il permesso di approvare vale per l'account con utenti.persona_id uguale a persona_id. Il nominativo è copiato solo per mostrarlo anche se la persona esce dall'anagrafe.
         'pubblicazioni_persone' => "CREATE TABLE IF NOT EXISTS pubblicazioni_persone (
@@ -1541,10 +1541,10 @@ final class Definizioni
             // v160: «Da pubblicare sui social?» (NULL = richieste di prima e righe a mano, 1 = sì, 0 = no) e il testo per i social; la copertina è un allegato di tipo «social»
             'social'             => 'ADD COLUMN social TINYINT(1) DEFAULT NULL',
             'social_testo'       => 'ADD COLUMN social_testo TEXT DEFAULT NULL',
-            // v171: i tre passaggi dell'approvazione. primo_* = il primo approvatore, rivista_* = chi controlla e corregge; decisa_* resta per la decisione finale del Direttore e per ogni rifiuto.
+            // v171: i tre passaggi dell'approvazione. primo_* = il primo approvatore (passaggio tolto nella v179: resta come storia), rivista_* = chi controlla e corregge; decisa_* resta per la decisione finale del Direttore e per ogni rifiuto.
             // Le colonne inoltrata_* restano (storia delle richieste di prima), nessuno le scrive più. Una volta sola, quando si aggiunge primo_da, i due stati cambiano nome in UN solo UPDATE
             // (un UPDATE per colonna: due UPDATE in fila farebbero scorrere le richieste): «da_approvare» (prima = in attesa di chi approva, che adesso è il Direttore) → «da_decidere»,
-            // «da_inoltrare» (approvata, gli operatori non l'avevano ancora ricevuta) → «ricevuta». Chi arriva dopo la migrazione con «da_approvare» è in attesa del primo approvatore e non si tocca.
+            // «da_inoltrare» (approvata, gli operatori non l'avevano ancora ricevuta) → «ricevuta». Chi arriva dopo la migrazione con «da_approvare» è in attesa del primo approvatore e non si tocca qui (lo sposta la v179, MigrazionePrimiApprovatori).
             'primo_da'           => ["ADD COLUMN primo_da INT DEFAULT NULL",
                 "UPDATE pubblicazioni SET stato = CASE stato WHEN 'da_approvare' THEN 'da_decidere' WHEN 'da_inoltrare' THEN 'ricevuta' ELSE stato END WHERE stato IN ('da_approvare', 'da_inoltrare')"],
             'primo_il'           => 'ADD COLUMN primo_il DATETIME DEFAULT NULL',

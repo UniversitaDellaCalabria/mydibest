@@ -117,10 +117,10 @@ final class PostazioniLavoro
                 ]);
         }
         if ($p['pubblicazioni_approva']) {
-            // «pubblicazioni_approva» = ApprovazionePubblicazioni::puoApprovare (un ruolo nei tre passaggi, con un account collegato): non è un permesso del pannello, la pagina sta fuori dal pannello.
+            // «pubblicazioni_approva» = ApprovazionePubblicazioni::puoApprovare (un ruolo nei due passaggi, con un account collegato): non è un permesso del pannello, la pagina sta fuori dal pannello.
             // Il numero (ApprovazionePubblicazioni::contaDaFare) conta solo le richieste che QUELLA persona può decidere adesso.
             $attesa = $n['pubblicazioni_da_approvare'];
-            $out[] = self::voce('pubblicazioni_approva', 'Richieste di pubblicazione da approvare', 'Le richieste dei docenti da approvare, controllare o decidere prima che arrivino all\'ufficio comunicazione: primo approvatore, controllo e Direttore. Per ogni passaggio basta una persona sola.', 'fa-stamp', '#be123c',
+            $out[] = self::voce('pubblicazioni_approva', 'Richieste di pubblicazione da approvare', 'Le richieste dei docenti da controllare o approvare prima che arrivino all\'ufficio comunicazione: controllo e Direttore. Per ogni passaggio basta una persona sola.', 'fa-stamp', '#be123c',
                 'approva_pubblicazioni.php', $attesa, $attesa === 1 ? 'richiesta da approvare' : 'richieste da approvare', [
                     ['Da approvare', 'approva_pubblicazioni.php', false, $attesa > 0, $attesa],
                 ]);

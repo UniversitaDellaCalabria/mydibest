@@ -14,11 +14,11 @@ use Throwable;
  * I file NON si allegano: si scaricano dalla scheda (o, per chi approva, dalla pagina «Da approvare»).
  *
  * All'invio (richiestaInviata), secondo lo STATO con cui è nata la richiesta (ServizioPubblicazioni::statoIniziale):
- * - in uno dei tre passaggi (l'approvazione è accesa E c'è un Direttore con un account): l'email del passaggio a chi può farlo (chiDeveFare) e la ricevuta a chi ha inviato, che dice
+ * - in uno dei due passaggi (l'approvazione è accesa E c'è un Direttore con un account): l'email del passaggio a chi può farlo (chiDeveFare) e la ricevuta a chi ha inviato, che dice
  *   «in attesa di approvazione» (solo se la ricevuta è accesa nelle impostazioni). NIENTE all'ufficio comunicazione: lo avvisa l'approvazione finale.
- *   · da_approvare: «pubblicazioni_da_approvare» ai soli primi approvatori collegati a una voce della richiesta;
  *   · da_rivedere: «pubblicazioni_da_controllare» a chi controlla;
- *   · da_decidere: «pubblicazioni_da_decidere» al Direttore, con chi ha approvato e chi ha controllato.
+ *   · da_decidere: «pubblicazioni_da_decidere» al Direttore, con chi ha controllato.
+ *   Nello stesso momento «pubblicazioni_conoscenza_invio» agli informati all'invio collegati a una voce della richiesta: la leggono dalla stessa pagina, senza decidere niente.
  * - altrimenti, come prima dell'approvazione: l'avviso alle persone della lista «Chi lavora» e, se accesa, la ricevuta a chi ha inviato. Con la lista vuota
  *   l'avviso non parte: resta nel log del server.
  *
@@ -52,7 +52,6 @@ final class NotifichePubblicazioni
 
     /** Il modello di email di chi deve fare un passaggio, per stato di attesa. */
     private const EMAIL_PASSAGGIO = [
-        'da_approvare' => 'pubblicazioni_da_approvare',
         'da_rivedere' => 'pubblicazioni_da_controllare',
         'da_decidere' => 'pubblicazioni_da_decidere',
     ];
@@ -130,10 +129,10 @@ final class NotifichePubblicazioni
 
             $liste = [
                 'richiedente' => $esito === 'avanti' ? [] : $this->comeDestinatario($autore, $p),   // chi ha inviato lo sa alla fine, non a ogni passaggio
-                'altri' => $this->chiDeveFare($p, $fase),
+                'altri' => $this->chiDeveFare($fase),
             ];
             if ($esito === 'avanti') {
-                $liste['prossimo'] = $this->chiDeveFare($p, $dopo);
+                $liste['prossimo'] = $this->chiDeveFare($dopo);
                 if ($liste['prossimo'] === []) {
                     error_log('[Pubblicazioni] la richiesta n. ' . $id . ' è passata a «' . (Costanti::STATI[$dopo] ?? $dopo) . '» ma nessuno ha un indirizzo email valido: nessun avviso');
                 }
@@ -253,17 +252,15 @@ final class NotifichePubblicazioni
     }
 
     /**
-     * Le persone che ricevono la richiesta in un passaggio (e quindi possono deciderla): i primi approvatori collegati a una voce della richiesta, chi controlla, i Direttori.
+     * Le persone che ricevono la richiesta in un passaggio (e quindi possono deciderla): chi controlla, i Direttori.
      * Con l'indirizzo letto adesso dall'anagrafe; chi non ha un indirizzo valido non c'è.
      *
-     * @param array<string, mixed> $p la riga di pubblicazioni
      * @param string $fase lo stato di attesa del passaggio
      * @return list<array{persona_id: string, nominativo: string, nome: string, email: string, voci: list<string>}>
      */
-    private function chiDeveFare(array $p, string $fase): array
+    private function chiDeveFare(string $fase): array
     {
         return match ($fase) {
-            'da_approvare' => PersonePubblicazioni::collegati($this->persone->destinatari('approvatore'), $p),
             'da_rivedere' => $this->persone->destinatari('revisore'),
             'da_decidere' => $this->persone->destinatari('direttore'),
             default => [],
@@ -271,7 +268,7 @@ final class NotifichePubblicazioni
     }
 
     /**
-     * Chi ha fatto i passaggi prima del Direttore, per chi deve decidere dopo e per l'ufficio: « Il primo ok è di X il …. L'ha controllata Y il ….» (con lo spazio davanti; vuoto se
+     * Chi ha fatto i passaggi prima del Direttore, per chi deve decidere dopo e per l'ufficio: « L'ha controllata Y il ….», preceduto da « Il primo ok è di X il ….» per le richieste di quando c'era il primo approvatore (con lo spazio davanti; vuoto se
      * nessuno ha fatto il suo passaggio, per esempio perché non c'era nessuno).
      *
      * @param array<string, mixed> $p la riga di pubblicazioni
@@ -283,7 +280,7 @@ final class NotifichePubblicazioni
             if ($s['esito'] !== 'fatto' || $s['passo'] === 'da_decidere') {
                 continue;
             }
-            $testo .= ($s['passo'] === 'da_approvare' ? ' Il primo ok è di ' : ' L\'ha controllata ') . $s['chi'] . ' il ' . $this->quando($s['quando']) . '.';
+            $testo .= ($s['passo'] === Costanti::FASE_PRIMO_OK ? ' Il primo ok è di ' : ' L\'ha controllata ') . $s['chi'] . ' il ' . $this->quando($s['quando']) . '.';
         }
 
         return $testo;
@@ -347,7 +344,8 @@ final class NotifichePubblicazioni
     }
 
     /**
-     * Approvazione in corso, all'invio: la richiesta va SOLO a chi può fare il primo passaggio non vuoto, e la ricevuta a chi ha inviato dice che è in attesa. Chi è anche tra chi decide
+     * Approvazione in corso, all'invio: la richiesta va a chi può fare il primo passaggio non vuoto e, per conoscenza, agli informati all'invio delle sue voci; la ricevuta a chi ha
+     * inviato dice che è in attesa. Chi ha inviato non riceve anche la copia per conoscenza della propria richiesta. Chi è anche tra chi decide
      * (per esempio chi approva e invia la propria richiesta) riceve l'email del passaggio, non la ricevuta: una sola email.
      *
      * @param array<string, mixed> $p
@@ -359,24 +357,51 @@ final class NotifichePubblicazioni
         $dati = $this->datiPassaggio($p, $utente, $riepilogo, $quando, '');
         $link = $this->sito->urlBase() . '/approva_pubblicazioni.php?id=' . $id;
         $inviati = [];
-        foreach ($this->chiDeveFare($p, $stato) as $a) {
+        $persone = [];
+        foreach ($this->chiDeveFare($stato) as $a) {
             $k = strtolower($a['email']);
             if (isset($inviati[$k])) {
                 continue;
             }
             $inviati[$k] = true;
+            $persone[$a['persona_id']] = true;
             $this->manda($a['email'], self::EMAIL_PASSAGGIO[$stato], ['nome' => $a['nome']] + $dati, $link, 'richiesta da fare');
         }
         if ($inviati === []) {
             error_log('[Pubblicazioni] la richiesta n. ' . $id . ' aspetta «' . (Costanti::STATI[$stato] ?? $stato) . '» ma nessuno ha un indirizzo email valido in anagrafe: nessun avviso partito');
         }
+        $this->perConoscenzaAllInvio($p, $utente, $dati, $link, $inviati, $persone);
         if ($this->impostazioni->ricevuta()) {
             $this->ricevuta($p, $utente, $riepilogo, $quando, 'pubblicazioni_docente_attesa', $inviati);
         }
     }
 
     /**
-     * I dati dell'email a chi deve fare un passaggio.
+     * L'email per conoscenza, all'invio, agli informati collegati a una voce della richiesta: non a chi la riceve già per deciderla né a chi l'ha inviata.
+     *
+     * @param array<string, mixed> $p
+     * @param array<string, mixed> $utente chi ha inviato la richiesta
+     * @param array<string, string> $dati datiPassaggio
+     * @param array<string, bool> $indirizzi indirizzi (minuscoli) già serviti
+     * @param array<string, bool> $persone persone dell'anagrafe già servite
+     */
+    private function perConoscenzaAllInvio(array $p, array $utente, array $dati, string $link, array $indirizzi, array $persone): void
+    {
+        $indirizzi[strtolower(trim((string) ($utente['email'] ?? '')))] = true;
+        $persone[(string) ($utente['persona_id'] ?? '')] = true;
+        $passaA = (string) $p['stato'] === 'da_rivedere' ? 'a chi la controlla e poi al Direttore' : 'al Direttore';
+        foreach (PersonePubblicazioni::collegati($this->persone->destinatari('approvatore'), $p) as $a) {
+            $k = strtolower($a['email']);
+            if (isset($indirizzi[$k]) || isset($persone[$a['persona_id']])) {
+                continue;
+            }
+            $indirizzi[$k] = $persone[$a['persona_id']] = true;
+            $this->manda($a['email'], 'pubblicazioni_conoscenza_invio', ['nome' => $a['nome'], 'passa_a' => $passaA] + $dati, $link, 'copia per conoscenza');
+        }
+    }
+
+    /**
+     * I dati dell'email a chi deve fare un passaggio (e a chi la riceve per conoscenza all'invio).
      *
      * @param array<string, mixed> $p
      * @param array<string, mixed> $autore la riga di utenti di chi ha inviato la richiesta

@@ -195,8 +195,8 @@ final class NotificheEScaricoTest extends DatabaseDiProva
     }
 
     /**
-     * Il giro delle email dei tre passaggi: una richiesta di Maria per la Cittadinanza. Primo approvatore Paola (Cittadinanza) e Piero (Docenti: non la riguarda), chi controlla Rita,
-     * Direttori Dario e Vittorio, per conoscenza Anna, ufficio Gianni e Silvana. Con l'approvazione accesa la richiesta nasce dal primo approvatore.
+     * Il giro delle email: una richiesta di Maria per la Cittadinanza. Informati all'invio Paola (Cittadinanza) e Piero (Docenti: non lo riguarda), chi controlla Rita,
+     * Direttori Dario e Vittorio, per conoscenza Anna, ufficio Gianni e Silvana. Con l'approvazione accesa la richiesta nasce da chi controlla.
      *
      * @return array{id: int, decide: \Closure} «decide» fa decidere un passaggio (utente, fase, true = approva) e ritorna le email partite, per indirizzo
      */
@@ -233,36 +233,40 @@ final class NotificheEScaricoTest extends DatabaseDiProva
         ];
     }
 
-    public function testNascendoInAttesaLaRichiestaVaSoloAlPrimoApprovatoreCollegatoEChiHaInviatoHaLaRicevutaDiAttesa(): void
-    {
-        $this->giroTre();
-        $a = array_column($this->mailer->inviate, null, 'a');
-
-        $this->assertSame(['paola@unical.it', 'maria.rossi@unical.it'], array_keys($a), 'niente a Piero (altra voce), né all\'ufficio, né al Direttore');
-        $this->assertStringContainsString('Apri e approva', $a['paola@unical.it']['corpo']);
-        $this->assertStringContainsString('approva_pubblicazioni.php?id=', $a['paola@unical.it']['corpo']);
-        $this->assertStringContainsString('Notte dei ricercatori', $a['paola@unical.it']['oggetto']);
-        $this->assertStringContainsString('in attesa di approvazione', $a['maria.rossi@unical.it']['corpo']);
-        $this->assertStringNotContainsString('{{', $a['paola@unical.it']['corpo']);
-    }
-
-    public function testIlPrimoOkVaAChiControllaEAgliAltriPrimiApprovatoriDelleStesseVoci(): void
+    public function testAllInvioLaRichiestaVaAChiControllaEPerConoscenzaAgliInformatiDelleSueVoci(): void
     {
         $g = $this->giroTre();
-        // un altro primo approvatore della Cittadinanza: riceve «già fatto da un altro», non la richiesta di nuovo
-        $this->db->esegui('INSERT INTO personale_ateneo (id, nome, cognome, email, attivo) VALUES (?, ?, ?, ?, 1)', ['P-PR3', 'Pia', 'Prova', 'pia@unical.it']);
-        $this->assertTrue($this->c->get(PersonePubblicazioni::class)->aggiungi('approvatore', 'P-PR3', 1, ['per_cittadinanza', 'per_docenti'])->riuscito);
+        $a = array_column($this->mailer->inviate, null, 'a');
 
-        $a = $g['decide']('P-PRI', 'da_approvare', true);
-
-        $this->assertSame(['rita@unical.it', 'pia@unical.it'], array_keys($a), 'chi controlla, poi l\'altro primo approvatore; non Piero, non chi ha inviato, non l\'ufficio');
+        $this->assertSame(['rita@unical.it', 'paola@unical.it', 'maria.rossi@unical.it'], array_keys($a), 'niente a Piero (altra voce), né all\'ufficio, né al Direttore, né a chi è informato alla fine');
         $this->assertStringContainsString('Apri e controlla', $a['rita@unical.it']['corpo']);
-        $this->assertStringContainsString('Il primo ok è di Paola Prova', $a['rita@unical.it']['corpo'], 'chi controlla legge chi ha già fatto il primo passaggio');
-        $this->assertStringContainsString('ha già deciso', $a['pia@unical.it']['corpo']);
-        $this->assertStringNotContainsString('Apri e controlla', $a['pia@unical.it']['corpo']);
+        $paola = $a['paola@unical.it'];
+        $this->assertStringContainsString('Per conoscenza', $paola['oggetto']);
+        $this->assertStringContainsString('non devi fare niente', $paola['corpo']);
+        $this->assertStringContainsString('approva_pubblicazioni.php?id=' . $g['id'], $paola['corpo'], 'la può leggere');
+        $this->assertStringNotContainsString('Apri e', $paola['corpo']);
+        $this->assertStringContainsString('in attesa di approvazione', $a['maria.rossi@unical.it']['corpo']);
         foreach ($a as $m) {
-            $this->assertStringNotContainsString('{{', $m['corpo']);
+            $this->assertStringNotContainsString('{{', $m['oggetto'] . $m['corpo']);
         }
+    }
+
+    public function testChiControllaEdEAncheInformatoRiceveUnaSolaEmailEChiHaInviatoNonLaSuaCopia(): void
+    {
+        $this->giroTre();
+        $persone = $this->c->get(PersonePubblicazioni::class);
+        $this->assertTrue($persone->aggiungi('approvatore', 'P-REV', 1, ['per_cittadinanza'])->riuscito);
+        // Maria, che invia, è anche tra gli informati
+        $this->db->esegui('INSERT INTO personale_ateneo (id, nome, cognome, email, attivo) VALUES (?, ?, ?, ?, 1)', ['P-MAR', 'Maria', 'Rossi', self::DOCENTE['email']]);
+        $this->assertTrue($persone->aggiungi('approvatore', 'P-MAR', 1, ['per_cittadinanza'])->riuscito);
+        $this->mailer->inviate = [];
+
+        $this->invia();
+
+        $this->assertSame(['rita@unical.it', 'paola@unical.it', 'maria.rossi@unical.it'], array_column($this->mailer->inviate, 'a'), 'ognuno una volta sola');
+        $a = array_column($this->mailer->inviate, null, 'a');
+        $this->assertStringContainsString('Apri e controlla', $a['rita@unical.it']['corpo']);
+        $this->assertStringContainsString('in attesa di approvazione', $a['maria.rossi@unical.it']['corpo'], 'a Maria la ricevuta');
     }
 
     public function testIlControlloVaAiDirettoriEAlleAltrePersoneCheControllano(): void
@@ -270,13 +274,11 @@ final class NotificheEScaricoTest extends DatabaseDiProva
         $g = $this->giroTre();
         $this->db->esegui('INSERT INTO personale_ateneo (id, nome, cognome, email, attivo) VALUES (?, ?, ?, ?, 1)', ['P-RE2', 'Ruggero', 'Prova', 'ruggero@unical.it']);
         $this->assertTrue($this->c->get(PersonePubblicazioni::class)->aggiungi('revisore', 'P-RE2', 1)->riuscito);
-        $g['decide']('P-PRI', 'da_approvare', true);
 
         $a = $g['decide']('P-REV', 'da_rivedere', true);
 
         $this->assertSame(['dario@unical.it', 'vittorio@unical.it', 'ruggero@unical.it'], array_keys($a));
         $this->assertStringContainsString('Apri e approva', $a['dario@unical.it']['corpo']);
-        $this->assertStringContainsString('Il primo ok è di Paola Prova', $a['dario@unical.it']['corpo']);
         $this->assertStringContainsString('ha controllata Rita Prova', $a['dario@unical.it']['corpo'], 'il Direttore legge chi ha controllato');
         $this->assertStringContainsString('ha già deciso', $a['ruggero@unical.it']['corpo']);
     }
@@ -284,7 +286,6 @@ final class NotificheEScaricoTest extends DatabaseDiProva
     public function testApprovataDalDirettoreChiHaInviatoRiceveSoloAllaFineEPartonoUfficioEConoscenza(): void
     {
         $g = $this->giroTre();
-        $g['decide']('P-PRI', 'da_approvare', true);
         $g['decide']('P-REV', 'da_rivedere', true);
 
         $a = $g['decide']('P-DIR', 'da_decidere', true);
@@ -293,7 +294,7 @@ final class NotificheEScaricoTest extends DatabaseDiProva
         $ufficio = $a[self::UFFICIO[0]]['corpo'];
         $this->assertStringContainsString('È stata approvata da Dario Prova il 19/11/2026', $ufficio);
         $this->assertStringContainsString('ed è già nel file Excel', $ufficio);
-        $this->assertStringContainsString('Il primo ok è di Paola Prova', $ufficio);
+        $this->assertStringNotContainsString('primo ok', $ufficio);
         $this->assertStringContainsString('ha controllata Rita Prova', $ufficio);
         $this->assertStringContainsString('è stata approvata', $a['maria.rossi@unical.it']['corpo']);
         $this->assertStringNotContainsString('admin/pubblicazioni.php', $a['anna@unical.it']['corpo'], 'per conoscenza: nessun collegamento');
@@ -305,7 +306,6 @@ final class NotificheEScaricoTest extends DatabaseDiProva
     public function testRespintaInUnPassaggioChiHaInviatoRiceveIlMotivoEGliAltriDelPassaggioUnAvviso(): void
     {
         $g = $this->giroTre();
-        $g['decide']('P-PRI', 'da_approvare', true);
 
         $a = $g['decide']('P-REV', 'da_rivedere', false);
 
@@ -314,7 +314,7 @@ final class NotificheEScaricoTest extends DatabaseDiProva
         $this->assertStringContainsString('respinta', $a['maria.rossi@unical.it']['oggetto'] . $a['maria.rossi@unical.it']['corpo']);
     }
 
-    public function testSenzaNessunoCheControllaNeIlPrimoApprovatoreLaRichiestaVaSubitoAlDirettore(): void
+    public function testSenzaNessunoCheControllaLaRichiestaVaSubitoAlDirettore(): void
     {
         $this->db->esegui('INSERT INTO personale_ateneo (id, nome, cognome, email, attivo) VALUES (?, ?, ?, ?, 1)', ['P-DIR', 'Dario', 'Prova', 'dario@unical.it']);
         $this->db->esegui("INSERT INTO utenti (id, nome, cognome, email, persona_id) VALUES (10, 'Dario', 'Prova', 'dario@unical.it', 'P-DIR')");

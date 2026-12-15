@@ -14,7 +14,7 @@ use RuntimeException;
 use Throwable;
 
 /**
- * Le correzioni ai testi di una richiesta da parte di chi la controlla (secondo passaggio dell'approvazione, stato «da_rivedere»).
+ * Le correzioni ai testi di una richiesta da parte di chi la controlla (primo passaggio dell'approvazione, stato «da_rivedere»).
  *
  * - Chi: SOLO chi sta in «Chi controlla e corregge» (account collegato, persona_id) e SOLO con la richiesta «da_rivedere». Il controllo sta qui, non nella pagina: un invio manomesso non corregge.
  * - Cosa: i campi scritti dal docente (CAMPI) e i campi nuovi dell'amministratore (x_<n>), quelli che il modulo oggi chiede (visibili). NIENTE file: locandina, copertina per i social, altri allegati
