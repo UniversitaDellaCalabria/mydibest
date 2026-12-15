@@ -52,6 +52,8 @@ final class Rotte
     {
         return [
             new Rotta('contatti', PaginaContatti::class, 'Contatti', 'pagine/contatti.php'),
+            new Rotta('installa_iphone', \App\Portale\Pagine\PaginaInstallaIphone::class, 'Usa MyDiBEST sul tuo iPhone', 'pagine/installa_iphone.php'),
+            new Rotta('installa_android', \App\Portale\Pagine\PaginaInstallaAndroid::class, 'Usa MyDiBEST sul tuo Android', 'pagine/installa_android.php'),
             new Rotta('conferma_identita', PaginaConfermaIdentita::class, 'Conferma che sei tu', 'pagine/conferma_identita.php'),
             new Rotta('collega_telefono', PaginaTelefonoCollegato::class, 'Resta collegato su questo telefono', 'pagine/collega_telefono.php'),
             new Rotta('approva_pubblicazioni', PaginaApprovaPubblicazioni::class, 'Richieste di pubblicazione da approvare', 'pagine/approva_pubblicazioni.php'),

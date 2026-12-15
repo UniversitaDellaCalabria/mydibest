@@ -605,6 +605,41 @@ ob_start(); ?>
 endif;
 endif;
 
+// ── SCARICA L'APP (i due pulsanti iPhone e Android verso le guide; spento finché l'amministratore non lo accende) ──
+if (!empty($widgets['app'])):
+ob_start(); ?>
+<style>
+.hp-app { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 20px; padding: 18px 20px; border-radius: 14px; border: 1px solid #e2e8f0; border-left: 4px solid var(--dibest-rosso-scuro); }
+.hp-app .ico { width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; flex-shrink: 0; font-size: 1.35rem; background: color-mix(in srgb, var(--dibest-rosso-scuro) 12%, white); color: var(--dibest-rosso-scuro-testo); }
+.hp-app .testo { flex: 1 1 260px; min-width: 0; }
+.hp-app .btn { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; }
+</style>
+<div class="container my-4 ui-maxw-1200" id="hpApp">
+    <div class="hp-app bg-white">
+        <span class="ico"><i class="fa fa-mobile-screen-button" aria-hidden="true"></i></span>
+        <div class="testo">
+            <h2 class="h5 fw-bold mb-1">Usa MyDiBEST come app</h2>
+            <div class="small text-secondary">Notifiche, accesso rapido e il QR dei tuoi eventi sempre con te. Gratis, in pochi minuti.</div>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-dark rounded-pill px-3" href="installa_iphone.php"><i class="fa-brands fa-apple fs-5" aria-hidden="true"></i> iPhone</a>
+            <a class="btn btn-dark rounded-pill px-3" href="installa_android.php"><i class="fa-brands fa-android fs-5" aria-hidden="true"></i> Android</a>
+        </div>
+    </div>
+</div>
+<script nonce="<?php echo csp_nonce(); ?>">
+// a chi usa già l'app (l'app Android o l'icona nella schermata Home) la striscia non serve
+(function () {
+    var box = document.getElementById('hpApp');
+    if (!box) return;
+    var app = /\bMyDiBESTApp\//.test(navigator.userAgent) || window.navigator.standalone === true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+    try { if (sessionStorage.getItem('app_android') === '1') app = true; } catch (e) {}
+    if (app) box.hidden = true;
+})();
+</script>
+<?php $blocchi['app'] = ob_get_clean();
+endif;
+
 // ── STAMPA NELL'ORDINE CONFIGURATO ────────────────────────────────────────────
 echo '<h1 class="visually-hidden">' . htmlspecialchars($titolo_portale ?? 'MyDiBEST') . '</h1>';
 foreach ($widgets['ordine'] as $chiave_widget) {

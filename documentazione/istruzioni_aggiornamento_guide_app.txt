@@ -1,0 +1,77 @@
+AGGIORNAMENTO «GUIDE PER INSTALLARE L'APP + BLOCCO "SCARICA L'APP" IN HOME» - prima la COPIA DI PROVA, poi il SITO VERO
+Pacchetto: C:\Temp\mydibest_guide_app\aggiornamento_guide_app_v2.tgz (11 file, sha256 inizia con 806d16a1c4640d0e)
+Basato su: commit 6762297 (HEAD) + le guide e il blocco, NON ancora committati. I 5 file gia' esistenti sono quelli del commit con la sola aggiunta.
+Tutti i comandi, nell'ordine, UNO ALLA VOLTA: incolla un comando, aspetta che finisca, controlla cosa risponde, poi il successivo.
+====================================================================================================
+
+COSA CAMBIA
+ - Due pagine pubbliche nuove: «Usa MyDiBEST sul tuo iPhone» (installa_iphone.php: guida completa in 7 passi, controlli prima di cominciare e
+   domande frequenti) e «Usa MyDiBEST sul tuo Android» (installa_android.php: pulsante per scaricare l'APK 2.1 da GitHub, 6 passi, domande frequenti).
+ - Le due pagine compaiono nel catalogo del menu (Pannello > Menu > «Pagine del portale», gruppo «Informazioni»).
+ - Il menu «Info utili» del sito ha due voci nuove (comando SQL del punto 5, oppure a mano dal pannello Menu).
+ - Nuovo blocco della Home «Scarica l'app»: una striscia con i pulsanti iPhone e Android. E' SPENTO: si accende da
+   Pannello > Sito pubblico > «Testata e home» > scheda «Widget» (interruttore «Scarica l'app»), e si sposta trascinandolo.
+   Non compare a chi usa gia' l'app (app Android o icona nella schermata Home di un iPhone).
+DATABASE: nessuno schema nuovo. Solo due righe nella tabella menu_voci (punto 5). Il blocco della Home sta nella configurazione che c'e' gia'.
+FILE (11): pagine/installa_iphone.php, pagine/installa_android.php, src/Portale/Pagine/PaginaInstallaIphone.php, src/Portale/Pagine/PaginaInstallaAndroid.php,
+      viste/pubblico/installa_iphone.php, viste/pubblico/installa_android.php, src/Portale/Instradamento/Rotte.php, src/Portale/CatalogoPagineMenu.php,
+      src/Portale/WidgetHome.php, admin/testata.php, index.php
+
+PREPARAZIONE (PowerShell, dal tuo computer)
+ P1) scp "C:\Temp\mydibest_guide_app\aggiornamento_guide_app_v2.tgz" dodaroe@160.97.37.188:~/
+     (il nome finisce con _v2: un pacchetto di prima con un altro nome NON va usato)
+
+TEMPO 1 - LA COPIA DI PROVA  (ssh dodaroe@160.97.37.188)
+ 0) sha256sum ~/aggiornamento_guide_app_v2.tgz | cut -c1-16        deve rispondere 806d16a1c4640d0e
+ 1) DATA=$(date +%Y%m%d_%H%M); cd /opt/lampp/htdocs/mydibest_pp && sha256sum src/Portale/Instradamento/Rotte.php src/Portale/CatalogoPagineMenu.php src/Portale/WidgetHome.php admin/testata.php index.php
+    DEVE rispondere (nell'ordine):
+      9f9bdd0dd24e20dfa042f67e08ceb5cd649f4953c6b12ddc9a8ac090230aff3a  src/Portale/Instradamento/Rotte.php
+      1450f8ab64b539bcbcb2222b341295d0772a836dcf92e9936f784f5c3cd44ce3  src/Portale/CatalogoPagineMenu.php
+      74826f2631b06ac5eeffad6f87f71136ea57332a29fbfe574dee2803877cfb70  src/Portale/WidgetHome.php
+      f02fcfb9966beb15fb1357d84dcdde6eb6e89fa9982c4c75088a8d9ec0cf514a  admin/testata.php
+      c0d452a5ba66bd5999e65303866c33b47af36d194034037c05eb08fd0f54d352  index.php
+    Se un numero e' diverso: FERMATI e scrivimi (sul server c'e' un file diverso da quello del commit: non va sovrascritto alla cieca).
+ 2) tar czf ~/backup_pp_guide_app_$DATA.tgz src/Portale/Instradamento/Rotte.php src/Portale/CatalogoPagineMenu.php src/Portale/WidgetHome.php admin/testata.php index.php
+ 3) tar xzf ~/aggiornamento_guide_app_v2.tgz -C /opt/lampp/htdocs/mydibest_pp
+ 4) Controlla il menu: sudo mysql eventi_dibest_pp -e "SELECT id, genitore_id, etichetta, url, visibile FROM menu_voci WHERE etichetta LIKE '%utili%'"
+    Deve uscire UNA riga con genitore_id 0 (il menu «Info utili» o «Link utili»). Se non esce, o escono due righe, NON eseguire il comando seguente:
+    aggiungi le voci a mano dal pannello (Menu > matita sulla voce > Posizione).
+ 5) Le due voci:
+    sudo mysql eventi_dibest_pp <<'SQL'
+    INSERT INTO menu_voci (genitore_id, etichetta, url, ordine, apri_nuova_scheda, ruolo_visibilita_id, visibile)
+    SELECT p.id, 'Usa MyDiBEST su iPhone', 'installa_iphone.php', COALESCE((SELECT MAX(m.ordine) FROM menu_voci m WHERE m.genitore_id = p.id), 0) + 1, 0, 0, 1
+    FROM menu_voci p WHERE p.etichetta LIKE '%utili%' AND p.genitore_id = 0 AND NOT EXISTS (SELECT 1 FROM menu_voci x WHERE x.url = 'installa_iphone.php') ORDER BY p.id LIMIT 1;
+    INSERT INTO menu_voci (genitore_id, etichetta, url, ordine, apri_nuova_scheda, ruolo_visibilita_id, visibile)
+    SELECT p.id, 'Usa MyDiBEST su Android', 'installa_android.php', COALESCE((SELECT MAX(m.ordine) FROM menu_voci m WHERE m.genitore_id = p.id), 0) + 1, 0, 0, 1
+    FROM menu_voci p WHERE p.etichetta LIKE '%utili%' AND p.genitore_id = 0 AND NOT EXISTS (SELECT 1 FROM menu_voci x WHERE x.url = 'installa_android.php') ORDER BY p.id LIMIT 1;
+    SQL
+    (si puo' lanciare due volte: non duplica le voci)
+ 6) Prova a mano:
+      https://dibest2.unical.it/mydibest_pp/installa_iphone.php   e   .../installa_android.php   si aprono; le voci compaiono nel menu; il link tra le guide funziona.
+      Pannello > Sito pubblico > «Testata e home» > scheda «Widget»: c'e' l'interruttore «Scarica l'app» (spento). Accendilo e salva:
+      la Home (dal telefono, fuori dall'app) mostra «Usa MyDiBEST come app» con iPhone e Android; spegnilo di nuovo se la prova e' finita.
+
+TEMPO 2 - IL SITO VERO (solo se il Tempo 1 e' andato bene)
+ DATA=$(date +%Y%m%d_%H%M)
+ A) cd /opt/lampp/htdocs/mydibest && sha256sum src/Portale/Instradamento/Rotte.php src/Portale/CatalogoPagineMenu.php src/Portale/WidgetHome.php admin/testata.php index.php   (stessi cinque numeri del Tempo 1)
+ B) tar czf ~/backup_guide_app_$DATA.tgz src/Portale/Instradamento/Rotte.php src/Portale/CatalogoPagineMenu.php src/Portale/WidgetHome.php admin/testata.php index.php
+ C) tar xzf ~/aggiornamento_guide_app_v2.tgz -C /opt/lampp/htdocs/mydibest
+ D) sudo mysql eventi_dibest -e "SELECT id, genitore_id, etichetta, url, visibile FROM menu_voci WHERE etichetta LIKE '%utili%'"      (una riga con genitore_id 0)
+ E) Lo stesso blocco SQL del punto 5, ma con:  sudo mysql eventi_dibest <<'SQL' ... SQL
+ F) Prova: https://dibest2.unical.it/mydibest/installa_iphone.php  e  https://dibest2.unical.it/mydibest/installa_android.php
+ G) Il blocco della Home si accende quando vuoi, dal pannello (interruttore «Scarica l'app»): finche' resta spento la Home non cambia.
+
+SE LA PAGINA NON SI APRE (404) O LA VOCE NON COMPARE
+ sudo systemctl reload apache2     (ricarica PHP: dopo un minuto riprova)
+
+SE QUALCOSA NON VA (sito vero)
+ cd /opt/lampp/htdocs/mydibest && tar xzf ~/backup_guide_app_$DATA.tgz     (rimette i 5 file di prima: le pagine nuove restano ma non sono piu' raggiungibili)
+ sudo mysql eventi_dibest -e "DELETE FROM menu_voci WHERE url IN ('installa_iphone.php','installa_android.php')"
+
+QUANDO ESCE UNA VERSIONE NUOVA DELL'APP
+ Nella classe src/Portale/Pagine/PaginaInstallaAndroid.php cambiano le quattro costanti in cima (VERSIONE, APK, DIMENSIONE, ELENCO_VERSIONI):
+ l'APK e' tra i Releases di github.com/UniversitaDellaCalabria/mydibest-android (versione attuale: tag b-2.1, MyDiBEST-2.1.apk, 9185872 byte).
+
+DOPO LA PUBBLICAZIONE SU GOOGLE PLAY
+ Nella guida Android il riquadro «Perche' non e' su Google Play?» dice che l'app e' «in fase di prova»: va cambiato con il pulsante vero
+ del Play Store (viste/pubblico/installa_android.php) e ricaricato quel file. Lo stesso per i pulsanti della Home, se vuoi un terzo pulsante «Google Play».

@@ -72,7 +72,7 @@ final class CatalogoPagineMenu
         $c['Amministrazione'] = [['Modulistica amministrativa', 'modulistica_amministrativa.php'], ['Richiesta di pubblicazione di un’iniziativa', 'richiesta_pubblicazione.php']];
         $c['Area riservata'] = [['Area personale', 'area_personale.php'], ['Il mio calendario', 'calendario.php'], ['I miei eventi, attestati e sondaggi', 'miei_eventi.php'], ['Il mio tutorato', 'il_mio_tutorato.php'], ['Le mie conversazioni di assistenza', 'assistenza_storico.php'], ['Ufficio pagamenti del tutorato', 'pagamenti_tutorato.php'], ['Il mio profilo', 'profilo.php'], ['I miei dati', 'i_miei_dati.php'], ['La mia disponibilità per tesi e tirocini (docenti)', 'la_mia_disponibilita.php'], ['Le mie risorse (chi gestisce aule, laboratori e mezzi)', 'risorse_responsabile.php'],
             ['Cruscotto del Direttore', 'cruscotto_direttore.php'], ['Direttore assente (Direttore, vice e segreteria)', 'direttore_assente.php']];
-        $c['Informazioni'] = [['Verifica un attestato', 'verifica_attestato.php'], ['Verbali dei consigli (con password)', 'verbali.php'], ['Informativa sulla privacy', 'privacy.php'], ['Crediti', 'crediti.php']];
+        $c['Informazioni'] = [['Usa MyDiBEST sul tuo iPhone', 'installa_iphone.php'], ['Usa MyDiBEST sul tuo Android', 'installa_android.php'], ['Verifica un attestato', 'verifica_attestato.php'], ['Verbali dei consigli (con password)', 'verbali.php'], ['Informativa sulla privacy', 'privacy.php'], ['Crediti', 'crediti.php']];
 
         return array_filter($c, static fn (array $v): bool => $v !== []);
     }
@@ -120,6 +120,8 @@ final class CatalogoPagineMenu
         'risorse_responsabile.php' => 'Le risorse che si gestisce: richieste, indisponibilità, orari, prenotazioni, diario di bordo, scadenze.',
         'cruscotto_direttore.php' => 'Numeri e cose da decidere per il Direttore (solo Direttore e vice).',
         'direttore_assente.php' => 'Per segnalare l’assenza del Direttore e a chi passano le firme.',
+        'installa_iphone.php' => 'Guida per mettere MyDiBEST nella schermata Home dell’iPhone e ricevere le notifiche.',
+        'installa_android.php' => 'Guida per installare MyDiBEST sul telefono Android e ricevere le notifiche.',
         'verifica_attestato.php' => 'Si controlla l’autenticità di un attestato con il suo codice.',
         'verbali.php' => 'I verbali dei consigli, protetti da password.',
         'privacy.php' => 'L’informativa sul trattamento dei dati personali.',

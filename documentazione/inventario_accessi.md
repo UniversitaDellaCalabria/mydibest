@@ -240,6 +240,8 @@ Le pagine servite da `App\Http\Nucleo` (tabella `App\Portale\Instradamento\Rotte
 | Rotta | Indirizzi | Pagina (classe) | File di oggi | Chi la apre |
 |---|---|---|---|---|
 | `contatti` | `contatti`, `pagine/contatti.php`, `pagine/contatti` | `App\Portale\Pagine\PaginaContatti` | `pagine/contatti.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
+| `installa_iphone` | `installa_iphone`, `pagine/installa_iphone.php`, `pagine/installa_iphone` | `App\Portale\Pagine\PaginaInstallaIphone` | `pagine/installa_iphone.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
+| `installa_android` | `installa_android`, `pagine/installa_android.php`, `pagine/installa_android` | `App\Portale\Pagine\PaginaInstallaAndroid` | `pagine/installa_android.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
 | `conferma_identita` | `conferma_identita`, `pagine/conferma_identita.php`, `pagine/conferma_identita` | `App\Portale\Pagine\PaginaConfermaIdentita` | `pagine/conferma_identita.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
 | `collega_telefono` | `collega_telefono`, `pagine/collega_telefono.php`, `pagine/collega_telefono` | `App\Portale\Pagine\PaginaTelefonoCollegato` | `pagine/collega_telefono.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
 | `approva_pubblicazioni` | `approva_pubblicazioni`, `pagine/approva_pubblicazioni.php`, `pagine/approva_pubblicazioni` | `App\Portale\Pagine\PaginaApprovaPubblicazioni` | `pagine/approva_pubblicazioni.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |

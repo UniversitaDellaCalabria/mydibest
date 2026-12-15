@@ -403,6 +403,9 @@ final class VistaTest extends TestCase
             'pubblico/conferma_identita' => [['nome' => $cattivo, 'torna' => '/mydibest/area_personale.php', 'csrfToken' => 'tok', 'temaHtml' => '<script nonce="x"></script>'],
                 ['nome' => '', 'torna' => 'area_personale.php', 'csrfToken' => 'tok', 'temaHtml' => '']],
             'pubblico/contatti' => [['contatti' => []], ['contatti' => [$pubblico, ['link_url' => '', 'esterno' => false] + $pubblico]]],
+            'pubblico/installa_android' => [['versione' => '2.1', 'apk' => 'https://example.org/a/MyDiBEST-2.1.apk', 'dimensione' => '9 MB', 'elenco_versioni' => 'https://example.org/a'],
+                ['versione' => $cattivo, 'apk' => 'https://example.org/a?x=1&y=2', 'dimensione' => $cattivo, 'elenco_versioni' => 'https://example.org/a?x=1&y=2']],
+            'pubblico/installa_iphone' => [[]],
             'pubblico/i_miei_dati' => (static function () use ($cattivo): array {
                 $sezione = ['titolo' => $cattivo, 'quanti' => 1, 'conservazione' => $cattivo, 'link' => 'profilo.php', 'link_testo' => 'Il mio profilo', 'elementi' => [['righe' => [['etichetta' => $cattivo, 'valore' => $cattivo]]]]];
                 $pagina = ['sezioni' => [$sezione, ['link' => '', 'quanti' => 0, 'elementi' => []] + $sezione], 'errore' => $cattivo, 'massimo' => 5, 'campoCsrf' => '<input type="hidden" name="csrf_token" value="tok">',
