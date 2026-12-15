@@ -1,7 +1,8 @@
 /* passkey.js - «Resta collegato su questo telefono»: parla con la passkey del telefono (navigator.credentials) e con il portale. Due usi, riconosciuti
    dai contrassegni nella pagina:
-   - [data-resta-collegato data-url data-csrf]: la striscia in area personale e il riquadro del profilo (collega_telefono.php). Si vede solo
-     nell'app (AssistenzaPush.dallApp, assets/js/assistenza-push.js) e se il browser conosce le passkey. «No grazie» ([data-no]) la nasconde 30 giorni.
+   - [data-resta-collegato data-url data-csrf]: la striscia in area personale e il riquadro del profilo (collega_telefono.php). Si vede
+     nell'app (AssistenzaPush.dallApp, assets/js/assistenza-push.js) e nel browser di un telefono o tablet col blocco schermo, mai sui computer.
+     «No grazie» ([data-no]) la nasconde 30 giorni.
    - [data-conferma-identita data-url data-csrf]: la pagina «Conferma che sei tu» (conferma_identita.php).
    Il server manda i byte in base64url e li rivuole così. */
 (function () {
@@ -92,9 +93,21 @@
         try { return Date.now() - Number(localStorage.getItem(CHIAVE_NO) || 0) < GIORNI_NO * 86400000; } catch (e) { return false; }
     }
 
+    /** Telefono o tablet? Mai un computer, nemmeno con lo schermo a tocco. L'iPad si presenta come un Mac, ma i Mac non hanno lo schermo a tocco. */
+    function eUnTelefono() {
+        var u = navigator.userAgent;
+        return /Android|iPhone|iPad|iPod/.test(u) || /Macintosh/.test(u) && navigator.maxTouchPoints > 1;
+    }
+
     function avviaRiquadro(box) {
-        var P = window.AssistenzaPush;
-        if (!P || !P.dallApp() || !window.PublicKeyCredential) return;
+        var P = window.AssistenzaPush, K = window.PublicKeyCredential;
+        if (!P || !K) return;
+        if (P.dallApp()) { accendiRiquadro(box); return; }
+        if (!eUnTelefono() || !K.isUserVerifyingPlatformAuthenticatorAvailable) return;
+        K.isUserVerifyingPlatformAuthenticatorAvailable().then(function (si) { if (si) accendiRiquadro(box); }).catch(function () {});
+    }
+
+    function accendiRiquadro(box) {
         var striscia = box.hasAttribute('data-striscia');
         if (striscia && diceNo()) return;
 
@@ -128,8 +141,10 @@
         var torna = box.querySelector('[data-torna]').value;
         var chiama = chiamante(box.dataset.url, box.dataset.csrf);
         var ANNULLATA = 'Conferma non riuscita. Premi «Conferma» per riprovare, oppure entra con le credenziali di Ateneo.';
+        // iPhone può rifiutare la richiesta partita senza un tocco: non è un guasto, basta premere il pulsante
+        var DA_PREMERE = 'Premi «Conferma» per rientrare, oppure entra con le credenziali di Ateneo.';
 
-        function conferma() {
+        function conferma(frase) {
             if (!window.PublicKeyCredential) {
                 stato.textContent = 'Questo browser non conosce le passkey: entra con le credenziali di Ateneo.';
                 bottone.hidden = true;
@@ -142,13 +157,13 @@
                 .then(function (risposta) { return chiama({ azione: 'verifica', risposta: JSON.stringify(risposta), torna: torna }); })
                 .then(function (j) { stato.textContent = 'Fatto.'; location.replace(j.vai); })
                 .catch(function (e) {
-                    stato.textContent = errore(e, ANNULLATA).message;
+                    stato.textContent = errore(e, frase).message;
                     bottone.disabled = false;
                 });
         }
 
-        bottone.addEventListener('click', conferma);
-        conferma(); // si chiede subito, come le app della banca; se la si chiude resta il pulsante
+        bottone.addEventListener('click', function () { conferma(ANNULLATA); });
+        conferma(DA_PREMERE); // si chiede subito, come le app della banca; se la si chiude resta il pulsante
     }
 
     Array.prototype.forEach.call(document.querySelectorAll('[data-resta-collegato]'), avviaRiquadro);

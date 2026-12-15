@@ -1,6 +1,6 @@
 <?php
-// inc/ricorda_invito.php - La striscia «Resta collegato su questo telefono» in area personale. La accende assets/js/passkey.js, e solo dentro l'app
-// (AssistenzaPush.dallApp): sui computer resta nascosta e non cambia niente. «No grazie» la nasconde per 30 giorni. Niente se il telefono è già
+// inc/ricorda_invito.php - La striscia «Resta collegato su questo telefono» in area personale. La accende assets/js/passkey.js, nell'app e nel
+// browser di un telefono o tablet: sui computer resta nascosta e non cambia niente. «No grazie» la nasconde per 30 giorni. Niente se il telefono è già
 // collegato, né in visione («Entra come…»). Richiede $conn e $user_info (la riga dell'utente entrato).
 if (empty($_SESSION['simula']) && !empty($_SESSION['utente_id'])) {
     try {
@@ -27,7 +27,7 @@ if (empty($_SESSION['simula']) && !empty($_SESSION['utente_id'])) {
     </div>
 </div>
 <script src="assets/js/assistenza-push.js?v=8" nonce="<?php echo csp_nonce(); ?>"></script>
-<script src="assets/js/passkey.js?v=1" nonce="<?php echo csp_nonce(); ?>"></script>
+<script src="assets/js/passkey.js?v=2" nonce="<?php echo csp_nonce(); ?>"></script>
 <?php
     }
     unset($__telefoni, $__proponi, $__e);

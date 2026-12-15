@@ -1,7 +1,7 @@
 <?php
 // inc/ricorda_telefoni.php - Il riquadro «Telefoni collegati» del profilo: i telefoni con «Resta collegato» (modello, attivato il, ultimo uso,
-// «Scollega», «Scollega tutti») e, dentro l'app, la stessa scelta della striscia dell'area personale (assets/js/passkey.js). Senza telefoni e fuori
-// dall'app il riquadro non si vede. Niente in visione («Entra come…»). Richiede $conn, $user_info e $u_id.
+// «Scollega», «Scollega tutti») e, nell'app o nel browser di un telefono, la stessa scelta della striscia dell'area personale (assets/js/passkey.js).
+// Su un computer, senza telefoni collegati, il riquadro non si vede. Niente in visione («Entra come…»). Richiede $conn, $user_info e $u_id.
 if (empty($_SESSION['simula'])) {
     try {
         $__telefoni = \App\Core\App::per($conn)->get(\App\Auth\Passkey\TelefoniCollegati::class);
@@ -19,7 +19,7 @@ if (empty($_SESSION['simula'])) {
 <div class="card shadow-sm border-0 mb-4<?php echo $__elenco === [] ? ' d-none' : ''; ?>" id="telefoni" data-telefoni>
     <div class="card-header fw-bold"><i class="fa fa-fingerprint me-2 text-secondary" aria-hidden="true"></i>Telefoni collegati</div>
     <div class="card-body">
-        <p class="small text-secondary">Con «Resta collegato» il telefono non chiede l'accesso di Ateneo per 12 mesi: basta sbloccarlo con impronta, volto, PIN o sequenza. «Esci» scollega il telefono da cui lo premi.</p>
+        <p class="small text-secondary">Con «Resta collegato» il telefono non chiede l'accesso di Ateneo per 12 mesi: basta sbloccarlo con impronta, volto, PIN o sequenza. Vale per l'app o il browser in cui lo attivi. «Esci» scollega il telefono da cui lo premi.</p>
         <?php if ($__elenco !== []): ?>
         <ul class="list-group mb-3">
             <?php foreach ($__elenco as $__t): ?>
@@ -56,7 +56,7 @@ if (empty($_SESSION['simula'])) {
 </div>
 <?php if ($__proponi): ?>
 <script src="assets/js/assistenza-push.js?v=8" nonce="<?php echo csp_nonce(); ?>"></script>
-<script src="assets/js/passkey.js?v=1" nonce="<?php echo csp_nonce(); ?>"></script>
+<script src="assets/js/passkey.js?v=2" nonce="<?php echo csp_nonce(); ?>"></script>
 <?php endif;
     unset($__telefoni, $__elenco, $__questo_collegato, $__proponi, $__csrf, $__giorno, $__t, $__e);
 }

@@ -116,6 +116,7 @@ require_once 'header.php';
                 <tr><td class="font-monospace">PHPSESSID</td><td>cookie tecnico</td><td>Mantiene la sessione di navigazione e di accesso</td><td>fino alla chiusura del browser</td></tr>
                 <tr><td class="font-monospace">SimpleSAML</td><td>cookie tecnico</td><td>Accesso con SPID, CIE o credenziali Unical (sistema di autenticazione dell'Ateneo)</td><td>fino alla chiusura del browser</td></tr>
                 <tr><td class="font-monospace">dibest_uscito</td><td>cookie tecnico</td><td>Ricorda che sei uscito, per non riaccedere in automatico</td><td>30 giorni</td></tr>
+                <tr><td class="font-monospace">portale_ricorda</td><td>cookie tecnico</td><td>Solo se scegli «Resta collegato»: riconosce il telefono, così rientri con impronta, volto, PIN o sequenza</td><td>12 mesi, o fino a «Esci» o «Scollega»</td></tr>
                 <tr><td class="font-monospace">cookie_dibest_accepted</td><td>memoria locale</td><td>Ricorda che hai chiuso il banner informativo</td><td>finché non la cancelli</td></tr>
                 <tr><td class="font-monospace">zoom_dibest, hc_dibest</td><td>memoria locale</td><td>Preferenze di accessibilità: dimensione del testo e alto contrasto</td><td>finché non la cancelli</td></tr>
                 <tr><td class="font-monospace">barra_gestore_chiusa, adminTheme</td><td>memoria locale</td><td>Solo per i gestori: barra di gestione ridotta e tema del pannello</td><td>finché non la cancelli</td></tr>
