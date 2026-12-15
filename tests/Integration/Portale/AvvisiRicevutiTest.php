@@ -9,8 +9,10 @@ use App\Assistenza\Push\CurvaEc;
 use App\Assistenza\Push\InvioPush;
 use App\Assistenza\Push\ServizioPush;
 use App\Assistenza\Push\SottoscrizioniRepository;
+use App\Auth\Csrf;
 use App\Auth\UtenteRepository;
 use App\Core\Ambiente;
+use App\Core\App;
 use App\Core\Config;
 use App\Core\Sito;
 use App\Email\InvioEmail;
@@ -19,8 +21,10 @@ use App\Http\Richiesta;
 use App\Http\Risposta;
 use App\Portale\AvvisiRicevuti;
 use App\Portale\Instradamento\Rotte;
+use App\Portale\Instradamento\SincronizzaAccesso;
 use App\Portale\NotificaDopoEmail;
 use App\Portale\Pagine\PaginaAppNotifiche;
+use App\Portale\Pagine\PaginaNotifiche;
 use Tests\Doppi\AuthSessioneInMemoria;
 use Tests\Doppi\MailerFinto;
 use Tests\Doppi\OrologioFisso;
@@ -212,6 +216,30 @@ final class AvvisiRicevutiTest extends DatabaseDiProva
         self::assertSame(401, $this->chiedi(null, 'POST', ['azione' => 'tutte'])->codice());
         self::assertSame(405, $this->chiedi(7, 'DELETE')->codice());
         self::assertSame(400, $this->chiedi(7, 'POST', ['azione' => 'cancella'])->codice());
+    }
+
+    public function testLaPaginaDelSitoSegnaLettoEPortaDoveDiceLAvvisoMaSoloISuoi(): void
+    {
+        $this->push->avvisaPersona(8, 'SOS aula 5C2', 'Serve aiuto', self::RADICE . '/sos_interventi.php?id=3', 'sos-3', categoria: 'sos');
+        $this->push->avvisaPersona(8, 'Senza link', '', '', 'b');
+        $this->push->avvisaPersona(7, 'Di Maria', '', self::RADICE . '/profilo.php', 'c');
+        [$sos, $senza, $altrui] = array_map(static fn (array $r): int => (int) $r['id'], $this->righe());
+        $sito = function (?int $utente, array $post): ?string {
+            $this->sessione->dati = $utente === null ? [] : ['utente_id' => $utente];
+            $pagina = new PaginaNotifiche($this->sessione, new UtenteRepository($this->db), $this->avvisi, new Csrf($this->sessione), $this->orologio, App::per(self::$conn)->get(SincronizzaAccesso::class));
+
+            return $pagina(Richiesta::finta('POST', '/mydibest/notifiche.php', [], $post))->intestazione('Location');
+        };
+
+        self::assertSame('saml_login.php?redirect=notifiche.php', $sito(null, ['id' => (string) $sos]));
+        self::assertSame('notifiche.php', $sito(8, ['id' => (string) $altrui]), 'l\'avviso di un altro non si apre');
+        self::assertSame(1, $this->avvisi->nonLetti(7));
+        self::assertSame(self::RADICE . '/sos_interventi.php?id=3', $sito(8, ['id' => (string) $sos]));
+        self::assertSame(1, $this->avvisi->nonLetti(8));
+        self::assertSame('notifiche.php', $sito(8, ['id' => (string) $senza]));
+        self::assertSame(0, $this->avvisi->nonLetti(8));
+        self::assertSame('notifiche.php', $sito(7, ['azione' => 'tutte']));
+        self::assertSame(0, $this->avvisi->nonLetti(7));
     }
 
     public function testLaRottaChiedeIlTokenNeiPost(): void

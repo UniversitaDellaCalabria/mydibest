@@ -406,6 +406,16 @@ final class VistaTest extends TestCase
             'pubblico/installa_android' => [['versione' => '2.1', 'apk' => 'https://example.org/a/MyDiBEST-2.1.apk', 'dimensione' => '9 MB', 'elenco_versioni' => 'https://example.org/a'],
                 ['versione' => $cattivo, 'apk' => 'https://example.org/a?x=1&y=2', 'dimensione' => $cattivo, 'elenco_versioni' => 'https://example.org/a?x=1&y=2']],
             'pubblico/installa_iphone' => [[]],
+            'pubblico/home_telefono' => (static function () use ($cattivo): array {
+                $cosa = ['titolo' => $cattivo, 'sottotitolo' => $cattivo, 'link' => 'da_fare.php?x=1&y=2', 'gruppo' => $cattivo, 'scadenza' => $cattivo];
+                $azione = ['titolo' => $cattivo, 'link' => 'agenda.php', 'accesso' => 1, 'icona' => 'fa-flask'];
+
+                return [['entrato' => 1, 'nome' => $cattivo, 'scelte' => [], 'azioni' => [$azione], 'passo' => $cosa, 'cose' => [$cosa, ['scadenza' => ''] + $cosa], 'totale' => 7, 'nonLette' => 120],
+                    ['entrato' => 0, 'nome' => '', 'scelte' => [['nome' => $cattivo, 'attiva' => 1, 'url' => 'index.php#cosa-vuoi-fare'], ['nome' => 'Scuola', 'attiva' => 0, 'url' => 'index.php?sono=scuola']], 'azioni' => [['accesso' => 0] + $azione],
+                        'passo' => null, 'cose' => [], 'totale' => 0, 'nonLette' => 0]];
+            })(),
+            'pubblico/notifiche' => [['csrfToken' => 'tok', 'nonLette' => 1, 'avvisi' => [['id' => 3, 'titolo' => $cattivo, 'testo' => $cattivo, 'letta' => 0, 'categoria' => $cattivo, 'quando' => 'oggi 10:00'],
+                ['id' => 2, 'titolo' => 'Due', 'testo' => '', 'letta' => 1, 'categoria' => 'Eventi', 'quando' => '01/12/2026 10:00']]], ['csrfToken' => 'tok', 'nonLette' => 0, 'avvisi' => []]],
             'pubblico/i_miei_dati' => (static function () use ($cattivo): array {
                 $sezione = ['titolo' => $cattivo, 'quanti' => 1, 'conservazione' => $cattivo, 'link' => 'profilo.php', 'link_testo' => 'Il mio profilo', 'elementi' => [['righe' => [['etichetta' => $cattivo, 'valore' => $cattivo]]]]];
                 $pagina = ['sezioni' => [$sezione, ['link' => '', 'quanti' => 0, 'elementi' => []] + $sezione], 'errore' => $cattivo, 'massimo' => 5, 'campoCsrf' => '<input type="hidden" name="csrf_token" value="tok">',

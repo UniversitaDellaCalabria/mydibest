@@ -24,7 +24,9 @@ final class WidgetHome implements ConfigurazioneHome
             'percorsi' => 0, 'agenda' => 0, 'scadenze' => 0, 'notizie' => 0,
             // «Scarica l'app»: i due pulsanti iPhone e Android verso le guide; spento finché non lo si accende
             'app' => 0,
-            'ordine' => ['slideshow', 'percorsi', 'app', 'mia_prenotazione', 'annunci', 'notizie', 'agenda', 'scadenze', 'card_aree', 'ultimi_posti', 'prossimi_eventi', 'statistiche'],
+            // «Cosa vuoi fare?» come nell'app, solo sul telefono e in cima (App\Portale\HomeTelefono); spento finché non lo si accende
+            'telefono' => 0,
+            'ordine' => ['telefono', 'slideshow', 'percorsi', 'app', 'mia_prenotazione', 'annunci', 'notizie', 'agenda', 'scadenze', 'card_aree', 'ultimi_posti', 'prossimi_eventi', 'statistiche'],
             'aree_colonne' => 2,         // 2 | 3 | 4 card per riga (desktop)
             'aree_max' => 0,             // 0 = tutte; altrimenti le altre si aprono con "Mostra tutte"
             'eventi_num' => 8,           // 4 | 8 | 12

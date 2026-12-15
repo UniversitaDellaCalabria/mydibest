@@ -4,8 +4,15 @@ declare(strict_types=1);
 
 namespace Tests\Integration\Portale;
 
+use App\Assistenza\Push\ChiaviVapid;
+use App\Assistenza\Push\CurvaEc;
+use App\Assistenza\Push\InvioPush;
+use App\Assistenza\Push\ServizioPush;
+use App\Assistenza\Push\SottoscrizioniRepository;
 use App\Auth\ScadenzaSessione;
 use App\Auth\Sessione;
+use App\Core\Ambiente;
+use App\Core\Config;
 use App\Core\Container;
 use App\Core\Database;
 use App\Core\IndirizzoClient;
@@ -14,10 +21,15 @@ use App\Core\Schema\Definizioni;
 use App\Core\Sito;
 use App\Http\Richiesta;
 use App\Portale\AzioniRapide;
+use App\Portale\HomeTelefono;
 use App\Portale\Pagine\PaginaAppAzioni;
+use App\SosAule\CodaInterventi;
+use App\SosAule\ImpostazioniSos;
+use App\SosAule\InvitoNotificheSos;
 use Tests\Doppi\AuthSessioneInMemoria;
 use Tests\Doppi\ClientFinto;
 use Tests\Doppi\OrologioFisso;
+use Tests\Doppi\ServizioPushFinto;
 use Tests\Integration\DatabaseDiProva;
 
 /**
@@ -43,6 +55,7 @@ final class PaginaAppAzioniTest extends DatabaseDiProva
             'impostazioni_sistema' => 'CREATE TABLE impostazioni_sistema (id INT PRIMARY KEY)',
             'pagine_eventi' => "CREATE TABLE pagine_eventi (id INT PRIMARY KEY, slug VARCHAR(100), titolo VARCHAR(200), sottotitolo VARCHAR(255) DEFAULT '', visibile TINYINT DEFAULT 1, ordine INT DEFAULT 0, gestore_utente_id INT DEFAULT NULL)",
             'risorse' => $t['risorse'],
+            'push_sottoscrizioni' => self::tabellaVera('push_sottoscrizioni'),
             'didattica_moduli' => $t['didattica_moduli'],
             'personale_ateneo' => $t['personale_ateneo'],
             'sos_aule' => $t['sos_aule'],
@@ -180,6 +193,28 @@ final class PaginaAppAzioniTest extends DatabaseDiProva
         self::assertStringEndsWith('sos_interventi.php', $mio[0]['link']);
     }
 
+    public function testLInvitoSosAChiIntervieneSenzaDispositiviIscritti(): void
+    {
+        $mario = fn (): ?array => $this->db->riga('SELECT * FROM utenti WHERE id = 7');
+        $push = static function (bool $attivo, bool $iscritto): ServizioPush {
+            $chiavi = $attivo ? CurvaEc::genera() : null;
+            $vapid = new ChiaviVapid(new Config($chiavi === null ? [] : ['PUSH_VAPID_PUBLIC' => CurvaEc::b64uCodifica($chiavi['pubblica']), 'PUSH_VAPID_PRIVATE' => CurvaEc::b64uCodifica($chiavi['privata'])]), new OrologioFisso('2026-12-13 10:00:00'));
+            $repo = new SottoscrizioniRepository(self::$conn === null ? throw new \LogicException() : new Database(self::$conn));
+            if ($iscritto) {
+                $repo->salva(['endpoint' => 'https://push.example.org/telefono-di-mario', 'p256dh' => 'x', 'auth' => 'y'], SottoscrizioniRepository::PERSONA, 7, null, 'Chrome', '2026-12-13 09:00:00');
+            }
+
+            return new ServizioPush(new InvioPush($vapid, new ServizioPushFinto(), new Ambiente(false)), $repo, $vapid, new OrologioFisso('2026-12-13 10:00:00'));
+        };
+        $serve = fn (ServizioPush $p): bool => (new InvitoNotificheSos($this->c->get(ImpostazioniSos::class), $this->c->get(CodaInterventi::class), $p))->serve($mario());
+
+        self::assertFalse($serve($push(true, false)), 'non interviene in aula');
+        $this->db->esegui("UPDATE utenti SET persona_id = 'P1' WHERE id = 7");
+        self::assertTrue($serve($push(true, false)));
+        self::assertFalse($serve($push(false, false)), 'senza chiavi del server le notifiche non ci sono');
+        self::assertFalse($serve($push(true, true)), 'ha già un telefono iscritto');
+    }
+
     public function testUnModuloSpentoFaSparireIlSuoPulsante(): void
     {
         $this->db->esegui('UPDATE impostazioni_sistema SET sos_aperto = 0, pubblicazioni_aperta = 0, assistenza_attiva = 0 WHERE id = 1');
@@ -202,6 +237,39 @@ final class PaginaAppAzioniTest extends DatabaseDiProva
         self::assertFalse(ScadenzaSessione::pubblicaAncheScaduta('/mydibest/api/app/v1/azioni', 'POST'));
         self::assertFalse(ScadenzaSessione::pubblicaAncheScaduta('/mydibest/api/app/v1/home', 'GET'));
         self::assertFalse(ScadenzaSessione::pubblicaAncheScaduta('/mydibest/area_personale.php', 'GET'));
+    }
+
+    public function testLaHomeDelSitoSulTelefonoHaGliStessiPulsantiDellApp(): void
+    {
+        $home = $this->c->get(HomeTelefono::class);
+
+        $d = $home->dati(null, 'studente');
+        self::assertSame(0, $d['entrato']);
+        self::assertSame(array_column($this->chiedi(null, 'studente')['azioni'], 'titolo'), array_column($d['azioni'], 'titolo'));
+        self::assertSame([1, 0, 0, 0], array_column($d['scelte'], 'attiva'));
+        self::assertSame('index.php#cosa-vuoi-fare', $d['scelte'][0]['url'], 'un altro tocco toglie la scelta');
+        self::assertSame('index.php?sono=scuola#cosa-vuoi-fare', $d['scelte'][2]['url']);
+        self::assertNotContains('fa-arrow-right', array_column($d['azioni'], 'icona'), 'ogni pulsante ha la sua icona');
+        self::assertSame([0, 0, 0, 0], array_column($home->dati(null, 'rettore')['scelte'], 'attiva'), 'una scelta inventata non vale');
+    }
+
+    /** @dataProvider browser */
+    public function testLaHomeDaTelefonoServeSoloAUnTelefonoFuoriDallApp(string $ua, bool $attesa): void
+    {
+        self::assertSame($attesa, HomeTelefono::serve($ua));
+    }
+
+    /** @return array<string, array{string, bool}> */
+    public static function browser(): array
+    {
+        return [
+            'Chrome su Android' => ['Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/130 Mobile Safari/537.36', true],
+            'Safari su iPhone' => ['Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Version/18.0 Mobile/15E148 Safari/604.1', true],
+            'iPad' => ['Mozilla/5.0 (iPad; CPU OS 12_0 like Mac OS X) Mobile/15E148 Safari/604.1', false],
+            'computer' => ['Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130 Safari/537.36', false],
+            'l\'app Android, che ha la sua Home' => ['Mozilla/5.0 (Linux; Android 14) Chrome/130 Mobile Safari/537.36 MyDiBESTApp/2.1 (Android)', false],
+            'nessuno' => ['', false],
+        ];
     }
 
     public function testSoloLettura(): void

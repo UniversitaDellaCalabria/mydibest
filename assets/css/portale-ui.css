@@ -843,3 +843,42 @@ html[data-tema="scuro"] body.ui-scuro-ok:not(.high-contrast) .ui-modulo :is(.for
     .ui-tabella-carte td[data-etichetta]::before { content: attr(data-etichetta) ": "; font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; font-weight: 700; opacity: .7; }
     .ui-tabella-carte td:empty { display: none; }
 }
+
+/* ── La Home sul telefono, come quella dell'app (viste/pubblico/home_telefono.php): «Cosa vuoi fare?» ── */
+.ui-home-tel { display: none; }
+@media (max-width: 767.98px) {
+    .ui-home-tel { display: block; padding: 0 8px 6px; color: var(--ui-testo); }
+    .ui-home-tel ul { list-style: none; margin: 0; padding: 0; }
+    .ui-home-tel a { text-decoration: none; }
+    .ui-home-tel-testa { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
+    .ui-home-tel h2 { margin: 0; font-size: 1.55rem; font-weight: 700; color: var(--ui-testo); }
+    .ui-home-tel h3 { margin: 18px 0 8px; font-size: 1.1rem; font-weight: 700; color: var(--ui-testo); }
+    .ui-home-tel-testa p { margin: 2px 0 0; color: var(--ui-testo-2); }
+    .ui-home-tel-campana { position: relative; display: grid; place-items: center; flex: 0 0 44px; height: 44px; border: 1px solid var(--ui-bordo); border-radius: 50%; background: var(--ui-card); color: var(--ui-testo); font-size: 1.15rem; }
+    .ui-home-tel-campana .ui-badge-rosso { position: absolute; top: -4px; right: -6px; }
+    .ui-home-tel-accedi { display: grid; place-items: center; min-height: 50px; border-radius: 25px; background: var(--ui-rosso); color: #fff; font-size: 1.1rem; font-weight: 700; }
+    .ui-home-tel-accedi:hover, .ui-home-tel-accedi:focus { color: #fff; }
+    .ui-home-tel-nota { margin: 6px 0 12px; text-align: center; font-size: .85rem; color: var(--ui-testo-2); }
+    .ui-home-tel-sono { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 14px; }
+    .ui-home-tel-sono span { flex: 1 0 100%; font-weight: 600; color: var(--ui-testo-2); }
+    .ui-home-tel-sono a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid var(--ui-testo-2); border-radius: 10px; background: var(--ui-card); color: var(--ui-testo); font-size: .92rem; font-weight: 600; }
+    .ui-home-tel-sono a[aria-current="true"] { background: var(--ui-rosso); border-color: var(--ui-rosso); color: #fff; }
+    .ui-home-tel-azioni { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .ui-home-tel-azioni a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; height: 100%; min-height: 104px; padding: 12px 8px; border: 1px solid var(--ui-bordo); border-radius: 14px; background: var(--ui-card); color: var(--ui-testo); text-align: center; font-size: .95rem; font-weight: 600; line-height: 1.25; }
+    .ui-home-tel-azioni a:active { background: color-mix(in srgb, var(--ui-rosso) 8%, var(--ui-card)); }
+    .ui-home-tel-azioni .fa { font-size: 1.6rem; color: var(--ui-rosso-testo); }
+    .ui-home-tel-azioni small { font-weight: 400; color: var(--ui-testo-2); }
+    .ui-home-tel-passo, .ui-home-tel-cose a { display: block; padding: 14px 16px; border: 1px solid var(--ui-bordo); border-radius: 14px; background: var(--ui-card); color: var(--ui-testo); overflow-wrap: anywhere; }
+    .ui-home-tel-passo { margin-top: 14px; border-left: 6px solid var(--ui-rosso); }
+    .ui-home-tel-passo .et { display: block; margin-bottom: 4px; font-size: .75rem; font-weight: 700; text-transform: uppercase; color: var(--ui-rosso-testo); }
+    .ui-home-tel-passo strong { display: block; font-size: 1.1rem; }
+    .ui-home-tel-cose li + li { margin-top: 8px; }
+    .ui-home-tel-cose strong, .ui-home-tel .dett { display: block; }
+    .ui-home-tel .dett { font-size: .9rem; color: var(--ui-testo-2); }
+    .ui-home-tel .scad { display: inline-block; margin-top: 6px; padding: 1px 8px; border: 1px solid var(--ui-bordo); border-radius: 8px; font-size: .8rem; font-weight: 600; }
+    .ui-home-tel-tutte { margin: 8px 0 0; text-align: center; }
+    .ui-home-tel-tutte a { display: inline-block; padding: 10px 20px; font-weight: 700; color: var(--ui-rosso-testo); }
+}
+
+/* L'invito alle notifiche per chi interviene in SOS aule (inc/push_invito.php) */
+.ui-invito-sos { background: color-mix(in srgb, var(--ui-rosso) 8%, var(--ui-card)); border-color: var(--ui-rosso) !important; }

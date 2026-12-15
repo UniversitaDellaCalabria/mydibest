@@ -70,6 +70,7 @@ final class Rotte
             new Rotta('stampa_ricevuta', PaginaStampaRicevuta::class, 'Ricevuta di prenotazione', 'pagine/stampa_ricevuta.php'),
             new Rotta('allegato_prenotazione', PaginaAllegatoPrenotazione::class, 'Allegato di una prenotazione', 'pagine/allegato_prenotazione.php'),
             new Rotta('i_miei_dati', \App\Portale\Pagine\PaginaIMieiDati::class, 'I miei dati', 'pagine/i_miei_dati.php'),
+            new Rotta('notifiche', \App\Portale\Pagine\PaginaNotifiche::class, 'Notifiche', 'pagine/notifiche.php'),
             new Rotta('prenotazioni', \App\Portale\Pagine\PaginaPrenotazioni::class, 'Prenotazioni', 'pagine/prenotazioni.php'),
             new Rotta('risorsa_gestisci', \App\Portale\Pagine\PaginaGestisciRisorsa::class, 'Gestisci la risorsa', 'pagine/risorsa_gestisci.php'),
             new Rotta('richiesta_risorsa', \App\Portale\Pagine\PaginaRichiestaRisorsa::class, 'Richiesta a un laboratorio', 'pagine/richiesta_risorsa.php'),
