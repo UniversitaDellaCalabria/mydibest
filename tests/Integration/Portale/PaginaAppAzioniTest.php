@@ -21,8 +21,10 @@ use App\Core\Schema\Definizioni;
 use App\Core\Sito;
 use App\Http\Richiesta;
 use App\Portale\AzioniRapide;
+use App\Portale\PulsantiTelefono;
 use App\Portale\HomeTelefono;
 use App\Portale\Pagine\PaginaAppAzioni;
+use App\Portale\Pagine\PaginaPulsantiTelefono;
 use App\SosAule\CodaInterventi;
 use App\SosAule\ImpostazioniSos;
 use App\SosAule\InvitoNotificheSos;
@@ -53,6 +55,7 @@ final class PaginaAppAzioniTest extends DatabaseDiProva
             'utenti' => 'CREATE TABLE utenti (id INT PRIMARY KEY, nome VARCHAR(100), cognome VARCHAR(100), email VARCHAR(255), ruolo_id INT DEFAULT 5)',
             'ruoli' => 'CREATE TABLE ruoli (id INT PRIMARY KEY, nome VARCHAR(100))',
             'impostazioni_sistema' => 'CREATE TABLE impostazioni_sistema (id INT PRIMARY KEY)',
+            'configurazione_portale' => 'CREATE TABLE configurazione_portale (id INT PRIMARY KEY, pulsanti_telefono TEXT NULL)',
             'pagine_eventi' => "CREATE TABLE pagine_eventi (id INT PRIMARY KEY, slug VARCHAR(100), titolo VARCHAR(200), sottotitolo VARCHAR(255) DEFAULT '', visibile TINYINT DEFAULT 1, ordine INT DEFAULT 0, gestore_utente_id INT DEFAULT NULL)",
             'risorse' => $t['risorse'],
             'push_sottoscrizioni' => self::tabellaVera('push_sottoscrizioni'),
@@ -76,6 +79,7 @@ final class PaginaAppAzioniTest extends DatabaseDiProva
         $this->db->esegui("INSERT INTO ruoli (id, nome) VALUES (3, 'Studenti'), (6, 'Docenti')");
         $this->db->esegui("INSERT INTO utenti (id, nome, cognome, email, ruolo_id) VALUES (7, 'Mario', 'Bianchi', 'mario@unical.it', 6), (8, 'Anna', 'Neri', 'anna@studenti.unical.it', 3)");
         $this->db->esegui("INSERT INTO impostazioni_sistema (id, sos_aperto, pubblicazioni_aperta, assistenza_attiva) VALUES (1, 1, 1, 1)");
+        $this->db->esegui('INSERT INTO configurazione_portale (id) VALUES (1)');
         $this->db->esegui("INSERT INTO pagine_eventi (id, slug, titolo, tipo_area) VALUES (1, 'openlab', 'OpenLab', 'eventi'), (2, 'fsl', 'FSL', 'fsl'), (3, 'laboratori', 'Laboratori', 'calendario'), (4, 'auto', 'Parco auto', 'calendario')");
         foreach ([[3, 'Microscopio', 'laboratorio', 'tutti'], [3, 'Aula 1', 'aula', 'tutti'], [4, 'Panda', 'veicolo', 'personale']] as [$area, $nome, $tipo, $accesso]) {
             $this->db->esegui('INSERT INTO risorse (pagina_id, nome, tipo, accesso, attiva) VALUES (?, ?, ?, ?, 1)', [$area, $nome, $tipo, $accesso]);
@@ -140,8 +144,8 @@ final class PaginaAppAzioniTest extends DatabaseDiProva
 
     public function testLaSceltaDiChiNonEntratoCambiaIPulsantiSenzaDarePermessi(): void
     {
-        self::assertSame(['evento', 'laboratorio', 'aula', 'modulistica', 'assistenza'], self::chiavi($this->chiedi(null, 'studente')));
-        self::assertSame(['evento', 'laboratorio', 'aula', 'auto', 'pubblicazione', 'sos', 'assistenza'], self::chiavi($this->chiedi(null, 'personale')));
+        self::assertSame(['evento', 'scuola', 'laboratorio', 'aula', 'modulistica', 'assistenza'], self::chiavi($this->chiedi(null, 'studente')));
+        self::assertSame(['evento', 'scuola', 'laboratorio', 'aula', 'auto', 'pubblicazione', 'sos', 'assistenza'], self::chiavi($this->chiedi(null, 'personale')));
         self::assertSame(['evento', 'scuola', 'laboratorio', 'aula', 'assistenza'], self::chiavi($this->chiedi(null, 'scuola')));
         self::assertSame(['evento', 'laboratorio', 'aula', 'convenzione', 'assistenza'], self::chiavi($this->chiedi(null, 'azienda')));
         self::assertSame('', $this->chiedi(null, 'rettore')['sono'], 'una scelta inventata non vale');
@@ -155,13 +159,13 @@ final class PaginaAppAzioniTest extends DatabaseDiProva
         self::assertSame('Anna', $d['nome']);
         self::assertSame([], $d['scelte']);
         self::assertSame('', $d['sono'], 'a chi è entrato la scelta non conta');
-        self::assertSame(['evento', 'laboratorio', 'aula', 'modulistica', 'assistenza'], self::chiavi($d));
+        self::assertSame(['evento', 'scuola', 'laboratorio', 'aula', 'modulistica', 'assistenza'], self::chiavi($d));
         self::assertNotContains(true, array_column($d['azioni'], 'accesso'));
     }
 
     public function testIlDocenteVedeAutoPubblicazioneESos(): void
     {
-        self::assertSame(['evento', 'laboratorio', 'aula', 'auto', 'pubblicazione', 'mie_pubblicazioni', 'sos', 'assistenza'], self::chiavi($this->chiedi(self::DOCENTE)));
+        self::assertSame(['evento', 'scuola', 'laboratorio', 'aula', 'auto', 'pubblicazione', 'mie_pubblicazioni', 'sos', 'assistenza'], self::chiavi($this->chiedi(self::DOCENTE)));
     }
 
     public function testLePubblicazioniHannoIPulsantiDiChiChiedeEDiChiApprova(): void
@@ -223,6 +227,74 @@ final class PaginaAppAzioniTest extends DatabaseDiProva
 
         // il container tiene le impostazioni già lette: se ne fa uno nuovo, come succede a ogni richiesta
         self::assertSame(['laboratorio', 'aula'], self::chiavi($this->chiedi(self::DOCENTE)));
+    }
+
+    public function testConPiuAreeFslVinceQuellaCheSiChiamaFsl(): void
+    {
+        $this->db->esegui("UPDATE pagine_eventi SET tipo_area = 'fsl' WHERE id = 1");
+
+        self::assertSame('fsl.php', array_column($this->chiedi()['azioni'], 'link', 'chiave')['scuola']);
+    }
+
+    public function testIPulsantiSceltiDalPannelloValgonoPerLApp(): void
+    {
+        $this->c->get(PulsantiTelefono::class)->salva([
+            ['chiave' => 'assistenza', 'acceso' => '1', 'titolo' => 'Scrivici', 'chi' => ['studente', 'inventato']],
+            ['chiave' => 'mio_nuovo', 'acceso' => '1', 'titolo' => 'Moduli per gli studenti', 'chi' => ['studente'], 'link' => 'https://www.unical.it/moduli', 'icona' => 'modulistica'],
+            ['chiave' => 'mio_7', 'acceso' => '1', 'titolo' => 'Senza indirizzo buono', 'chi' => ['studente'], 'link' => 'javascript:alert(1)'],
+            ['chiave' => 'evento', 'titolo' => '', 'chi' => ['studente']], // spento
+            ['chiave' => 'modulistica', 'acceso' => '1', 'titolo' => '', 'chi' => ['personale']],
+            ['chiave' => 'mai_visto', 'acceso' => '1', 'titolo' => 'X', 'chi' => ['studente']],
+        ]);
+
+        $d = $this->chiedi(null, 'studente');
+        self::assertSame(['assistenza', 'mio_1', 'scuola', 'laboratorio', 'aula'], self::chiavi($d), 'ordine scelto, spenti via, quelli mai salvati in fondo');
+        self::assertSame('Scrivici', $d['azioni'][0]['titolo']);
+        self::assertSame(['chiave' => 'mio_1', 'titolo' => 'Moduli per gli studenti', 'icona' => 'modulistica', 'link' => 'https://www.unical.it/moduli', 'accesso' => false], $d['azioni'][1]);
+        self::assertSame(['modulistica', 'scuola'], array_slice(self::chiavi($this->chiedi(self::DOCENTE)), 0, 2), 'i docenti ora vedono la modulistica');
+
+        $this->c->get(PulsantiTelefono::class)->ripristina();
+        self::assertSame('evento', self::chiavi($this->chiedi(null, 'studente'))[0]);
+    }
+
+    public function testUnPulsanteSceltoNonAccendeUnServizioSpento(): void
+    {
+        $this->db->esegui('UPDATE didattica_moduli SET attivo = 0');
+        $this->c->get(PulsantiTelefono::class)->salva([['chiave' => 'modulistica', 'acceso' => '1', 'titolo' => 'Modulistica', 'chi' => array_keys(PulsantiTelefono::GRUPPI)]]);
+
+        self::assertNotContains('modulistica', self::chiavi($this->chiedi(null, 'studente')));
+    }
+
+    public function testIlPannelloSalvaIPulsantiESeUnoESbagliatoNonSalvaNiente(): void
+    {
+        $invia = fn (array $post) => ($this->c->get(PaginaPulsantiTelefono::class))(Richiesta::finta('POST', '/mydibest/admin/pulsanti_telefono.php', [], $post));
+        $salvato = fn (): string => (string) $this->db->valore('SELECT pulsanti_telefono FROM configurazione_portale WHERE id = 1');
+        $buono = ['chiave' => 'mio_nuovo', 'acceso' => '1', 'titolo' => 'Moduli', 'link' => 'modulistica.php', 'chi' => ['studente']];
+
+        self::assertStringStartsWith('pulsanti_telefono.php', (string) $invia(['voci' => [$buono, ['titolo' => ''] + $buono]])->intestazione('Location'));
+        self::assertSame('', $salvato(), 'un pulsante senza nome: niente a metà');
+        $invia([]);
+        self::assertSame('', $salvato(), 'un invio vuoto non cancella i pulsanti');
+        $invia(['voci' => [$buono]]);
+        self::assertSame('mio_1', json_decode($salvato(), true)[0]['chiave']);
+        $invia(['ripristina' => '1']);
+        self::assertSame('', $salvato());
+    }
+
+    /** @dataProvider indirizzi */
+    public function testGliIndirizziDeiPulsantiAggiunti(string $link, bool $valido): void
+    {
+        self::assertSame($valido, PulsantiTelefono::linkValido($link));
+    }
+
+    /** @return array<string, array{string, bool}> */
+    public static function indirizzi(): array
+    {
+        return [
+            'pagina' => ['modulistica.php', true], 'pagina con filtro e ancora' => ['agenda.php?scuole=1#oggi', true], 'https' => ['https://dibest.unical.it/scuole/', true],
+            'http' => ['http://dibest.unical.it', false], 'script' => ['javascript:alert(1)', false], 'altro sito senza schema' => ['//cattivo.example/x.php', false],
+            'fuori dal portale' => ['../altro/x.php', false], 'apici' => ['a.php?x="y', false], 'vuoto' => ['', false],
+        ];
     }
 
     public function testASessioneScadutaRispondeComeAChiNonEEntratoEFaProseguireSoloQuestaApi(): void

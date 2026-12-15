@@ -60,6 +60,7 @@ final class Rotte
             new Rotta('sos', PaginaSos::class, 'SOS assistenza didattica', 'pagine/sos.php'),
             new Rotta('sos_interventi', \App\Portale\Pagine\PaginaSosInterventi::class, 'SOS aule · Interventi', 'pagine/sos_interventi.php'),
             new Rotta('admin/contatti', PaginaContattiPannello::class, 'Sito pubblico › Contatti', 'admin/contatti.php'),
+            new Rotta('admin/pulsanti_telefono', \App\Portale\Pagine\PaginaPulsantiTelefono::class, 'Sito pubblico › Pulsanti da telefono', 'admin/pulsanti_telefono.php'),
             new Rotta('admin/fsl', PaginaNumeriFsl::class, 'Formazione Scuola Lavoro › Numeri e report', 'admin/fsl.php'),
             new Rotta('admin/fsl_scuole', PaginaScuoleFsl::class, 'Formazione Scuola Lavoro › Scuole e convenzioni', 'admin/fsl_scuole.php'),
             new Rotta('admin/sos_aule', PaginaSosPannello::class, 'Amministrazione › SOS aule', 'admin/sos_aule.php'),

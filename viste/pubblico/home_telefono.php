@@ -1,13 +1,8 @@
 <?php if (!($d ?? null) instanceof \App\Http\DatiVista) { exit; } // la Home sul telefono (index.php, widget «telefono»). Dati: vedi App\Portale\HomeTelefono::dati() ?>
 <section class="ui-home-tel" id="cosa-vuoi-fare" aria-labelledby="homeTelTitolo">
     <div class="ui-home-tel-testa">
-        <div>
-            <h2 id="homeTelTitolo">Cosa vuoi fare?</h2>
-            <?php if ((int) $d->grezzo('entrato') === 1): ?><p>Ciao<?php echo $d->nome !== '' ? ', ' . $d->nome : ''; ?></p><?php endif; ?>
-        </div>
-        <?php if ((int) $d->grezzo('entrato') === 1): $n = (int) $d->grezzo('nonLette'); ?>
-            <a class="ui-home-tel-campana" href="notifiche.php" aria-label="Notifiche<?php echo $n > 0 ? ': ' . $n . ' da leggere' : ''; ?>"><i class="fa fa-bell" aria-hidden="true"></i><?php if ($n > 0): ?><span class="ui-badge-rosso" aria-hidden="true"><?php echo $n > 99 ? '99+' : $n; ?></span><?php endif; ?></a>
-        <?php endif; ?>
+        <h2 id="homeTelTitolo">Cosa vuoi fare?</h2>
+        <?php if ((int) $d->grezzo('entrato') === 1): ?><p>Ciao<?php echo $d->nome !== '' ? ', ' . $d->nome : ''; ?> · <a href="area_personale.php">La mia area</a></p><?php endif; ?>
     </div>
     <?php if ((int) $d->grezzo('entrato') === 0): ?>
         <a class="ui-home-tel-accedi" href="area_personale.php">Accedi</a>

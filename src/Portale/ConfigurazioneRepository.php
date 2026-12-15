@@ -25,6 +25,12 @@ final class ConfigurazioneRepository
         $this->db->esegui('UPDATE configurazione_portale SET widgets_home = ?, annuncio_home = ?, annuncio_colore = ? WHERE id = 1', [$widgetsJson, $annuncio, $annuncioColore]);
     }
 
+    /** I pulsanti della Home da telefono e dell'app (JSON di App\Portale\PulsantiTelefono, '' = quelli di partenza). */
+    public function salvaPulsantiTelefono(string $json): void
+    {
+        $this->db->esegui('UPDATE configurazione_portale SET pulsanti_telefono = ? WHERE id = 1', [$json]);
+    }
+
     /**
      * Testata, colori del menu e testi del footer. $immagini: colonne dei file caricati o rimossi
      * (logo_path, logo_mobile_path, favicon_path), solo quelle da cambiare.

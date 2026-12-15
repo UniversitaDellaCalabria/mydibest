@@ -124,6 +124,16 @@ final class CruscottoAreaTest extends TestCase
         $this->assertStringNotContainsString('aria-current', BarraTelefono::html(BarraTelefono::voci(0, 0), ''));
     }
 
+    public function testBarraComeNellApp(): void
+    {
+        $voci = BarraTelefono::vociComeApp(2, 3);
+        $this->assertSame(['Home', 'Da fare', 'Notifiche', 'Profilo', 'Altro'], array_column($voci, 'etichetta'));
+        $html = BarraTelefono::html($voci, BarraTelefono::attiva('/mydibest/notifiche.php'));
+        $this->assertStringContainsString('<a href="notifiche.php" aria-current="page">', $html);
+        $this->assertStringContainsString('<button type="button" data-barra="altro">', $html, '«Altro» apre il menu: è un pulsante, non un collegamento');
+        $this->assertStringContainsString('<a href="index.php" aria-current="page">', BarraTelefono::html($voci, BarraTelefono::attiva('/index.php')));
+    }
+
     public function testBarraNonCompareSenzaAccesso(): void
     {
         $prima = $_SESSION ?? null;

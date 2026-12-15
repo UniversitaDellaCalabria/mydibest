@@ -95,6 +95,7 @@ final class PermessiPagine
         'contatti.php'              => ['puo_sito_contatti'],
         'menu.php'                  => ['puo_sito_menu'],
         'testata.php'               => ['puo_sito_menu'],
+        'pulsanti_telefono.php'     => ['puo_sito_menu'],
         'report_ambiti.php'         => ['puo_orientamento'],
         'messaggi.php'              => ['ha_caselle', 'puo_fsl_convenzioni', 'puo_assistenza'],
 

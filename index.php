@@ -16,6 +16,25 @@ if (function_exists('get_widgets_home')) {
                 'aree_colonne'=>2,'aree_max'=>0,'eventi_num'=>8,'eventi_layout'=>'scroll'];
 }
 
+// ── HOME DA TELEFONO («Cosa vuoi fare?», come nell'app): solo sul telefono e fuori dall'app ──
+// Quando c'è, la home è tutta qui, come nell'app: degli altri widget restano la bacheca degli annunci e «Scarica l'app», se accesi.
+$blocco_telefono = null;
+if (!empty($widgets['telefono']) && \App\Portale\HomeTelefono::serve($_SERVER['HTTP_USER_AGENT'] ?? '')) {
+    try {
+        $utente_tel = !empty($_SESSION['utente_id']) ? \App\Core\App::get(\App\Auth\UtenteRepository::class)->perId((int)$_SESSION['utente_id']) : null;
+        $home_tel = \App\Http\Vista::rendi('pubblico/home_telefono', \App\Core\App::get(\App\Portale\HomeTelefono::class)->dati($utente_tel, is_string($_GET['sono'] ?? null) ? $_GET['sono'] : ''));
+        ob_start();
+        include __DIR__ . '/inc/push_invito.php';
+        $invito_tel = trim((string)ob_get_clean());
+        if ($invito_tel !== '') $invito_tel = '<div class="px-2 pt-2">' . $invito_tel . '</div>';
+        // l'invito di SOS aule sta sopra i pulsanti, quello normale sotto
+        $blocco_telefono = !empty($push_invito_sos) ? $invito_tel . $home_tel : $home_tel . $invito_tel;
+        foreach (array_diff($widgets['ordine'], ['telefono', 'annunci', 'app']) as $altro_widget) $widgets[$altro_widget] = 0;
+    } catch (\Throwable $e) {
+        error_log('[index.php] Home da telefono: ' . $e->getMessage()); // la home resta quella di sempre
+    }
+}
+
 $mesi_brevi = ['', 'gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
 
 // Slide attive per il carousel
@@ -91,7 +110,7 @@ $barra_posti = function (?array $r, bool $compatta = false): string {
 
 <?php
 // Ogni widget viene preparato in un blocco e poi stampato nell'ordine scelto in admin
-$blocchi = [];
+$blocchi = $blocco_telefono !== null ? ['telefono' => $blocco_telefono] : [];
 
 // ── SLIDESHOW HOME ────────────────────────────────────────────────────────────
 if ($widgets['slideshow'] && !empty($slides_home)):
@@ -640,28 +659,11 @@ ob_start(); ?>
 <?php $blocchi['app'] = ob_get_clean();
 endif;
 
-// ── HOME DA TELEFONO («Cosa vuoi fare?», come nell'app): solo sul telefono e fuori dall'app ──
-if (!empty($widgets['telefono']) && \App\Portale\HomeTelefono::serve($_SERVER['HTTP_USER_AGENT'] ?? '')) {
-    try {
-        $utente_tel = !empty($_SESSION['utente_id']) ? \App\Core\App::get(\App\Auth\UtenteRepository::class)->perId((int)$_SESSION['utente_id']) : null;
-        $home_tel = \App\Http\Vista::rendi('pubblico/home_telefono', \App\Core\App::get(\App\Portale\HomeTelefono::class)->dati($utente_tel, is_string($_GET['sono'] ?? null) ? $_GET['sono'] : ''));
-        ob_start();
-        include __DIR__ . '/inc/push_invito.php';
-        $invito_tel = trim((string)ob_get_clean());
-        if ($invito_tel !== '') $invito_tel = '<div class="d-md-none px-2 pt-2">' . $invito_tel . '</div>';
-        // l'invito di SOS aule sta sopra i pulsanti, quello normale sotto
-        $blocchi['telefono'] = !empty($push_invito_sos) ? $invito_tel . $home_tel : $home_tel . $invito_tel;
-    } catch (\Throwable $e) {
-        error_log('[index.php] Home da telefono: ' . $e->getMessage()); // la home resta quella di sempre
-    }
-}
-
 // ── STAMPA NELL'ORDINE CONFIGURATO ────────────────────────────────────────────
 echo '<h1 class="visually-hidden">' . htmlspecialchars($titolo_portale ?? 'MyDiBEST') . '</h1>';
 foreach ($widgets['ordine'] as $chiave_widget) {
     echo $blocchi[$chiave_widget] ?? '';
 }
-if (isset($blocchi['telefono'])) echo ui_barra_telefono(); // Home, Da fare, Calendario, Messaggi, Profilo: solo per chi è entrato
 ?>
 
 <style>

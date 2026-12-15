@@ -54,7 +54,7 @@ if (!defined('PAGINE_MODULO')) define('PAGINE_MODULO', [
     'gestori.php' => 'persone', 'utenti.php' => 'persone', 'uffici.php' => 'persone', 'uffici_ateneo.php' => 'persone',
     'anagrafe_personale.php' => 'persone', 'anagrafe_docenti.php' => 'persone', 'anagrafe_pta.php' => 'persone', 'anagrafe_insegnamenti.php' => 'persone',
     // Sito pubblico
-    'testata.php' => 'sito', 'menu.php' => 'sito', 'comunicazioni.php' => 'sito', 'contatti.php' => 'sito', 'area_personale.php' => 'sito', 'nuova_area.php' => 'sito',
+    'testata.php' => 'sito', 'pulsanti_telefono.php' => 'sito', 'menu.php' => 'sito', 'comunicazioni.php' => 'sito', 'contatti.php' => 'sito', 'area_personale.php' => 'sito', 'nuova_area.php' => 'sito',
     // Sistema
     'protocollo.php' => 'sistema', 'email.php' => 'sistema', 'sistema.php' => 'sistema', 'audit_log.php' => 'sistema', 'log_accessi.php' => 'sistema', 'simula.php' => 'sistema', 'revisione_permessi.php' => 'sistema', 'rapporto_annuale.php' => 'sistema',
 ]);

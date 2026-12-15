@@ -20,7 +20,8 @@ use App\SosAule\ImpostazioniSos;
 use App\SosAule\ServizioSos;
 
 /**
- * I pulsanti «Cosa vuoi fare?» della Home dell'app: quali ci sono, per chi e dove portano. Li decide il portale.
+ * I pulsanti «Cosa vuoi fare?» della Home dell'app e del sito sul telefono: quali ci sono, per chi e dove portano. Li decide il portale; ordine, nomi,
+ * quali spegnere, chi vede quelli aperti a tutti e i pulsanti aggiunti si scelgono dal pannello (App\Portale\PulsantiTelefono).
  *
  * Ogni pulsante compare solo se il suo servizio è acceso, con lo stesso interruttore che usa la pagina di arrivo (aree visibili, risorse attive,
  * moduli pubblicati, pubblicazioni aperte, SOS aperto, assistenza attiva); a chi è entrato, solo se quella pagina lo lascia fare (stesse regole:
@@ -60,6 +61,7 @@ final class AzioniRapide
         private readonly ModuloRepository $moduli,
         private readonly OrariAssistenza $assistenza,
         private readonly CodaInterventi $interventi,
+        private readonly PulsantiTelefono $pulsanti,
     ) {
     }
 
@@ -88,7 +90,9 @@ final class AzioniRapide
             $profili = self::SCELTE[$sono]['profili'] ?? [];
         }
         $senzaScelta = !$entrato && $profili === [];
-        $e = static fn (string ...$p): bool => (bool) array_intersect($p, $profili);
+        $scelti = array_column($this->pulsanti->elenco(), null, 'chiave');
+        $gruppi = PulsantiTelefono::gruppiDi($profili);
+        $vede = static fn (string $chiave): bool => $scelti[$chiave]['acceso'] && array_intersect($scelti[$chiave]['chi'], $gruppi) !== [];
         $out = [];
         $metti = static function (string $chiave, string $titolo, string $link, bool $serveAccesso = false, ?string $icona = null) use (&$out, $entrato): void {
             $out[] = ['chiave' => $chiave, 'titolo' => $titolo, 'icona' => $icona ?? $chiave, 'link' => $link, 'accesso' => $serveAccesso && !$entrato];
@@ -103,12 +107,17 @@ final class AzioniRapide
                 default => $conEventi = true,
             };
         }
-        if ($conEventi) {
+        if ($conEventi && $vede('evento')) {
             $metti('evento', 'Prenota un evento', 'agenda.php');
         }
-        // «esterni» da solo non dice se è una scuola o un'azienda: vede tutte e due; chi è l'una non vede la cosa dell'altra
-        if ($fsl && ($senzaScelta || $e(Pubblico::SCUOLE) || ($e(Pubblico::ESTERNI) && !$e(Pubblico::AZIENDE)))) {
-            $metti('scuola', 'Formazione Scuola Lavoro', count($fsl) === 1 ? rawurlencode((string) $fsl[0]['slug']) . '.php' : 'orientamento.php');
+        if ($fsl && $vede('scuola')) {
+            $slug = array_column($fsl, 'slug');
+            // con più aree di questo tipo vale quella che si chiama «fsl», se c'è
+            $metti('scuola', 'Formazione Scuola Lavoro', match (true) {
+                count($slug) === 1 => rawurlencode((string) $slug[0]) . '.php',
+                in_array('fsl', $slug, true) => 'fsl.php',
+                default => 'orientamento.php',
+            });
         }
 
         foreach ($this->prenotabili->perTipo($utente) as $g) {
@@ -142,17 +151,49 @@ final class AzioniRapide
                 $metti('sos_interventi', 'Richieste SOS', 'sos_interventi.php', false, 'sos');
             }
         }
-        if (($senzaScelta || $e(Pubblico::STUDENTI)) && $this->moduli->pubblicatiPerCategoria()) {
+        if ($vede('modulistica') && $this->moduli->pubblicatiPerCategoria()) {
             $metti('modulistica', 'Modulistica e pratiche', 'modulistica.php');
         }
-        if ($e(Pubblico::PERSONALE, Pubblico::DOCENTI, Pubblico::PTA) && $this->moduli->pubblicatiPerCategoria(ModuloRepository::AMBITO_AMMINISTRAZIONE)) {
+        if ($vede('modulistica_amministrativa') && $this->moduli->pubblicatiPerCategoria(ModuloRepository::AMBITO_AMMINISTRAZIONE)) {
             $metti('modulistica_amministrativa', 'Modulistica amministrativa', 'modulistica_amministrativa.php', false, 'modulistica');
         }
-        if ($senzaScelta || $e(Pubblico::AZIENDE) || ($e(Pubblico::ESTERNI) && !$e(Pubblico::SCUOLE))) {
+        if ($vede('convenzione')) {
             $metti('convenzione', 'Convenzione per una tesi', 'richiedi_convenzione_tesi.php');
         }
-        if ($this->assistenza->attiva()) {
+        if ($vede('assistenza') && $this->assistenza->attiva()) {
             $metti('assistenza', 'Chiedi assistenza', 'assistenza.php');
+        }
+
+        return self::comeScelti($out, $scelti, $gruppi);
+    }
+
+    /**
+     * Ordine, nomi e pulsanti spenti scelti dal pannello, con quelli aggiunti a mano al loro posto.
+     *
+     * @param list<array{chiave: string, titolo: string, icona: string, link: string, accesso: bool}> $azioni
+     * @param array<string, array{chiave: string, acceso: bool, titolo: string, chi: list<string>, link: string, icona: string}> $scelti
+     * @param list<string> $gruppi
+     * @return list<array{chiave: string, titolo: string, icona: string, link: string, accesso: bool}>
+     */
+    private static function comeScelti(array $azioni, array $scelti, array $gruppi): array
+    {
+        $azioni = array_column($azioni, null, 'chiave');
+        $out = [];
+        foreach ($scelti as $chiave => $s) {
+            if (!$s['acceso']) {
+                continue;
+            }
+            if (PulsantiTelefono::aggiunto($chiave)) {
+                if (array_intersect($s['chi'], $gruppi)) {
+                    $out[] = ['chiave' => $chiave, 'titolo' => $s['titolo'], 'icona' => $s['icona'], 'link' => $s['link'], 'accesso' => false];
+                }
+            } elseif (isset($azioni[$chiave])) {
+                $a = $azioni[$chiave];
+                if ($s['titolo'] !== '') { // il nome cambiato tiene il numero in fondo («… (3)»)
+                    $a['titolo'] = $s['titolo'] . (preg_match('/ \(\d+\)$/', $a['titolo'], $n) ? $n[0] : '');
+                }
+                $out[] = $a;
+            }
         }
 
         return $out;

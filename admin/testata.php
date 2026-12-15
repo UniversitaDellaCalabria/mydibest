@@ -506,7 +506,7 @@ $widgets_cur = get_widgets_home($cfg_w);
                 'agenda'           => ['label' => 'Agenda', 'desc' => 'Prossimi appuntamenti di tutte le aree con i filtri per ambito (orientamento, ricerca, public engagement…).', 'icon' => 'fa-calendar-days', 'col' => 'primary'],
                 'notizie'          => ['label' => 'Ultime notizie', 'desc' => 'Le notizie "in evidenza" scritte da Notizie e pagine, con il collegamento a tutte le notizie.', 'icon' => 'fa-newspaper', 'col' => 'danger'],
                 'app'              => ['label' => 'Scarica l\'app', 'desc' => 'Una striscia con i pulsanti iPhone e Android verso le guide per installare MyDiBEST sul telefono. Non compare a chi usa già l\'app.', 'icon' => 'fa-mobile-screen-button', 'col' => 'primary'],
-                'telefono'         => ['label' => 'Home da telefono («Cosa vuoi fare?»)', 'desc' => 'Solo sul telefono: gli stessi pulsanti della Home dell\'app, con le cose da fare per chi è entrato. Da computer non cambia niente.', 'icon' => 'fa-mobile-screen', 'col' => 'danger'],
+                'telefono'         => ['label' => 'Home da telefono («Cosa vuoi fare?»)', 'desc' => 'Solo sul telefono: il sito diventa come l\'app, con la sua Home al posto di questa (restano la bacheca annunci e «Scarica l\'app», se accesi) e la barra in basso in ogni pagina. I pulsanti si scelgono in «Pulsanti da telefono». Da computer non cambia niente.', 'icon' => 'fa-mobile-screen', 'col' => 'danger'],
                 'scadenze'         => ['label' => 'Scadenze della didattica', 'desc' => 'Moduli online aperti con la data di chiusura (piani di studio, tesi…).', 'icon' => 'fa-hourglass-half', 'col' => 'success'],
             ];
             foreach ($widgets_cur['ordine'] as $key):

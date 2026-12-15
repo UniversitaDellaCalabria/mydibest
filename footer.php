@@ -91,6 +91,7 @@ if (isset($conn) && $conn instanceof mysqli) {
         </div>
     </div>
 </footer>
+<?php if (function_exists('ui_barra_come_app')) echo ui_barra_come_app(); // sul telefono, con la «Home da telefono» accesa: la barra in basso come nell'app ?>
 
 <script src="<?php echo url_vendor('jsdelivr/npm/bootstrap-italia@2.8.3/dist/js/bootstrap-italia.bundle.min.js'); ?>" integrity="sha384-Uf9ZvEEEoRYjUlBeVUHMbjfQKOtjQKqCfLchDholmnW8vcgVNn8kkh6yne+cfW6v" crossorigin="anonymous"></script>
 <?php // Pulsante di Didacticus (il gufo con la nuvoletta «Chiedi a Didacticus») dell'assistenza: si spegne dalla pagina Assistenza del pannello (o con ASSISTENZA_WIDGET=0 nel .env); non compare nella pagina dell'assistenza stessa

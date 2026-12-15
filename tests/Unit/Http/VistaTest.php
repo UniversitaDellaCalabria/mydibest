@@ -410,9 +410,9 @@ final class VistaTest extends TestCase
                 $cosa = ['titolo' => $cattivo, 'sottotitolo' => $cattivo, 'link' => 'da_fare.php?x=1&y=2', 'gruppo' => $cattivo, 'scadenza' => $cattivo];
                 $azione = ['titolo' => $cattivo, 'link' => 'agenda.php', 'accesso' => 1, 'icona' => 'fa-flask'];
 
-                return [['entrato' => 1, 'nome' => $cattivo, 'scelte' => [], 'azioni' => [$azione], 'passo' => $cosa, 'cose' => [$cosa, ['scadenza' => ''] + $cosa], 'totale' => 7, 'nonLette' => 120],
+                return [['entrato' => 1, 'nome' => $cattivo, 'scelte' => [], 'azioni' => [$azione], 'passo' => $cosa, 'cose' => [$cosa, ['scadenza' => ''] + $cosa], 'totale' => 7],
                     ['entrato' => 0, 'nome' => '', 'scelte' => [['nome' => $cattivo, 'attiva' => 1, 'url' => 'index.php#cosa-vuoi-fare'], ['nome' => 'Scuola', 'attiva' => 0, 'url' => 'index.php?sono=scuola']], 'azioni' => [['accesso' => 0] + $azione],
-                        'passo' => null, 'cose' => [], 'totale' => 0, 'nonLette' => 0]];
+                        'passo' => null, 'cose' => [], 'totale' => 0]];
             })(),
             'pubblico/notifiche' => [['csrfToken' => 'tok', 'nonLette' => 1, 'avvisi' => [['id' => 3, 'titolo' => $cattivo, 'testo' => $cattivo, 'letta' => 0, 'categoria' => $cattivo, 'quando' => 'oggi 10:00'],
                 ['id' => 2, 'titolo' => 'Due', 'testo' => '', 'letta' => 1, 'categoria' => 'Eventi', 'quando' => '01/12/2026 10:00']]], ['csrfToken' => 'tok', 'nonLette' => 0, 'avvisi' => []]],
@@ -604,6 +604,15 @@ final class VistaTest extends TestCase
                     ]],
                 ['area' => 1, 'campoCsrf' => '', 'ultima' => '', 'daFare' => 0, 'persone' => 0, 'fermi' => 0, 'confermati' => 0, 'righe' => []],
             ],
+            'pannello/pulsanti_telefono' => (static function () use ($cattivo): array {
+                $gruppi = [['chiave' => 'ospite', 'nome' => $cattivo, 'scelto' => 1], ['chiave' => 'studente', 'nome' => 'Studenti', 'scelto' => 0]];
+                $icone = [['chiave' => 'altro', 'nome' => $cattivo, 'scelta' => 1], ['chiave' => 'sos', 'nome' => 'Salvagente', 'scelta' => 0]];
+                $portale = ['chiave' => 'sos', 'acceso' => 0, 'titolo' => '', 'link' => '', 'aggiunto' => 0, 'nome' => $cattivo, 'nota' => $cattivo, 'gruppi' => [], 'icone' => $icone];
+                $mio = ['chiave' => 'mio_1', 'acceso' => 1, 'titolo' => $cattivo, 'link' => $cattivo, 'aggiunto' => 1, 'nome' => '', 'nota' => '', 'gruppi' => $gruppi] + $portale;
+
+                return [['campoCsrf' => '<input type="hidden" name="csrf_token" value="tok">', 'voci' => [$portale, $mio], 'nuovo' => ['titolo' => '', 'link' => ''] + $mio,
+                    'prova' => [['nome' => $cattivo, 'titoli' => [$cattivo, 'Due']], ['nome' => 'Scuole', 'titoli' => []]]]];
+            })(),
             'pannello/rapporto_annuale' => [
                 ['area' => 1, 'anno' => 2026, 'inCorso' => 1, 'scarica' => 'rapporto_annuale.php?p_id=1&anno=2026',
                     'anni' => [['valore' => 2026, 'scelto' => 1], ['valore' => 2025, 'scelto' => 0]],

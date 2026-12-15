@@ -40,7 +40,7 @@ Li calcola `App\Auth\Permessi` (una volta per richiesta, per l'utente e l'area a
 | `puo_amm_sos` | Chi può tutto in Amministrazione e chi ha solo «Amministrazione · SOS aule» | `sos_aule.php`, `sos_cartello.php` |
 | `puo_sito_notizie` | Amministratori, «Modulo Sito pubblico» e «Sito pubblico · Notizie e pagine» | `comunicazioni.php` |
 | `puo_sito_contatti` | Amministratori, «Modulo Sito pubblico» e «Sito pubblico · Contatti per gli studenti» | `contatti.php` |
-| `puo_sito_menu` | Amministratori, «Modulo Sito pubblico» e «Sito pubblico · Menu, testata e home» | `menu.php`, `testata.php` |
+| `puo_sito_menu` | Amministratori, «Modulo Sito pubblico» e «Sito pubblico · Menu, testata e home» | `menu.php`, `pulsanti_telefono.php`, `testata.php` |
 | `puo_sito_area` | Amministratori, «Modulo Sito pubblico» e «Sito pubblico · Area personale (riquadri)» | `area_personale.php` |
 | `puo_assistenza` | Amministratori e persone dell'ufficio fisso «Assistenza»: rispondono alle chat | `assistenza.php`, `didacticus.php`, `messaggi.php` |
 | `puo_orientamento` | Amministratore o abilitato al modulo Eventi e seminari (Orientamento). Costa una query: si calcola solo se la pagina lo chiede | `report_ambiti.php` |
@@ -120,6 +120,7 @@ Nessuna voce fissa: le sue pagine seguono le aree del modulo.
 | Voce | Indirizzo | Chi la vede | Pagine che la accendono |
 |---|---|---|---|
 | Testata e home | `testata.php` | menu, testata e home | `testata.php` |
+| Pulsanti da telefono | `pulsanti_telefono.php` | menu, testata e home | `pulsanti_telefono.php` |
 | Menu | `menu.php` | menu, testata e home | `menu.php` |
 | Notizie e pagine | `comunicazioni.php` | notizie del sito | `comunicazioni.php` |
 | Contatti per gli studenti | `contatti.php` | contatti del sito | `contatti.php` |
@@ -208,6 +209,7 @@ L'indirizzo è quello del file (si apre anche senza «.php»); la colonna «Nucl
 | `progetti.php` | `admin/progetti.php` | pagina | chi gestisce attività dell'area | segue l'area aperta | — | — |
 | `protocollo.php` | `admin/protocollo.php` | pagina | amministratori | Sistema | Protocollo (Titulus) | — |
 | `pubblicazioni.php` | `admin/pubblicazioni.php` | pagina | richieste di pubblicazione | Amministrazione | Richieste di pubblicazione | — |
+| `pulsanti_telefono.php` | `admin/pulsanti_telefono.php` | pagina | menu, testata e home | Sito pubblico | Pulsanti da telefono | `admin/pulsanti_telefono` |
 | `push_ajax.php` | `admin/push_ajax.php` | fuori | controllo proprio (sessione, chiave del cron o ruolo) | — | — | — |
 | `rapporto_annuale.php` | `admin/rapporto_annuale.php` | pagina | amministratori | Sistema | Sistema e registri | `admin/rapporto_annuale` |
 | `report_ambiti.php` | `admin/report_ambiti.php` | pagina | modulo Eventi e seminari | Eventi e seminari | Report per ambito | — |
@@ -248,6 +250,7 @@ Le pagine servite da `App\Http\Nucleo` (tabella `App\Portale\Instradamento\Rotte
 | `sos` | `sos`, `pagine/sos.php`, `pagine/sos` | `App\Portale\Pagine\PaginaSos` | `pagine/sos.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
 | `sos_interventi` | `sos_interventi`, `pagine/sos_interventi.php`, `pagine/sos_interventi` | `App\Portale\Pagine\PaginaSosInterventi` | `pagine/sos_interventi.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
 | `admin/contatti` | `admin/contatti`, `admin/contatti.php` | `App\Portale\Pagine\PaginaContattiPannello` | `admin/contatti.php` | contatti del sito |
+| `admin/pulsanti_telefono` | `admin/pulsanti_telefono`, `admin/pulsanti_telefono.php` | `App\Portale\Pagine\PaginaPulsantiTelefono` | `admin/pulsanti_telefono.php` | menu, testata e home |
 | `admin/fsl` | `admin/fsl`, `admin/fsl.php` | `App\Portale\Pagine\PaginaNumeriFsl` | `admin/fsl.php` | convenzioni FSL |
 | `admin/fsl_scuole` | `admin/fsl_scuole`, `admin/fsl_scuole.php` | `App\Portale\Pagine\PaginaScuoleFsl` | `admin/fsl_scuole.php` | convenzioni FSL |
 | `admin/sos_aule` | `admin/sos_aule`, `admin/sos_aule.php` | `App\Portale\Pagine\PaginaSosPannello` | `admin/sos_aule.php` | SOS aule |

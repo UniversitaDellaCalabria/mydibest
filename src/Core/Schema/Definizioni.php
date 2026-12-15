@@ -1394,6 +1394,8 @@ final class Definizioni
             'footer_realizzato_da'     => "ADD COLUMN footer_realizzato_da TEXT NULL",
             'footer_assistenza'        => "ADD COLUMN footer_assistenza TEXT NULL",
             'footer_copyright'         => "ADD COLUMN footer_copyright TEXT NULL",
+            // v178: i pulsanti «Cosa vuoi fare?» dell'app e del sito sul telefono (App\Portale\PulsantiTelefono); vuota = quelli di partenza
+            'pulsanti_telefono'        => "ADD COLUMN pulsanti_telefono TEXT NULL",
         ],
         'prenotazioni' => [
             'presente'                  => "ADD COLUMN presente INT DEFAULT 0 AFTER stato",

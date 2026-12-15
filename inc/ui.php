@@ -171,7 +171,7 @@ if (!function_exists('ui_barra_telefono')) {
      * Mette sul body la classe ui-barra-tel-si, che lascia lo spazio in fondo e porta sopra la barra il pulsante dell'assistenza «?».
      */
     function ui_barra_telefono(string $pagina = ''): string {
-        if (empty($_SESSION['utente_id'])) {
+        if (empty($_SESSION['utente_id']) || ui_telefono_come_app()) { // come nell'app la barra è un'altra, e la stampa footer.php
             return '';
         }
         $pagina = $pagina !== '' ? $pagina : (string) ($_SERVER['PHP_SELF'] ?? '');
@@ -181,6 +181,40 @@ if (!function_exists('ui_barra_telefono')) {
 
         return \App\Portale\Area\BarraTelefono::html($voci, \App\Portale\Area\BarraTelefono::attiva($pagina, $href))
             . '<script nonce="' . csp_nonce() . '">document.body.classList.add("ui-barra-tel-si");</script>';
+    }
+}
+
+if (!function_exists('ui_telefono_come_app')) {
+    /** Il sito si sta aprendo da un telefono e nel pannello è accesa la «Home da telefono»? Allora home e barra in basso sono come nell'app. */
+    function ui_telefono_come_app(): bool {
+        if (!\App\Portale\HomeTelefono::serve($_SERVER['HTTP_USER_AGENT'] ?? '') || !(($GLOBALS['conn'] ?? null) instanceof mysqli)) {
+            return false;
+        }
+
+        return !empty(get_widgets_home(get_configurazione_portale($GLOBALS['conn']))['telefono']);
+    }
+}
+
+if (!function_exists('ui_barra_come_app')) {
+    /** La barra in basso dell'app (Home, Da fare, Notifiche, Profilo, Altro) sul sito da telefono, in ogni pagina e anche per chi non è entrato: la stampa footer.php. */
+    function ui_barra_come_app(): string {
+        if (!ui_telefono_come_app()) {
+            return '';
+        }
+        $uid = (int) ($_SESSION['utente_id'] ?? 0);
+        $da_fare = $notifiche = 0;
+        if ($uid > 0) {
+            try {
+                $da_fare = \App\Core\App::get(\App\Portale\ContatoreDaFare::class)->numero($uid, time());
+                $notifiche = \App\Core\App::get(\App\Portale\AvvisiRicevuti::class)->nonLetti($uid);
+            } catch (\Throwable $e) {
+                error_log('[Barra da telefono] ' . $e->getMessage()); // la barra resta, senza numeri
+            }
+        }
+
+        return \App\Portale\Area\BarraTelefono::html(\App\Portale\Area\BarraTelefono::vociComeApp($da_fare, $notifiche), \App\Portale\Area\BarraTelefono::attiva((string) ($_SERVER['PHP_SELF'] ?? '')))
+            . '<script nonce="' . csp_nonce() . '">document.body.classList.add("ui-barra-tel-si");'
+            . 'document.querySelector(\'#uiBarraTel [data-barra="altro"]\').addEventListener("click",function(){var m=document.getElementById("mobileNavToggle");if(m)m.click();});</script>';
     }
 }
 
