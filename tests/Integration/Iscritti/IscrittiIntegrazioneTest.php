@@ -50,6 +50,7 @@ final class IscrittiIntegrazioneTest extends DatabaseDiProva
     private array $chiamate = [];
     private bool $richiestaConvenzioneRiesce = true;
     private ?string $erroreProgetto = null;
+    private bool $convenzioneConferma = false;
 
     protected function tabelle(): array
     {
@@ -92,6 +93,7 @@ final class IscrittiIntegrazioneTest extends DatabaseDiProva
         $this->chiamate = [];
         $this->richiestaConvenzioneRiesce = true;
         $this->erroreProgetto = null;
+        $this->convenzioneConferma = false;
         $this->db->esegui("INSERT INTO pagine_eventi (id, slug, titolo, colore_primario, gestori_utenti_ids) VALUES (1, 'openlab', 'OpenLab', '#112233', '7'), (2, 'fsl', 'FSL', '#445566', '')");
         $this->db->esegui("INSERT INTO eventi (id, pagina_id, titolo, luogo, tipo) VALUES (10, 1, 'Genetica', 'Aula 1', 'evento'), (11, 1, 'Stem Day', 'Aula 2', 'evento'), (20, 2, 'Geologia', 'Campo', 'progetto')");
         $this->db->esegui("INSERT INTO turni (id, evento_id, nome_turno, data_turno, orario_inizio, orario_fine, max_posti, abilita_lista_attesa) VALUES
@@ -157,8 +159,8 @@ final class IscrittiIntegrazioneTest extends DatabaseDiProva
                 return $this->t->erroreProgetto();
             }
         };
-        $convenzioni = new class ($t) implements Convenzioni {
-            public function __construct(private IscrittiIntegrazioneTest $t)
+        $convenzioni = new class ($db, $t) implements Convenzioni {
+            public function __construct(private \App\Core\Database $db, private IscrittiIntegrazioneTest $t)
             {
             }
 
@@ -189,6 +191,9 @@ final class IscrittiIntegrazioneTest extends DatabaseDiProva
             public function ricevutaDaGestore(int $prenotazioneId, string $autore = ''): bool
             {
                 $this->t->registra("ricevuta:$prenotazioneId:$autore");
+                if ($this->t->convenzioneConferma()) { // turno che non chiede l'approvazione: la convenzione conferma da sola
+                    $this->db->esegui("UPDATE prenotazioni SET stato = 'confermata' WHERE id = ? AND stato = 'da_approvare'", [$prenotazioneId]);
+                }
 
                 return true;
             }
@@ -254,6 +259,11 @@ final class IscrittiIntegrazioneTest extends DatabaseDiProva
     public function richiestaConvenzioneRiesce(): bool
     {
         return $this->richiestaConvenzioneRiesce;
+    }
+
+    public function convenzioneConferma(): bool
+    {
+        return $this->convenzioneConferma;
     }
 
     private function stato(int $id): string
@@ -386,25 +396,138 @@ final class IscrittiIntegrazioneTest extends DatabaseDiProva
         $s = $this->servizio();
         $this->db->esegui("UPDATE prenotazioni SET convenzione = 'no' WHERE id = 3");
         // dopo la convenzione ricevuta (doppio: non cambia lo stato) resta da approvare e si conferma
-        self::assertFalse($s->approva(3, 'http://h/eventi', $this->op));
+        self::assertSame(['esito' => 'approvata'], $s->approva(3, 'http://h/eventi', $this->op));
         self::assertSame('confermata', $this->stato(3));
         self::assertSame(['ricevuta:3:admin@x.it', 'decadi:3'], $this->chiamate);
         self::assertStringContainsString('http://h/eventi/stampa_ricevuta.php?code=T3', $this->mailer->inviate[0]['corpo']);
-        // già confermata dalla convenzione: nessuna approvazione ulteriore
-        $this->db->esegui("UPDATE prenotazioni SET convenzione = 'no', stato = 'confermata' WHERE id = 3");
-        self::assertTrue($s->approva(3, 'http://h/eventi', $this->op));
+        // turno senza approvazione: basta la convenzione, niente altro da fare (l'email la manda la convenzione)
+        $this->db->esegui("UPDATE prenotazioni SET convenzione = 'no', stato = 'da_approvare' WHERE id = 3");
+        $this->convenzioneConferma = true;
+        $this->mailer->inviate = [];
+        $this->chiamate = [];
+        self::assertSame(['esito' => 'confermata_con_convenzione'], $s->approva(3, 'http://h/eventi', $this->op));
+        self::assertSame(['ricevuta:3:admin@x.it'], $this->chiamate);
+        self::assertSame([], $this->mailer->inviate);
+    }
+
+    public function testUnIscrizioneAnnullataNonSiPuoApprovare(): void
+    {
+        $s = $this->servizio();
+        $s->annulla(3);   // un collega l'ha annullata: la mia pagina mostra ancora «Approva»
+        $this->mailer->inviate = [];
+        $this->chiamate = [];
+        self::assertSame(['esito' => 'non_da_approvare'], $s->approva(3, 'http://h/eventi', $this->op));
+        self::assertSame('annullata', $this->stato(3));
+        self::assertSame([], $this->mailer->inviate, 'nessuna email di approvazione');
+        self::assertSame([], $this->chiamate);
+    }
+
+    public function testApprovaSoloDaDaApprovare(): void
+    {
+        $s = $this->servizio();
+        foreach (['annullata', 'rifiutata', 'in_attesa', 'confermata', 'richiesta_conferma', 'scaduta', null] as $stato) {
+            // anche con la convenzione in attesa: non si deve registrare nulla
+            $this->db->esegui("UPDATE prenotazioni SET stato = ?, convenzione = 'no' WHERE id = 3", [$stato]);
+            self::assertSame(['esito' => 'non_da_approvare'], $s->approva(3, 'http://h/eventi', $this->op), (string) $stato);
+            self::assertSame((string) $stato, $this->stato(3));
+        }
+        self::assertSame(['esito' => 'non_da_approvare'], $s->approva(999, 'http://h/eventi', $this->op));
+        self::assertSame([], $this->mailer->inviate);
+        self::assertSame([], $this->chiamate, 'nessuna convenzione registrata, nessuna attesa fatta decadere');
+    }
+
+    public function testApprovaDueVolteUnaSolaEmail(): void
+    {
+        $s = $this->servizio();
+        self::assertSame(['esito' => 'approvata'], $s->approva(3, 'http://h/eventi', $this->op));
+        self::assertSame(['esito' => 'non_da_approvare'], $s->approva(3, 'http://h/eventi', $this->op));
+        self::assertCount(1, $this->mailer->inviate);
+        self::assertSame(['decadi:3'], $this->chiamate);
+    }
+
+    public function testRifiutaSoloDaDaApprovareEUnaVoltaSola(): void
+    {
+        $s = $this->servizio();
+        foreach ([1, 2, 4, 999] as $id) {   // confermata, in attesa, annullata, inesistente
+            self::assertFalse($s->rifiuta($id), "id $id");
+        }
+        self::assertSame(['confermata', 'in_attesa', 'annullata'], [$this->stato(1), $this->stato(2), $this->stato(4)]);
+        self::assertSame([], $this->mailer->inviate);
+        self::assertSame([], $this->chiamate);
+
+        self::assertTrue($s->rifiuta(3));
+        self::assertFalse($s->rifiuta(3));
+        self::assertSame('rifiutata', $this->stato(3));
+        self::assertCount(1, $this->mailer->inviate);
+        self::assertSame(['promuovi:110'], $this->chiamate);
+    }
+
+    public function testAnnullaDaOgniStatoAttivoEUnaVoltaSola(): void
+    {
+        $s = $this->servizio();
+        // uno stato vuoto (righe vecchie) vale «confermata», come nelle altre letture
+        foreach (['confermata' => true, 'in_attesa' => false, 'da_approvare' => true, 'richiesta_conferma' => true, '' => true] as $stato => $libera) {
+            $this->db->esegui('UPDATE prenotazioni SET stato = ? WHERE id = 1', [$stato === '' ? null : $stato]);
+            $this->mailer->inviate = [];
+            $this->chiamate = [];
+            self::assertSame('annullata', $s->annulla(1)['esito'], (string) $stato);
+            self::assertSame(['esito' => 'non_attiva', 'errno' => 0, 'errore' => ''], $s->annulla(1));
+            self::assertSame('annullata', $this->stato(1));
+            self::assertCount(1, $this->mailer->inviate, (string) $stato);
+            self::assertSame($libera ? ['promuovi:110'] : [], $this->chiamate, (string) $stato);
+        }
+        $this->mailer->inviate = [];
+        foreach (['rifiutata', 'scaduta'] as $stato) {
+            $this->db->esegui('UPDATE prenotazioni SET stato = ? WHERE id = 1', [$stato]);
+            self::assertSame('non_attiva', $s->annulla(1)['esito'], $stato);
+            self::assertSame($stato, $this->stato(1));
+        }
+        self::assertSame([], $this->mailer->inviate);
+    }
+
+    public function testAnnullaRiferisceLErroreVeroDelDatabase(): void
+    {
+        $this->db->comando("CREATE TRIGGER blocco_prova BEFORE UPDATE ON prenotazioni FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'blocco di prova'");
+        $r = $this->servizio()->annulla(1);
+        $this->db->comando('DROP TRIGGER blocco_prova');
+        self::assertSame('errore', $r['esito']);
+        self::assertGreaterThan(0, $r['errno']);
+        self::assertStringContainsString('blocco di prova', $r['errore']);
+        self::assertSame([], $this->mailer->inviate);
+        self::assertSame([], $this->chiamate);
+    }
+
+    public function testApprovaERifiutaConUnErroreDelDatabaseNonMandanoNiente(): void
+    {
+        $registro = tempnam(sys_get_temp_dir(), 'iscritti');
+        $prima = (string) ini_set('error_log', $registro);
+        $this->db->comando("CREATE TRIGGER blocco_prova BEFORE UPDATE ON prenotazioni FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'blocco di prova'");
+        $approvata = $this->servizio()->approva(3, 'http://h/eventi', $this->op);
+        $rifiutata = $this->servizio()->rifiuta(3);
+        $this->db->comando('DROP TRIGGER blocco_prova');
+        ini_set('error_log', $prima);
+        $scritto = (string) file_get_contents($registro);
+        @unlink($registro);
+
+        self::assertSame(['esito' => 'non_da_approvare'], $approvata);
+        self::assertFalse($rifiutata);
+        self::assertSame('da_approvare', $this->stato(3));
+        self::assertSame([], $this->mailer->inviate);
+        self::assertSame([], $this->chiamate);
+        self::assertSame(2, substr_count($scritto, '[iscritti] UPDATE'), 'l\'errore resta nel registro di PHP');
     }
 
     public function testRifiutaAnnullaEElimina(): void
     {
         $s = $this->servizio();
-        $s->rifiuta(5);
+        $this->db->esegui("UPDATE prenotazioni SET stato = 'da_approvare' WHERE id = 5");
+        self::assertTrue($s->rifiuta(5));
         self::assertSame('rifiutata', $this->stato(5));
         self::assertSame(['promuovi:100'], $this->chiamate);
         self::assertSame('Aggiornamento Prenotazione: Genetica', $this->mailer->inviate[0]['oggetto']);
 
         self::assertSame('annullata', $s->annulla(1)['esito']);
-        self::assertSame('errore', $s->annulla(1)['esito']);   // già annullata
+        self::assertSame('non_attiva', $s->annulla(1)['esito']);   // già annullata
         self::assertSame('non_trovata', $s->annulla(999)['esito']);
 
         $this->db->esegui("INSERT INTO messaggi_prenotazioni (prenotazione_id, mittente_tipo, messaggio) VALUES (3, 'utente', 'x')");

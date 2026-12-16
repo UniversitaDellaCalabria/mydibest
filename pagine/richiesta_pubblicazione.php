@@ -59,6 +59,7 @@ if ($puo && $aperta && $_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$errori) {
             $esito = $sv->invia($utente, $_POST, $file);
             if ($esito['id'] > 0) {
+                $app->get(\App\Sistema\ContaUso::class)->inviato('pubblicazione', $_SERVER['HTTP_USER_AGENT'] ?? null);
                 $quando = $app->get(\App\Core\Orologio::class)->adesso();
                 // con l'approvazione accesa la riceve prima chi approva: lo dice lo stato con cui è stata salvata (dipende anche dalle voci scelte)
                 $attesa = in_array((string)($app->get(\App\Pubblicazioni\PubblicazioniRepository::class)->perId($esito['id'])['stato'] ?? ''), \App\Pubblicazioni\Costanti::STATI_DI_ATTESA, true);
@@ -461,7 +462,7 @@ $url_accedi = 'saml_login.php?redirect=' . urlencode($pagina);
                 </div>
         <?php $dopo_rp[4] = ob_get_clean();
         ?>
-        <form method="POST" action="<?php echo $h($pagina); ?>" enctype="multipart/form-data" id="rp-form" class="ui-modulo card border-0 shadow-sm p-3 p-md-4" style="border-radius:12px;"
+        <form method="POST" action="<?php echo $h($pagina); ?>" enctype="multipart/form-data" id="rp-form"<?php echo $e_post ? '' : ' data-uso-modulo="pubblicazione"'; /* dopo un errore l'inizio è già stato contato */ ?> class="ui-modulo card border-0 shadow-sm p-3 p-md-4" style="border-radius:12px;"
               data-passo-iniziale="<?php echo (int)$passo_iniziale; ?>" data-oggi="<?php echo $h($oggi); ?>"
               data-max-allegati="<?php echo (int)$lim['max_allegati']; ?>" data-max-immagini="<?php echo (int)$lim['max_immagini']; ?>"
               data-max-byte="<?php echo (int)$limiti->fileMax(); ?>" data-max-contenuto="<?php echo (int)$lim['max_contenuto']; ?>"

@@ -10,7 +10,7 @@ Li calcola `App\Auth\Permessi` (una volta per richiesta, per l'utente e l'area a
 
 | Permesso | Chi ce l'ha | Pagine d'ingresso che apre |
 |---|---|---|
-| `is_full_admin` | Amministratore globale: ruolo 1, anche come ruolo secondario (dalla riga del database) | `anagrafe_docenti.php`, `anagrafe_insegnamenti.php`, `anagrafe_personale.php`, `anagrafe_pta.php`, `audit_log.php`, `email.php`, `gestori.php`, `log_accessi.php`, `nuova_area.php`, `protocollo.php`, `rapporto_annuale.php`, `revisione_permessi.php`, `simula.php`, `sistema.php`, `uffici.php`, `utenti.php` |
+| `is_full_admin` | Amministratore globale: ruolo 1, anche come ruolo secondario (dalla riga del database) | `anagrafe_docenti.php`, `anagrafe_insegnamenti.php`, `anagrafe_personale.php`, `anagrafe_pta.php`, `audit_log.php`, `email.php`, `gestori.php`, `log_accessi.php`, `nuova_area.php`, `protocollo.php`, `rapporto_annuale.php`, `revisione_permessi.php`, `simula.php`, `sistema.php`, `uffici.php`, `uso.php`, `utenti.php` |
 | `is_area_manager` | Gestisce tutta l'area aperta: gestore dell'area, abilitato al modulo a cui l'area appartiene, amministratore | `prenotazioni_risorse.php`, `risorse.php` |
 | `can_manage_eventi` | Gestisce almeno un'attività dell'area aperta (assegnata una per una o per perimetro «progetti»/«eventi»), oppure tutta l'area | `archivio.php`, `eventi.php`, `progetti.php` |
 | `can_manage_iscritti` | Come «can_manage_eventi»: iscritti, presenze, badge e statistiche dell'area aperta | `iscritti.php`, `partecipanti.php`, `scanner.php`, `stampa_badge.php`, `stampa_lista_iscritti.php`, `statistiche.php` |
@@ -133,7 +133,7 @@ Nessuna voce fissa: le sue pagine seguono le aree del modulo.
 |---|---|---|---|
 | Protocollo (Titulus) | `protocollo.php` | amministratori | `protocollo.php` |
 | Testi delle email | `email.php` | amministratori | `email.php` |
-| Sistema e registri | `sistema.php` | amministratori | `sistema.php`, `audit_log.php`, `log_accessi.php`, `revisione_permessi.php`, `rapporto_annuale.php` |
+| Sistema e registri | `sistema.php` | amministratori | `sistema.php`, `audit_log.php`, `log_accessi.php`, `revisione_permessi.php`, `rapporto_annuale.php`, `uso.php` |
 | Entra come… | `simula.php` | amministratori | `simula.php` |
 
 ## 3. Pagina per pagina
@@ -233,6 +233,7 @@ L'indirizzo è quello del file (si apre anche senza «.php»); la colonna «Nucl
 | `tutorato.php` | `admin/tutorato.php` | pagina | tutorato | Didattica | Tutorato · lettere di incarico | — |
 | `uffici.php` | `admin/uffici.php` | pagina | amministratori · tutta la Didattica | Persone e permessi | Uffici e persone | — |
 | `uffici_ateneo.php` | `admin/uffici_ateneo.php` | fuori | controllo proprio (sessione, chiave del cron o ruolo) | Persone e permessi | Uffici e persone | — |
+| `uso.php` | `admin/uso.php` | pagina | amministratori | Sistema | Sistema e registri | `admin/uso` |
 | `utenti.php` | `admin/utenti.php` | pagina | amministratori | Persone e permessi | Utenti | — |
 
 ## 4. Le rotte del Nucleo
@@ -257,6 +258,7 @@ Le pagine servite da `App\Http\Nucleo` (tabella `App\Portale\Instradamento\Rotte
 | `admin/sos_cartello` | `admin/sos_cartello`, `admin/sos_cartello.php` | `App\Portale\Pagine\PaginaSosCartello` | `admin/sos_cartello.php` | SOS aule |
 | `admin/revisione_permessi` | `admin/revisione_permessi`, `admin/revisione_permessi.php` | `App\Portale\Pagine\PaginaRevisionePermessi` | `admin/revisione_permessi.php` | amministratori |
 | `admin/rapporto_annuale` | `admin/rapporto_annuale`, `admin/rapporto_annuale.php` | `App\Portale\Pagine\PaginaRapportoAnnuale` | `admin/rapporto_annuale.php` | amministratori |
+| `admin/uso` | `admin/uso`, `admin/uso.php` | `App\Portale\Pagine\PaginaUso` | `admin/uso.php` | amministratori |
 | `admin/gestori` | `admin/gestori`, `admin/gestori.php` | `App\Portale\Pagine\PaginaGestori` | `admin/gestori.php` | amministratori |
 | `stampa_ricevuta` | `stampa_ricevuta`, `pagine/stampa_ricevuta.php`, `pagine/stampa_ricevuta` | `App\Portale\Pagine\PaginaStampaRicevuta` | `pagine/stampa_ricevuta.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
 | `allegato_prenotazione` | `allegato_prenotazione`, `pagine/allegato_prenotazione.php`, `pagine/allegato_prenotazione` | `App\Portale\Pagine\PaginaAllegatoPrenotazione` | `pagine/allegato_prenotazione.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
@@ -270,6 +272,8 @@ Le pagine servite da `App\Http\Nucleo` (tabella `App\Portale\Instradamento\Rotte
 | `diario_bordo` | `diario_bordo`, `pagine/diario_bordo.php`, `pagine/diario_bordo` | `App\Portale\Pagine\PaginaDiarioBordo` | `pagine/diario_bordo.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
 | `richiesta_allegato` | `richiesta_allegato`, `pagine/richiesta_allegato.php`, `pagine/richiesta_allegato` | `App\Portale\Pagine\PaginaAllegatoRichiestaRisorsa` | `pagine/richiesta_allegato.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
 | `prenotazione_risorsa_allegato` | `prenotazione_risorsa_allegato`, `pagine/prenotazione_risorsa_allegato.php`, `pagine/prenotazione_risorsa_allegato` | `App\Portale\Pagine\PaginaAllegatoPrenotazioneRisorsa` | `pagine/prenotazione_risorsa_allegato.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
+| `azione_rapida` | `azione_rapida`, `pagine/azione_rapida.php`, `pagine/azione_rapida` | `App\Portale\Pagine\PaginaAzioneRapida` | `pagine/azione_rapida.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
+| `conta_uso` | `conta_uso`, `pagine/conta_uso.php`, `pagine/conta_uso` | `App\Portale\Pagine\PaginaContaUso` | `pagine/conta_uso.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
 | `api/app/v1/chi-sono` | `api/app/v1/chi-sono`, `api/app/v1/chi-sono.php` | `App\Portale\Pagine\PaginaAppChiSono` | `api/app/v1/chi-sono.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
 | `api/app/v1/home` | `api/app/v1/home`, `api/app/v1/home.php` | `App\Portale\Pagine\PaginaAppHome` | `api/app/v1/home.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |
 | `api/app/v1/azioni` | `api/app/v1/azioni`, `api/app/v1/azioni.php` | `App\Portale\Pagine\PaginaAppAzioni` | `api/app/v1/azioni.php` | pubblica (le regole proprie della pagina restano dentro la pagina) |

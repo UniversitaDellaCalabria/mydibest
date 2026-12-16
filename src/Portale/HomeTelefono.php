@@ -52,7 +52,7 @@ final class HomeTelefono
                 'url' => 'index.php' . ($s['chiave'] === $sono ? '' : '?sono=' . $s['chiave']) . '#cosa-vuoi-fare',
             ], AzioniRapide::scelte()),
             'azioni' => array_map(static fn (array $a): array => [
-                'titolo' => $a['titolo'], 'link' => $a['link'], 'accesso' => (int) $a['accesso'], 'icona' => PulsantiTelefono::ICONE[$a['icona']][1] ?? 'fa-arrow-right',
+                'chiave' => $a['chiave'], 'titolo' => $a['titolo'], 'link' => $a['link'], 'accesso' => (int) $a['accesso'], 'icona' => PulsantiTelefono::ICONE[$a['icona']][1] ?? 'fa-arrow-right',
             ], $this->azioni->per($utente, $sono)),
         ];
     }

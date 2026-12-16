@@ -13,6 +13,7 @@
  *       grassetto e corsivo); il pulsante mostra «Copiato» per 2 secondi e torna com'era. Fuori da https usa execCommand('copy').
  *   data-tinymce-salva             invio del modulo (o clic sul pulsante) → copia il testo dell'editor nel campo
  *   data-no-invio                  invio del modulo  → non invia (la pagina lo gestisce)
+ *   data-una-volta                 invio del modulo  → un invio solo: dal secondo tocco non parte niente e il pulsante si spegne
  *   data-ferma-click               clic              → non arriva agli elementi sopra (si lega a ogni elemento all'avvio)
  *   data-vai="indirizzo"           cambio del campo  → va all'indirizzo (con __V__ al posto del valore, o il valore in coda)
  *   data-mostra-valore="#id"       scrittura         → copia il valore nel testo dell'elemento indicato
@@ -174,6 +175,24 @@
     ['contextmenu', 'dragstart'].forEach(function (tipo) {
         document.addEventListener(tipo, function (ev) {
             if (ev.target && ev.target.closest && ev.target.closest('[data-blocca-menu]')) { ev.preventDefault(); }
+        });
+    });
+
+    // Doppio tocco: il modulo con data-una-volta parte una volta sola (il server regge comunque un secondo invio)
+    document.addEventListener('submit', function (ev) {
+        var f = ev.target;
+        if (!f || !f.hasAttribute || !f.hasAttribute('data-una-volta')) { return; }
+        if (f.hasAttribute('data-inviato')) { ev.preventDefault(); return; }
+        if (ev.defaultPrevented) { return; }
+        f.setAttribute('data-inviato', '1');
+        f.querySelectorAll('button[type="submit"]').forEach(function (b) { b.classList.add('disabled'); b.setAttribute('aria-disabled', 'true'); });
+    });
+    // Tornando indietro col browser la pagina può ricomparire com'era: i pulsanti si riaccendono
+    window.addEventListener('pageshow', function (ev) {
+        if (!ev.persisted) { return; }
+        document.querySelectorAll('form[data-inviato]').forEach(function (f) {
+            f.removeAttribute('data-inviato');
+            f.querySelectorAll('button[type="submit"]').forEach(function (b) { b.classList.remove('disabled'); b.removeAttribute('aria-disabled'); });
         });
     });
 

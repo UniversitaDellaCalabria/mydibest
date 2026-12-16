@@ -159,12 +159,15 @@ final class RotteTest extends TestCase
         }
     }
 
-    /** Nessuna rotta di oggi rinuncia al token: lo farebbe solo un webhook, con il suo motivo scritto (Rotta::$senzaCsrf). */
-    public function testNessunaRottaDiOggiRinunciaAlTokenCsrf(): void
+    /**
+     * Rinuncia al token solo il conteggio d'uso (navigator.sendBeacon: aumenta un contatore e accetta solo lo stesso sito). Un'altra lo potrebbe fare
+     * solo un webhook, con il suo motivo scritto (Rotta::$senzaCsrf); una pagina con un modulo mai.
+     */
+    public function testSoloIlConteggioDUsoRinunciaAlTokenCsrf(): void
     {
-        foreach (self::rotte() as $r) {
-            self::assertNull($r->senzaCsrf, "{$r->percorso}: dichiara di fare a meno del token CSRF («{$r->senzaCsrf}»). Un webhook sì, una pagina con un modulo mai.");
-        }
+        $senza = array_values(array_filter(self::rotte(), static fn (Rotta $r): bool => $r->senzaCsrf !== null));
+
+        self::assertSame(['conta_uso'], array_map(static fn (Rotta $r): string => $r->percorso, $senza));
     }
 
     public function testAccessoPortaleSaQualiRotteSonoDelPannello(): void

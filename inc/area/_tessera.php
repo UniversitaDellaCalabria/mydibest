@@ -67,8 +67,9 @@ if (!function_exists('area_riga')) {
      * numero in rosso se c'è qualcosa da fare. Con qualcosa da fare il bordo è rosso.
      *
      * @param list<array{0: string, 1: string, 2?: bool, 3?: bool, 4?: int}> $azioni etichetta, indirizzo, esterno, evidenziato, numero
+     * @param string $sotto HTML già pronto, a tutta larghezza in fondo alla riga («Fai subito»)
      */
-    function area_riga(string $icona, string $colore, string $titolo, string $testo, string $href, int $novita = 0, array $azioni = []): void
+    function area_riga(string $icona, string $colore, string $titolo, string $testo, string $href, int $novita = 0, array $azioni = [], string $sotto = ''): void
     {
         $h = static fn (string $s): string => htmlspecialchars($s, ENT_QUOTES, 'UTF-8');
         echo '<div class="col-12"><div class="ui-riga' . ($novita > 0 ? ' ha-novita' : '') . '" style="--tc:' . $h($colore) . ';">';
@@ -87,6 +88,6 @@ if (!function_exists('area_riga')) {
             }
             echo '</div>';
         }
-        echo '</div></div>';
+        echo $sotto . '</div></div>';
     }
 }

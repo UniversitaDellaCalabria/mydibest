@@ -36,6 +36,7 @@ final class ScadenzaSessione
         'interventi'              => 'auto=1',         // app: la coda degli interventi SOS che si aggiorna da sola
         'notifiche'               => 'auto=1',         // app: l'elenco degli avvisi riletto perché è arrivata una notifica
         'csp_report.php'          => '',               // segnalazioni che il browser manda da solo
+        'conta_uso.php'           => '',               // il conteggio d'uso che assets/js/uso.js manda da solo
         'push_ajax.php'           => 'lettura',
         'push_persona_ajax.php'   => 'lettura',
         'assistenza_ajax.php'     => 'lettura',        // vale per admin/assistenza_ajax.php e per assistenza_ajax.php

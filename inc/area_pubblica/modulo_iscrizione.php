@@ -20,7 +20,7 @@
     <div class="modal fade" id="modPrenota<?php echo $t['id']; ?>" tabindex="-1">
         <div class="modal-dialog modal-lg modal-dialog-centered">
             <div class="modal-content shadow-lg border-0 ui-r-12">
-                <form method="POST" enctype="multipart/form-data">
+                <form method="POST" enctype="multipart/form-data"<?php echo $fsl_m ? '' : ' data-uso-modulo="evento"'; ?>>
                     <?php csrf_field(); ?>
                     <input type="hidden" name="turno_id" value="<?php echo $t['id']; ?>">
                     <?php if ($fsl_m): ?><input type="hidden" name="aggiungi_programma" value="1"><?php endif; ?>

@@ -816,6 +816,27 @@ final class ServizioAssistenza
     }
 
     /**
+     * «Prendo io» da «Fai subito»: solo se la chat è ancora da prendere, con lo stato nella condizione dell'UPDATE. A differenza di prendiInCarico() non la
+     * toglie a un collega: chi preme può avere davanti una pagina vecchia.
+     *
+     * @param array<string, string|null> $conv
+     * @param array{id: int, nome: string} $operatore
+     * @return bool true = presa adesso (e la persona lo sa dalla chat)
+     */
+    public function prendiSeNuova(array $conv, array $operatore): bool
+    {
+        $id = (int) $conv['id'];
+        if (!$this->conversazioni->assegnaSeNuova($id, $operatore['id'], $operatore['nome'])) {
+            return false;
+        }
+        $quando = $this->adesso();
+        $this->messaggi->aggiungi($id, Costanti::DA_SISTEMA, Costanti::TIPO_MESSAGGIO, 'Ti risponde ' . $operatore['nome'] . '.', '', $quando);
+        $this->conversazioni->visto($id, Costanti::DA_OPERATORE, $quando);
+
+        return true;
+    }
+
+    /**
      * Passa la chat a un collega.
      *
      * @param array<string, string|null> $conv

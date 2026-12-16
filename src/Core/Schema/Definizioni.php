@@ -315,6 +315,11 @@ final class Definizioni
             link VARCHAR(1000) NOT NULL DEFAULT '', tag VARCHAR(150) NOT NULL DEFAULT '', creato_il DATETIME NOT NULL, letto_il DATETIME DEFAULT NULL,
             INDEX idx_utente (utente_id, creato_il), INDEX idx_tag (utente_id, tag), INDEX idx_creato (creato_il)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        // v180: statistiche d'uso (App\Sistema\ContaUso). Solo conteggi per giorno, mai una riga per visita e nessun dato di chi visita. Si tengono 24 mesi
+        'uso_giornaliero' => "CREATE TABLE IF NOT EXISTS uso_giornaliero (
+            giorno DATE NOT NULL, tipo VARCHAR(10) NOT NULL, chiave VARCHAR(80) NOT NULL, dispositivo VARCHAR(10) NOT NULL, profilo VARCHAR(10) NOT NULL,
+            n INT UNSIGNED NOT NULL DEFAULT 0, UNIQUE KEY uq_uso (giorno, tipo, chiave, dispositivo, profilo)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         // v174: «Resta collegato su questo telefono» (App\Auth\Passkey). La passkey che il telefono ha creato: qui resta solo la chiave PUBBLICA (punto P-256
         // di 65 byte, in base64url); credential_id (base64url) distingue maiuscole e minuscole. contatore = quello dell'autenticatore, non deve scendere
         'passkey' => "CREATE TABLE IF NOT EXISTS passkey (
@@ -1396,6 +1401,8 @@ final class Definizioni
             'footer_copyright'         => "ADD COLUMN footer_copyright TEXT NULL",
             // v178: i pulsanti «Cosa vuoi fare?» dell'app e del sito sul telefono (App\Portale\PulsantiTelefono); vuota = quelli di partenza
             'pulsanti_telefono'        => "ADD COLUMN pulsanti_telefono TEXT NULL",
+            // v180: interruttore del conteggio d'uso (pagina Sistema), spento di partenza
+            'uso_attivo'               => "ADD COLUMN uso_attivo TINYINT NOT NULL DEFAULT 0",
         ],
         'prenotazioni' => [
             'presente'                  => "ADD COLUMN presente INT DEFAULT 0 AFTER stato",

@@ -408,15 +408,15 @@ final class VistaTest extends TestCase
             'pubblico/installa_iphone' => [[]],
             'pubblico/home_telefono' => (static function () use ($cattivo): array {
                 $cosa = ['titolo' => $cattivo, 'sottotitolo' => $cattivo, 'link' => 'da_fare.php?x=1&y=2', 'gruppo' => $cattivo, 'scadenza' => $cattivo];
-                $azione = ['titolo' => $cattivo, 'link' => 'agenda.php', 'accesso' => 1, 'icona' => 'fa-flask'];
+                $azione = ['chiave' => $cattivo, 'titolo' => $cattivo, 'link' => 'agenda.php', 'accesso' => 1, 'icona' => 'fa-flask'];
 
                 return [['entrato' => 1, 'nome' => $cattivo, 'scelte' => [], 'azioni' => [$azione], 'passo' => $cosa, 'cose' => [$cosa, ['scadenza' => ''] + $cosa], 'totale' => 7],
                     ['entrato' => 0, 'nome' => '', 'scelte' => [['nome' => $cattivo, 'attiva' => 1, 'url' => 'index.php#cosa-vuoi-fare'], ['nome' => 'Scuola', 'attiva' => 0, 'url' => 'index.php?sono=scuola']], 'azioni' => [['accesso' => 0] + $azione],
                         'passo' => null, 'cose' => [], 'totale' => 0]];
             })(),
             'pubblico/cosa_vuoi_fare' => [
-                ['scelte' => [['nome' => $cattivo, 'attiva' => 1, 'url' => 'index.php#cosa-vuoi-fare']], 'azioni' => [['titolo' => $cattivo, 'link' => $cattivo, 'accesso' => 1, 'icona' => 'fa-flask']]],
-                ['scelte' => [], 'azioni' => [['titolo' => 'Uno', 'link' => 'agenda.php', 'accesso' => 0, 'icona' => 'fa-flask']]],
+                ['scelte' => [['nome' => $cattivo, 'attiva' => 1, 'url' => 'index.php#cosa-vuoi-fare']], 'azioni' => [['chiave' => $cattivo, 'titolo' => $cattivo, 'link' => $cattivo, 'accesso' => 1, 'icona' => 'fa-flask']]],
+                ['scelte' => [], 'azioni' => [['chiave' => 'evento', 'titolo' => 'Uno', 'link' => 'agenda.php', 'accesso' => 0, 'icona' => 'fa-flask']]],
             ],
             'pubblico/notifiche' => [['csrfToken' => 'tok', 'nonLette' => 1, 'avvisi' => [['id' => 3, 'titolo' => $cattivo, 'testo' => $cattivo, 'letta' => 0, 'categoria' => $cattivo, 'quando' => 'oggi 10:00'],
                 ['id' => 2, 'titolo' => 'Due', 'testo' => '', 'letta' => 1, 'categoria' => 'Eventi', 'quando' => '01/12/2026 10:00']]], ['csrfToken' => 'tok', 'nonLette' => 0, 'avvisi' => []]],
@@ -436,7 +436,7 @@ final class VistaTest extends TestCase
                     'max' => 0, 'maxlength' => 300, 'opzioni' => [], 'altra' => '', 'errore' => '', 'cambiato' => 0, 'prima' => '', 'spuntato' => 0];
                 $richiesta = $base + ['quale' => 'richiesta', 'id' => 5, 'titolo' => $cattivo, 'richiedente' => $cattivo, 'inviata' => '26/11/2026 alle 10:30', 'attesa' => 1, 'campoCsrf' => '<input type="hidden" name="csrf_token" value="tok">',
                     'righe' => [['etichetta' => 'Titolo', 'valore' => '<strong>Titolo</strong>'], ['etichetta' => 'Locandina', 'valore' => '<a href="allegato_pubblicazione.php?p=5&amp;a=1">locandina.pdf</a>']],
-                    'hrefElenco' => 'approva_pubblicazioni.php', 'passiHtml' => '<ol class="ui-percorso"><li class="ui-passo"></li></ol>', 'puoDecidere' => 1, 'fase' => 'da_approvare', 'confermaApprova' => $cattivo, 'etichettaApprova' => 'Approva', 'dopoApprova' => $cattivo,
+                    'hrefElenco' => 'approva_pubblicazioni.php', 'passiHtml' => '<ol class="ui-percorso"><li class="ui-passo"></li></ol>', 'puoDecidere' => 1, 'perConoscenza' => 0, 'fase' => 'da_approvare', 'confermaApprova' => $cattivo, 'etichettaApprova' => 'Approva', 'dopoApprova' => $cattivo,
                     'decisa' => 0, 'decisaApprovata' => 0, 'decisaDaMe' => 0, 'decisaDa' => '', 'decisaIl' => '', 'decisaMotivo' => '', 'statoTesto' => 'Da approvare', 'maxMotivo' => 1000, 'apriRespingi' => 0,
                     'puoCorreggere' => 0, 'campi' => [], 'versione' => '', 'erroreModulo' => '', 'conflitto' => 0, 'configJs' => [], 'tinymceJs' => '', 'rivisti' => []];
                 $correzione = ['puoCorreggere' => 1, 'fase' => 'da_rivedere', 'etichettaApprova' => 'Salva e approva', 'versione' => 'abc123', 'tinymceJs' => 'assets/vendor/tinymce/8.10.2/tinymce.min.js',
@@ -454,8 +454,9 @@ final class VistaTest extends TestCase
                 $rivisti = ['rivisti' => ['chi' => $cattivo, 'campi' => 'titolo, contenuto', 'dettagli' => [['etichetta' => 'Titolo', 'prima' => '<p>Com\'era</p>'], ['etichetta' => 'Contenuto', 'prima' => '(vuoto)']]]];
 
                 return [
-                    $base + ['quale' => 'elenco', 'da' => [], 'decise' => []],
-                    $base + ['quale' => 'elenco', 'da' => [$scheda, ['locandina' => 'allegato_pubblicazione.php?p=5&a=1'] + $scheda], 'decise' => [$decisa, ['approvata' => 0, 'motivo' => $cattivo] + $decisa]],
+                    $base + ['quale' => 'elenco', 'approva' => 1, 'da' => [], 'conoscenza' => [], 'decise' => []],
+                    $base + ['quale' => 'elenco', 'approva' => 1, 'da' => [$scheda, ['locandina' => 'allegato_pubblicazione.php?p=5&a=1'] + $scheda], 'conoscenza' => [], 'decise' => [$decisa, ['approvata' => 0, 'motivo' => $cattivo] + $decisa]],
+                    $base + ['quale' => 'elenco', 'approva' => 0, 'da' => [], 'conoscenza' => [['azione' => 'Leggi'] + $scheda], 'decise' => []],
                     $richiesta,
                     ['apriRespingi' => 1] + $richiesta,
                     $rivisti + ['fase' => 'da_decidere', 'etichettaApprova' => 'Approva e manda all\'ufficio'] + $richiesta,
@@ -466,6 +467,7 @@ final class VistaTest extends TestCase
                     ['attesa' => 0, 'puoDecidere' => 0, 'decisa' => 1, 'decisaApprovata' => 0, 'decisaDa' => 'Maria Rossi', 'decisaIl' => '26/11/2026 alle 11:00'] + $richiesta,
                     ['attesa' => 0, 'puoDecidere' => 0, 'decisa' => 1, 'decisaApprovata' => 0, 'decisaDaMe' => 1, 'decisaIl' => '26/11/2026 alle 11:00', 'decisaMotivo' => $cattivo] + $richiesta,
                     ['attesa' => 0, 'puoDecidere' => 0, 'statoTesto' => 'Pubblicata'] + $richiesta,
+                    ['puoDecidere' => 0, 'perConoscenza' => 1] + $richiesta,
                     $base + ['quale' => 'mancante'],
                 ];
             })(),
@@ -624,6 +626,16 @@ final class VistaTest extends TestCase
                     'altri' => [['modulo' => $cattivo, 'voce' => $cattivo, 'valore' => '1.234'], ['modulo' => 'SOS aule', 'voce' => 'Segnalazioni', 'valore' => '—']]],
                 ['area' => 1, 'anno' => 2025, 'inCorso' => 0, 'scarica' => 'rapporto_annuale.php?p_id=1&anno=2025', 'anni' => [['valore' => 2025, 'scelto' => 1]], 'eventi' => [], 'altri' => []],
             ],
+            'pannello/uso' => (static function () use ($cattivo): array {
+                $riga = ['nome' => $cattivo, 'valore' => '12', 'variazione' => 'nessun dato prima', 'barra' => 100];
+                $base = ['area' => 1, 'periodo' => '30', 'periodi' => [['valore' => '7', 'nome' => '7 giorni', 'scelto' => 0], ['valore' => '30', 'nome' => '30 giorni', 'scelto' => 1]],
+                    'dal' => '17/11/2026', 'al' => '16/12/2026', 'acceso' => 1, 'primoGiorno' => '01/10/2026', 'scarica' => 'uso.php?p_id=1&periodo=30', 'vuoto' => '',
+                    'pagine' => [['titolo' => 'Pagine del sito', 'righe' => [$riga], 'nascoste' => 3, 'totale' => 23], ['titolo' => 'Pagine del pannello', 'righe' => [], 'nascoste' => 0, 'totale' => 0]],
+                    'pulsanti' => [['acceso' => 1, 'n' => 12] + $riga, ['acceso' => 0, 'n' => 0] + $riga], 'maiUsati' => $cattivo, 'dispositivi' => [$riga], 'gruppi' => [$riga], 'rapide' => [$riga],
+                    'moduli' => [['nome' => $cattivo, 'iniziati' => '8', 'inviati' => '2', 'varIniziati' => '+10%', 'varInviati' => 'uguale', 'suCento' => '25', 'barra' => 25]]];
+
+                return [$base, ['acceso' => 0, 'primoGiorno' => '', 'vuoto' => '<div class="ui-vuoto">niente</div>', 'maiUsati' => ''] + $base];
+            })(),
             'pannello/gestori' => self::datiGestori($cattivo),
             'pannello/gestori_persona' => self::datiGestoriPersona($cattivo),
             'pannello/fsl_numeri' => [

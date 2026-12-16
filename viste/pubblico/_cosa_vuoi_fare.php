@@ -9,6 +9,6 @@
 <?php endif; ?>
 <ul class="ui-home-tel-azioni">
     <?php foreach ($d->elenco('azioni') as $a): ?>
-        <li><a href="<?php echo $a->link; ?>"><i class="fa <?php echo $a->icona; ?>" aria-hidden="true"></i><span><?php echo $a->titolo; ?></span><?php if ((int) $a->grezzo('accesso') === 1): ?><small>serve l'accesso</small><?php endif; ?></a></li>
+        <li><a href="<?php echo $a->link; ?>" data-uso="<?php echo $a->chiave; ?>"><i class="fa <?php echo $a->icona; ?>" aria-hidden="true"></i><span><?php echo $a->titolo; ?></span><?php if ((int) $a->grezzo('accesso') === 1): ?><small>serve l'accesso</small><?php endif; ?></a></li>
     <?php endforeach; ?>
 </ul>

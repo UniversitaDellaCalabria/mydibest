@@ -177,6 +177,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['carica_allegato_aggio
 }
 
 // ── Salvataggio del modulo ──
+// Statistiche d'uso: la scuola completa la compilazione la prima volta. Dopo (dati della scuola e attività già salvati) è una modifica e non si conta.
+$prima_compilazione = empty($dati['scuola']) || empty($dati['attivita']);
 $errori = [];
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['salva_convenzione'])) {
     csrf_verify($_POST['csrf_token'] ?? '');
@@ -184,6 +186,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['salva_convenzione']))
     $s = $esito['s'];
     $errori = $esito['errori'];
     if (!$errori) {
+        if ($prima_compilazione) \App\Core\App::get(\App\Sistema\ContaUso::class)->inviato('convenzione', $_SERVER['HTTP_USER_AGENT'] ?? null);
         if ($bz_cc = \App\Portale\BozzaModulo::chiave('fsl', (string)$cc['token'])) \App\Core\App::per($conn)->get(\App\Portale\BozzaModulo::class)->elimina($bz_cc);
         flash_set("Dati salvati: scarica i documenti, falli firmare digitalmente al Dirigente e inviali via PEC.");
         header('Location: convenzione_online.php?t=' . $cc['token'] . '&r=' . time() . '#documenti'); exit;
@@ -337,7 +340,7 @@ require_once 'header.php';
         </form>
     </div></section>
 
-    <form method="POST" enctype="multipart/form-data" id="formConvenzione">
+    <form method="POST" enctype="multipart/form-data" id="formConvenzione"<?php echo $prima_compilazione && !isset($_POST['salva_convenzione']) ? ' data-uso-modulo="convenzione"' : ''; /* dopo un errore l'inizio è già stato contato */ ?>>
         <?php csrf_field(); ?>
         <section class="card border-0 shadow-sm mb-3"><div class="card-body">
             <h2 class="h5 fw-bold"><span class="cv-passo">1</span>Istituzione scolastica</h2>

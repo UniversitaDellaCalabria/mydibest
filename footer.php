@@ -99,7 +99,7 @@ $widget_assistenza = basename($_SERVER['PHP_SELF']) !== 'assistenza.php' && env_
 if ($widget_assistenza) { try { $widget_assistenza = class_exists(\App\Assistenza\OrariAssistenza::class) && \App\Core\App::get(\App\Assistenza\OrariAssistenza::class)->attiva(); } catch (\Throwable $e_as) { $widget_assistenza = false; } } ?>
 <?php // Finestra di conferma unica (data-conferma, data-conferma-scrivi, data-confirm): la stessa del pannello ?>
 <script src="<?php echo htmlspecialchars(rtrim((string)parse_url(url_base_sito(), PHP_URL_PATH), '/')); ?>/assets/js/conferma.js?v=1"></script>
-<script src="<?php echo htmlspecialchars(rtrim((string)parse_url(url_base_sito(), PHP_URL_PATH), '/')); ?>/assets/js/azioni.js?v=1"></script>
+<script src="<?php echo htmlspecialchars(rtrim((string)parse_url(url_base_sito(), PHP_URL_PATH), '/')); ?>/assets/js/azioni.js?v=<?php echo (int)\App\Core\File::modificato(__DIR__ . '/assets/js/azioni.js'); ?>"></script>
 <?php if ($widget_assistenza): ?>
 <script src="<?php echo htmlspecialchars(rtrim((string)parse_url(url_base_sito(), PHP_URL_PATH), '/')); ?>/assets/js/assistenza-widget.js?v=8" defer></script>
 <?php endif; ?>
@@ -107,6 +107,8 @@ if ($widget_assistenza) { try { $widget_assistenza = class_exists(\App\Assistenz
 <script src="<?php echo htmlspecialchars(rtrim((string)parse_url(url_base_sito(), PHP_URL_PATH), '/')); ?>/assets/js/campo-scuola.js?v=4"></script>
 <?php endif; ?>
 
+<?php // Statistiche d'uso (App\Sistema\ContaUso): uso.js solo se il conteggio è acceso; la chiave delle pagine delle aree è l'id dell'area
+try { echo \App\Core\App::get(\App\Sistema\ContaUso::class)->script((string)($_SERVER['SCRIPT_NAME'] ?? ''), (int)($page_cfg['id'] ?? 0)); } catch (\Throwable $e_uso) { error_log('[footer] conteggio d\'uso: ' . $e_uso->getMessage()); } ?>
 <!-- Fase 4: Registrazione Service Worker PWA (Stale-While-Revalidate + Cache-First + fallback offline) -->
 <script nonce="<?php echo csp_nonce(); ?>">
 if ('serviceWorker' in navigator) {

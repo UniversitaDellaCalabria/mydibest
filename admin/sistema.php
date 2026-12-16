@@ -78,6 +78,16 @@ if (isset($_POST['checkin_anticipo_minuti'])) {
     admin_redirect("sistema.php?p_id=$filtro_p&r=" . time() . "#checkin");
 }
 
+// 1i. CONTEGGIO D'USO DEL PORTALE: si accende e si spegne (spento di partenza)
+if (isset($_POST['uso_attivo'])) {
+    csrf_verify($_POST['csrf_token'] ?? '');
+    $acceso_uso = $_POST['uso_attivo'] === '1';
+    \App\Core\App::per($conn)->get(\App\Sistema\ContaUso::class)->imposta($acceso_uso);
+    if (function_exists('registra_log_audit')) registra_log_audit($conn, $acceso_uso ? "Conteggio d'uso del portale acceso" : "Conteggio d'uso del portale spento", []);
+    flash_set($acceso_uso ? "Conteggio d'uso acceso: da adesso il portale conta le pagine aperte e i pulsanti premuti, solo come numeri per giorno." : "Conteggio d'uso spento: non si conta più niente. I numeri già raccolti restano.", $acceso_uso ? 'success' : 'warning');
+    admin_redirect("sistema.php?p_id=$filtro_p&r=" . time() . "#uso");
+}
+
 // 2. SALVATAGGIO CONFIGURAZIONI SMTP E TEMPLATE
 if (isset($_POST['save_system_settings'])) {
     csrf_verify($_POST['csrf_token'] ?? '');
@@ -206,6 +216,20 @@ if ($amb_p->inProva()):
         </div>
         <button type="submit" class="btn btn-primary fw-bold"><i class="fa fa-save me-1" aria-hidden="true"></i>Salva</button>
         <span class="small text-secondary">Ora: <?php echo htmlspecialchars(\App\Iscrizioni\ServizioCheckin::testoAnticipo($ck_min)); ?> (60 = un'ora, massimo <?php echo \App\Sistema\ImpostazioniSistemaRepository::ANTICIPO_CHECKIN_MASSIMO; ?>).</span>
+    </form>
+</div>
+
+<?php $uso_on = \App\Core\App::per($conn)->get(\App\Sistema\ContaUso::class)->acceso(); ?>
+<div class="card shadow-sm border-0 p-4 mb-4" id="uso">
+    <h5 class="fw-bold text-primary border-bottom pb-2 mb-3"><i class="fa fa-chart-simple me-1" aria-hidden="true"></i> Conta l'uso del portale (solo numeri per giorno, nessun dato personale) <?php echo $uso_on ? '<span class="badge bg-success">acceso</span>' : '<span class="badge bg-secondary">spento</span>'; ?></h5>
+    <p class="small text-secondary mb-2">Quante volte al giorno si aprono le pagine, si premono i pulsanti «Cosa vuoi fare?» e si iniziano o si inviano i moduli (pratica, evento, risorsa, pubblicazione, convenzione), da telefono, computer o app. Non si salvano nomi, email, indirizzi IP, contenuti dei moduli né cookie. I numeri si tengono 24 mesi e si leggono in <a href="uso.php?p_id=<?php echo (int)$filtro_p; ?>">Uso del portale</a>.</p>
+    <p class="small fw-bold mb-2">Prima di accenderlo sul sito vero serve l'informativa aggiornata.</p>
+    <form method="POST" class="d-flex flex-wrap gap-2 align-items-center"><?php csrf_field(); ?>
+        <?php if ($uso_on): ?>
+            <button type="submit" name="uso_attivo" value="0" class="btn btn-outline-secondary fw-bold"><i class="fa fa-toggle-off me-1" aria-hidden="true"></i>Spegni il conteggio</button>
+        <?php else: ?>
+            <button type="submit" name="uso_attivo" value="1" class="btn btn-success fw-bold" data-confirm="Accendere il conteggio d'uso? Sul sito vero serve prima l'informativa aggiornata."><i class="fa fa-toggle-on me-1" aria-hidden="true"></i>Accendi il conteggio</button>
+        <?php endif; ?>
     </form>
 </div>
 

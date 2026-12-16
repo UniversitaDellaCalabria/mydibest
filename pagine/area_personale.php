@@ -104,7 +104,9 @@ echo ui_tema_script();
             · <a href="admin/area_personale.php" class="fw-semibold">Gestisci i riquadri</a></div>
     <?php endif; ?>
 
-    <?php echo flash_html(); ?>
+    <?php // Dopo un'azione di «Fai subito» (?lavoro=1) il messaggio lo stampa il riquadro «Il mio lavoro», dove si torna
+    $avviso_nel_lavoro = isset($_GET['lavoro']) && $vedi_come === null && in_array('lavoro', array_column($riquadri, 'chiave'), true);
+    if (!$avviso_nel_lavoro) echo flash_html(); ?>
 
     <?php // Email scelta a mano e mai confermata: non dà compiti, firme e prenotazioni «per email»; l'avviso dice cosa manca e porta a confermarla
     if ($vedi_come === null) echo \App\Core\App::get(\App\Portale\Vista\AvvisoEmail::class)->per($user_info, 'profilo.php#email'); ?>

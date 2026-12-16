@@ -95,7 +95,7 @@ pagine-script e **non cambiano finché non le si tocca per un'altra ragione**. L
 La fonte dei permessi è una sola (`PermessiPagine`): la rotta non ne scrive. Quando il nucleo ha già deciso, lo
 dichiara alla testata (`AccessoPannello::giaDecisoPer`) e la testata non decide una seconda volta; una pagina-script, che non passa
 dal nucleo, decide sempre da sé. Una rotta rinuncia al token solo con `senzaCsrf` = una **stringa con il motivo**
-(almeno 30 caratteri: un webhook esterno firmato, per dire); oggi nessuna lo fa.
+(almeno 30 caratteri: un webhook esterno firmato, per dire); oggi lo fa solo `conta_uso` (statistiche d'uso: `sendBeacon` non porta il token).
 
 ## Limiti noti (non difetti: scritti per non riscoprirli)
 

@@ -95,6 +95,13 @@ final class ConversazioniRepository
         $this->db->esegui('UPDATE assistenza_conversazioni SET operatore_id = ?, operatore_nome = ?, stato = ? WHERE id = ?', [$operatoreId, mb_substr($operatoreNome, 0, Costanti::MAX_NOME), $stato, $id]);
     }
 
+    /** Assegna la chat solo se è ancora «da prendere»: true se è cambiata (se un collega è arrivato prima, o il database non risponde, false). */
+    public function assegnaSeNuova(int $id, int $operatoreId, string $operatoreNome): bool
+    {
+        return $this->db->esegui('UPDATE assistenza_conversazioni SET operatore_id = ?, operatore_nome = ?, stato = ? WHERE id = ? AND stato = ?',
+            [$operatoreId, mb_substr($operatoreNome, 0, Costanti::MAX_NOME), Costanti::STATO_ASSEGNATA, $id, Costanti::STATO_NUOVA]) > 0;
+    }
+
     /** L'ufficio collegato a Didacticus a cui la chat è passata (null = Assistenza). */
     public function impostaUfficio(int $id, ?int $ufficioId): void
     {

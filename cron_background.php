@@ -159,6 +159,10 @@ if ($mesi_as > 0) {
     catch (\Throwable $e) { error_log('Cron, conservazione assistenza: ' . $e->getMessage()); }
 }
 
+// - Statistiche d'uso (solo conteggi per giorno): quelli oltre 24 mesi si cancellano, una volta al giorno
+try { $tolti_uso = \App\Core\App::get(\App\Sistema\ContaUso::class)->pulisci(); if ($tolti_uso > 0) echo "- Conservazione statistiche d'uso: eliminati $tolti_uso conteggi più vecchi di 24 mesi.\n"; }
+catch (\Throwable $e_uso) { error_log('Cron, statistiche d\'uso: ' . $e_uso->getMessage()); }
+
 // =========================================================================
 // TASK 1d: RIEPILOGO SETTIMANALE DELLE EMAIL AGLI AMMINISTRATORI (dal lunedì, una volta a settimana)
 // =========================================================================

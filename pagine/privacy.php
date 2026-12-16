@@ -109,6 +109,7 @@ require_once 'header.php';
 
     <h2 id="cookie">7. Cookie e altri strumenti</h2>
     <p>Il portale usa <strong>solo cookie tecnici</strong> e memorie locali del browser necessari al funzionamento o scelti da te. Non usa cookie di profilazione, di analisi o di terze parti. Per questo non serve il consenso (Linee guida del Garante del 10 giugno 2021): il banner ha solo scopo informativo.</p>
+    <p>Il portale può contare quante volte al giorno si aprono le pagine, si premono i pulsanti principali e si iniziano o si inviano i moduli. Salva solo numeri complessivi, divisi per tipo di dispositivo e per gruppo generale di utenti (per esempio studenti, personale o scuole), per 24 mesi. Non salva nelle statistiche nomi, email, indirizzi IP o contenuti dei moduli, non usa cookie per farlo e non comunica nulla a servizi esterni.</p>
     <div class="table-responsive">
         <table class="table table-sm align-middle">
             <thead class="table-light"><tr><th>Nome</th><th>Tipo</th><th>A cosa serve</th><th>Durata</th></tr></thead>

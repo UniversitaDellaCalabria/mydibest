@@ -87,6 +87,22 @@ body:not(.high-contrast) .badge.bg-secondary, body:not(.high-contrast) .badge.te
 .ui-riga-azioni .btn { display: inline-flex; align-items: center; font-size: .8rem; padding: .25rem .55rem; }
 .ui-sezione { font-size: .8rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--ui-testo-2); margin: 4px 0 0; }
 
+/* ---- «Fai subito»: le cose da decidere sotto una riga di lavoro ------------- */
+.ui-ancora-lavoro { scroll-margin-top: 90px; }
+.ui-fs { flex: 1 1 100%; min-width: 0; border-top: 1px solid var(--ui-bordo); padding-top: 6px; }
+.ui-fs summary { display: list-item; cursor: pointer; font-size: .9rem; font-weight: 700; color: var(--ui-rosso-testo); padding: 6px 0; }
+.ui-fs ul { list-style: none; margin: 0; padding: 0; }
+.ui-fs li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding: 10px 0; border-top: 1px solid var(--ui-bordo); }
+.ui-fs-testo { flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; font-size: .85rem; color: var(--ui-testo-2); overflow-wrap: anywhere; }
+.ui-fs-testo strong { font-size: .95rem; color: var(--ui-testo); }
+.ui-fs-testo .ui-stato { white-space: normal; margin-top: 2px; }
+.ui-fs-azioni { display: flex; flex-wrap: wrap; gap: 8px; }
+.ui-fs-azioni form { margin: 0; }
+@media (max-width: 767.98px) {
+    .ui-fs summary { min-height: 44px; padding: 11px 0; }
+    .ui-fs-azioni .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 96px; }
+}
+
 /* ---- Percorso a passi (Formazione Scuola Lavoro delle scuole) ---------------- */
 .ui-fsl { padding: 16px; background: var(--ui-card); border: 1px solid var(--ui-bordo); border-radius: 14px; box-shadow: 0 1px 6px var(--ui-ombra); }
 .ui-fsl-pr { padding: 12px 0; border-top: 1px solid var(--ui-bordo); }

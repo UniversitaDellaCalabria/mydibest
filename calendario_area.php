@@ -25,6 +25,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['prenota_risorsa'])) {
         // controlli, prenotazione, email e avvisi ai gestori: App\Risorse\ServizioPrenotaDaModulo (la stessa sequenza dell'app)
         $inviata = \App\Core\App::per($conn)->get(\App\Risorse\ServizioPrenotaDaModulo::class)->invia($utente, $r, $p_id, $_POST, $_FILES);
         flash_set(htmlspecialchars($inviata['messaggio'], ENT_NOQUOTES, 'UTF-8'), $inviata['tono']);
+        if ($inviata['riuscita']) \App\Core\App::get(\App\Sistema\ContaUso::class)->inviato('risorsa', $_SERVER['HTTP_USER_AGENT'] ?? null); // una volta, anche se ripetuta su più date
     }
     header('Location: ' . $torna); exit;
 }
@@ -292,7 +293,7 @@ require_once 'header.php';
         <?php elseif (!$puo): ?>
             <div class="alert alert-warning mb-0">Questa risorsa è prenotabile solo da: <strong><?php echo $h(ACCESSI_RISORSA[$sel['accesso']] ?? ''); ?></strong>. Se pensi di averne diritto scrivi ai gestori dell'area.</div>
         <?php else: ?>
-            <form method="POST" id="formPrenPeriodo" class="card shadow-sm border-0 p-3 ui-r-12 h-100 ui-modulo">
+            <form method="POST" id="formPrenPeriodo" data-uso-modulo="risorsa" class="card shadow-sm border-0 p-3 ui-r-12 h-100 ui-modulo">
                 <?php csrf_field(); ?>
                 <input type="hidden" name="risorsa_id" value="<?php echo (int)$sel['id']; ?>">
                 <h3 class="h6 fw-bold mb-1"><i class="fa fa-route me-1" style="color: <?php echo $col; ?>;" aria-hidden="true"></i>Prenota dal… al…</h3>
@@ -433,7 +434,7 @@ require_once 'header.php';
             <div class="alert alert-warning">Questa risorsa è prenotabile solo da: <strong><?php echo $h(ACCESSI_RISORSA[$sel['accesso']] ?? ''); ?></strong>. Se pensi di averne diritto scrivi ai gestori dell'area.</div>
         <?php else: ?>
         <?php $con_allegati = \App\Risorse\ServizioRisorse::chiedeDescrizioneEAllegati($sel); ?>
-        <form method="POST" id="formPrenRis" class="card shadow-sm border-0 p-3 mb-4 ui-r-12 ui-modulo" style="display:none;" aria-live="polite"<?php echo $con_allegati ? ' enctype="multipart/form-data"' : ''; ?>>
+        <form method="POST" id="formPrenRis" data-uso-modulo="risorsa" class="card shadow-sm border-0 p-3 mb-4 ui-r-12 ui-modulo" style="display:none;" aria-live="polite"<?php echo $con_allegati ? ' enctype="multipart/form-data"' : ''; ?>>
             <?php csrf_field(); ?>
             <input type="hidden" name="risorsa_id" value="<?php echo (int)$sel['id']; ?>">
             <input type="hidden" name="settimana" value="<?php echo date('Y-m-d', $dal); ?>">

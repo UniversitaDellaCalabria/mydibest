@@ -84,6 +84,8 @@ if (\App\Portale\Area\AzioniAreaPubblica::haUnAzione($_SERVER['REQUEST_METHOD'],
         'utenteId' => $utente_logged ? (int)$_SESSION['utente_id'] : null, 'ip' => (string)($_SERVER['REMOTE_ADDR'] ?? 'unknown'), 'baseUrl' => url_base_sito(),
     ]);
     foreach ($azione_area['sessione'] as $chiave_sess => $valore_sess) $_SESSION[$chiave_sess] = $valore_sess;
+    // Statistiche d'uso: solo la prenotazione registrata (status=success col codice); «aggiungi al programma FSL» non lo è
+    if ((new \App\Iscrizioni\EsitoPrenotazione($azione_area['rimando']))->riuscita()) \App\Core\App::get(\App\Sistema\ContaUso::class)->inviato('evento', $_SERVER['HTTP_USER_AGENT'] ?? null);
     vai_a($azione_area['rimando']);
 }
 

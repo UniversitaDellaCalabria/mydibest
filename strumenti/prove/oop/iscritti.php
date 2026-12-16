@@ -68,9 +68,10 @@ $r = $iscr->azioneDiMassa('annulla', [9901], $area, '', $op);
 prova($r->fatte === 1 && $conn->query("SELECT stato FROM prenotazioni WHERE id = 9901")->fetch_assoc()['stato'] === 'annullata' && ($EMAIL[0]['oggetto'] ?? '') === 'Prenotazione Annullata: Prova Iscritti OOP', "azioneDiMassa('annulla'): annulla e avvisa");
 prova(in_array($conn->query("SELECT stato FROM prenotazioni WHERE id = 9902")->fetch_assoc()['stato'], ['confermata', 'richiesta_conferma'], true), "annullamento: il turno liberato passa per promuovi_lista_attesa()");
 $an = $iscr->annulla(9901);
-prova($an['esito'] === 'errore' && $iscr->annulla(99999)['esito'] === 'non_trovata', "annulla(): già annullata → errore, inesistente → non trovata");
-$iscr->rifiuta(9903);
-prova($conn->query("SELECT stato FROM prenotazioni WHERE id = 9903")->fetch_assoc()['stato'] === 'rifiutata', "rifiuta()");
+prova($an['esito'] === 'non_attiva' && $iscr->annulla(99999)['esito'] === 'non_trovata', "annulla(): già annullata → non attiva, inesistente → non trovata");
+prova($iscr->rifiuta(9903) === false && $conn->query("SELECT stato FROM prenotazioni WHERE id = 9903")->fetch_assoc()['stato'] === 'confermata', "rifiuta(): una confermata non si rifiuta");
+$q("UPDATE prenotazioni SET stato = 'da_approvare' WHERE id = 9903");
+prova($iscr->rifiuta(9903) === true && $conn->query("SELECT stato FROM prenotazioni WHERE id = 9903")->fetch_assoc()['stato'] === 'rifiutata', "rifiuta()");
 $iscr->elimina(9904);
 prova(!$conn->query("SELECT 1 FROM prenotazioni WHERE id = 9904")->num_rows, "elimina(): prenotazione cancellata");
 

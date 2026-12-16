@@ -47,6 +47,7 @@ final class PermessiPagine
         'revisione_permessi.php'    => ['is_full_admin'],
         'simula.php'                => ['is_full_admin'],
         'sistema.php'               => ['is_full_admin'],
+        'uso.php'                   => ['is_full_admin'],
         'utenti.php'                => ['is_full_admin'],
 
         // Dentro l'area corrente (gestore di tutta l'area o di alcune attività)

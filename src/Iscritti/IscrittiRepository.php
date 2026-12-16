@@ -30,7 +30,7 @@ final class IscrittiRepository
     {
         return Righe::riga($this->db->riga(
             'SELECT pr.*, t.id as turno_id, t.nome_turno, t.data_turno, t.orario_inizio, t.orario_fine,
-                    e.titolo as evento_titolo, e.luogo, e.pagina_id
+                    e.titolo as evento_titolo, e.luogo, e.pagina_id, e.id as evento_id, e.archiviato as evento_archiviato
              FROM prenotazioni pr
              JOIN turni t ON pr.turno_id = t.id
              JOIN eventi e ON t.evento_id = e.id
@@ -339,14 +339,10 @@ final class IscrittiRepository
         return $this->db->esegui("UPDATE prenotazioni SET stato = 'confermata' WHERE id = ? AND stato = ?", [$prenotazioneId, $da]);
     }
 
-    public function conferma(int $prenotazioneId): void
+    /** Passa a "rifiutata" solo se lo stato è ancora $da; ritorna le righe cambiate. */
+    public function rifiutaDaStato(int $prenotazioneId, string $da): int
     {
-        $this->db->esegui("UPDATE prenotazioni SET stato = 'confermata' WHERE id = ?", [$prenotazioneId]);
-    }
-
-    public function rifiuta(int $prenotazioneId): void
-    {
-        $this->db->esegui("UPDATE prenotazioni SET stato = 'rifiutata' WHERE id = ?", [$prenotazioneId]);
+        return $this->db->esegui("UPDATE prenotazioni SET stato = 'rifiutata' WHERE id = ? AND stato = ?", [$prenotazioneId, $da]);
     }
 
     public function annulla(int $prenotazioneId): void
@@ -355,13 +351,14 @@ final class IscrittiRepository
     }
 
     /**
-     * Annulla con la stessa query testuale di prima, per riportare l'errore del database nel messaggio all'amministratore.
+     * Annulla solo se l'iscrizione è ancora attiva (uno stato vuoto vale «confermata»). Query testuale, per riportare l'errore del
+     * database nel messaggio all'amministratore: ok = false con errno 0 significa che non c'era più niente da annullare.
      *
      * @return array{ok: bool, errno: int, errore: string}
      */
     public function annullaConErrore(int $prenotazioneId): array
     {
-        $ok = $this->db->comando("UPDATE prenotazioni SET stato = 'annullata' WHERE id = $prenotazioneId");
+        $ok = $this->db->comando("UPDATE prenotazioni SET stato = 'annullata' WHERE id = $prenotazioneId AND IFNULL(stato, 'confermata') IN (" . self::STATI_ATTIVI . ')');
         $conn = $this->db->mysqli();   // serve solo il codice dell'errore, che Database non espone
 
         return ['ok' => $ok !== false && $conn->affected_rows > 0, 'errno' => (int) $conn->errno, 'errore' => $this->db->ultimoErrore()];

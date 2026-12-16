@@ -215,6 +215,8 @@ if (!$is_archivio) {
         admin_redirect("iscritti.php?p_id=$filtro_p&f_turno=$filtro_turno&f_stato=$filtro_stato$url_suffix");
     }
 
+    $msg_non_da_approvare = "Questa iscrizione non è più da approvare: forse un collega l'ha già gestita. L'elenco è aggiornato.";
+
     if (isset($_POST['approva_pren'])) {
         csrf_verify($_POST['csrf_token'] ?? '');
         $pr_id = (int)$_POST['approva_pren'];
@@ -222,11 +224,12 @@ if (!$is_archivio) {
         // Indirizzo del portale per il link alla ricevuta (URL_SITO del .env, vedi App\Core\Sito)
         // In attesa della convenzione: la si segna ricevuta (e registrata per la scuola). Se il turno non chiede
         // anche l'approvazione la prenotazione è già confermata, con l'email alla scuola.
-        if ($iscritti_srv->approva($pr_id, url_base_sito(), $operatore)) {
-            flash_set("✅ Convenzione ricevuta: prenotazione confermata e scuola avvisata per email.");
-            admin_redirect("iscritti.php?p_id=$filtro_p&f_turno=$filtro_turno&f_stato=$filtro_stato$url_suffix");
+        $esito_ap = $iscritti_srv->approva($pr_id, url_base_sito(), $operatore)['esito'];
+        if ($esito_ap === 'non_da_approvare') {
+            flash_set($msg_non_da_approvare, 'warning');
+        } else {
+            flash_set($esito_ap === 'confermata_con_convenzione' ? "✅ Convenzione ricevuta: prenotazione confermata e scuola avvisata per email." : "✅ Prenotazione approvata!");
         }
-        flash_set("✅ Prenotazione approvata!");
         admin_redirect("iscritti.php?p_id=$filtro_p&f_turno=$filtro_turno&f_stato=$filtro_stato$url_suffix");
     }
 
@@ -234,8 +237,11 @@ if (!$is_archivio) {
         csrf_verify($_POST['csrf_token'] ?? '');
         $pr_id = (int)$_POST['rifiuta_pren'];
         if (!pren_autorizzata($conn, $pr_id, $filtro_p, $sql_filtro_eventi_rbac)) nega_accesso_isc();
-        $iscritti_srv->rifiuta($pr_id);
-        flash_set("❌ Prenotazione rifiutata.", 'danger');
+        if ($iscritti_srv->rifiuta($pr_id)) {
+            flash_set("❌ Prenotazione rifiutata.", 'danger');
+        } else {
+            flash_set($msg_non_da_approvare, 'warning');
+        }
         admin_redirect("iscritti.php?p_id=$filtro_p&f_turno=$filtro_turno&f_stato=$filtro_stato$url_suffix");
     }
 
@@ -247,6 +253,9 @@ if (!$is_archivio) {
         if ($es_an['esito'] === 'annullata') {
             flash_set("🚫 Prenotazione annullata!");
             admin_redirect("iscritti.php?p_id=$filtro_p&f_turno=$filtro_turno&f_stato=annullata$url_suffix");
+        } elseif ($es_an['esito'] === 'non_attiva') {
+            flash_set("Questa iscrizione non è più attiva: forse un collega l'ha già gestita. L'elenco è aggiornato.", 'warning');
+            admin_redirect("iscritti.php?p_id=$filtro_p&f_turno=$filtro_turno&f_stato=$filtro_stato$url_suffix");
         } elseif ($es_an['esito'] === 'errore') {
             flash_set("⚠️ Errore DB nell'annullamento (codice: " . $es_an['errno'] . " — " . $es_an['errore'] . "). Segnalare all'amministratore.", 'danger');
             admin_redirect("iscritti.php?p_id=$filtro_p&f_turno=$filtro_turno&f_stato=$filtro_stato$url_suffix");
@@ -711,7 +720,9 @@ echo '</nav>';
                                         <?php if ($st_val === 'da_approvare'): ?>
                                             <li><form method="POST" class="m-0"><?php echo $campi_post('rifiuta_pren'); ?><button type="submit" class="dropdown-item" data-confirm="Rifiutare questa prenotazione?"><i class="fa fa-times me-2" aria-hidden="true"></i>Rifiuta</button></form></li>
                                         <?php endif; ?>
+                                        <?php if (in_array($st_val, ['confermata', 'in_attesa', 'richiesta_conferma', 'da_approvare'], true)): ?>
                                         <li><form method="POST" class="m-0"><?php echo $campi_post('annulla_pren'); ?><button type="submit" class="dropdown-item" data-confirm="Annullare questa prenotazione?"><i class="fa fa-ban me-2" aria-hidden="true"></i>Annulla la prenotazione</button></form></li>
+                                        <?php endif; ?>
                                         <li><form method="POST" class="m-0"><?php echo $campi_post('del_pren'); ?><button type="submit" class="dropdown-item text-danger" data-confirm="Cancellare definitivamente la prenotazione?"><i class="fa fa-trash me-2" aria-hidden="true"></i>Elimina definitivamente</button></form></li>
                                     <?php endif; ?>
                                 </ul></div>

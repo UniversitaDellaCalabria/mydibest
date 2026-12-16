@@ -54,20 +54,34 @@ final class AccessoPrenotazione
      */
     public function staff(?array $utente, array $p): bool
     {
+        $attivita = $this->attivitaStaff($utente, (int) ($p['pagina_id'] ?? 0));
+
+        return $attivita === null || in_array((int) ($p['evento_id'] ?? 0), $attivita, true);
+    }
+
+    /**
+     * Di quali attività di un'area la persona è staff (stessa regola di staff(), per chi deve leggere un elenco senza chiedere riga per riga).
+     *
+     * @param array<string, mixed>|null $utente
+     * @return list<int>|null null = tutte; lista vuota = nessuna
+     */
+    public function attivitaStaff(?array $utente, int $areaId): ?array
+    {
         if ($utente === null) {
-            return false;
+            return [];
         }
         if (Permessi::eAmministratoreDa($utente)) {
-            return true;
+            return null;
         }
-        $areaId = (int) ($p['pagina_id'] ?? 0);
         $area = $areaId > 0 ? $this->aree->perId($areaId) : null;
         if ($area === null) {
-            return false;
+            return [];
         }
         $permessi = $this->permessi->per($utente, $area);
+        if (!$permessi->gestisceIscritti()) {
+            return [];
+        }
 
-        return $permessi->gestisceIscritti()
-            && ($permessi->gestoreArea() || in_array((int) ($p['evento_id'] ?? 0), array_map('intval', $permessi->attivitaPermesse()), true));
+        return $permessi->gestoreArea() ? null : array_values(array_map('intval', $permessi->attivitaPermesse()));
     }
 }

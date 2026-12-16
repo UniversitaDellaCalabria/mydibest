@@ -17,6 +17,9 @@ final class PrenotazioneRepository
     {
     }
 
+    /** Gli stati che occupano un posto del turno (un valore vuoto vale «confermata»): per postiOccupati() e per chi conta in una sola query. */
+    public const STATI_CHE_OCCUPANO = "('confermata', 'richiesta_conferma', 'da_approvare')";
+
     /**
      * Posti occupati di un turno (somma di num_posti delle prenotazioni che tengono un posto; stato NULL = confermata).
      * $blocca = true SOLO dentro una transazione già aperta: blocca le righe del turno fino al commit, così due prenotazioni
@@ -29,7 +32,7 @@ final class PrenotazioneRepository
         return (int) $this->db->valore(
             "SELECT COALESCE(SUM(num_posti), 0) as totale FROM prenotazioni
                          WHERE turno_id = ?
-                           AND IFNULL(stato, 'confermata') IN ('confermata', 'richiesta_conferma', 'da_approvare')" . $blocco,
+                           AND IFNULL(stato, 'confermata') IN " . self::STATI_CHE_OCCUPANO . $blocco,
             [$turnoId]
         );
     }

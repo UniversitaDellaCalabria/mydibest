@@ -256,50 +256,70 @@ final class ServizioIscritti
     // ------------------------------------------------------------------ approvazione, rifiuto, annullamento, eliminazione
 
     /**
-     * Approva una prenotazione da approvare. Se è in attesa della convenzione la segna ricevuta (e, quando il turno non chiede
-     * anche l'approvazione, risulta già confermata): in quel caso ritorna true e non c'è altro da fare.
+     * Approva una prenotazione, solo se è ancora «da approvare» (chi preme può avere davanti una pagina vecchia). Se è in attesa della
+     * convenzione la segna ricevuta: quando il turno non chiede anche l'approvazione risulta già confermata e non c'è altro da fare.
+     * Ogni approvazione riuscita resta nel registro delle attività, da qualunque pulsante arrivi (pannello o «Fai subito»).
      *
      * @param string $urlBase indirizzo del portale per il link alla ricevuta (dalla richiesta in corso)
-     * @return bool true = confermata dalla sola convenzione ricevuta
+     * @return array{esito: string} esito = 'approvata' | 'confermata_con_convenzione' | 'non_da_approvare'
      */
-    public function approva(int $prenotazioneId, string $urlBase, Operatore $op): bool
+    public function approva(int $prenotazioneId, string $urlBase, Operatore $op): array
     {
         $p = $this->iscritti->prenotazioneConTurnoEvento($prenotazioneId);
-        if ($p && ($p['convenzione'] ?? '') === 'no') {
+        if (!$p || ($p['stato'] ?? '') !== 'da_approvare') {
+            return ['esito' => 'non_da_approvare'];
+        }
+        if (($p['convenzione'] ?? '') === 'no') {
             $this->convenzioni->ricevutaDaGestore($prenotazioneId, $op->email);
-            $p = $this->iscritti->prenotazioneConTurnoEvento($prenotazioneId);
-            if (($p['stato'] ?? '') !== 'da_approvare') {
-                return true;
+            if ($this->iscritti->stato($prenotazioneId) === 'confermata') {
+                $this->audit->registra($op->id, 'Iscrizione approvata', ['ID Prenotazione' => $prenotazioneId, 'Convenzione' => 'segnata ricevuta'], $op->ip);
+
+                return ['esito' => 'confermata_con_convenzione'];
             }
         }
-        if ($p) {
-            $this->iscritti->conferma($prenotazioneId);
-            $this->iscrizioni->decadiAtteseVincolate($prenotazioneId);
-            $link = $urlBase . '/stampa_ricevuta.php?code=' . urlencode((string) $p['codice_prenotazione']);
-            $this->invio->invia((string) $p['email'], 'evento_approvata', ['evento' => (string) $p['evento_titolo'], 'turno' => ''], $link, [], '', $this->colori->delTurno((int) $p['turno_id']));
+        // Lo stato è nella condizione dell'UPDATE: se un collega è arrivato prima, niente email
+        if (!$this->cambiata($this->iscritti->confermaDaStato($prenotazioneId, 'da_approvare'), 'approva', $prenotazioneId)) {
+            return ['esito' => 'non_da_approvare'];
         }
+        $this->audit->registra($op->id, 'Iscrizione approvata', ['ID Prenotazione' => $prenotazioneId], $op->ip);
+        $this->iscrizioni->decadiAtteseVincolate($prenotazioneId);
+        $link = $urlBase . '/stampa_ricevuta.php?code=' . urlencode((string) $p['codice_prenotazione']);
+        $this->invio->invia((string) $p['email'], 'evento_approvata', ['evento' => (string) $p['evento_titolo'], 'turno' => ''], $link, [], '', $this->colori->delTurno((int) $p['turno_id']));
 
-        return false;
-    }
-
-    /** Rifiuta la richiesta; il posto tenuto da una richiesta in approvazione si offre alla lista d'attesa. */
-    public function rifiuta(int $prenotazioneId): void
-    {
-        $p = $this->iscritti->prenotazioneConTurnoEvento($prenotazioneId);
-        if (!$p) {
-            return;
-        }
-        $this->iscritti->rifiuta($prenotazioneId);
-        $this->invio->invia((string) $p['email'], 'evento_rifiutata', ['evento' => (string) $p['evento_titolo']], '', [], '', $this->colori->delTurno((int) $p['turno_id']));
-        if (in_array($p['stato'], ['da_approvare', 'confermata', 'richiesta_conferma'], true)) {
-            $this->iscrizioni->promuoviListaAttesa((int) $p['turno_id']);
-        }
+        return ['esito' => 'approvata'];
     }
 
     /**
-     * Annulla la prenotazione e avvisa l'iscritto; il posto liberato passa alla lista d'attesa.
+     * Rifiuta la richiesta, solo se è ancora «da approvare»; il posto che teneva si offre alla lista d'attesa.
      *
-     * @return array{esito: string, errno: int, errore: string} esito = 'annullata' | 'errore' | 'non_trovata'
+     * @return bool true = rifiutata adesso
+     */
+    public function rifiuta(int $prenotazioneId): bool
+    {
+        $p = $this->iscritti->prenotazioneConTurnoEvento($prenotazioneId);
+        if (!$p || !$this->cambiata($this->iscritti->rifiutaDaStato($prenotazioneId, 'da_approvare'), 'rifiuta', $prenotazioneId)) {
+            return false;
+        }
+        $this->invio->invia((string) $p['email'], 'evento_rifiutata', ['evento' => (string) $p['evento_titolo']], '', [], '', $this->colori->delTurno((int) $p['turno_id']));
+        $this->iscrizioni->promuoviListaAttesa((int) $p['turno_id']);
+
+        return true;
+    }
+
+    /** L'UPDATE ha cambiato la riga? -1 è un errore del database (App\Core\Database::esegui): si scrive nel registro e vale come «non fatto». */
+    private function cambiata(int $righe, string $azione, int $prenotazioneId): bool
+    {
+        if ($righe < 0) {
+            error_log("[iscritti] UPDATE $azione fallito pr_id=$prenotazioneId");
+        }
+
+        return $righe > 0;
+    }
+
+    /**
+     * Annulla la prenotazione, solo se è ancora attiva, e avvisa l'iscritto; il posto liberato passa alla lista d'attesa.
+     *
+     * @return array{esito: string, errno: int, errore: string} esito = 'annullata' | 'non_attiva' | 'errore' | 'non_trovata'
      */
     public function annulla(int $prenotazioneId): array
     {
@@ -309,6 +329,9 @@ final class ServizioIscritti
         }
         $r = $this->iscritti->annullaConErrore($prenotazioneId);
         if (!$r['ok']) {
+            if ($r['errno'] === 0) {
+                return ['esito' => 'non_attiva', 'errno' => 0, 'errore' => ''];
+            }
             error_log("[iscritti] UPDATE annulla_pren fallito pr_id=$prenotazioneId errno={$r['errno']} err={$r['errore']}");
 
             return ['esito' => 'errore', 'errno' => $r['errno'], 'errore' => $r['errore']];
@@ -316,7 +339,7 @@ final class ServizioIscritti
         if (!empty($p['email'])) {
             $this->invio->invia((string) $p['email'], 'evento_annullata_singola', ['evento' => (string) $p['evento_titolo']], '', [], '', $this->colori->delTurno((int) $p['turno_id']));
         }
-        if (in_array($p['stato'], ['confermata', 'richiesta_conferma', 'da_approvare'], true)) {
+        if (in_array($p['stato'] ?? 'confermata', ['confermata', 'richiesta_conferma', 'da_approvare'], true)) {
             $this->iscrizioni->promuoviListaAttesa((int) $p['turno_id']);
         }
 

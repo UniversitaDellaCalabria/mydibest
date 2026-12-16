@@ -31,6 +31,12 @@ final class ConfigurazioneRepository
         $this->db->esegui('UPDATE configurazione_portale SET pulsanti_telefono = ? WHERE id = 1', [$json]);
     }
 
+    /** L'interruttore del conteggio d'uso (App\Sistema\ContaUso). */
+    public function salvaUsoAttivo(bool $acceso): void
+    {
+        $this->db->esegui('UPDATE configurazione_portale SET uso_attivo = ? WHERE id = 1', [(int) $acceso]);
+    }
+
     /**
      * Testata, colori del menu e testi del footer. $immagini: colonne dei file caricati o rimossi
      * (logo_path, logo_mobile_path, favicon_path), solo quelle da cambiare.

@@ -67,6 +67,7 @@ final class Rotte
             new Rotta('admin/sos_cartello', PaginaSosCartello::class, 'Amministrazione › SOS aule › Cartelli', 'admin/sos_cartello.php'),
             new Rotta('admin/revisione_permessi', \App\Portale\Pagine\PaginaRevisionePermessi::class, 'Sistema › Revisione dei permessi', 'admin/revisione_permessi.php'),
             new Rotta('admin/rapporto_annuale', \App\Portale\Pagine\PaginaRapportoAnnuale::class, 'Sistema › Rapporto annuale', 'admin/rapporto_annuale.php'),
+            new Rotta('admin/uso', \App\Portale\Pagine\PaginaUso::class, 'Sistema › Uso del portale', 'admin/uso.php'),
             new Rotta('admin/gestori', \App\Portale\Pagine\PaginaGestori::class, 'Persone e permessi › Chi gestisce cosa', 'admin/gestori.php'),
             new Rotta('stampa_ricevuta', PaginaStampaRicevuta::class, 'Ricevuta di prenotazione', 'pagine/stampa_ricevuta.php'),
             new Rotta('allegato_prenotazione', PaginaAllegatoPrenotazione::class, 'Allegato di una prenotazione', 'pagine/allegato_prenotazione.php'),
@@ -80,6 +81,11 @@ final class Rotte
             new Rotta('diario_bordo', \App\Portale\Pagine\PaginaDiarioBordo::class, 'Diario di bordo', 'pagine/diario_bordo.php'),
             new Rotta('richiesta_allegato', \App\Portale\Pagine\PaginaAllegatoRichiestaRisorsa::class, 'Allegato di una richiesta', 'pagine/richiesta_allegato.php'),
             new Rotta('prenotazione_risorsa_allegato', \App\Portale\Pagine\PaginaAllegatoPrenotazioneRisorsa::class, 'Allegato di un messaggio di una prenotazione', 'pagine/prenotazione_risorsa_allegato.php'),
+            // «Fai subito» di «Il mio lavoro»: i pulsanti dell'area personale. Solo POST, con il token; il permesso si ricontrolla sulla singola riga
+            new Rotta('azione_rapida', \App\Portale\Pagine\PaginaAzioneRapida::class, 'Azione rapida', 'pagine/azione_rapida.php'),
+            // Statistiche d'uso: riceve da assets/js/uso.js (navigator.sendBeacon) l'apertura di una pagina o il clic su un pulsante
+            new Rotta('conta_uso', \App\Portale\Pagine\PaginaContaUso::class, 'Conteggio d\'uso', 'pagine/conta_uso.php',
+                senzaCsrf: 'sendBeacon non porta il token: aumenta solo un contatore, non tocca dati di nessuno e accetta solo richieste dello stesso sito'),
             // API dell'app Android: JSON, senza pagina di prima e senza guscio (il .htaccess le manda a nucleo.php); la versione sta nell'indirizzo
             new Rotta('api/app/v1/chi-sono', PaginaAppChiSono::class, 'App: chi sono', 'api/app/v1/chi-sono.php'),
             new Rotta('api/app/v1/home', PaginaAppHome::class, 'App: home', 'api/app/v1/home.php'),

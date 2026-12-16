@@ -35,6 +35,8 @@ if ($puo && !$anteprima && (int)($_GET['pratica'] ?? 0) > 0) {
     if (!pratica_modificabile($pr)) { flash_set("La pratica è già stata presa in carico dall'ufficio: non si può più modificare. Puoi scrivere all'ufficio da qui.", 'warning'); header('Location: pratiche.php?id=' . (int)$pr['id']); exit; }
 }
 $e_bozza = $pr && $pr['stato'] === 'bozza';
+// Statistiche d'uso: «iniziato» solo per una richiesta nuova; bozza ripresa e pagina ridisegnata dopo un errore sono già state contate
+$segna_inizio = !$anteprima && !$pr && $_SERVER['REQUEST_METHOD'] !== 'POST';
 $vecchie = $pr ? (json_decode((string)$pr['risposte_json'], true) ?: []) : [];
 if ($puo && !$anteprima && $_SERVER['REQUEST_METHOD'] === 'POST' && (isset($_POST['invia_modulo']) || isset($_POST['salva_bozza']))) {
     csrf_verify($_POST['csrf_token'] ?? '');
@@ -51,7 +53,7 @@ if ($puo && !$anteprima && $_SERVER['REQUEST_METHOD'] === 'POST' && (isset($_POS
             $errori[] = "Non è stato possibile salvare la bozza: riprova.";
         } elseif (!$errori) {
             if ($e_bozza) {
-                if (invia_bozza_pratica($conn, (int)$pr['id'], $m, $user_info, $risposte)) { flash_set("Richiesta inviata: ti abbiamo mandato una conferma per email. Qui puoi seguirne lo stato."); header('Location: pratiche.php?id=' . (int)$pr['id']); exit; }
+                if (invia_bozza_pratica($conn, (int)$pr['id'], $m, $user_info, $risposte)) { \App\Core\App::get(\App\Sistema\ContaUso::class)->inviato('pratica', $_SERVER['HTTP_USER_AGENT'] ?? null); flash_set("Richiesta inviata: ti abbiamo mandato una conferma per email. Qui puoi seguirne lo stato."); header('Location: pratiche.php?id=' . (int)$pr['id']); exit; }
                 $errori[] = "Non è stato possibile inviare la richiesta: riprova.";
             } elseif ($pr) {
                 $err_m = modifica_pratica($conn, (int)$pr['id'], $m, $user_info, $risposte);
@@ -59,7 +61,7 @@ if ($puo && !$anteprima && $_SERVER['REQUEST_METHOD'] === 'POST' && (isset($_POS
                 $errori[] = $err_m;
             } else {
                 $id = crea_pratica($conn, $m, $user_info, $risposte);
-                if ($id) { flash_set("Richiesta inviata: ti abbiamo mandato una conferma per email. Qui puoi seguirne lo stato e, finché l'ufficio non la prende in carico, modificarla."); header('Location: pratiche.php?id=' . $id); exit; }
+                if ($id) { \App\Core\App::get(\App\Sistema\ContaUso::class)->inviato('pratica', $_SERVER['HTTP_USER_AGENT'] ?? null); flash_set("Richiesta inviata: ti abbiamo mandato una conferma per email. Qui puoi seguirne lo stato e, finché l'ufficio non la prende in carico, modificarla."); header('Location: pratiche.php?id=' . $id); exit; }
                 $errori[] = "Non è stato possibile salvare la richiesta: riprova.";
             }
         }
@@ -88,7 +90,7 @@ require_once 'header.php';
         <?php endif; ?>
     <?php else: ?>
         <?php if ($errori): ?><div class="alert alert-danger" role="alert"><strong>Controlla i dati:</strong><ul class="mb-0"><?php foreach ($errori as $e): ?><li><?php echo $h($e); ?></li><?php endforeach; ?></ul></div><?php endif; ?>
-        <form method="POST" enctype="multipart/form-data" class="ui-modulo card border-0 shadow-sm p-3 p-md-4" style="border-radius:12px;">
+        <form method="POST" enctype="multipart/form-data" class="ui-modulo card border-0 shadow-sm p-3 p-md-4" style="border-radius:12px;"<?php echo $segna_inizio ? ' data-uso-modulo="pratica"' : ''; ?>>
             <?php csrf_field(); ?>
             <div class="bg-light rounded p-2 small mb-3"><i class="fa fa-user me-1" aria-hidden="true"></i>Richiesta di <strong><?php echo $h(trim($user_info['nome'] . ' ' . $user_info['cognome'])); ?></strong> · <?php echo $h($user_info['email']); ?><?php $matr = ($user_info['matricola_studente'] ?? '') ?: ($user_info['matricola_dipendente'] ?? ''); echo $matr ? ' · matricola ' . $h($matr) : ''; ?>
                 <div class="text-secondary">Le comunicazioni arrivano a questa email; puoi cambiarla dal tuo Profilo.</div></div>

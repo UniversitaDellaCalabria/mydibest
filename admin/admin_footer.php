@@ -98,6 +98,8 @@
         }
     });
 </script>
+<?php // Statistiche d'uso (App\Sistema\ContaUso): uso.js solo se il conteggio è acceso
+try { echo \App\Core\App::get(\App\Sistema\ContaUso::class)->script((string)($_SERVER['SCRIPT_NAME'] ?? '')); } catch (\Throwable $e_uso) { error_log('[admin_footer] conteggio d\'uso: ' . $e_uso->getMessage()); } ?>
 <?php include __DIR__ . '/../inc/push_dispositivo.php'; // il recapito delle notifiche segue chi è collegato ?>
 <?php include __DIR__ . '/../inc/barra_simulazione.php'; ?>
 <?php
